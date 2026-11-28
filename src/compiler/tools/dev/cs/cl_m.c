@@ -418,7 +418,14 @@ static void cl_tree_types (void)
       struct node *x = C->types.v[i];
       char *nm = cl_no_colon (cl_txt (x)), *base, *cand[2];
       long k = cstrlen (nm), c = 0, j;
-      if (cl_get (&ren, nm) || cl_get (&C->treerecn, nm)) { i++; continue; }
+      if (cl_get (&ren, nm)) { i++; continue; }
+      /* (a record the program names as the tree does, an anonymous one named for its place, __mbstate_t __value of
+         the tree's __mbstate_t: the tree's, its copy left out, where it is the same) */
+      if (cl_get (&C->treerecn, nm)) {
+        if (cl_same_node (x, cl_get (&C->treerecn, nm), &ren)) { cl_put (&ren, nm, nm); more = 1; }
+        i++;
+        continue;
+      }
       if (k > 5 && cl_ends (nm, " prog")) {
         base = cl_copy ((unsigned char *) nm, k - 5);
         cand[0] = base;
@@ -807,13 +814,26 @@ void cl_finish (void)
     i++;
   }
   cl_types_all ();
-  if (C->program && C->treedefs.count) { cl_tree_types (); cl_rc_check (); }
   nt = C->types.n;
   nout = C->out.n;
   cl_append (all, &C->types);
   cl_append (all, &C->out);
   cl_read_shared ();
   cl_newwords (all);
+  /* (the tree's records against the program's in the same words, those of now: after cl_newwords) */
+  if (C->program && C->treedefs.count) {
+    i = 0;
+    C->types.n = 0;
+    C->out.n = 0;
+    while (i < nt) { cl_push (&C->types, all->v[i]); i++; }
+    while (i < nt + nout) { cl_push (&C->out, all->v[i]); i++; }
+    cl_tree_types ();
+    cl_rc_check ();
+    all->n = 0;
+    cl_append (all, &C->types);
+    cl_append (all, &C->out);
+    nt = C->types.n;
+  }
   {
     struct cl_list *ty = cl_slice (all, 0, nt);
     if (C->program && !C->groups) {
