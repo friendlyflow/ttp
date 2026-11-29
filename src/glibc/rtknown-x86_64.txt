@@ -155,6 +155,8 @@ uw_update_context_1	-	clang refuses	in file libgcc_unwind-dw2, see it
 uw_update_context	-	clang refuses	in file libgcc_unwind-dw2, see it
 __vfscanf_internal	0c743db8cb98	false alarm	an index of unsigned char (fc) is converted to int in ff as C promotes it; the same value
 x86_64_fallback_frame_state	-	clang refuses	in file libgcc_unwind-dw2, see it
+cmd	f23d838e6673	false alarm	enum constants as a u8 field's items (res_hconf.c's cmd[], a char name[11], a uint8_t cb, an unsigned int) written as their numbers under a cast to u8: the same values
+per_database_defaults	4609e3d2348b	false alarm	enum constants as items of a char array (nss_database.c's per_database_defaults) written as their numbers, of type char (csema; ttpc reads such a leaf as text, charitem.pl): the same values
 _Unwind_GetIPInfo	-	clang refuses	in file libgcc_unwind-dw2, see it
 _Unwind_GetLanguageSpecificData	-	clang refuses	in file libgcc_unwind-dw2, see it
 _Unwind_RaiseException_Phase2	-	clang refuses	in file libgcc_unwind-dw2, see it
