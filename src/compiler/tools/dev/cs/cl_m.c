@@ -332,7 +332,7 @@ static void cl_enum_node (char *tag, struct cs_rec *d)
   if (!name) {
     /* its name, where no ctype gave it yet */
     char *nm = tag + 5;
-    if (cl_has (&C->var, nm) || cl_has (&C->fn, nm) || cl_has (&C->alias, nm) || cl_val (&C->localname, nm) || cl_is_fieldname (cl_ffname (nm)) || cl_val (&C->treedefs, cl_ffname (nm))) {
+    if (cl_has (&C->var, nm) || cl_has (&C->fn, nm) || cl_has (&C->alias, nm) || cl_has (&C->enumval, nm) || cl_val (&C->localname, nm) || cl_is_fieldname (cl_ffname (nm)) || cl_val (&C->treedefs, cl_ffname (nm))) {
       name = cl_cat (nm, " enum");
       if (C->treedefs.count) name = cl_cat (name, " prog");
     }
@@ -595,6 +595,10 @@ static void cl_run (void)
   cl_enter (u);
   cl_pass ();
 }
+/* (the root of a program is laid out where shared.ff's frame has program: ttpc's frame node holds the
+   root's children and the frame's others, at most 255; riscv64's frame has 11 more, the others' 10:
+   tar's x86_64 root of 246, "too much for frame") */
+#define CL_FRAME_ROOM 11
 /* (-T) a program's own _start: exit (main ()) */
 static void cl_write_start (void)
 {
@@ -725,7 +729,7 @@ void cl_finish (void)
       q = 0;
       /* (past the 255 items a node holds, the license, include, types and _start counted, its definitions in
          layers 0: 1: ...: wcsmbs's tst-wcstod-round, 279 wide texts) */
-      if (2 + nt + nout + (C->start ? 1 : 0) > 255) {
+      if (2 + nt + nout + (C->start ? 1 : 0) > 255 - CL_FRAME_ROOM) {
         struct cl_list *outs = cl_slice (all, nt, nt + nout), *y = cl_l ();
         if (nout > 255) cl_layers (outs, y); else cl_push (y, cl_layer_node (0, outs));
         while (q < y->n) { cl_write_txt (y->v[q], 0); q++; }
@@ -769,7 +773,20 @@ void cl_finish (void)
         i++;
       }
       /* (a program's types at its top, as a program's of one file: ttpc sees no enum constant of a group's type on the program page) */
-      if (C->program) { long q = 0; while (q < ty->n) { cl_write_txt (ty->v[q], 0); q++; } }
+      /* (more types than the root holds with the groups beside them, gawk's: in layers of 255, 0: 1:, which every scope sees through) */
+      if (C->program && ty->n <= 255 - ng - 3 - CL_FRAME_ROOM) { long q = 0; while (q < ty->n) { cl_write_txt (ty->v[q], 0); q++; } }
+      else if (C->program) {
+        long q = 0, k = 0;
+        while (q < ty->n) {
+          long e = q + 255;
+          struct cl_list *y = cl_l ();
+          if (e > ty->n) e = ty->n;
+          cl_layers (cl_slice (ty, q, e), y);
+          cl_write_txt (cl_layer_node (k, y), 0);
+          k++;
+          q = e;
+        }
+      }
       else cl_write_txt (cl_group (cl_cat (C->page, " types"), ty), 0);
       while (g < ng) {
         struct cl_list *lic = cl_l ();
@@ -811,6 +828,8 @@ static void cl_read_index (void)
     if (cl_ends_colon (s)) s = cl_no_colon (s);
     cl_set (&C->treedefs, s);
     if (d->v[i]->count) cl_put (&C->treefile, s, cl_txt (d->v[i]->kids[0]));
+    /* a type of the tree's: a program's string of that text is not written as a text (cl_string_bytes) */
+    if (d->v[i]->count && cl_eq (cl_txt (d->v[i]->kids[0]), "types.ff")) cl_set (&C->treetypes, s);
     i++;
   }
   cs_b_init (&b);

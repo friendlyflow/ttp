@@ -16,3 +16,5 @@ file locale_newlocale	-	clang refuses	assigns __locale_struct and its unit's own
 file nss_getgrgid_r	-	clang refuses	passes struct group of two units, one layout, by value; ttpc takes that (tested)
 file nss_getgrnam_r	-	clang refuses	passes struct group of two units, one layout, by value; ttpc takes that (tested)
 restore_initial_cwd	259990701802	false alarm	an asm function's value is a long in ff, so C converts the other arm of its ?: or % to long; same value (__fchdir in a ?:)
+cmd	f23d838e6673	false alarm	enum constants as a u8 field's items (res_hconf.c's cmd[], a char name[11], a uint8_t cb, an unsigned int) written as their numbers under a cast to u8: the same values
+per_database_defaults	4609e3d2348b	false alarm	enum constants as items of a char array (nss_database.c's per_database_defaults) written as their numbers, of type char (csema; ttpc reads such a leaf as text, charitem.pl): the same values

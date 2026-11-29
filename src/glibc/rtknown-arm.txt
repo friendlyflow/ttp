@@ -100,3 +100,6 @@ v01	9c6d95f20a84	false alarm	a float's literal in the source's digits and the ex
 v02	82c932094ee1	false alarm	a float's literal in the source's digits and the exact float: the same float, checked of each literal
 v03	bc8139bddc67	false alarm	a float's literal in the source's digits and the exact float: the same float, checked of each literal
 v04	785d917fa330	false alarm	a float's literal in the source's digits and the exact float: the same float, checked of each literal
+cmd	f23d838e6673	false alarm	enum constants as a u8 field's items (res_hconf.c's cmd[], a char name[11], a uint8_t cb, an unsigned int) written as their numbers under a cast to u8: the same values
+per_database_defaults	4609e3d2348b	false alarm	enum constants as items of a char array (nss_database.c's per_database_defaults) written as their numbers, of type char (csema; ttpc reads such a leaf as text, charitem.pl): the same values
+__abort_fork_reset_child	7699ec13a284	false alarm	stdlib/abort.c's local reset_lock = { { 0, 0, 0, 0, 0, 0, PTHREAD_RWLOCK_DEFAULT_NP, 0, 0, 0, 0 } }, every item 0 (PTHREAD_RWLOCK_DEFAULT_NP is PTHREAD_RWLOCK_PREFER_READER_NP, 0), written back as zero: the same value

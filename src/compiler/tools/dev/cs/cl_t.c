@@ -10,7 +10,11 @@ static char *cl_reserved_words[] = {
   "array", "struct", "union", "enum", "function", "sizeof", "alignof", "compile", "emit", "fail", "number",
   "target", "include", "workspace", "switch", "case", "default", "goto", "char", "short", "int", "long", "void",
   "type", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "float16", "bfloat16", "fract", "accum", "va_list", "va_start", "va_arg", "va_end", "va_copy",
-  "alias", "ifunc", "asm", "items", "cast", "weak", "va_arg_pack", "va_arg_pack_len", "real", "imag", "generic", "section", "constructor", "destructor", "fs", "vector", "line", "byte", "half", "word", "dword", 0
+  "alias", "ifunc", "asm", "items", "cast", "weak", "va_arg_pack", "va_arg_pack_len", "real", "imag", "generic", "section", "constructor", "destructor", "fs", "vector", "line", "byte", "half", "word", "dword",
+  /* (the words ttpc takes by their name alone, the shared page's and its own: license a comment to it, as comment (gzip's
+     license (), whose call a bare leaf license dropped), the layout's frame, program, origin and elf_header, the data's
+     ascii, align, reserve, bss, bits and rel, and with, packed, cleanup and alloca: as an instruction word, 2026-11-26) */
+  "license", "frame", "program", "origin", "elf_header", "ascii", "align", "reserve", "bss", "bits", "rel", "with", "packed", "cleanup", "alloca", 0
 };
 static char *cl_reg_words[] = { "zero", "ra", "sp", "gp", "tp", "fp", "pc", 0 };
 static char *cl_reg_pre[] = { "x", "a", "s", "t", "f", "fa", "fs", "ft", "v", 0 };
@@ -35,7 +39,7 @@ static char *cl_ffname (char *n)
   return cl_cat (n, "'");
 }
 static char *cl_dn (struct cs_decl *d) { return cl_copy (d->name, d->nlen); }
-static char *cl_own (char *n) { char *o = cl_get (&C->own, n); if (o) return o; return n; }
+static char *cl_own (char *n) { char *o = cl_get (&C->own, n); if (o) return o; o = cl_get (&C->extown, n); if (o) return o; return n; }
 static void cl_want (char *n)
 {
   if (cl_val (&C->done, n)) return;
@@ -106,6 +110,21 @@ static int cl_enum_more (struct cs_rec *o, struct cs_rec *d)
   return 1;
 }
 static char *cl_rname (struct cs_rec *r) { if (r->tag) return cl_copy (r->tag, r->tlen); if (r->td) return cl_copy (r->td, r->tdlen); return 0; }
+/* (two enums of the same constants, of the same values) */
+static int cl_same_enum (struct cs_rec *a, struct cs_rec *b)
+{
+  long i = 0;
+  if (a == b) return 1;
+  if (a->nenums != b->nenums) return 0;
+  while (i < a->nenums) {
+    if (a->enums[i]->val != b->enums[i]->val || a->enums[i]->nlen != b->enums[i]->nlen) return 0;
+    if (!same (a->enums[i]->name, a->enums[i]->nlen, cl_copy (b->enums[i]->name, b->enums[i]->nlen))) return 0;
+    i++;
+  }
+  return 1;
+}
+static void cl_index_enum (struct cs_rec *d);
+static char *cl_unit_name (void);
 static void cl_anon_fields (struct cs_rec *r, char *rname)
 {
   struct cs_inner *i = r->in_first;
@@ -142,6 +161,17 @@ static void cl_anon_fields (struct cs_rec *r, char *rname)
         /* (the same place defined otherwise, a skeleton included for another type: by the record it is in) */
         char *atag = cl_get (&C->anon_tag, key);
         struct cs_rec *first = atag ? cl_get (&C->rec, atag) : 0;
+        /* (an anonymous enum of a field, another unit's of that name otherwise (liblzma's stream coders, each its
+           own typedef struct { enum { SEQ_STREAM_HEADER, ... } sequence; ... } lzma_stream_coder, of other
+           constants and values): this unit's, named with it, its constants too where another unit has them of
+           other values (index_enum); each constant of the enum is that enum's, as a typedef's enum's) */
+        if (last->k == TY_ENUM && C->cu) {
+          struct cs_rec *oe = cl_get (&C->enumd, cl_cat ("enum ", name));
+          long q = 0;
+          if (oe && oe != last && !cl_same_enum (oe, last)) name = cl_cat3 (name, " ", cl_unit_name ());
+          cl_index_enum (last);
+          while (q < last->nenums) { cl_put (&C->enumof, cl_dn (last->enums[q]), cl_cat ("enum ", name)); q++; }
+        }
         if (last->k != TY_ENUM && first && first != last && !cl_same_def (last, first))
           cl_put (&C->anonin, cl_cat3 (cl_cat3 (cl_rec_kind (r), " ", rname), "|", key), cl_cat3 (kind, " ", name));
         else {
@@ -166,12 +196,21 @@ static void cl_index_enum (struct cs_rec *d)
   /* an enum constant another unit has of another value: an anonymous enum's constants are then named
      with this unit (vfprintf-internal.c's local enum { buf_length = 256 / sizeof (CHAR_T) }: 256 in
      the narrow unit, 64 in the wide one, which took 256); a named enum's is only said (left as it was) */
+  /* (this unit's own named enum, met again: its own tag, its constants already named) */
+  if (d->tag && C->cu && cl_get (&C->ownrec, cl_cat ("enum ", cl_copy (d->tag, d->tlen)))) {
+    tag = cl_get (&C->ownrec, cl_cat ("enum ", cl_copy (d->tag, d->tlen)));
+    i = d->nenums;
+  } else
   while (i < d->nenums) {
     char *c = cl_dn (d->enums[i]);
     if (cl_has (&C->enumval, c) && cl_find (&C->enumval, c)->num != d->enums[i]->val) break;
     i++;
   }
-  if (i < d->nenums && !d->tag && !d->td && C->cu) {
+  if (tag) ;
+  /* (a typedef's anonymous enum too: liblzma's stream_encoder_mt.c and stream_decoder_mt.c each have
+     typedef enum { THR_IDLE, ... THR_EXIT } worker_state, of other values; coreutils' gnulib regex's
+     re_token_type against glibc's) */
+  else if (i < d->nenums && !d->tag && C->cu) {
     long j = 0;
     err_str ("csema: an enum constant of another value than another unit's, named with its unit: ");
     err_str (cl_dn (d->enums[i]));
@@ -184,6 +223,25 @@ static void cl_index_enum (struct cs_rec *d)
       d->enums[j]->nlen = cstrlen (nn);
       j++;
     }
+  } else if (i < d->nenums && d->tag && C->cu && C->treedefs.count) {
+    /* (a named enum another unit has otherwise, in a program: this unit's own, its constants and its tag
+       named with the unit: coreutils' one program has copy.h's enum Dereference_symlink, DEREF_UNDEFINED = 1,
+       and ls.c's, = 0 and one more, DEREF_COMMAND_LINE_SYMLINK_TO_DIR, which was in no tree) */
+    long j = 0;
+    char *key = cl_cat ("enum ", cl_copy (d->tag, d->tlen)), *ownk = cl_cat3 (key, " ", cl_unit_name ());
+    err_str ("csema: a named enum another unit has otherwise, its constants and tag named with its unit: ");
+    err_str (key);
+    err_str (" in ");
+    err_str (cl_unit_name ());
+    err_str ("\n");
+    while (j < d->nenums) {
+      char *nn = cl_cat3 (cl_dn (d->enums[j]), " ", cl_unit_name ());
+      d->enums[j]->name = (unsigned char *) nn;
+      d->enums[j]->nlen = cstrlen (nn);
+      j++;
+    }
+    cl_put (&C->ownrec, key, ownk);
+    tag = ownk;
   } else if (i < d->nenums) {
     err_str ("csema: an enum constant of another value than another unit's, not renamed: ");
     err_str (cl_dn (d->enums[i]));
@@ -192,7 +250,8 @@ static void cl_index_enum (struct cs_rec *d)
     err_str ("\n");
   }
   i = 0;
-  if (d->tag) tag = cl_cat ("enum ", cl_copy (d->tag, d->tlen));
+  if (tag) ;
+  else if (d->tag) tag = cl_cat ("enum ", cl_copy (d->tag, d->tlen));
   else if (d->nenums) tag = cl_cat3 ("enum ", cl_dn (d->enums[0]), " enum");
   if (!tag) return;
   cl_set_enumd (tag, d);
@@ -259,7 +318,7 @@ static char *cl_tag (struct cs_rec *r)
     cl_set (&C->wanttag, key);
     f = cl_get (&C->tagname, key);
     if (f) return f;
-    if (cl_has (&C->var, nm) || cl_has (&C->fn, nm) || cl_has (&C->alias, nm) || cl_val (&C->localname, nm) || cl_is_fieldname (cl_ffname (nm)) || cl_val (&C->treedefs, cl_ffname (nm))) {
+    if (cl_has (&C->var, nm) || cl_has (&C->fn, nm) || cl_has (&C->alias, nm) || cl_has (&C->enumval, nm) || cl_val (&C->localname, nm) || cl_is_fieldname (cl_ffname (nm)) || cl_val (&C->treedefs, cl_ffname (nm))) {
       f = cl_cat3 (nm, " ", kind);
       if (C->treedefs.count) f = cl_cat (f, " prog");
     }
@@ -656,11 +715,14 @@ static void cl_def_text (struct cs_top *t)
   else { d->dtext = (unsigned char *) ""; d->dlen = 0; }
 }
 static char *cl_td_key (struct cs_ty *t);
-/* whether a definition's text names, in this unit, what it does not in unit v: a record either has of its own, or a typedef (names_otherwise) */
+/* whether a definition's text names, in this unit, what it does not in unit v: a record either has of its own, or a typedef (names_otherwise),
+   or a name one of them has as its own (a static named with its unit: coreutils' test.c and lbracket.c, which includes it, each
+   with its static argv, test.c's named argv UNIT; their three_arguments, one text, was shared, lbracket's, which reads lbracket's
+   argv: ttpc's test read 0, SIGSEGV) */
 static int cl_names_otherwise (unsigned char *p, long n, struct cl_unit *v)
 {
   long i = 0;
-  if (!C->ownrec.count && !C->owntd.count && !v->ownrec.count && !v->owntd.count) return 0;
+  if (!C->ownrec.count && !C->owntd.count && !v->ownrec.count && !v->owntd.count && !C->own.count && !v->own.count) return 0;
   while (i < n) {
     long b = i;
     char *w;
@@ -687,6 +749,10 @@ static int cl_names_otherwise (unsigned char *p, long n, struct cl_unit *v)
       struct cs_ty *a = cl_get (&C->owntd, w), *c = cl_get (&v->owntd, w);
       if ((a || c) && !(a && c && cl_eq (cl_td_key (a), cl_td_key (c)))) return 1;
     }
+    {
+      char *a = cl_get (&C->own, w), *c = cl_get (&v->own, w);
+      if ((a || c) && !cl_eq (a ? a : "", c ? c : "")) return 1;
+    }
   }
   return 0;
 }
@@ -697,6 +763,7 @@ static void cl_static_ctor (struct cl_unit *v, char *name, char *ok)
   while (i < v->ctors.n) { if (cl_eq ((char *) v->ctors.v[i]->text, name)) v->ctors.v[i] = cl_n (ok); i++; }
 }
 static int cl_extern_inline (struct cs_decl *d) { return (d->inl || (d->sp && d->sp->inl)) && d->sc == SC_EXTERN; }
+static int cl_tree_type (char *n) { char *f = cl_get (&C->treefile, n); return f && cl_eq (f, "types.ff"); }
 /* the name a static takes that another unit defines otherwise: its own, named with the unit (own_name) */
 /* the name a program's function or variable goes by: its asm label (__asm__ ("rpl_printf")) where it has one of its own, else its C name (as cl_pass's own map) */
 static char *cl_own_asm (char *name, struct cs_decl *d)
@@ -712,12 +779,29 @@ static char *cl_own_name (struct cl_map *map, char *name, struct cs_decl *d)
 {
   struct cs_decl *old;
   char *k;
-  if (C->treedefs.count && (d->sc == SC_STATIC || cl_val (&C->treestatic, cl_ffname (name))) && cl_val (&C->treedefs, cl_ffname (name))) {
+  /* (a static, or a name of the tree's that is a static there or a type there: bc's flex yyalloc, glibc's union yyalloc) */
+  if (C->treedefs.count && (d->sc == SC_STATIC || cl_val (&C->treestatic, cl_ffname (name)) || cl_tree_type (cl_ffname (name))) && cl_val (&C->treedefs, cl_ffname (name))) {
+    /* (an external another unit has defined already under its name: the same one, the first's, as the linker takes
+       the first archive member's: coreutils' expand-common.c in expand's and unexpand's archives, int exit_status,
+       expand's main read unexpand's) */
+    if (d->sc != SC_STATIC) { char *e = cl_get (&C->extown, name); if (e) { cl_put (&C->own, name, e); return e; } }
     k = cl_cat3 (name, " ", cl_unit_name ());
     cl_put (&C->own, name, k);
+    if (d->sc != SC_STATIC) cl_put (&C->extown, name, k);
     return k;
   }
   old = cl_get (map, name);
+  /* (a static whose name another unit has for the other kind, a function's and a global's: coreutils'
+     single program has cksum.c's static function output_file and dd.c's static output_file; one name, one
+     of them left out, the other's uses called it: the static takes its unit's name) */
+  if (!old && d->sc == SC_STATIC && C->treedefs.count) {
+    struct cs_decl *o2 = cl_get (map == &C->fn ? &C->var : &C->fn, name);
+    if (o2 && o2->unit != C->cu) {
+      char *kk = cl_cat3 (name, " ", cl_unit_name ());
+      cl_put (&C->own, name, kk);
+      return kk;
+    }
+  }
   if (!old) return name;
   if (old->unit == C->cu || (d->sc != SC_STATIC && old->sc != SC_STATIC)) return name;
   /* (a static and another unit's external of one name are two things: the external has the name, the static its unit's: elf/dl-gcs.c's warn) */
@@ -1009,6 +1093,12 @@ static void cl_pass_one (struct cs_top *t)
       cl_push (l, cl_n (k));
     }
     cl_put_new (&C->var, k, d);
+    /* (a tentative definition, then the definition with its value, in one unit: the second's (tar's sparse.c,
+       static struct tar_sparse_optab const oldgnu_optab; before its = { ... }: the optab was zeros, an empty archive)) */
+    {
+      struct cs_decl *o = cl_get (&C->var, k);
+      if (o && o != d && !o->init && d->init && o->unit == d->unit) cl_put (&C->var, k, d);
+    }
   }
 }
 /* the unit's weak references (a name it declares weak and does not define)
