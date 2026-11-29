@@ -449,6 +449,13 @@ LIBGCC_EH_ASM_arm := libunwind
 # no __gnu_Unwind_Find_exidx is linked: weak here, address 0, as ttpc
 # defines none; glibc's and progs/unwind.c's find the table)
 WEAKS_unwind_arm := __exidx_start __exidx_end
+# (so in all of glibc in ff, libgcc's get_eit_entry has glibc's finder with it,
+# csema --with: its weak reference to __gnu_Unwind_Find_exidx, which nothing
+# else reaches, was 0, the bounds above too, and arm's forced unwind found no
+# table: end of stack at its first frame, no landing pad ran, a cancelled
+# thread kept the FILE lock of freopen, exit's _IO_flush_all waited on it;
+# tst-freopen7, tst-freopen64-7)
+WITH_unwind_arm := get_eit_entry=__gnu_Unwind_Find_exidx
 # (and progs/unwind.c's own __gnu_Unwind_Find_exidx, which only libgcc's
 # unwinder calls: a root of the program besides main)
 PROGROOTS_unwind := $(if $(filter arm,$(GTARGET)),__gnu_Unwind_Find_exidx)
@@ -1254,7 +1261,7 @@ csema-crosscheck:
 	@mkdir -p $(CSX) && cp ../compiler/tools/dev/cs/* ../compiler/tools/dev/c/c.h ../compiler/tools/dev/c/c.c ../compiler/tools/dev/c/cpr.c $(CSX)/ \
 	    && cd $(CSX) && gcc -O1 -w -o csema shim.c c.c cs.c csema_main.c
 	@cp $(if $(LIBGCC_glibc),license-libgcc.ff.txt,license.ff.txt) $(CSX)/glibc.ff.txt
-	@$(SLOT) $(call csmem,glibc) -t 3600 $(CSX)/csema -l $(CSFLAGS) -M $(CSX)/glibc.heap $(call csheap,glibc) -k -K $(CSX)/glibc.statics $(foreach z,$(ZEROS_glibc),-Z $(z)) $(foreach w,$(WEAKS_glibc),-W $(w)) \
+	@$(SLOT) $(call csmem,glibc) -t 3600 $(CSX)/csema -l $(CSFLAGS) -M $(CSX)/glibc.heap $(call csheap,glibc) -k -K $(CSX)/glibc.statics $(foreach z,$(ZEROS_glibc),-Z $(z)) $(foreach w,$(WEAKS_glibc),-W $(w)) $(foreach w,$(WITH_glibc),--with $(w)) \
 	    @$(FF)/glibc.csunits -- @$(FF)/glibc.roots >> $(CSX)/glibc.ff.txt 2> $(CSX)/glibc.csema.err || { tail -5 $(CSX)/glibc.csema.err; exit 1; }
 	@n=$$(wc -c < $(CSX)/glibc.ff.txt); cmp -n $$n $(CSX)/glibc.ff.txt $(FF)/glibc.ff.txt \
 	    && tail -c +$$((n + 1)) $(FF)/glibc.ff.txt | head -1 | grep -qx 'glibc asm:' \
@@ -1817,6 +1824,7 @@ LIBGCC_CX := $(LIBGCC_CX_$(GTARGET))
 CXROOTS = $(patsubst _%,__%,$(LIBGCC_CX))
 LIBGCC_glibc := $(if $(filter $(LIBGCC_TARGETS),$(GTARGET)),$(LIBGCC_EH) $(LIBGCC_CX))
 WEAKS_glibc := $(WEAKS_stdio) $(WEAKS_start) $(UNWIND_glibc) $(WEAKS_unwind_$(GTARGET))
+WITH_glibc := $(if $(LIBGCC_glibc),$(WITH_unwind_$(GTARGET)))
 # (glibc's asm that s2ff takes: all of it; but on riscv64, crtn is the end
 # of crti's _init and _fini, s2ff --then, as in a milestone)
 GLIBC_THEN = $(if $(filter-out riscv64,$(GTARGET)),$(filter csu/crtn,$(ALL_ASM)))
@@ -1833,7 +1841,7 @@ $(FF)/glibc.roots: $(call csdeps,$(ALL_C)) $(GLIBC_ASM:%=$(I)/%.dump) $(GLIBC_TH
 $(FF)/glibc.ff: $(FF)/glibc.roots $(CSEMA) $(CSVIEW) $(GLIBC_ASM:%=$(I)/%$(SSRC)) builtins.ff.txt $(X87B) stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) license.ff.txt license-libgcc.ff.txt $(S2FFDEPS) | $(FFTEXTT)
 	cp $(if $(LIBGCC_glibc),license-libgcc.ff.txt,license.ff.txt) $(FF)/glibc.ff.txt
 	$(file >$(FF)/glibc.csunits,$(foreach o,$(filter $(ALL_CRT),$(ALL_C)) $(filter-out $(ALL_CRT),$(ALL_C)) $(LIBGCC_glibc:%=libgcc/%),$(call csread,$(o))$(nl)))
-	$(SLOT) $(call csmem,glibc) -t 3600 $(call cstrans,glibc) -k -K $(FF)/glibc.statics $(foreach z,$(ZEROS_glibc),-Z $(z)) $(foreach w,$(WEAKS_glibc),-W $(w)) \
+	$(SLOT) $(call csmem,glibc) -t 3600 $(call cstrans,glibc) -k -K $(FF)/glibc.statics $(foreach z,$(ZEROS_glibc),-Z $(z)) $(foreach w,$(WEAKS_glibc),-W $(w)) $(foreach w,$(WITH_glibc),--with $(w)) \
 	    @$(FF)/glibc.csunits -- @$(FF)/glibc.roots >> $(FF)/glibc.ff.txt 2> $(FF)/glibc.csema.err \
 	    || { tail -5 $(FF)/glibc.csema.err; exit 1; }
 	@# (each asm object's s2ff, a tenth of a second, in no slot: slot.sh -n; through the slots
@@ -2289,13 +2297,17 @@ tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk)
 #           which csema reached only as values (fault 37), and plain ints
 #
 #   cancelsig a thread cancelled in read, unwound through the SIGCANCEL
-#           handler's signal frame to its cleanup handler (x86_64: the
-#           restorer's nop, builtins-x86_64.ff.txt; tst-setvbuf2)
+#           handler's signal frame and a cleanup local's frame to its
+#           cleanup handler (x86_64: the restorer's nop,
+#           builtins-x86_64.ff.txt, tst-setvbuf2; arm: get_eit_entry
+#           with glibc's exidx finder, WITH_unwind_arm, tst-freopen7)
 #
 #   make GTARGET=x86_64 BUILD=... locale-check enums-check statics-check anonrec-check x87math-check sincosf-check cxops-check fltinc-check insnames-check agginit-check weakref-check asmlabel-check ifuncglob-check regnames-check cancelsig-check
 ALLPROGS := locale enums statics anonrec x87math sincosf cxops fltinc insnames agginit weakref asmlabel ifuncglob regnames cancelsig
 ALLPROG_regnames := regnames
 ALLPROG_cancelsig := cancelsig
+# (gcc's runs the cleanup local in the forced unwind with -fexceptions, as glibc's libio is built)
+ALLPROGCFLAGS_cancelsig := -fexceptions
 ALLPROG_ifuncglob := ifuncglob
 ALLPROG_asmlabel := asmlabel-a asmlabel-b
 ALLPROG_agginit := agginit
@@ -2327,7 +2339,7 @@ $$(FF)/$(1)-all: $$(FF)/$(1)-all.ff $$(FF)/glibc/index.ff $$(TTPC) $$(SHARED)
 	$$(RUN) -t 900 $$(TTPC_RUN) $$(TTPCFLAGS_tests) $$(SHARED) $$< $$@ > $$@.lst
 $$(FF)/$(1)-all.ref: $$(ALLPROG_$(1):%=progs/%.c) $$(OBJ)/libc.a
 	mkdir -p $$(FF)
-	for u in $$(ALLPROG_$(1)); do $$(RUN) -t 120 $$(GLIBC_CC) -O2 -fno-builtin $$(PROGFLAGS) -c progs/$$$$u.c -o $$(FF)/$$$$u.ref.o || exit 1; done
+	for u in $$(ALLPROG_$(1)); do $$(RUN) -t 120 $$(GLIBC_CC) -O2 -fno-builtin $$(PROGFLAGS) $$(ALLPROGCFLAGS_$(1)) -c progs/$$$$u.c -o $$(FF)/$$$$u.ref.o || exit 1; done
 	$$(RUN) -t 120 $$(GLIBC_CC) -static -nostdlib -o $$@ $$(OBJ)/csu/crt1.o $$(OBJ)/csu/crti.o $$(CRTBEGIN) \
 	    $$(ALLPROG_$(1):%=$$(FF)/%.ref.o) -Wl,--start-group $$(OBJ)/libc.a $$(ALLPROGLIBS_$(1)) -lgcc -lgcc_eh -Wl,--end-group $$(CRTEND) $$(OBJ)/csu/crtn.o
 $(1)-check: $$(FF)/$(1)-all.ref $$(FF)/$(1)-all progs/$(1).expect $$(ALLPROGDEPS_$(1))
