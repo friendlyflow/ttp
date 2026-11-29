@@ -2288,9 +2288,14 @@ tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk)
 #           lr, pc, zero, x5, r12): function pointers called by their names,
 #           which csema reached only as values (fault 37), and plain ints
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check statics-check anonrec-check x87math-check sincosf-check cxops-check fltinc-check insnames-check agginit-check weakref-check asmlabel-check ifuncglob-check regnames-check
-ALLPROGS := locale enums statics anonrec x87math sincosf cxops fltinc insnames agginit weakref asmlabel ifuncglob regnames
+#   cancelsig a thread cancelled in read, unwound through the SIGCANCEL
+#           handler's signal frame to its cleanup handler (x86_64: the
+#           restorer's nop, builtins-x86_64.ff.txt; tst-setvbuf2)
+#
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check statics-check anonrec-check x87math-check sincosf-check cxops-check fltinc-check insnames-check agginit-check weakref-check asmlabel-check ifuncglob-check regnames-check cancelsig-check
+ALLPROGS := locale enums statics anonrec x87math sincosf cxops fltinc insnames agginit weakref asmlabel ifuncglob regnames cancelsig
 ALLPROG_regnames := regnames
+ALLPROG_cancelsig := cancelsig
 ALLPROG_ifuncglob := ifuncglob
 ALLPROG_asmlabel := asmlabel-a asmlabel-b
 ALLPROG_agginit := agginit
