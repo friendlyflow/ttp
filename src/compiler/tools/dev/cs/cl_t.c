@@ -849,6 +849,7 @@ static void cl_rec_own (char *key, struct cs_rec *d)
   cl_put_new (&C->recunit, ownk, C->cu);
   cl_put (&C->ownrec, key, ownk);
 }
+static void cl_own_anon_fields (struct cs_rec *r, char *rname);
 /* a record tag's definition: the first is everyone's; a unit that defines it otherwise has its own, named with the unit (reg_rec): 1 where it is the first */
 static int cl_reg_rec (char *key, struct cs_rec *d)
 {
@@ -863,6 +864,9 @@ static int cl_reg_rec (char *key, struct cs_rec *d)
     return 0;
   }
   cl_rec_own (key, d);
+  /* (its fields' anonymous records and enums its own too, as own_by_names's: liblzma's stream_decoder_mt.c,
+     struct lzma_stream_coder { enum { ... SEQ_ERROR } sequence; ... }, a tag another unit has otherwise) */
+  { char *kn = key; while (*kn != ' ') kn++; cl_own_anon_fields (d, cl_cat3 (kn + 1, " ", cl_unit_name ())); }
   return 0;
 }
 /* the anonymous records of the fields of a unit's own by names are that unit's too (own_anon_fields) */
@@ -872,7 +876,23 @@ static void cl_own_anon_fields (struct cs_rec *r, char *rname)
   struct cs_rec *last = 0;
   while (i) {
     if (i->r) last = i->r;
-    else if (i->f->name && i->f->nlen && last && !last->tag && last->k != TY_ENUM) {
+    else if (i->f->name && i->f->nlen && last && !last->tag && last->k == TY_ENUM && C->cu) {
+      /* (the own record's anonymous enum of a field, its own too: liblzma's stream_decoder_mt.c, typedef struct
+         { enum { ... SEQ_ERROR } sequence; ... } lzma_stream_coder, of the unit's name: the field was an int and its
+         constants nowhere, ttpc unknown name: SEQ_ERROR) */
+      struct cs_rec *in = cl_anon_in (i->f->t);
+      if (in) {
+        char *key = cl_anon_key (in), *name = cl_cat3 (rname, " ", cl_copy (i->f->name, i->f->nlen));
+        char *tag = cl_cat ("enum ", name);
+        long q = 0;
+        cl_put (&C->ownanon, key, tag);
+        cl_put_new (&C->enumd, tag, last);
+        cl_put_new (&C->tagname, tag, name);
+        cl_index_enum (last);
+        while (q < last->nenums) { cl_put (&C->enumof, cl_dn (last->enums[q]), tag); q++; }
+        last = 0;
+      }
+    } else if (i->f->name && i->f->nlen && last && !last->tag && last->k != TY_ENUM) {
       struct cs_rec *in = cl_anon_in (i->f->t);
       if (in) {
         char *key = cl_anon_key (in), *kind = cl_rec_kind (last);
