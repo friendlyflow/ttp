@@ -407,6 +407,12 @@ sub walk {
     elsif ($k eq 'AddrLabelExpr') { line('ADDRLABEL', ty($n)) }
     elsif ($k eq 'AtomicExpr') { line('ATOMIC', $n->{name} // '-', ty($n), $vc) }
     elsif ($k eq 'TypeTraitExpr') { line('TRAIT', ty($n)) }
+    # (C23's true and false, csema's E_TRAIT of _Bool: src/glibc's chararr.c)
+    elsif ($k eq 'CXXBoolLiteralExpr') { line('TRAIT', ty($n)) }
+    # (_Generic, csema's E_GENERIC: its controlling expression, then each association's, as csema's view has them
+    # (an association is no node there: its own line is not written), src/glibc's gencond.c)
+    elsif ($k eq 'GenericSelectionExpr') { line('GENERIC', ty($n), $vc) }
+    elsif ($k eq '' && exists $n->{associationKind}) { }
     else { line($k, ty($n), $vc) }
     walk($_) for @in;
 }

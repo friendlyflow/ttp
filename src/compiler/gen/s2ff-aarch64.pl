@@ -13,6 +13,9 @@
 #   perl s2ff-aarch64.pl crti.Ls crti.dump --then crtn.Ls crtn.dump
 #                        crti's functions, its _init and _fini ended by
 #                        crtn's .init and .fini, as the linker joins them
+#   --plt name           a branch to name, an ifunc, goes through __ff_plt_name
+#                        (builtins-aarch64.ff.txt), as ld's stub in gcc's static
+#                        program: rawmemchr.S's bl __strlen
 #   perl s2ff-aarch64.pl --locals file.s > file.Ls  numeric labels named
 #
 # GNU as's macros (.macro, .if, .rept), its aliases (mov, cmp, lsl, ...,

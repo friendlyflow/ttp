@@ -42,7 +42,10 @@ GTARGET ?= riscv64
 # The builtins written by hand (builtins.ff.txt), as x86_64 has them where
 # long double is the x87's (x87builtins.pl: binary128's are float128's)
 X87B := $(if $(filter x86_64,$(GTARGET)),x87builtins.pl)
-BUILTINS = $(if $(X87B),perl x87builtins.pl builtins.ff.txt,cat builtins.ff.txt)
+# and as arm has them, where builtins-arm.ff.txt has its own of a name
+# (armbuiltins.pl: the ckd_ builtins of a long, an int there, not in an i128)
+ARMB := $(if $(filter arm,$(GTARGET)),armbuiltins.pl)
+BUILTINS = $(if $(X87B),perl x87builtins.pl builtins.ff.txt,$(if $(ARMB),perl armbuiltins.pl builtins.ff.txt builtins-arm.ff.txt,cat builtins.ff.txt))
 # libatomic's functions: the target's real ones where it has them (mkatomics.pl)
 ATOMICS = $(firstword $(wildcard atomics-$(GTARGET).ff.txt) atomics.ff.txt)
 # arm is 32-bit armv7-a with hard-float EABI: gcc's triple and clang's
@@ -760,8 +763,33 @@ S2FFDEPS := $(S2FFT) ../compiler/shared.ff $(S2FFTAB_$(GTARGET))
 # (the asm's branches to an ifunc through a stub, builtins-arm.ff.txt's __ff_plt_<name>:
 # memmove.S's bls memcpy, as ld's stub in gcc's; every forward memmove hung)
 PLT_arm := memcpy
-# (aarch64: rawmemchr.S's b __strlen, the ifunc of multiarch's strlen; test-rawmemchr's SIGILL in the slot's bytes)
+# (aarch64: rawmemchr.S's bl __strlen, an ifunc's slot in ff; grep -z stopped on SIGILL there)
 PLT_aarch64 := __strlen
+# (x86_64: __memcpy_chk's jmp memcpy and its kin, multiarch/memcpy_chk.S; not
+# libmvec's calls of its own ifuncs, sin and _ZGVbN2v_sin..., which only gcc's
+# vectorized code reaches)
+PLT_x86_64 := memcpy memmove __mempcpy memset wmemset
+# (and not yet: libmvec's asm calls of ifuncs, its scalar fallbacks (sin, cosf ...)
+# and its narrower variants (_ZGVbN2v_sin ...), 121 names: each the same fault,
+# reached only by gcc's vectorized code; through --plt and a stub each when wanted)
+PLTLATER_x86_64 := atan cos cosf cosh exp2f expf expm1 log2 log2f logf powf sin sincos sincosf sinf \
+	sinh tan _ZGVbN2v_acos _ZGVbN2v_acosh _ZGVbN2v_asin _ZGVbN2v_asinh _ZGVbN2v_atan _ZGVbN2v_atanh \
+	_ZGVbN2v_cbrt _ZGVbN2v_cos _ZGVbN2v_cosh _ZGVbN2v_erf _ZGVbN2v_erfc _ZGVbN2v_exp _ZGVbN2v_exp10 \
+	_ZGVbN2v_exp2 _ZGVbN2v_expm1 _ZGVbN2v_log _ZGVbN2v_log10 _ZGVbN2v_log1p _ZGVbN2v_log2 _ZGVbN2v_sin \
+	_ZGVbN2v_sinh _ZGVbN2v_tan _ZGVbN2v_tanh _ZGVbN2vv_atan2 _ZGVbN2vv_hypot _ZGVbN2vv_pow \
+	_ZGVbN4v_acosf _ZGVbN4v_acoshf _ZGVbN4v_asinf _ZGVbN4v_asinhf _ZGVbN4v_atanf _ZGVbN4v_atanhf \
+	_ZGVbN4v_cbrtf _ZGVbN4v_cosf _ZGVbN4v_coshf _ZGVbN4v_erfcf _ZGVbN4v_erff _ZGVbN4v_exp10f \
+	_ZGVbN4v_exp2f _ZGVbN4v_expf _ZGVbN4v_expm1f _ZGVbN4v_log10f _ZGVbN4v_log1pf _ZGVbN4v_log2f \
+	_ZGVbN4v_logf _ZGVbN4v_sinf _ZGVbN4v_sinhf _ZGVbN4v_tanf _ZGVbN4v_tanhf _ZGVbN4vv_atan2f \
+	_ZGVbN4vv_hypotf _ZGVbN4vv_powf _ZGVdN4v_acos _ZGVdN4v_acosh _ZGVdN4v_asin _ZGVdN4v_asinh \
+	_ZGVdN4v_atan _ZGVdN4v_atanh _ZGVdN4v_cbrt _ZGVdN4v_cos _ZGVdN4v_cosh _ZGVdN4v_erf _ZGVdN4v_erfc \
+	_ZGVdN4v_exp _ZGVdN4v_exp10 _ZGVdN4v_exp2 _ZGVdN4v_expm1 _ZGVdN4v_log _ZGVdN4v_log10 _ZGVdN4v_log1p \
+	_ZGVdN4v_log2 _ZGVdN4v_sin _ZGVdN4v_sinh _ZGVdN4v_tan _ZGVdN4v_tanh _ZGVdN4vv_atan2 _ZGVdN4vv_hypot \
+	_ZGVdN4vv_pow _ZGVdN8v_acosf _ZGVdN8v_acoshf _ZGVdN8v_asinf _ZGVdN8v_asinhf _ZGVdN8v_atanf \
+	_ZGVdN8v_atanhf _ZGVdN8v_cbrtf _ZGVdN8v_cosf _ZGVdN8v_coshf _ZGVdN8v_erfcf _ZGVdN8v_erff \
+	_ZGVdN8v_exp10f _ZGVdN8v_exp2f _ZGVdN8v_expf _ZGVdN8v_expm1f _ZGVdN8v_log10f _ZGVdN8v_log1pf \
+	_ZGVdN8v_log2f _ZGVdN8v_logf _ZGVdN8v_sinf _ZGVdN8v_sinhf _ZGVdN8v_tanf _ZGVdN8v_tanhf \
+	_ZGVdN8vv_atan2f _ZGVdN8vv_hypotf _ZGVdN8vv_powf
 # the file s2ff reads: riscv64 the .s itself, aarch64 the .Ls (not .L.s:
 # that would be an .s of an object x.L, which mki.pl would be asked for)
 SSRC_riscv64 := .s
@@ -865,7 +893,7 @@ endef
 define milestone
 OBJS_all_$(1) := $$(call objs_of,OBJS,$(1))
 ASMS_all_$(1) := $$(call objs_of,ASMS,$(1))
-$$(FF)/$(1).ff: $$(call csdeps,$$(OBJS_all_$(1))) $$(CSEMA) $$(CSVIEW) $$(ASMS_all_$(1):%=$$(I)/%.dump) $$(if $$(filter csu/crti,$$(ASMS_all_$(1))),$$(I)/csu/crtn.dump) builtins.ff.txt $$(X87B) stdbit.ff.txt $$(wildcard builtins-$$(GTARGET).ff.txt) $$(ATOMICS) license.ff.txt $$(S2FFDEPS) | $$(FFTEXTT)
+$$(FF)/$(1).ff: $$(call csdeps,$$(OBJS_all_$(1))) $$(CSEMA) $$(CSVIEW) $$(ASMS_all_$(1):%=$$(I)/%.dump) $$(if $$(filter csu/crti,$$(ASMS_all_$(1))),$$(I)/csu/crtn.dump) builtins.ff.txt $$(X87B) $$(ARMB) stdbit.ff.txt $$(wildcard builtins-$$(GTARGET).ff.txt) $$(ATOMICS) license.ff.txt $$(S2FFDEPS) | $$(FFTEXTT)
 	mkdir -p $$(FF)
 	cp $$(or $$(LICENSE_$(1)),license.ff.txt) $$(FF)/$(1).ff.txt
 	$$(file >$$(FF)/$(1).csunits,$$(foreach o,$$(OBJS_all_$(1)),$$(call csread,$$(o))$$(nl)))
@@ -1167,6 +1195,21 @@ glibc-roundtrip:
 	$(SLOT) -t $(or $(RTSECS),14400) sh ../compiler/gen/rtall.sh -j $(RTJOBS) -t $(GTARGET) -k $(RTKNOWN) -u $(RTUNITS) $(RTPAGE) $(RTDIR)
 
 .PHONY: strlen-check asm-check glibc-roundtrip
+
+# The text items of byte arrays in globals that are also a name the tree
+# defines (../compiler/gen/textnames.pl): each one judged in
+# textnames-known.txt, a new one fails. Each tree of FF on its own (a
+# milestone's page and its programs), all of glibc in ff (FF/glibc) as one,
+# where they are made.
+textnames-check:
+	@ok=1; for f in $(wildcard $(FF)/*.ff); do \
+	    out=$$(perl ../compiler/gen/textnames.pl -k textnames-known.txt $$f) || { echo "$$out" | grep '^NEW' | sed "s|^|$$f: |"; ok=; }; \
+	done; \
+	if test -e $(FF)/glibc/index.ff; then \
+	    out=$$(perl ../compiler/gen/textnames.pl -k textnames-known.txt $(FF)/glibc/*.ff) || { echo "$$out" | grep '^NEW' | sed "s|^|$(FF)/glibc: |"; ok=; }; \
+	fi; \
+	echo "textnames-check: $(words $(wildcard $(FF)/*.ff)) trees$(if $(wildcard $(FF)/glibc/index.ff), and all of glibc in ff)$$(test -n "$$ok" && echo ", none not judged")"; test -n "$$ok"
+.PHONY: textnames-check
 
 # The data of all of glibc (datacheck.pl): the bytes ttpc emits for each
 # global and static that gcc's objects of glibc define, against gcc's, a
@@ -1643,7 +1686,7 @@ units-crosscheck: units-check
 # c2ff-crosscheck: the frozen c2ff.pl writes it bare, which ttpc takes for a
 # function).
 OWNSTART := generic stdbit textcount roundnames globsize
-$(OWNSTART:%=$(FF)/%.ff): $(FF)/%.ff: builtins.ff.txt $(X87B) stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) license.ff.txt | $(FFTEXTT)
+$(OWNSTART:%=$(FF)/%.ff): $(FF)/%.ff: builtins.ff.txt $(X87B) $(ARMB) stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) license.ff.txt | $(FFTEXTT)
 	mkdir -p $(FF)
 	{ cat license.ff.txt; $(BUILTINS); cat stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS); } > $(FF)/$*.ff.txt
 	$(FFTEXT) ff $(FF)/$*.ff.txt > $@
@@ -1806,6 +1849,28 @@ ZEROS_glibc := $(ZEROS_stdio) $(ZEROS_start) _r_debug
 # (address 0), as for a program that never unwinds
 LIBGCC_TARGETS := riscv64 x86_64 aarch64 arm
 UNWIND_glibc := $(if $(filter $(LIBGCC_TARGETS),$(GTARGET)),,_Unwind_ForcedUnwind _Unwind_GetCFA _Unwind_Backtrace _Unwind_GetIP)
+# and libgcc's conversions of _Float16 and __bf16, which gcc calls where the
+# target has no instruction for them and ttpc where it names them
+# (cc_sfnames: __extendhfsf2, __truncsfbf2, ...): a program's, as coreutils'
+# od -t fH and fB (ttpc stopped there: cannot compile, its helper in no
+# tree); roots of their own (ROOTS_hf), as nothing of glibc calls them. On
+# aarch64 those of bfloat and of a long double (its _Float16 and float or
+# double convert by fcvt); none on arm, where gcc has no _Float16 and no
+# conversion to __bf16 by default ("not supported on this target")
+LIBGCC_HF_riscv64 := extendhfsf2 extendhfdf2 extendhftf2 extendbfsf2 trunctfhf2 truncdfhf2 truncsfhf2 trunctfbf2 \
+	truncdfbf2 truncsfbf2 trunchfbf2 truncbfhf2 fixhfsi fixhfdi fixunshfsi fixunshfdi floatsihf floatdihf floatunsihf \
+	floatundihf floatsibf floatdibf floatunsibf floatundibf fixhfti fixunshfti floattihf floatuntihf floattibf floatuntibf
+LIBGCC_HF_x86_64 := extendhfsf2 extendhfdf2 extendhftf2 extendhfxf2 extendbfsf2 trunctfhf2 truncxfhf2 truncdfhf2 \
+	truncsfhf2 trunctfbf2 truncxfbf2 truncdfbf2 truncsfbf2 trunchfbf2 fixhfti fixunshfti floattihf floatuntihf floattibf \
+	floatuntibf eqhf2
+LIBGCC_HF_aarch64 := extendhftf2 extendbfsf2 trunctfhf2 trunctfbf2 truncdfbf2 truncsfbf2 trunchfbf2 fixhfti fixunshfti \
+	floattihf floatuntihf floatdibf floatundibf floattibf floatuntibf
+LIBGCC_HF := $(if $(filter $(LIBGCC_TARGETS),$(GTARGET)),$(LIBGCC_HF_$(GTARGET)))
+ROOTS_hf := $(LIBGCC_HF:%=__%)
+# (and on aarch64 libgcc's sfp-exceptions, __sfp_handle_exceptions, which
+# soft-fp's conversions there call and glibc's units define not: on x86_64
+# glibc has it, riscv64's soft-fp raises its flags inline)
+LIBGCC_HFEXC_aarch64 := sfp-exceptions
 # and libgcc's complex multiply and divide (_mulsc3 ... _divtc3, each of the
 # target's floating types), which csema calls for C's complex * and / as gcc
 # does (__muldc3 ...): roots of their own (CXROOTS), no glibc code calls them
@@ -1815,7 +1880,7 @@ LIBGCC_CX_x86_64 := _mulsc3 _muldc3 _mulxc3 _multc3 _divsc3 _divdc3 _divxc3 _div
 LIBGCC_CX_arm := _mulsc3 _muldc3 _divsc3 _divdc3
 LIBGCC_CX := $(LIBGCC_CX_$(GTARGET))
 CXROOTS = $(patsubst _%,__%,$(LIBGCC_CX))
-LIBGCC_glibc := $(if $(filter $(LIBGCC_TARGETS),$(GTARGET)),$(LIBGCC_EH) $(LIBGCC_CX))
+LIBGCC_glibc := $(if $(filter $(LIBGCC_TARGETS),$(GTARGET)),$(LIBGCC_EH) $(LIBGCC_HF) $(LIBGCC_HFEXC_$(GTARGET)) $(LIBGCC_CX))
 WEAKS_glibc := $(WEAKS_stdio) $(WEAKS_start) $(UNWIND_glibc) $(WEAKS_unwind_$(GTARGET))
 # (glibc's asm that s2ff takes: all of it; but on riscv64, crtn is the end
 # of crti's _init and _fini, s2ff --then, as in a milestone)
@@ -1825,12 +1890,11 @@ $(FF)/glibc.roots: $(call csdeps,$(ALL_C)) $(GLIBC_ASM:%=$(I)/%.dump) $(GLIBC_TH
 	mkdir -p $(FF)
 	{ for o in $(ALL_C); do $(XPRE)nm --defined-only -g $(OBJ)/$$o.o | awk 'NF == 3 { print $$3 }'; done; \
 	  for a in $(GLIBC_ASM); do $(XPRE)objdump -t $(I)/$$a.ref.o | awk '/\*UND\*/ { print $$NF }'; done; \
-	  for r in $(if $(filter arm,$(GTARGET)),,$(ROOTS_ldouble)) $(if $(LIBGCC_glibc),_Unwind_Resume __gcc_personality_v0 $(CXROOTS)); do echo $$r; done; } | sort -u > $@
-
+	  for r in $(if $(filter arm,$(GTARGET)),,$(ROOTS_ldouble)) $(ROOTS_hf) $(if $(LIBGCC_glibc),_Unwind_Resume __gcc_personality_v0 $(CXROOTS)); do echo $$r; done; } | sort -u > $@
 	for o in $(filter $(ALL_CRT),$(ALL_C)) $(filter-out $(ALL_CRT),$(ALL_C)); do echo "$(I)/$$o.json=$(I)/$$o.i"; done > $(FF)/glibc.units
 	for o in $(LIBGCC_glibc); do echo "$(I)/libgcc/$$o.json=$(I)/libgcc/$$o.i"; done >> $(FF)/glibc.units
 
-$(FF)/glibc.ff: $(FF)/glibc.roots $(CSEMA) $(CSVIEW) $(GLIBC_ASM:%=$(I)/%$(SSRC)) builtins.ff.txt $(X87B) stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) license.ff.txt license-libgcc.ff.txt $(S2FFDEPS) | $(FFTEXTT)
+$(FF)/glibc.ff: $(FF)/glibc.roots $(CSEMA) $(CSVIEW) $(GLIBC_ASM:%=$(I)/%$(SSRC)) builtins.ff.txt $(X87B) $(ARMB) stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) license.ff.txt license-libgcc.ff.txt $(S2FFDEPS) | $(FFTEXTT)
 	cp $(if $(LIBGCC_glibc),license-libgcc.ff.txt,license.ff.txt) $(FF)/glibc.ff.txt
 	$(file >$(FF)/glibc.csunits,$(foreach o,$(filter $(ALL_CRT),$(ALL_C)) $(filter-out $(ALL_CRT),$(ALL_C)) $(LIBGCC_glibc:%=libgcc/%),$(call csread,$(o))$(nl)))
 	$(SLOT) $(call csmem,glibc) -t 3600 $(call cstrans,glibc) -k -K $(FF)/glibc.statics $(foreach z,$(ZEROS_glibc),-Z $(z)) $(foreach w,$(WEAKS_glibc),-W $(w)) \
@@ -1964,7 +2028,7 @@ $(FF)/libgcc.roots $(FF)/libgcc.units &: $(FF)/libgcc.lists $(LIBGCC_C:%=$(LI)/%
 	for o in $(LIBGCC_C); do $(XPRE)nm --defined-only -g $(LOBJ)/$$o.o | awk 'NF == 3 { print $$3 }'; done | sort -u > $(FF)/libgcc.roots
 	for o in $(LIBGCC_C); do echo "$(LI)/$$o.json=$(LI)/$$o.i"; done > $(FF)/libgcc.units
 
-$(FF)/libgcc.ff: $(FF)/libgcc.roots $(FF)/libgcc.units $(CSEMA) $(CSVIEW) builtins.ff.txt $(X87B) stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) ../libgcc/license.ff.txt $(S2FFDEPS) | $(FFTEXTT)
+$(FF)/libgcc.ff: $(FF)/libgcc.roots $(FF)/libgcc.units $(CSEMA) $(CSVIEW) builtins.ff.txt $(X87B) $(ARMB) stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) ../libgcc/license.ff.txt $(S2FFDEPS) | $(FFTEXTT)
 	cp ../libgcc/license.ff.txt $(FF)/libgcc.ff.txt
 	$(file >$(FF)/libgcc.csunits,$(foreach o,$(LIBGCC_C),$(LI)/$(o).i$(nl)))
 	$(RUN) $(call csmem,libgcc) -t 900 $(call cstrans,libgcc) -k -p gcc @$(FF)/libgcc.csunits -- @$(FF)/libgcc.roots \
@@ -2231,7 +2295,7 @@ tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk)
 # A program of one or more units (ALLPROG_<name>: progs/<unit>.c), built as
 # glibc's tests' programs are, csema -l of its units against FF/glibc and
 # ttpc, and by gcc against libc.a; both must print what progs/<name>.expect
-# says (its first line: exit N). Needs all of glibc in ff (make
+# (or progs/<name>.<target>.expect: arm's ovf) says (its first line: exit N). Needs all of glibc in ff (make
 # FF/glibc/index.ff), so targets of their own, not ports-check steps:
 #   locale  setlocale (LC_ALL, "C.UTF-8"), MB_CUR_MAX and the multibyte
 #           conversions in it; run with LOCPATH a folder of C.utf8, made from
@@ -2239,9 +2303,33 @@ tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk)
 #           (LOCALEDEF, nix develop's)
 #   enums   two units with a function's own enum constant of one name and
 #           two values (vfprintf-internal.c's buf_length, 256 and 64)
+#   tagenum a struct's tag that is an enum constant's name too (gnulib's
+#           exclude.c's exclude_pattern, grep)
+#   nss     getpwnam, getpwuid, getgrgid of root (this machine's /etc/passwd
+#           and /etc/group): nss's tables of names and per_database_defaults
+#   typename  a variable named type under sizeof (coreutils' stat.c)
+#   ovf     the overflow builtins of gnulib's ckd_add, ckd_sub, ckd_mul in
+#           findutils, grep, coreutils, at the edges of their types
+#   extown  a program's external global and function, named as a static of
+#           glibc's (state, pop), defined in one unit and used in another
+#   typefn  a program's function named as a type of glibc's (yyalloc)
+#   fnptr   a global pointer to a function, only called through, in another unit
+#   charenum  a local char set from an enum constant (gnulib's modechange.c)
+#   chararr a local byte array whose items are variables (grep's eolbytes)
+#   ifuncjmp  glibc's asm branches to an ifunc (aarch64 rawmemchr's bl __strlen,
+#           x86_64 __memcpy_chk's jmp memcpy): through a stub (s2ff --plt)
+#   gencond _Generic of a conditional (gnulib's string.h strchr, time_rz.c)
+#   gsizeof a global whose first item is a sizeof (gnulib's quotearg.c slotvec0)
+#   structlit  a struct set from a compound literal (gnulib's parse-datetime.y)
+#   condchain  a table of items each a chain of 64 conditionals (gnulib's base64.c)
+#   statkind  two units' statics of one name, a function and a global (coreutils)
+#   enumown two units' named enums of one tag, other constants (coreutils' ls.c, copy.h)
+#   structitem  a local struct's field set from a struct variable (coreutils' timeout.c)
+#   structcall  a local array of structs set from calls that return them (coreutils' cp, touch)
+#   localtag  a struct's tag that another unit has as a local's name (coreutils' hash_entry)
+#   ptrsum  a global's item, an address plus or minus numbers (coreutils cat.c's line_buf + 20 - 8)
 #   statics two units each with a writable static of one name and text (a
 #           counter each, glibc's locks) and a const one, which may be shared
-#
 #   anonrec one macro that makes anonymous records of other fields on one
 #           line (tst-strtod4.c's TEST_STRTOD): each its own type
 #
@@ -2266,6 +2354,38 @@ tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk)
 #   insnames C names that are instruction words of a target (glibc's brk
 #           and setns, the program's add, ret, b, str ...): csema writes
 #           them name', and s2ff the asm's definitions of them so too
+#
+#   ffwords C names that are words ttpc takes by their name alone
+#           (license, a comment to ttpc: gzip's license (); frame, program,
+#           origin, elf_header, ascii, align, reserve, bss, bits, rel, with,
+#           packed, cleanup, alloca): functions of one unit, called from
+#           another, globals of a third: csema writes them name'
+#
+#   duff    Duff's device, a switch whose cases stand inside its other
+#           statements (liblzma's lzma_decode): a switch of gotos to labels
+#
+#   textcolon texts ending in a colon, a char array's (coreutils expand's
+#           shortopts) and in expressions: csema writes them as bytes
+#
+#   varfixed a variadic declaration of a function of fixed parameters (glibc's
+#           syscall, riscv64's of 7) called with fewer: through a pointer
+#
+#   innerenum two units' anonymous enums of a struct's field, of one name and
+#           the same constants, of other values (liblzma's stream coders):
+#           each unit's own, its constants named with it
+#
+#   extmember an external of one name in two archive members of one text
+#           (coreutils' expand-common.c twice: exit_status, a name glibc's tree
+#           has too): the first member's, as the linker takes it
+#
+#   fnptrptr a call through a pointer to a function's pointer, (*pp) (...)
+#           (gnulib's exclude.c call_addfn): the pointer loaded first
+#
+#   fnparen a function's address in parentheses in a global's item (make's
+#           FT_ENTRY): the function's address
+#
+#   tentdef a static const struct declared before its definition (tar's
+#           sparse.c optabs): the definition's value
 #
 #   agginit a struct's, union's or complex local's value written as a lone :
 #           or several items, (x), ?:, ({ ... }), (a, b): assigned after its
@@ -2298,8 +2418,8 @@ tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk)
 #           glibc's __sprintf_chk, __builtin_object_size where csema sees the
 #           object (libio's tst-sprintf-chk-ub)
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check statics-check anonrec-check x87math-check sincosf-check cxops-check fltinc-check insnames-check agginit-check weakref-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check
-ALLPROGS := locale enums statics anonrec x87math sincosf cxops fltinc insnames agginit weakref asmlabel ifuncglob regnames structval fortify
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify
 ALLPROG_regnames := regnames
 ALLPROG_ifuncglob := ifuncglob
 ALLPROG_asmlabel := asmlabel-a asmlabel-b
@@ -2307,6 +2427,17 @@ ALLPROG_agginit := agginit
 ALLPROGLIBS_agginit = $(OBJ)/math/libm.a
 ALLPROG_cxops := cxops
 ALLPROG_insnames := insnames
+ALLPROG_ffwords := ffwords-a ffwords-b ffwords-c
+ALLPROG_duff := duff
+ALLPROG_textcolon := textcolon
+ALLPROG_varfixed := varfixed
+ALLPROG_innerenum := innerenum-a innerenum-b innerenum-c
+ALLPROG_extmember := extmember
+ALLPROGAR_extmember := extmember-b extmember-c
+ALLPROG_fnptrptr := fnptrptr
+ALLPROG_fnparen := fnparen
+ALLPROG_tentdef := tentdef
+ALLPROG_ptrsum := ptrsum
 ALLPROG_fltinc := fltinc
 ALLPROG_weakref := weakref
 ALLPROG_structval := structval
@@ -2315,30 +2446,53 @@ ALLPROG_x87math := x87math
 ALLPROGLIBS_x87math = $(OBJ)/math/libm.a
 ALLPROG_sincosf := sincosf
 ALLPROGLIBS_sincosf = $(OBJ)/math/libm.a
-ALLPROG_locale := locale
-ALLPROG_enums := enums-a enums-b
+ALLPROG_localtag := localtag-a localtag-b
+ALLPROG_structitem := structitem
+ALLPROG_structcall := structcall
 ALLPROG_statics := statics-a statics-b
 ALLPROG_anonrec := anonrec
+ALLPROG_enumown := enumown-a enumown-b
+ALLPROG_statkind := statkind-a statkind-b
+ALLPROG_condchain := condchain
+ALLPROG_gsizeof := gsizeof
+ALLPROG_structlit := structlit
+ALLPROG_gencond := gencond
+ALLPROG_charenum := charenum
+ALLPROG_chararr := chararr
+ALLPROG_ifuncjmp := ifuncjmp
+ALLPROG_fnptr := fnptr-a fnptr-b
+ALLPROG_typefn := typefn
+ALLPROG_extown := extown-a extown-b
+ALLPROG_ovf := ovf
+ALLPROG_typename := typename
+ALLPROG_nss := nss
+ALLPROG_locale := locale
+ALLPROG_enums := enums-a enums-b
+ALLPROG_tagenum := tagenum
 ALLPROGENV_locale = LOCPATH=$(BUILD)/locales
 ALLPROGDEPS_locale = $(BUILD)/locales/C.utf8/LC_CTYPE
 LOCALEDEF ?= $(error LOCALEDEF is not set: run this in `nix develop`)
 $(BUILD)/locales/C.utf8/LC_CTYPE:
 	mkdir -p $(BUILD)/locales
 	I18NPATH=$(GLIBC_SRC)/localedata $(LOCALEDEF) -c --no-archive -i C -f UTF-8 $(BUILD)/locales/C.utf8 || test -e $@
+# (ALLPROGAR_<name>: units more, each an archive's member, in that order, as a
+# program's archives: csema takes them as far as the roots reach, gcc's link
+# the first that defines a name)
 define allprog
-$$(FF)/$(1)-all.ff: $$(ALLPROG_$(1):%=$$(FF)/%-prog.i) $$(FF)/glibc/index.ff $$(CSEMA) $$(CSVIEW) | $$(FFTEXTT)
+$$(FF)/$(1)-all.ff: $$(ALLPROG_$(1):%=$$(FF)/%-prog.i) $$(ALLPROGAR_$(1):%=$$(FF)/%-prog.i) $$(FF)/glibc/index.ff $$(CSEMA) $$(CSVIEW) | $$(FFTEXTT)
 	$$(RUN) -v 9000000 -t 300 $$(CPRUN) $$(CSEMA) -l $$(CSFLAGS) -P glibc -I $$(FF)/glibc/index.ff -J $$(FF)/glibc.statics $$(if $$(GLIBC_START),,-T) \
-	    $$(foreach u,$$(ALLPROG_$(1)),-O $$(FF)/$$(u)-prog.i) -- main > $$(FF)/$(1)-all.ff.txt
+	    $$(foreach u,$$(ALLPROG_$(1)),-O $$(FF)/$$(u)-prog.i) $$(foreach u,$$(ALLPROGAR_$(1)),$$(FF)/$$(u)-prog.i) -- main > $$(FF)/$(1)-all.ff.txt
 	$$(FFTEXT) ff $$(FF)/$(1)-all.ff.txt > $$@
 $$(FF)/$(1)-all: $$(FF)/$(1)-all.ff $$(FF)/glibc/index.ff $$(TTPC) $$(SHARED)
 	$$(RUN) -t 900 $$(TTPC_RUN) $$(TTPCFLAGS_tests) $$(SHARED) $$< $$@ > $$@.lst
-$$(FF)/$(1)-all.ref: $$(ALLPROG_$(1):%=progs/%.c) $$(OBJ)/libc.a
+$$(FF)/$(1)-all.ref: $$(ALLPROG_$(1):%=progs/%.c) $$(ALLPROGAR_$(1):%=progs/%.c) $$(OBJ)/libc.a
 	mkdir -p $$(FF)
-	for u in $$(ALLPROG_$(1)); do $$(RUN) -t 120 $$(GLIBC_CC) -O2 -fno-builtin $$(PROGFLAGS) -c progs/$$$$u.c -o $$(FF)/$$$$u.ref.o || exit 1; done
+	for u in $$(ALLPROG_$(1)) $$(ALLPROGAR_$(1)); do $$(RUN) -t 120 $$(GLIBC_CC) -O2 -fno-builtin $$(PROGFLAGS) -c progs/$$$$u.c -o $$(FF)/$$$$u.ref.o || exit 1; done
+	for u in $$(ALLPROGAR_$(1)); do $$(XPRE)ar rc $$(FF)/$$$$u.ref.a $$(FF)/$$$$u.ref.o || exit 1; done
 	$$(RUN) -t 120 $$(GLIBC_CC) -static -nostdlib -o $$@ $$(OBJ)/csu/crt1.o $$(OBJ)/csu/crti.o $$(CRTBEGIN) \
-	    $$(ALLPROG_$(1):%=$$(FF)/%.ref.o) -Wl,--start-group $$(OBJ)/libc.a $$(ALLPROGLIBS_$(1)) -lgcc -lgcc_eh -Wl,--end-group $$(CRTEND) $$(OBJ)/csu/crtn.o
-$(1)-check: $$(FF)/$(1)-all.ref $$(FF)/$(1)-all progs/$(1).expect $$(ALLPROGDEPS_$(1))
-	@want=$$$$(head -n 1 progs/$(1).expect | cut -d" " -f2); tail -n +2 progs/$(1).expect > $$(FF)/$(1)-all.want; \
+	    $$(ALLPROG_$(1):%=$$(FF)/%.ref.o) $$(ALLPROGAR_$(1):%=$$(FF)/%.ref.a) -Wl,--start-group $$(OBJ)/libc.a $$(ALLPROGLIBS_$(1)) -lgcc -lgcc_eh -Wl,--end-group $$(CRTEND) $$(OBJ)/csu/crtn.o
+$(1)-check: $$(FF)/$(1)-all.ref $$(FF)/$(1)-all $$(call expect,$(1)) $$(ALLPROGDEPS_$(1))
+	@want=$$$$(head -n 1 $$(call expect,$(1)) | cut -d" " -f2); tail -n +2 $$(call expect,$(1)) > $$(FF)/$(1)-all.want; \
 	for b in $(1)-all.ref $(1)-all; do \
 	    s=0; $$(ALLPROGENV_$(1)) $$(RUN) -t 60 qemu-$$(GTARGET) $$(FF)/$$$$b > $$(FF)/$$$$b.out || s=$$$$?; \
 	    test $$$$s -eq $$$$want || { echo "$(1)-check: $$$$b: exit status $$$$s, not $$$$want"; exit 1; }; \

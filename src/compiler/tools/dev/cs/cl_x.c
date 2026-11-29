@@ -520,6 +520,9 @@ static struct cl_list *cl_pieces (unsigned char *p, long n, int array)
     if (!cl_utf8_ok (p + i, m)) return 0;
     s = cl_copy (p + i, m);
     if (array && cl_reads_number (s)) return 0;
+    /* (a piece ending in a colon is read as a definition, name:, not as text: coreutils expand.c's
+       shortopts "it:0::1::...9::", an empty array, expand -i an invalid option) */
+    if (m && s[m - 1] == ':') return 0;
     cl_push (l, cl_n (s));
     i += m;
   }
@@ -579,11 +582,14 @@ static void cl_string_bytes (unsigned char *p, long n, struct cl_list *o)
 {
   struct cl_list *pc = 0;
   char *s = cl_copy (p, n);
-  int hasnul = 0;
+  int hasnul = 0, tyname;
   long i = 0;
   while (i < n) { if (p[i] == 0) hasnul = 1; i++; }
   if (!hasnul && n <= 255) pc = cl_pieces (p, n, 0);
-  if (!hasnul && n <= 255 && !cl_isop (s) && !cl_eq (s, "?") && !cl_eq (s, ":") && !cl_eq (s, ".") && !cl_eq (s, "...") && !cl_eq (s, "?\n") && !cl_eq (s, ":\n") && !cl_eq (s, ".\n") && !cl_eq (s, "...\n") && !cl_val (&C->reserved, s) && (n == 0 || pc)) {
+  /* (in a program, not a type's name either, the tree's or the program's: ttpc took coreutils env.c's "BLOCK", a
+     struct of ptx.c's, for a compound literal of it with no items, cannot compile: (no name)) */
+  tyname = C->treedefs.count && (cl_val (&C->treetypes, s) || cl_val (&C->typedefs, s));
+  if (!hasnul && n <= 255 && !cl_isop (s) && !cl_eq (s, "?") && !cl_eq (s, ":") && !cl_eq (s, ".") && !cl_eq (s, "...") && !cl_eq (s, "?\n") && !cl_eq (s, ":\n") && !cl_eq (s, ".\n") && !cl_eq (s, "...\n") && !cl_val (&C->reserved, s) && !tyname && (n == 0 || pc)) {
     struct node *a = cl_n ("address");
     nd_add (a, cl_n ("char"));
     if (n == 0) nd_add (a, cl_n (""));
@@ -843,18 +849,18 @@ static int cl_builtin_listed (char *name)
 }
 static int cl_ovf_ok (char *name, char *sig)
 {
-  static char *addv[] = { "u64 u64 u64", "i128 i128 i128", "u32 u32 u32", "u32 u32 u64", "u32 u64 u64", "u64 int u32", "u64 u64 int", "int int int", "long int long", "long long long", "u64 u32 u64", "u64 int u64", "long int int", "long u64 long", 0 };
-  static char *mulv[] = { "u64 u64 u64", "u32 u64 u64", "u64 int u32", "int int int", "long long long", "long int long", 0 };
-  static char *subv[] = { "long long long", "int long int", "long int long", "i128 i128 i128", "int i128 i128", "int int int", "int long long", "u64 u64 u64", 0 };
+  static char *addv[] = { "u64 u64 u64", "i128 i128 i128", "u32 u32 u32", "u32 u32 u64", "u32 u64 u64", "u64 int u32", "u64 u64 int", "int int int", "long int long", "long long long", "u64 u32 u64", "u64 int u64", "long int int", "long u64 long", "int int long", "int long int", "int long long", "u64 int long", "u64 int u8", "u64 long u64", 0 };
+  static char *mulv[] = { "u64 u64 u64", "u32 u64 u64", "u64 int u32", "int int int", "long long long", "long int long", "u64 int u64", "u64 u64 long", "int int long", "u64 long long", 0 };
+  static char *subv[] = { "long long long", "int long int", "long int long", "i128 i128 i128", "int i128 i128", "int int int", "int long long", "u64 u64 u64", "long int int", "long long int", 0 };
   long i = 0;
   char **a = addv;
   if (cl_eq (name, "__builtin_mul_overflow")) a = mulv;
   else if (cl_eq (name, "__builtin_sub_overflow")) a = subv;
   while (a[i]) { if (cl_eq (sig, a[i])) return 1; i++; }
   if (C->target == 3) {
-    if (cl_eq (name, "__builtin_mul_overflow") && (cl_eq (sig, "u32 u32 u32") || cl_eq (sig, "u32 int u32") || cl_eq (sig, "i64 int i64"))) return 1;
-    if (cl_eq (name, "__builtin_add_overflow") && (cl_eq (sig, "u32 int u32") || cl_eq (sig, "int u32 int") || cl_eq (sig, "u64 u32 int") || cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "i64 int long"))) return 1;
-    if (cl_eq (name, "__builtin_sub_overflow") && (cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "int i64 i64") || cl_eq (sig, "u32 u32 u32") || cl_eq (sig, "i64 i64 long"))) return 1;
+    if (cl_eq (name, "__builtin_mul_overflow") && (cl_eq (sig, "u32 u32 u32") || cl_eq (sig, "u32 int u32") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "u32 u32 int") || cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "int int i64") || cl_eq (sig, "u32 u32 u64") || cl_eq (sig, "u64 i64 i64") || cl_eq (sig, "u32 i64 i64"))) return 1;
+    if (cl_eq (name, "__builtin_add_overflow") && (cl_eq (sig, "u32 int u32") || cl_eq (sig, "int u32 int") || cl_eq (sig, "u64 u32 int") || cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "u32 int int") || cl_eq (sig, "int int i64") || cl_eq (sig, "i64 int int") || cl_eq (sig, "int i64 i64") || cl_eq (sig, "int i64 int") || cl_eq (sig, "i64 u32 i64") || cl_eq (sig, "u64 i64 u64") || cl_eq (sig, "u64 int i64") || cl_eq (sig, "i64 int long"))) return 1;
+    if (cl_eq (name, "__builtin_sub_overflow") && (cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "int i64 i64") || cl_eq (sig, "u32 u32 u32") || cl_eq (sig, "i64 i64 long") || cl_eq (sig, "int long i64") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "i64 int int") || cl_eq (sig, "int i64 int") || cl_eq (sig, "i64 i64 int"))) return 1;
   }
   return 0;
 }
@@ -1135,7 +1141,15 @@ static int cl_own_proto_differs (struct cs_decl *d, char *name, long nargs)
   struct cs_decl *x = d;
   int own = 0;
   long np;
+  /* (the tree's name: syscall' for syscall, a word of ttpc's) */
+  name = cl_ffname (name);
   if (!C->treedefs.count || !cl_val (&C->treedefs, name) || cl_has (&C->fn, name)) return 0;
+  /* (a variadic declaration of a tree's function of fixed parameters: glibc's syscall (long, ...), riscv64's
+     syscall.c of 7 longs, which xz's sandbox calls with 3 to 5: as the unit declared it, through a pointer) */
+  {
+    struct cs_ty *f = cs_canon (d->t);
+    if (f->k == TY_FUNC && f->var) { np = cl_tree_nparams (name); if (np >= 0 && np != nargs) return 1; }
+  }
   while (x) {
     if (!x->hasbody && !x->local) {
       char *f;
@@ -1410,14 +1424,25 @@ static long long cl_objsize (struct cs_ex *e)
     return z ? z : -1;
   }
 }
+/* (a function's type, or a pointer to one) */
+static int cl_fn_or_fnptr (struct cs_ty *t)
+{
+  struct cs_ty *c;
+  if (!t) return 1;
+  c = cs_canon (t);
+  if (c->k == TY_FUNC) return 1;
+  return c->k == TY_PTR && c->to && cs_canon (c->to)->k == TY_FUNC;
+}
 static void cl_call (struct cs_ex *n, struct cl_list *o)
 {
   struct cs_ex *callee = cl_k (n, 0), *c = cl_strip (callee);
   long na = n->nk - 1;
   char *name;
   /* ((*f) (...) calls what f points at; a _Generic's call is of the association it selected) */
+  /* (only where f is a function's pointer or a function: (*addfnptr) (...) of a pointer to a function's pointer,
+     gnulib's exclude.c call_addfn, loads the pointer first: du --exclude-from was a SIGSEGV) */
   for (;;) {
-    while (c->k == E_PAREN || (c->k == E_UN && cl_name_is (c, "*"))) c = cl_strip (cl_k (c, 0));
+    while (c->k == E_PAREN || (c->k == E_UN && cl_name_is (c, "*") && cl_fn_or_fnptr (cl_k (c, 0)->t))) c = cl_strip (cl_k (c, 0));
     if (c->k != E_GENERIC) break;
     c = cl_strip (cl_k (c, c->val + 1));
   }
@@ -1428,7 +1453,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     cl_append (o, p);
     return;
   }
-  if (c->k == E_CAST || c->k == E_COND || c->k == E_CALL || c->k == E_BIN) {
+  if (c->k == E_CAST || c->k == E_COND || c->k == E_CALL || c->k == E_BIN || c->k == E_UN) {
     struct cl_list *p = cl_ex (c);
     struct node *h = cl_one (p);
     nd_add (h, cl_n ("."));
@@ -1454,6 +1479,13 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     nd_add (h, cl_n ("."));
     cl_add_all (h, cl_args (n, 1));
     cl_push (o, h);
+    return;
+  }
+  /* (__builtin_assume_aligned (p, align [, misalign]): p, as a void * (liblzma's aligned_read32ne) */
+  if (cl_eq (name, "__builtin_assume_aligned")) {
+    struct cl_list *v = cl_l ();
+    cl_itemx (cl_k (n, 1), v);
+    cl_push (o, cl_cast_node (cl_ct (n->t), v));
     return;
   }
   if (cl_eq (name, "__builtin_expect")) {
@@ -2320,7 +2352,18 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
     struct cs_ex *s = cl_strip (cl_k (n, 0));
     if (s->k == E_MEM || s->k == E_IDX) { cl_push (o, cl_nl ("address", cl_ex (cl_k (n, 0)))); return; }
   }
-  if (k == E_ICE && n->op == CK_FUNCTIONTOPOINTERDECAY) { cl_push (o, cl_nl ("address", cl_ex (cl_k (n, 0)))); return; }
+  /* (of the function itself, not of its parentheses: make's FT_ENTRY's { (_func) }, a : group's address, which ttpc
+     cannot compile in a global's item) */
+  if (k == E_ICE && n->op == CK_FUNCTIONTOPOINTERDECAY) {
+    struct cs_ex *f = cl_k (n, 0);
+    int pp;
+    while (f->k == E_PAREN && f->nk) f = cl_k (f, 0);
+    pp = f->paren;
+    if (f->k == E_REF) f->paren = 0;
+    cl_push (o, cl_nl ("address", cl_ex (f)));
+    f->paren = pp;
+    return;
+  }
   /* (an extern array that no C defines, cast to an integer: its address; it may be a label of asm, and a name of asm alone is a call in ff) */
   if (k == E_CAST && n->op == CK_POINTERTOINTEGRAL) {
     struct cs_ex *i = cl_k (n, 0);
@@ -2512,6 +2555,34 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
       return;
     }
     if (!cl_prec (op)) cl_fail ("the operator", op);
+    /* (a program's global's item: a pointer plus or minus numbers, more than one or a number first, is the pointer
+       and their sum: ttpc's gval folds an address and one number after it, and stopped on coreutils cat.c's
+       line_buf + LINE_COUNTER_BUF_LEN - 8 and numfmt.c's 1 + zero_and_valid_suffixes, an address ttpc cannot work
+       out) */
+    if (C->in_global && C->treedefs.count && (cl_eq (op, "+") || cl_eq (op, "-")) && cs_kind (n->t) == TY_PTR) {
+      struct cs_ex *x = n;
+      long long off = 0, v;
+      int steps = 0, first = 0;
+      for (;;) {
+        if (x->k != E_BIN || x->nk != 2 || !(cl_name_is (x, "+") || cl_name_is (x, "-")) || cs_kind (x->t) != TY_PTR) break;
+        if (cs_kind (cl_k (x, 0)->t) == TY_PTR && cs_kind (cl_k (x, 1)->t) != TY_PTR && cs_eval (cl_k (x, 1), &v)) {
+          if (cl_name_is (x, "-")) off -= v; else off += v;
+          x = cl_strip (cl_k (x, 0));
+        } else if (cl_name_is (x, "+") && cs_kind (cl_k (x, 1)->t) == TY_PTR && cs_kind (cl_k (x, 0)->t) != TY_PTR
+                   && cs_eval (cl_k (x, 0), &v)) {
+          off += v;
+          x = cl_strip (cl_k (x, 1));
+          first = 1;
+        } else break;
+        steps++;
+      }
+      if (steps > 1 || first) {
+        cl_operand (x, cl_prec ("+"), 0, o);
+        if (off < 0) { cl_push (o, cl_n ("-")); cl_push (o, cl_num_node (-off)); }
+        else { cl_push (o, cl_n ("+")); cl_push (o, cl_num_node (off)); }
+        return;
+      }
+    }
     cl_operand (l, cl_prec (op), 0, o);
     cl_push (o, cl_n (op));
     cl_operand (r, cl_prec (op), 1, o);
@@ -2638,7 +2709,13 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
     cl_push (o, cl_n ("?"));
     cl_operand (cl_k (n, 1), 4, 0, o);
     cl_push (o, cl_n (":"));
-    cl_operand (cl_k (n, 2), 3, 1, o);
+    /* (a long chain of conditionals in a :, a node holding 255: gnulib base64.c's B64 (x), a ? : of each
+       of the 64 letters, an item of a table; a short one as it was, in a row) */
+    {
+      struct cl_list *t = cl_l ();
+      cl_operand (cl_k (n, 2), 3, 1, t);
+      if (t->n > 200) cl_push (o, cl_nl (":", t)); else cl_append (o, t);
+    }
     return;
   }
   if (k == E_STMTX) {
@@ -2705,7 +2782,11 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
   if (k == E_GENERIC) {
     struct cl_list *g = cl_l ();
     long q = 0;
-    cl_push (g, cl_atom (cl_k (n, 0)));
+    struct cs_ex *x0 = cl_k (n, 0);
+    /* (a conditional, gnulib's string.h macros' 1 ? (s) : (void *) 99: its C type, a cast to it, where ttpc
+       types a ? : by its first value's: time_rz.c's strchr of a char *, no association of char *) */
+    if (cl_strip (x0)->k == E_COND) { struct cl_list *c = cl_l (); cl_push (c, cl_cast_node (cl_ct (x0->t), cl_ex (x0))); cl_push (g, cl_nl (":", c)); }
+    else cl_push (g, cl_atom (x0));
     while (q < n->nk - 1) {
       char *w = "default:";
       long p = 1;
@@ -2722,6 +2803,20 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
   cl_fail ("the expression of kind", cl_num (k));
 }
 
+/* a byte's item of a global's array that is an enum constant: its number (glibc
+   nss's per_database_defaults): a leaf there is text to ttpc, whatever it names
+   (charitem.pl); a char's own, a local's or a global's, ttpc takes as the
+   constant (enumtext.pl: gnulib modechange.c's char flag = MODE_COPY_EXISTING,
+   charenum-check) */
+static int cl_char_enum (struct cs_ex *n, struct cl_list *o)
+{
+  struct cs_ex *x = cl_strip (n);
+  if (!(cs_kind (n->t) == TY_CHAR || cs_kind (n->t) == TY_SCHAR || cs_kind (n->t) == TY_UCHAR)) return 0;
+  while (x->k == E_PAREN || x->k == E_ICE) x = cl_strip (cl_k (x, 0));
+  if (x->k != E_REF || !x->d || x->d->k != DK_ENUMC) return 0;
+  if (x->d->uns) cl_push (o, cl_n (cl_unum ((unsigned long long) x->d->val))); else cl_push (o, cl_num_node (x->d->val));
+  return 1;
+}
 static void cl_init_item (struct cs_ex *n, struct cl_list *o);
 static void cl_init_items (struct cs_ex *l, struct cl_list *o)
 {
@@ -2764,9 +2859,18 @@ static void cl_init_item (struct cs_ex *n, struct cl_list *o)
     else cl_push (o, cl_n (":"));
     return;
   }
+  if (cl_char_enum (n, o)) return;
   {
     struct cl_list *e = cl_l ();
     cl_itemx (n, e);
+    /* a byte's item that is a leaf naming a variable (grep's char eolbytes[3]
+       = { 0, eolbyte, 0 }): in a : , since to ttpc a leaf item of a char
+       array is its text, whatever it names; a number stays a leaf */
+    if (e->n == 1 && cl_leaf (e->v[0]) && !cl_reads_number (cl_txt (e->v[0]))
+        && (cs_kind (n->t) == TY_CHAR || cs_kind (n->t) == TY_SCHAR || cs_kind (n->t) == TY_UCHAR || cs_kind (n->t) == TY_BOOL)) {
+      cl_push (o, cl_nl (":", e));
+      return;
+    }
     cl_push (o, cl_one (e));
   }
 }
@@ -2910,7 +3014,9 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
     cl_push (i, h);
   }
   /* (a global's item that is sizeof or alignof of a type goes in a :: ttpc takes a page item whose
-     items have children other than a :'s, a cast's type ... for a function: _thread_db_sizeof_pthread) */
+     items have children other than a :'s, a cast's type ... for a function: _thread_db_sizeof_pthread;
+     a struct's first item too, gnulib quotearg.c's slotvec0 = { sizeof slot0, slot0 }: findutils
+     quoted names into its code; tests globsize-check, gsizeof-check) */
   if (global) {
     long k = 0;
     while (k < i->n) {
@@ -3037,6 +3143,97 @@ static void cl_effect (struct cs_ex *n, struct cl_list *o)
   cl_itemx (n, o);
 }
 static void cl_labelled (struct cs_st *n, struct cl_list *o);
+/* (a switch whose cases stand inside its other statements, Duff's device: liblzma's lzma_decode,
+   switch (coder->sequence) while (true) { ... case SEQ_IS_MATCH: ... }: a switch of gotos, each case
+   to a label where the case stands, the default (or past the switch) its own; the statements as they
+   are, each case a label, a break of the switch itself (not of a loop or a switch inside it) a goto
+   past it) */
+static struct cl_map *cl_duff_lab;
+static char *cl_duff_end;
+static int cl_duff_depth;
+static long cl_duff_count;
+static void cl_duff_find (struct cs_st *s, struct cl_list *cases)
+{
+  long i = 0;
+  if (!s) return;
+  if (s->k == S_SWITCH) return;
+  if (s->k == S_CASE || s->k == S_DEFAULT) { cl_push (cases, (struct node *) s); cl_duff_find (s->a, cases); return; }
+  if (s->k == S_BLOCK) { while (i < s->nk) { cl_duff_find (s->kid[i], cases); i++; } return; }
+  if (s->k == S_IF) { cl_duff_find (s->a, cases); cl_duff_find (s->b, cases); return; }
+  if (s->k == S_WHILE || s->k == S_DO || s->k == S_LABEL) { cl_duff_find (s->a, cases); return; }
+  if (s->k == S_FOR) { cl_duff_find (s->b, cases); return; }
+}
+static char *cl_st_key (struct cs_st *s) { return cl_num ((long) s); }
+/* whether a switch's body is not C's plain one: a case inside another statement, or a statement
+   before the first case that is more than a declaration without a value */
+static int cl_duff_is (struct cs_st *b)
+{
+  struct cl_list *cases = cl_l ();
+  struct cl_map top;
+  long i = 0, count = 1, seen = 0;
+  struct cs_st **v = &b;
+  top.tab = 0; top.count = 0;
+  if (b->k == S_BLOCK) { v = b->kid; count = b->nk; }
+  while (i < count) {
+    struct cs_st *s = v[i];
+    if (s->k == S_CASE || s->k == S_DEFAULT) {
+      seen = 1;
+      while (s && (s->k == S_CASE || s->k == S_DEFAULT)) { cl_set (&top, cl_st_key (s)); s = s->a; }
+    } else if (!seen) {
+      struct cs_dl *d = s->dl;
+      if (s->k != S_DECL) return 1;
+      while (d) { if (d->d && d->d->init) return 1; d = d->nxt; }
+    }
+    i++;
+  }
+  cl_duff_find (b, cases);
+  i = 0;
+  while (i < cases->n) { if (!cl_val (&top, cl_st_key ((struct cs_st *) cases->v[i]))) return 1; i++; }
+  return 0;
+}
+static void cl_duff (struct cs_st *n, struct cl_list *o)
+{
+  struct cl_list *x = cl_l (), *cases = cl_l ();
+  struct cl_map *lab = alloc (sizeof (struct cl_map)), *plab = cl_duff_lab;
+  char *pend = cl_duff_end, *end, *base;
+  int pdepth = cl_duff_depth, hasdef = 0;
+  long i = 0;
+  lab->tab = 0; lab->count = 0;
+  cl_duff_count++;
+  base = cl_cat ("switch ", cl_num (cl_duff_count));
+  end = cl_label_name ((unsigned char *) cl_cat (base, " end"), cstrlen (base) + 4);
+  cl_duff_find (n->a, cases);
+  cl_itemx (cl_p (n->e), x);
+  while (i < cases->n) {
+    struct cs_st *c = (struct cs_st *) cases->v[i];
+    char *nm = cl_cat3 (base, " case ", cl_num (i));
+    char *l = cl_label_name ((unsigned char *) nm, cstrlen (nm));
+    struct node *h;
+    cl_put (lab, cl_st_key (c), l);
+    if (c->k != S_CASE) { h = cl_n ("default"); hasdef = 1; }
+    else {
+      struct cl_list *y = cl_l ();
+      cl_itemx (cl_p (c->e), y);
+      if (c->e2) { cl_push (y, cl_n ("...")); cl_itemx (cl_p (c->e2), y); }
+      h = cl_nl ("case", y);
+    }
+    nd_add (h, cl_n1 ("goto", cl_n (l)));
+    cl_push (x, h);
+    i++;
+  }
+  if (!hasdef) { struct node *h = cl_n ("default"); nd_add (h, cl_n1 ("goto", cl_n (end))); cl_push (x, h); }
+  cl_push (o, cl_nl ("switch", x));
+  cl_duff_lab = lab;
+  cl_duff_end = end;
+  cl_duff_depth = 0;
+  /* (a block of statements in a group of its own, its declarations its own) */
+  if (n->a->k == S_BLOCK) { struct cl_list *y = cl_l (); cl_body (n->a, y); cl_push (o, cl_nl (":", y)); }
+  else cl_lstmt (n->a, o);
+  cl_duff_lab = plab;
+  cl_duff_end = pend;
+  cl_duff_depth = pdepth;
+  cl_push (o, cl_n (cl_cat (end, ":")));
+}
 static void cl_cases (struct cs_st *b, struct cl_list *o)
 {
   struct cl_list *ou = cl_l ();
@@ -3180,7 +3377,16 @@ static void cl_clause_expr (struct cs_ex *e, int eff, struct cl_list *o)
   e = cl_p (e);
   if (eff) cl_effect (e, o); else cl_testx (e, o);
 }
+static void cl_stmt1 (struct cs_st *n, struct cl_list *o);
+/* (a loop's or a switch's statements: a break there is its own, not a Duff switch's around it) */
 static void cl_stmt (struct cs_st *n, struct cl_list *o)
+{
+  int loop = n->k == S_WHILE || n->k == S_DO || n->k == S_FOR || n->k == S_SWITCH;
+  if (loop) cl_duff_depth++;
+  cl_stmt1 (n, o);
+  if (loop) cl_duff_depth--;
+}
+static void cl_stmt1 (struct cs_st *n, struct cl_list *o)
 {
   switch (n->k) {
   case S_BLOCK: {
@@ -3242,12 +3448,23 @@ static void cl_stmt (struct cs_st *n, struct cl_list *o)
   }
   case S_SWITCH: {
     struct cl_list *x = cl_l ();
+    if (cl_duff_is (n->a)) { cl_duff (n, o); return; }
     cl_itemx (cl_p (n->e), x);
     cl_cases (n->a, x);
     cl_push (o, cl_nl ("switch", x));
     return;
   }
-  case S_CASE: case S_DEFAULT: cl_labelled (n, o); return;
+  case S_CASE: case S_DEFAULT: {
+    char *l = cl_duff_lab ? cl_get (cl_duff_lab, cl_st_key (n)) : 0;
+    if (l) {
+      struct cl_list *x = cl_l ();
+      if (n->a) cl_stmt (n->a, x);
+      cl_push (o, cl_nl (cl_cat (l, ":"), x));
+      return;
+    }
+    cl_labelled (n, o);
+    return;
+  }
   case S_LABEL: {
     char *l = cl_cat (cl_label_of (n->name, n->nlen, n->lk), ":");
     if (n->a && n->a->k == S_DECL) { cl_push (o, cl_n (l)); cl_stmt (n->a, o); return; }
@@ -3268,7 +3485,10 @@ static void cl_stmt (struct cs_st *n, struct cl_list *o)
   }
   case S_GOTO: cl_push (o, cl_n1 ("goto", cl_n (cl_label_of (n->name, n->nlen, n->lk)))); return;
   case S_IGOTO: cl_push (o, cl_n1 ("goto", cl_nl ("content", cl_ex (cl_p (n->e))))); return;
-  case S_BREAK: cl_push (o, cl_n ("break")); return;
+  case S_BREAK:
+    if (cl_duff_end && !cl_duff_depth) { cl_push (o, cl_n1 ("goto", cl_n (cl_duff_end))); return; }
+    cl_push (o, cl_n ("break"));
+    return;
   case S_CONTINUE: cl_push (o, cl_n ("continue")); return;
   case S_NULL: return;
   case S_EXPR: cl_effect (cl_p (n->e), o); return;
