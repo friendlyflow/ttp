@@ -560,6 +560,34 @@ check-O:
 	$(MAKE) --no-print-directory P=$(BUILD)/progs-O TTPCFLAGS=-O ctest $(TARGETS:%=ctest-%)
 .PHONY: check-O
 
+# -O's check of L (gen/patches/optlcheck.pl): optimm.pl's primitives of a
+# constant leave L other than it was, so nothing may read L after them
+# before it sets L. LCK/ttpc is ttpc.ff with the check (a copy, patched):
+# every C program of check-O built by it with -O, on riscv64 and each
+# target, must give stage2 -O's bytes, and none may stop with its message;
+# progs/cOlcheck.ff, which reads t0 (L) after x + 5, must stop it.
+LCK := $(BUILD)/lcheck
+$(LCK)/ttpc: $(TTPC_FF) ttpc.defs.ff $(SHARED) gen/patches/optlcheck.pl gen/patchlib.pl $(BOOT)/stage2
+	@mkdir -p $(LCK)
+	perl gen/fftext.pl txt $(TTPC_FF) > $(LCK)/ttpc.ff.txt
+	PATCHLIB=$(CURDIR)/gen/patchlib.pl perl gen/patches/optlcheck.pl $(LCK)/ttpc.ff.txt
+	perl gen/fftext.pl ff $(LCK)/ttpc.ff.txt > $(LCK)/ttpc.ff
+	$(QEMU) $(BOOT)/stage2 $(J) --target riscv64 $(SHARED) ttpc.defs.ff $(LCK)/ttpc.ff $@ > $@.lst
+	chmod +x $@
+check-Ol: $(LCK)/ttpc
+	@d=$(LCK); one() { \
+	    s1=0; $(QEMU) $(BOOT)/stage2 --target $$1 -O $(SHARED) progs/$$2.ff $$d/o.ttpc > /dev/null 2>&1 || s1=$$?; \
+	    s2=0; $(QEMU) $$d/ttpc --target $$1 -O $(SHARED) progs/$$2.ff $$d/o.lck > /dev/null 2> $$d/o.err || s2=$$?; \
+	    if grep -q "O check" $$d/o.err; then cat $$d/o.err; echo "check-Ol: $$2 on $$1: L read after a fused constant"; exit 1; fi; \
+	    test $$s1 -eq $$s2 || { echo "check-Ol: $$2 on $$1: exit $$s2, stage2's $$s1"; exit 1; }; \
+	    test $$s1 -ne 0 || cmp -s $$d/o.ttpc $$d/o.lck || { echo "check-Ol: $$2 on $$1: not stage2 -O's bytes"; exit 1; }; }; \
+	$(QEMU) $$d/ttpc --target riscv64 -O $(SHARED) progs/cOlcheck.ff $$d/o.lck > /dev/null 2> $$d/o.err && { echo "check-Ol: progs/cOlcheck.ff did not stop the check"; exit 1; }; \
+	grep -q "O check: .* in: _start" $$d/o.err || { cat $$d/o.err; echo "check-Ol: progs/cOlcheck.ff: not the check's message"; exit 1; }; \
+	for p in $(CPROGS); do one riscv64 $$p || exit 1; done; \
+	$(foreach t,$(TARGETS),for p in $(filter-out $(CSKIP_$(t)),$(CPORTABLE)) $(CONLY_$(t)); do one $(t) $$p || exit 1; done;) \
+	echo "check-Ol: every C program of check-O on riscv64 $(TARGETS): with -O no L read after a fused constant, the bytes as stage2's"
+.PHONY: check-Ol
+
 targets: $(TARGETS:%=check-%) $(TARGETS:%=ctest-%) x86gnu
 	! $(QEMU) $(BOOT)/stage2 $(J) --target mips $(SHARED) progs/cexit.ff $(P)/mips.celf 2> $(P)/mips.err
 	grep -q "compile time: mips is not a target" $(P)/mips.err
@@ -1420,7 +1448,7 @@ endif
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test roundtrip decls check rvv simd run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
+.PHONY: all test roundtrip decls check check-Ol rvv simd run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
 
 # compiler-check's tools-check-<t> through ports-check's cache of results
 include pccache.mk

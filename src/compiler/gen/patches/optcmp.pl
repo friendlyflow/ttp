@@ -36,8 +36,10 @@
 #   both passes). A ? : after such jumps first makes them the value 0 or 1.
 #   A case's test (case, casehi) jumps by jzd, a condition's too.
 #
-# The value of an if without else whose condition is false (the V the
-# condition left, 0 before) is no longer 0: no branch is taken, it has none.
+#   An if without else that is the last item of a group whose value can be
+#   used (cj_vs: a function's not void, a value's group, an if's body when
+#   that if is used so) keeps its condition as a value (no cond mode): its
+#   value, when the condition is false, is the condition's 0 as without -O.
 # The decisions depend only on the primitives' names and the tree: pass 1
 # and pass 2 make the same. Not inside compile time (opt_on and not CC_jit,
 # cjok). Without -O every byte is as before (jzvd and jnzvd emit cc_jz and
@@ -75,7 +77,7 @@ if ($tf =~ m{(?:^|/)(riscv64|x86_64|aarch64|arm)\.ff\.txt$}) {
 
 # ---- the variables (bss): after opt_jbuf
 once(\$t, "  opt_jbuf:\n    reserve\n      48\n", "  opt_jbuf:\n    reserve\n      48\n" . join('', map { "  $_->[0]:\n    reserve\n      $_->[1]\n" }
-    [optc_s => 8], [optc_in => 8], [cj_on => 8], [cj_aln => 8], [cj_al => 16 * 1024], [cj_n => 8], [cj_st => 32 * 256]), 'opt_jbuf');
+    [optc_s => 8], [optc_in => 8], [cj_on => 8], [cj_aln => 8], [cj_al => 16 * 1024], [cj_n => 8], [cj_st => 32 * 256], [cj_vn => 8], [cj_vs => 2048]), 'opt_jbuf');
 
 # ---- the names, in the variables of layer 2, before pair_args (layer 1, cc_loads', is full)
 my $cmp = join '', map { "cc_$_" . ('\x00' x (8 - length "cc_$_")) } @cond;
@@ -158,7 +160,7 @@ edit(\$t, 'opt', "          call\n            EJ\n          la\n            opt_
 # ---- each pass and generic's compile: none
 # (generic's, at 8, only what is held: it compiles inside an expression,
 # whose condition records and labels waiting go on)
-my $n = ($t =~ s/^( +)(la\n\1  opt_insync\n\1  t0\n\1sd\n\1  0\n\1  zero\n\1  t0\n)/$1 . $2 . join('', map { "$1la\n$1  $_\n$1  t0\n$1sd\n$1  0\n$1  zero\n$1  t0\n" } (length $1 == 8 ? qw(optc_s) : qw(optc_s optc_in cj_on cj_aln cj_n)))/mge);
+my $n = ($t =~ s/^( +)(la\n\1  opt_insync\n\1  t0\n\1sd\n\1  0\n\1  zero\n\1  t0\n)/$1 . $2 . join('', map { "$1la\n$1  $_\n$1  t0\n$1sd\n$1  0\n$1  zero\n$1  t0\n" } (length $1 == 8 ? qw(optc_s) : qw(optc_s optc_in cj_on cj_aln cj_n cj_vn)))/mge);
 $n == 2 or die "optcmp: the resets: $n\n";
 
 # ---- label: the labels that wait on this one (cjalias) too
@@ -228,7 +230,9 @@ edit(\$t, 'if', asm(8, "
     call jzv
 "), asm(8, "
     bnez IFX s9
-    call cjok
+    mv s5 a0
+    mv s6 a1
+    call cjif
     beqz IFX a0
     $cjset
     li 1 a0
@@ -291,6 +295,41 @@ edit(\$t, 'forloop', asm(8, "
     ld CC_brk t0 a0
     call jzv
 "));
+
+# ---- whether the value of a group's last item can be used (cj_vs, a byte a
+# group, 1 when it can, none: 1): an if without else that is the last item
+# of such a group keeps its condition's value (no cond mode), as without
+# -O; a loop's and a switch's bodies and a case's are not, a void
+# function's body is not, a value's group is, an if's bodies are when the
+# if is (its value used and it the last item)
+my $sc = "        call\n          scoped\n";
+for my $w ('while', 'dowhile', 'forloop', 'switch') {
+    my ($from, $to) = find(\$t, $w);
+    my $e = substr($t, $from, $to - $from);
+    my $n = ($e =~ s/^( +)call\n\1  scoped\n/$1li\n$1  0\n$1  a2\n$1call\n$1  cjvpush\n$1call\n$1  scoped\n$1call\n$1  cjvpop\n/mg);
+    $n == 1 or die "optcmp: $w: scoped $n\n";
+    substr($t, $from, $to - $from) = $e;
+}
+for my $w (['decl', 'scoped', 1], ['fnbody', 'stmts', -1], ['vgroup', 'stmts', 1], ['case', 'stmts', 0], ['default', 'stmts', 0],
+        ['seemit', 'stmts', 1], ['ehlp', 'stmts', 1], ['segoto', 'stmts', 1]) {
+    my ($f, $c, $v) = @$w;
+    my ($from, $to) = find(\$t, $f);
+    my $e = substr($t, $from, $to - $from);
+    my $n = ($e =~ s/^( +)call\n\1  \Q$c\E\n/($v < 0 ? "$1call\n$1  cjvfn\n" : "$1li\n$1  $v\n$1  a2\n$1call\n$1  cjvpush\n") . "$1call\n$1  $c\n$1call\n$1  cjvpop\n"/mge);
+    $n == 1 or die "optcmp: $f: $c $n\n";
+    substr($t, $from, $to - $from) = $e;
+}
+{
+    my $body = asm(8, "
+    mv s5 a0
+    mv s6 a1
+    mv s9 a2
+    call cjbody
+    ");
+    edit(\$t, 'if', "        la\n          ccs\n          t0\n        ld\n          CC_cur\n          t0\n          a0\n        ld\n          CC_end\n          t0\n          a1\n        call\n          scoped\n",
+        $body . "        la\n          ccs\n          t0\n        ld\n          CC_cur\n          t0\n          a0\n        ld\n          CC_end\n          t0\n          a1\n        call\n          scoped\n        call\n          cjvpop\n",
+        "        mv\n          s8\n          a0\n        call\n          group\n", $body . "        mv\n          s8\n          a0\n        call\n          group\n        call\n          cjvpop\n");
+}
 
 # ---- expr: cond mode. Its state is a record of cj_st (expr's sp, then 1, or
 # 2 when the last operand was tested; the true label + 1; the false label of
@@ -425,6 +464,115 @@ $f .= fn('cjlam', "
     mv s5 a1
     call close
     mv s6 a0
+    leave3
+", 6);
+$f .= fn('cjvpush', "
+    la cj_vn t0
+    ld 0 t0 t1
+    li 2000 t2
+    bge rel:VU9 t2 t1
+    la cj_vs t2
+    add t1 t2 t2
+    sb 0 a2 t2
+    addi 1 t1 t1
+    sd 0 t1 t0
+    ret
+    VU9:
+    li 0 a0
+    j bad
+", 6);
+$f .= fn('cjvfn', "
+    la ccs t0
+    ld CC_rty t0 t1
+    sltu t1 zero a2
+    j cjvpush
+", 6);
+$f .= fn('cjvpop', "
+    la cj_vn t0
+    ld 0 t0 t1
+    addi -1 t1 t1
+    sd 0 t1 t0
+    ret
+", 6);
+$f .= fn('cjvtop', "
+    la cj_vn t0
+    ld 0 t0 t1
+    li 1 a0
+    beqz VT9 t1
+    la cj_vs t0
+    add t1 t0 t0
+    lbu -1 t0 a0
+    VT9:
+    ret
+", 6);
+$f .= fn('cjlast', "
+    enter3
+    mv a0 s4
+    mv a1 s5
+    li 0 s6
+    bgeu rel:LL8 s5 s4
+    ld 0 s4 a0
+    call kwof
+    li KW_else t0
+    beq rel:LL0 t0 a0
+    li KW_elseif t0
+    bne rel:LL1 t0 a0
+    LL0:
+    li 1 s6
+    LL1:
+    bgeu rel:LL8 s5 s4
+    ld 0 s4 a0
+    call kwof
+    li KW_else t0
+    beq rel:LL2 t0 a0
+    li KW_elseif t0
+    beq rel:LL2 t0 a0
+    mv s6 a0
+    leave3
+    LL2:
+    addi 8 s4 s4
+    j LL1
+    LL8:
+    addi 2 s6 a0
+    leave3
+", 6);
+$f .= fn('cjif', "
+    enter2
+    mv a0 s4
+    mv a1 s5
+    call cjok
+    beqz CF9 a0
+    mv s4 a0
+    mv s5 a1
+    call cjlast
+    andi 1 a0 t1
+    bnez CF1 t1
+    andi 2 a0 t1
+    beqz CF1 t1
+    call cjvtop
+    seqz a0 a0
+    leave2
+    CF1:
+    li 1 a0
+    CF9:
+    leave2
+", 6);
+$f .= fn('cjbody', "
+    enter3
+    mv a0 s4
+    mv a1 s5
+    li 1 s6
+    bnez CB1 a2
+    call cjlast
+    andi 2 a0 s6
+    beqz CB1 s6
+    call cjvtop
+    mv a0 s6
+    CB1:
+    mv s6 a2
+    call cjvpush
+    mv s4 a0
+    mv s5 a1
     leave3
 ", 6);
 $f .= fn('cjpush', "
@@ -831,6 +979,13 @@ my $cm = "        comment\n";
 $f =~ s/^(      cjok:\n)/$1${cm}          with -O and outside compile time: a0 1, a condition may be compiled in cond mode (optcmp.pl)\n/m;
 $f =~ s/^(      cjrec:\n)/$1${cm}          a0 1 when the node at CC_cur is a : of one expression that is a whole operand of && (then &&, the end, or a new item)\n/m;
 $f =~ s/^(      cjlam:\n)/$1${cm}          the : a0 as a condition (cond mode): falls through when true, a0 the label it jumps to when false\n/m;
+$f =~ s/^(      cjvpush:\n)/$1${cm}          a2 (1 or 0) pushed on cj_vs: whether the value of the last item of the group begun can be used; a0 a1 kept\n/m;
+$f =~ s/^(      cjvfn:\n)/$1${cm}          cjvpush of a function's body: 1 unless it is void (CC_rty 0)\n/m;
+$f =~ s/^(      cjvpop:\n)/$1${cm}          the last of cj_vs dropped; a0 a1 kept\n/m;
+$f =~ s/^(      cjvtop:\n)/$1${cm}          a0 the last of cj_vs, 1 when there is none\n/m;
+$f =~ s/^(      cjlast:\n)/$1${cm}          a0..a1 the siblings after an if: a0 1 when an else or else if comes first, + 2 when nothing but those follows (the if is the last item)\n/m;
+$f =~ s/^(      cjif:\n)/$1${cm}          a0 1 when the if (a statement) whose siblings after it are a0..a1 may have its condition in cond mode: cjok, and an else, or not the last item, or its group's value unused\n/m;
+$f =~ s/^(      cjbody:\n)/$1${cm}          an if's body begun (a0..a1 its siblings after it, a2 1 when its value is used): cjvpush of 1 for a value, else of whether it is the last item of a group whose value can be used; a0 a1 kept\n/m;
 $f =~ s/^(      cjpush:\n)/$1${cm}          a record of cj_st for the expr of sp a0, a condition's: 1, no labels\n/m;
 $f =~ s/^(      cjtop:\n)/$1${cm}          a0 the last record of cj_st\n/m;
 $f =~ s/^(      cjme:\n)/$1${cm}          a0 the last record of cj_st when it is the expr of sp a0's, else 0\n/m;
