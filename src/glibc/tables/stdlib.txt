@@ -592,6 +592,6 @@ tests-ref stdlib (arm): 144 tests, 135 equal, 3 differ, 6 not yet
 #   tst-qsort4 (riscv64, aarch64, arm), tst-getenv-signal (riscv64, arm): differ: timeout under qemu (ttpc's program slower than gcc's -O2 one); equal natively (x86_64)
 #   tst-secure-getenv (riscv64, aarch64, arm): differ: both fail: the test copies /proc/self/exe as a set-group-ID program, which under qemu is qemu's (only part copied); equal natively
 #   tst-arc4random-thread (x86_64): differ: the number of results the threads see varies from run to run (82724 against 82745); both PASS
-#   tst-makecontext-align (x86_64): not yet: ttpc stops on an assignment (cannot compile: =), with csema before (a) and (b) too: to look at
+#   tst-makecontext-align (x86_64): not yet: fault 39 (ttpcbugs3): the test's struct aligned is a type of its page, and glibc's x86_64 __strcspn_sse42 assigns its local aligned first under a label (start_unaligned:): ttpc takes the leaf for the type there (cannot compile: =)
 #   fixed in this round (tests4, 2026-11-28), now equal:
 #     testdiv (4 targets): d = div (10, 3) took the call as d's first item: the program's div_t was csema's copy div_t struct prog; now the tree's record where the same (b45230e, 9e9f360), and imaxdiv, glibc's alias of ldiv (lldiv on arm), copied through a temporary of ldiv_t (1033f8d); src/glibc/progs/structval
