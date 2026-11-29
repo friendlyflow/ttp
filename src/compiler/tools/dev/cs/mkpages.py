@@ -32,7 +32,9 @@ def nohead(ns): return [[x[0], nohead(x[1])] if re.fullmatch(r'[0-9]+:', x[0]) e
 defs = lambda name: [clean(x) for x in nohead(g[name])]
 types = [t for t in g['csema types'] if t[0] != 'node:']
 desc = lines('csem.head')
-lib = [['comment', [[l, []] for l in desc]], ['c semantics:', layers(types + defs('csema cs.i'))]]
+# (s2ff's x86_64 translation, asmx.c: s2ff compiled as one more unit, its runtime shim.ff.txt beside it)
+shim = parse(open('shim.ff.txt').read().split('\n'))
+lib = [['comment', [[l, []] for l in desc]], ['c semantics:', layers(types + defs('csema cs.i'))], ['s2ff x86_64:', layers(shim + defs('csema asmx.i'))]]
 out = []
 for n in lib: emit(n, 0, out)
 open('csem.ff.txt', 'w').write('\n'.join(out) + '\n')

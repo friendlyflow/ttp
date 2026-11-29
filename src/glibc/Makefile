@@ -2305,12 +2305,16 @@ tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk)
 #   asmmulti GNU asm statements of two and three register outputs ("+&r",
 #           "=&r") and clobbers: csema's asm function of the operands'
 #           addresses (x86_64, aarch64; the others in C)
+#   asmnamed x86_64 asm as xz's range decoder writes it: named operands, "n"
+#           constants, %b %w %k %q %c, a numeric label repeated, instructions
+#           of s2ff's translation (tools/dev/s2ff/asmx.c; the others in C)
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check statics-check anonrec-check x87math-check sincosf-check cxops-check fltinc-check insnames-check agginit-check weakref-check asmlabel-check ifuncglob-check regnames-check cancelsig-check asmmulti-check
-ALLPROGS := locale enums statics anonrec x87math sincosf cxops fltinc insnames agginit weakref asmlabel ifuncglob regnames cancelsig asmmulti
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check statics-check anonrec-check x87math-check sincosf-check cxops-check fltinc-check insnames-check agginit-check weakref-check asmlabel-check ifuncglob-check regnames-check cancelsig-check asmmulti-check asmnamed-check
+ALLPROGS := locale enums statics anonrec x87math sincosf cxops fltinc insnames agginit weakref asmlabel ifuncglob regnames cancelsig asmmulti asmnamed
 ALLPROG_regnames := regnames
 ALLPROG_cancelsig := cancelsig
 ALLPROG_asmmulti := asmmulti
+ALLPROG_asmnamed := asmnamed
 # (gcc's runs the cleanup local in the forced unwind with -fexceptions, as glibc's libio is built)
 ALLPROGCFLAGS_cancelsig := -fexceptions
 ALLPROG_ifuncglob := ifuncglob

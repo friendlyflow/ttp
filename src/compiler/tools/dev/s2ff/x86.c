@@ -429,6 +429,7 @@ static struct str *xlabel (struct str *o)
   if (o->n && o->p[0] != '.') return resname (o);
   return o;
 }
+static int xany;   /* (csema's inline asm, asmx.c: no object's bytes to match; translate's below) */
 /* an operand bound to a parameter of kind k: its alternatives, each a value and a leaf */
 struct xalt { struct xval val; struct nd *leaf; };
 static struct vec *bindop (struct str *k, struct str *s)
@@ -493,7 +494,7 @@ static struct vec *bindop (struct str *k, struct str *s)
   if (s->n == 0) return r;
   if (xnum (s, &v)) {
     a = alloc (sizeof (struct xalt)); xv_set (&a->val, v); a->leaf = LN (v); v_push (r, a);
-    if (m (k, "^[iu]")) {
+    if (m (k, "^[iu]") && !xany) {
       long lim[3], q;
       lim[0] = 4294967296LL; lim[1] = 65536; lim[2] = 256;
       for (q = 0; q < 3; q++) if (v >= lim[q] / 2 && v < lim[q]) { a = alloc (sizeof (struct xalt)); xv_set (&a->val, v - lim[q]); a->leaf = LN (v - lim[q]); v_push (r, a); }
@@ -592,6 +593,57 @@ static struct str *hexes (long *b, long n) { struct str *o = s_of (""); long i; 
 static struct hash *xprefix, *xalias;
 static int prefix_byte (struct str *p) { return (int) h_iv (xprefix, p); }
 static int is_prefix (struct str *p) { return h_has (xprefix, p); }
+/* (xany: no bytes to match, csema's inline asm: any form of the line, the shortest taken, as GNU as does; of
+   two as short the first in the forms' order; declared above bindop) */
+static struct str *xany_tie;   /* (the forms as short as the one taken, by name: "mn form form ...") */
+/* (and only where each number fits its parameter's kind as written: a byte displacement, a sign-extended byte,
+   none at all for d0; GNU as's object would have told) */
+static int xany_fits (struct str *k, long v)
+{
+  long n;
+  if (s_is (k, "d0")) return v == 0;
+  if (m (k, "^d8x(\\d+)$")) { n = dec (g (1)); return n > 0 && v % n == 0 && v / n >= -128 && v / n < 128; }
+  if (s_is (k, "d8") || s_is (k, "i8")) return v >= -128 && v < 128;
+  if (s_is (k, "u8")) return v >= 0 && v < 256;
+  if (s_is (k, "i16")) return v >= -32768 && v < 32768;
+  if (s_is (k, "u16")) return v >= 0 && v < 65536;
+  if (s_is (k, "d32") || s_is (k, "d32e") || s_is (k, "disp") || s_is (k, "i32")) return v >= -2147483648L && v < 2147483648L;
+  if (s_is (k, "u32")) return v >= 0 && v < 4294967296L;
+  return 1;
+}
+/* (a register where its kind can have it: lo one of the eight without REX, al..bl and ah..bh of the bytes (hi any,
+   a form of REX); a base without disp, bm0, not rsp rbp r12 r13; a base of disp8/32, bm, not rsp r12; one of a SIB,
+   bs, rsp or r12; a SIB base of mod 0, bx0, not rbp r13; an index not rsp) */
+static int xany_reg (struct str *k, long v, struct str *name)
+{
+  struct str *root = k, *sub = s_of ("");
+  long i;
+  for (i = 0; i < k->n; i++) if (k->p[i] == '.') { root = s_sub (k, 0, i); sub = s_sub (k, i + 1, k->n); break; }
+  if (s_is (sub, "lo")) {
+    if (v >= 8) return 0;
+    if (s_is (name, "spl") || s_is (name, "bpl") || s_is (name, "sil") || s_is (name, "dil")) return 0;
+  }
+  if (s_is (root, "bm0")) return (v & 7) != 4 && (v & 7) != 5;
+  if (s_is (root, "bm")) return (v & 7) != 4;
+  if (s_is (root, "bs")) return (v & 7) == 4;
+  if (s_is (root, "bx0")) return (v & 7) != 5;
+  if (s_is (root, "index")) return v != 4;
+  return 1;
+}
+static int xany_ok (struct xhit *h)
+{
+  long i;
+  for (i = 0; i < h->f->kp->n; i++) {
+    struct str *k = h->f->kk->v[i];
+    struct xval *v = env_get (h->env, h->f->kp->v[i]);
+    struct nd *leaf = i < h->leaves->n ? h->leaves->v[i] : 0;
+    if (!k || !v || v->def != 1 || v->big) continue;
+    if (leaf && isreg (leaf->c)) { if (!xany_reg (k, v->v, leaf->c)) return 0; }
+    else if (!xany_fits (k, v->v)) return 0;
+  }
+  return 1;
+}
+static long xany_len (struct xhit *h) { struct xbytes b; b.b = 0; b.n = 0; b.room = 0; if (!bytes_of (h, &b)) return 1000; return b.n; }
 /* one instruction: its prefixes' calls and the form whose bytes are GNU's (into out) */
 static int translate (struct str *mn, struct vec *ops, long *bytes, long nb, struct str *dumpasm, struct vec *pre, struct vec *outn)
 {
@@ -641,7 +693,7 @@ static int translate (struct str *mn, struct vec *ops, long *bytes, long nb, str
     }
   }
   want = bytes; nw = nb;
-  for (i = 0; i < pre->n; i++) {
+  for (i = 0; i < pre->n && !xany; i++) {
     if (!(nw && want[0] == prefix_byte (pre->v[i]))) { struct str *x = s_of ("GNU as put the prefix "); s_app (x, pre->v[i]); s_cat (x, " elsewhere: "); s_app (x, hexes (bytes, nb)); xfail (x); return 0; }
     want++; nw--;
   }
@@ -664,7 +716,7 @@ static int translate (struct str *mn, struct vec *ops, long *bytes, long nb, str
       for (q = 0; q < ms->n; q++) {
         struct xbytes b;
         b.b = 0; b.n = 0; b.room = 0;
-        if (bytes_of (ms->v[q], &b) && b.n && same_bytes (want, nw, &b)) v_push (hit, ms->v[q]);
+        if (bytes_of (ms->v[q], &b) && b.n && (xany ? xany_ok (ms->v[q]) : same_bytes (want, nw, &b))) v_push (hit, ms->v[q]);
         if (xerr) return 0;
       }
     }
@@ -721,7 +773,23 @@ static int translate (struct str *mn, struct vec *ops, long *bytes, long nb, str
   }
   {
     struct xhit *best = hit->v[0];
-    for (i = 1; i < hit->n; i++) if (((struct xhit *) hit->v[i])->f->order < best->f->order) best = hit->v[i];
+    if (xany) {
+      long blen = xany_len (best);
+      for (i = 1; i < hit->n; i++) {
+        struct xhit *h = hit->v[i];
+        long l = xany_len (h);
+        if (l < blen || (l == blen && h->f->order < best->f->order)) { best = h; blen = l; }
+      }
+      xany_tie = 0;
+      for (i = 0; i < hit->n; i++) {
+        struct xhit *h = hit->v[i];
+        if (h->f != best->f && !s_eq (h->f->name, best->f->name) && xany_len (h) == blen) {
+          if (!xany_tie) { xany_tie = s_dup (mn); s_cat (xany_tie, " "); s_app (xany_tie, best->f->name); }
+          s_cat (xany_tie, " "); s_app (xany_tie, h->f->name);
+        }
+      }
+    }
+    else for (i = 1; i < hit->n; i++) if (((struct xhit *) hit->v[i])->f->order < best->f->order) best = hit->v[i];
     for (i = 0; i < pre->n; i++) v_push (outn, nd_new (pre->v[i]));
     {
       struct nd *x = nd_new (best->f->name);

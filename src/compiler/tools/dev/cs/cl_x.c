@@ -3240,7 +3240,7 @@ static long cl_size_class (char *t)
   return 0;
 }
 
-struct cl_asm { char *tmpl; char **oc, **ic; long noc, nic; int clob1; char **cl; long ncl; };
+struct cl_asm { char *tmpl; char **oc, **ic; long noc, nic; int clob1; char **cl; long ncl; char **on, **inm; };
 static char *cl_str_raw (struct node *s)
 {
 
@@ -3273,6 +3273,8 @@ static void cl_asm_parts (struct cs_st *n, struct cl_asm *r)
   r->cl = alloc (64 * sizeof (char *));
   r->oc = alloc (64 * sizeof (char *));
   r->ic = alloc (64 * sizeof (char *));
+  r->on = alloc (64 * sizeof (char *));
+  r->inm = alloc (64 * sizeof (char *));
   while (i < a->count) {
     struct node *k = a->kids[i];
     if (!r->tmpl && (cs_is (k, "str") || (!k->count && k->len && k->text[0] == '"') || cs_is (k, "token"))) {
@@ -3295,8 +3297,10 @@ static void cl_asm_parts (struct cs_st *n, struct cl_asm *r)
         while (j < k->count) {
           struct node *o = k->kids[j];
           if (cs_is (o, "operand")) {
-            char *c = cl_str_raw (o->kids[o->count - 2]);
-            if (sec == 0) { r->oc[r->noc] = c; r->noc = r->noc + 1; } else { r->ic[r->nic] = c; r->nic = r->nic + 1; }
+            char *c = cl_str_raw (o->kids[o->count - 2]), *nm = 0;
+            /* ([name]: %[name] in the template) */
+            if (o->count >= 3 && cs_is (o->kids[0], "[]") && o->kids[0]->count) { struct node *t = o->kids[0]->kids[0]; nm = cl_copy (t->text, t->len); }
+            if (sec == 0) { r->on[r->noc] = nm; r->oc[r->noc] = c; r->noc = r->noc + 1; } else { r->inm[r->nic] = nm; r->ic[r->nic] = c; r->nic = r->nic + 1; }
           }
           j++;
         }

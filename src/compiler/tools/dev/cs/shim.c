@@ -5,6 +5,8 @@
    It comes with no warranty. See the file LICENSE for the full text.  */
 
 /* the native dev shim: libc in place of tools/rt.ff + fftree.ff */
+#define _GNU_SOURCE
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -95,3 +97,8 @@ struct node *cp_read_ff (unsigned char *p, long n) { return rd (&p, p + n); }
 int csema_main (int, char **);
 long cp_setjmp (long *), cp_longjmp (long *);
 int main (int argc, char **argv) { cp_jump[0] = (long) cp_setjmp; cp_jump[1] = (long) cp_longjmp; return csema_main (argc, argv); }
+/* (s2ff's runtime, for asmx.c: s2ff/shim.c's) */
+long s2_open (char *path) { long fd = open (path, O_RDONLY); return fd < 0 ? -errno : fd; }
+long s2_exists (char *path) { long fd = open (path, O_PATH); return fd < 0 ? -errno : fd; }
+long s2_read (long fd, unsigned char *buf, long n) { long r = read (fd, buf, n); return r < 0 ? -errno : r; }
+long s2_close (long fd) { return close (fd); }

@@ -80,6 +80,50 @@ static struct node *cl_pct_node (char *op, char **a, long na)
 }
 static int cl_in_words (char *s, char **w) { long i = 0; while (w[i]) { if (cl_eq (s, w[i])) return 1; i++; } return 0; }
 static int cl_r_reg (char *s) { long i = 1; if (s[0] != 'r' || !s[1]) return 0; while (s[i]) { if (!cl_digit (s[i])) return 0; i++; } return 1; }
+long asmx_x86_init (char *shared, char *gnu, char *tables);
+void asmx_x86_begin (void);
+char *asmx_x86_line (char *line);
+char *asmx_x86_error (void);
+char *asmx_x86_tie (void);
+static int cl_asmx_state;
+/* s2ff's translation of an x86_64 line (asmx.c, s2ff compiled into csema), its words into o: 1, or 0; its
+   forms are x86_64gnu.ff's and isa/x86_64.dec.ff's, beside the shared page; a line of two forms as short is
+   said on stderr (csema: asm ambiguous: mnemonic taken other ...) */
+static int cl_asmx_line (char *line, struct cl_list *o)
+{
+  char *t, *tie;
+  long i = 0, depth[256], nst = 0;
+  struct node *st[256];
+  if (!cl_asmx_state) {
+    char *s = C->shared, *dir;
+    long e = cstrlen (s);
+    while (e > 0 && s[e - 1] != '/') e--;
+    dir = e ? cl_copy ((unsigned char *) s, e) : "";
+    cl_asmx_state = asmx_x86_init (s, cl_cat (dir, "x86_64gnu.ff"), cl_cat (dir, "isa/x86_64.dec.ff")) ? 1 : 2;
+  }
+  if (cl_asmx_state != 1) return 0;
+  t = asmx_x86_line (line);
+  if (!t) return 0;
+  tie = asmx_x86_tie ();
+  if (tie) { err_str ("csema: asm ambiguous: "); err_str (tie); err_str ("\n"); }
+  /* its ff text: two spaces a level */
+  while (t[i]) {
+    long a = i, d = 0, e;
+    struct node *n;
+    while (t[a] == ' ') a++;
+    d = (a - i) / 2;
+    e = a;
+    while (t[e] && t[e] != '\n') e++;
+    if (e > a) {
+      n = cl_n (cl_copy ((unsigned char *) t + a, e - a));
+      while (nst && depth[nst - 1] >= d) nst--;
+      if (nst) nd_add (st[nst - 1], n); else cl_push (o, n);
+      if (nst < 256) { st[nst] = n; depth[nst] = d; nst++; }
+    }
+    i = t[e] ? e + 1 : e;
+  }
+  return 1;
+}
 static void cl_ins_other (char *line, struct cl_list *o)
 {
   long na;
@@ -285,6 +329,7 @@ static void cl_ins_other (char *line, struct cl_list *o)
       cl_push (o, n);
       return;
     }
+    if (cl_asmx_line (line, o)) return;
   }
   cl_fail ("the asm instruction", line);
 }
@@ -495,7 +540,7 @@ static void cl_x87_in (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
    argument registers on the stack, as the ABI has them). It keeps the argument registers on its stack,
    saves the callee-saved registers it gives operands, loads each input and "+" output into its register,
    runs the template, and stores each output through its address; called as a statement */
-enum { AM_OUT, AM_INOUT, AM_IN, AM_MATCH, AM_MEM };
+enum { AM_OUT, AM_INOUT, AM_IN, AM_MATCH, AM_MEM, AM_CONST };
 static char *cl_x86_sub (char *r, long size)
 {
   static char *q[] = { "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", 0 };
@@ -544,6 +589,7 @@ static void cl_asm_multi (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
   int x86 = C->target == 1;
   long *kind = alloc ((nops + 1) * sizeof (long)), *argk = alloc ((nops + 1) * sizeof (long)), *size = alloc ((nops + 1) * sizeof (long)), *match = alloc ((nops + 1) * sizeof (long));
   char **reg = alloc ((nops + 1) * sizeof (char *)), **text = alloc ((nops + 1) * sizeof (char *));
+  long long *cval = alloc ((nops + 1) * sizeof (long long));
   static char *pool86[] = { "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "rax", "rbx", "r12", "r13", "r14", "r15", 0 };
   static char *cs86[] = { "rbx", "r12", "r13", "r14", "r15", 0 };
   static char *poola64[] = { "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", 0 };
@@ -554,6 +600,7 @@ static void cl_asm_multi (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
   struct cs_buf ex;
   cs_b_init (&ex);
   cs_b_str (&ex, "multi");
+  if (cl_asmx_state == 1) asmx_x86_begin ();
   npool = 0;
   while (pool[npool]) { used[npool] = 0; npool++; }
   /* the registers the clobbers name are no operand's */
@@ -582,8 +629,14 @@ static void cl_asm_multi (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
     else if (!out && (cl_eq (k, "r") || fx)) kind[i] = AM_IN;
     else if (!out && cl_digit (k[0]) && !k[1] && k[0] - '0' < p->noc) { kind[i] = AM_MATCH; match[i] = k[0] - '0'; }
     else if (cl_eq (k, "m")) kind[i] = AM_MEM;
+    else if (!out && (cl_eq (k, "n") || cl_eq (k, "i"))) {
+      long long v;
+      if (!cl_int_const (ops[i], &v)) cl_fail ("an asm operand n that is no constant", c);
+      kind[i] = AM_CONST;
+      cval[i] = v;
+    }
     else cl_fail ("the asm constraint", c);
-    if (size[i] != 1 && size[i] != 2 && size[i] != 4 && size[i] != 8 && kind[i] != AM_MEM) cl_fail ("an asm operand of that size", c);
+    if (size[i] != 1 && size[i] != 2 && size[i] != 4 && size[i] != 8 && kind[i] != AM_MEM && kind[i] != AM_CONST) cl_fail ("an asm operand of that size", c);
     if (fx) {
       reg[i] = fx;
       j = 0;
@@ -596,7 +649,7 @@ static void cl_asm_multi (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
   /* the others in turn */
   i = 0;
   while (i < nops) {
-    if (!reg[i] && kind[i] != AM_MATCH) {
+    if (!reg[i] && kind[i] != AM_MATCH && kind[i] != AM_CONST) {
       j = 0;
       while (j < npool && used[j]) j++;
       if (j == npool) cl_fail ("an asm statement with too many operands", 0);
@@ -619,7 +672,7 @@ static void cl_asm_multi (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
   }
   /* the arguments: each operand's address, or its value (an input; a matching one into its output's register) */
   i = 0;
-  while (i < nops) { argk[i] = nargs; nargs++; i++; }
+  while (i < nops) { argk[i] = 0 - 1; if (kind[i] != AM_CONST) { argk[i] = nargs; nargs++; } i++; }
   if (x86) {
     long s = 0;
     while (s < ncs) { cl_push (code, cl_n1 ("pushq", cl_n (saved[s]))); s++; }
@@ -676,7 +729,8 @@ static void cl_asm_multi (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
   i = 0;
   while (i < nops) {
     long z = size[i];
-    if (kind[i] == AM_MEM) text[i] = x86 ? cl_cat3 ("0(%", reg[i], ")") : cl_cat3 ("[", reg[i], "]");
+    if (kind[i] == AM_CONST) text[i] = x86 ? cl_cat ("$", cl_num (cval[i])) : cl_num (cval[i]);
+    else if (kind[i] == AM_MEM) text[i] = x86 ? cl_cat3 ("0(%", reg[i], ")") : cl_cat3 ("[", reg[i], "]");
     else if (kind[i] == AM_MATCH) text[i] = text[match[i]];
     else text[i] = x86 ? cl_x86_sub (reg[i], z) : cl_a64_sub (reg[i], z);
     i++;
@@ -691,16 +745,32 @@ static void cl_asm_multi (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
       if (tmpl[q] == '%') {
         long m = q + 1, v = 0, ds;
         char mod = 0;
-        if (tmpl[m] >= 'a' && tmpl[m] <= 'z') { mod = tmpl[m]; m++; }
+        int named = 0;
+        if (tmpl[m] >= 'a' && tmpl[m] <= 'z' && (cl_digit (tmpl[m + 1]) || tmpl[m + 1] == '[')) { mod = tmpl[m]; m++; }
         ds = m;
-        while (cl_digit (tmpl[m])) { v = v * 10 + (tmpl[m] - '0'); m++; }
-        if (m > ds) {
+        if (tmpl[m] == '[') {
+          long e = m + 1, z = 0;
+          char *nm;
+          while (tmpl[e] && tmpl[e] != ']') e++;
+          nm = cl_copy ((unsigned char *) tmpl + m + 1, e - m - 1);
+          v = 0 - 1;
+          while (z < nops) { char *on = z < p->noc ? p->on[z] : p->inm[z - p->noc]; if (on && cl_eq (on, nm)) v = z; z++; }
+          if (v < 0 || !tmpl[e]) cl_fail ("the asm operand", tmpl);
+          m = e + 1;
+          named = 1;
+        }
+        else while (cl_digit (tmpl[m])) { v = v * 10 + (tmpl[m] - '0'); m++; }
+        if (named || m > ds) {
           char *r;
           if (v >= nops) cl_fail ("the asm operand", tmpl);
           r = text[v];
-          if (mod && !x86 && kind[v] != AM_MEM && (mod == 'w' || mod == 'x')) r = mod == 'w' ? cl_a64_sub (reg[v], 4) : reg[v];
-          else if (mod) cl_fail ("the asm operand of that modifier", tmpl);
-          if (x86 && r[0] != '0') cs_b_byte (&b, '%');
+          if (!mod) ;
+          else if (kind[v] == AM_CONST && (mod == 'c' || (!x86 && mod == 'n'))) r = cl_num (cval[v]);
+          else if (kind[v] == AM_CONST || kind[v] == AM_MEM) cl_fail ("the asm operand of that modifier", tmpl);
+          else if (!x86 && (mod == 'w' || mod == 'x')) r = mod == 'w' ? cl_a64_sub (reg[v], 4) : reg[v];
+          else if (x86 && (mod == 'q' || mod == 'k' || mod == 'w' || mod == 'b')) r = cl_x86_sub (reg[v], mod == 'q' ? 8 : mod == 'k' ? 4 : mod == 'w' ? 2 : 1);
+          else cl_fail ("the asm operand of that modifier", tmpl);
+          if (x86 && r[0] != '0' && r[0] != '$' && r[0] != '-' && !cl_digit (r[0])) cs_b_byte (&b, '%');
           cs_b_str (&b, r);
           q = m;
           continue;
@@ -737,18 +807,22 @@ static void cl_asm_multi (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
   {
     char *name = cl_asm_name (p, cl_copy (ex.p, ex.n));
     struct cl_list *args = cl_l ();
+    /* (a name of a long template, xz's range decoder's: its first 80 bytes and a sha of all of it) */
+    if (cstrlen (name) > 120) name = cl_asm_sha_name (cl_copy ((unsigned char *) name, 80), name);
     if (!cl_val (&C->asmfn, name)) {
       struct cl_list *d = cl_l ();
       cl_set (&C->asmfn, name);
       cl_push (d, cl_n ("asm"));
-      cl_push (d, cl_n1 ("comment", cl_n (cl_cat3 ("the asm statement \"", p->tmpl, "\": its operands' addresses and inputs as arguments"))));
+      /* (a node holds 255 bytes: a long template is in the name) */
+      cl_push (d, cl_n1 ("comment", cl_n (cstrlen (p->tmpl) <= 160 ? cl_cat3 ("the asm statement \"", p->tmpl, "\": its operands' addresses and inputs as arguments") : "an asm statement: its operands' addresses and inputs as arguments")));
       cl_append (d, code);
       cl_push (d, cl_n ("ret"));
       cl_out (cl_nl (cl_cat (name, ":"), d));
     }
     i = 0;
     while (i < nops) {
-      if (kind[i] == AM_IN || kind[i] == AM_MATCH) cl_push (args, cl_atom (ops[i]));
+      if (kind[i] == AM_CONST) ;
+      else if (kind[i] == AM_IN || kind[i] == AM_MATCH) cl_push (args, cl_atom (ops[i]));
       else cl_push (args, cl_n1 ("address", cl_atom (ops[i])));
       i++;
     }
