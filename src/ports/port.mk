@@ -266,7 +266,9 @@ PKG_CHECKSECS ?= 3600
 # 48 GB into the build folder before the run's time was up)
 PKG_CHECKFSIZE ?= 500000
 PKG_CHECKFILES ?= -name '*.trs' -o -name '*.log'
-QWRAP = $(if $(QEMU),sh ../qwrap.sh $(1) $(REFDIR) "$(QEMU) $(QEMUFLAGS)",:)
+# (PKG_QWRAPARGV0: path, a program's argv[0] the path it was called by, ../qwrap.sh's QWRAP_ARGV0: make's)
+PKG_QWRAPARGV0 ?=
+QWRAP = $(if $(QEMU),QWRAP_ARGV0=$(PKG_QWRAPARGV0) sh ../qwrap.sh $(1) $(REFDIR) "$(QEMU) $(QEMUFLAGS)",:)
 check: $(PB)/check.table
 $(PB)/check-%.done: $(REFDIR)/$(PKG_FIRST) $(if $(PKG_LOCALES),$(LOCALES)/.made-$(PKG))
 	@echo "check: make check with $*'s $(NAMES)"
