@@ -209,6 +209,12 @@ FF2C_PL := perl ../compiler/gen/ff2c.pl
 ROUNDTRIPT := $(CPTOOLS)/roundtrip
 ROUNDTRIP = $(CPRUN) $(abspath $(ROUNDTRIPT))
 ROUNDTRIP_PL := perl roundtrip.pl
+# tests.pl in ff (../compiler/tools/tests.ff, made as csema): glibc's own
+# tests of an area (tests-ref: mk, why, locales, run, table);
+# tests-crosscheck holds it against the Perl, its twin
+TESTST := $(CPTOOLS)/tests
+TESTS_FF = $(CPRUN) $(abspath $(TESTST))
+TESTS_PL := perl tests.pl
 CSFLAGS = -t $(GTARGET) -s "$(GLIBC_SRC)" -g "$(LIBGCC_SRC)" -S ../compiler/shared.ff
 CSHEAP_arm_gccrt := 64
 CSHEAP_arm_libgcc := 64
@@ -225,7 +231,7 @@ csread = $(if $(filter $(1),$(CLANGVEC)),$(I)/$(1).vec.i=)$(I)/$(1).i
 csflags = $(foreach z,$(call with_start,ZEROS,$(1)),-Z $(z)) $(foreach w,$(call with_start,WEAKS,$(1)),-W $(w)) $(if $(filter --keep-going,$(C2FFFLAGS_$(1))),-k)
 csdeps = $(1:%=$(I)/%.i) $(addprefix $(I)/,$(addsuffix .vec.i,$(filter $(1),$(CLANGVEC))))
 # (it is made by make -C ../compiler, never here: four targets' makes at once)
-$(CSEMA) $(CPP) $(MKIT) $(FFTEXTT) $(LICENSEST):
+$(CSEMA) $(CPP) $(MKIT) $(FFTEXTT) $(LICENSEST) $(TESTST):
 	@echo "$@ is not made: make -C ../compiler $(abspath $@) first (ports-check's tools step does)"; exit 1
 C2FF_CLANG ?= $(error C2FF_CLANG is not set: run this in `nix develop`)
 # ttpc: on an x86_64 machine its own build for x86_64 (make bootstraps makes
@@ -2097,8 +2103,8 @@ $(TOBJ)/$(AREA).log: | $(TOBJ)/libc.a
 	-$(call refguard,$(TOBJ)) $(RUN) -t 3600 $(MAKE) -C $(TOBJ) -k -j$(JOBS) subdirs=$(AREA) check run-built-tests=no > $@.tmp 2>&1
 	mv $@.tmp $@
 
-$(TBUILD)/$(AREA).mk: $(TOBJ)/$(AREA).log tests.pl
-	perl tests.pl mk $(TOBJ) $(AREA) '$(TESTS_PATTERN)' > $@.tmp
+$(TBUILD)/$(AREA).mk: $(TOBJ)/$(AREA).log tests.pl | $(TESTST)
+	$(TESTS_FF) mk $(TOBJ) $(AREA) '$(TESTS_PATTERN)' > $@.tmp
 	mv $@.tmp $@
 
 ifneq ($(AREA),)
@@ -2197,7 +2203,8 @@ TRUN = $(if $(filter $(shell uname -m),$(GTARGET)),native native,qemu-$(GTARGET)
 # byte (each little-endian; localedef writes 32-bit words whatever the
 # word size): each target makes its own all the same.
 TLOCDIR = $(abspath $(TBUILD))/loc/$(AREA)
-TLOCALES = $(if $(AREA),$(shell perl tests.pl locales $(GLIBC_SRC)/$(AREA)/Makefile))
+# (read as the Makefile is: through tests.pl, its twin, where tests in ff is not made yet)
+TLOCALES = $(if $(AREA),$(shell if test -x $(TESTST); then $(TESTS_FF) locales $(GLIBC_SRC)/$(AREA)/Makefile; else $(TESTS_PL) locales $(GLIBC_SRC)/$(AREA)/Makefile; fi))
 TLOCLD = $(abspath $(TBUILD))/loc/ld.so
 TNOTHING :=
 TLIBPATH = $(subst $(TNOTHING) $(TNOTHING),:,$(foreach d,. math elf dlfcn nss nis rt resolv support nptl,$(abspath $(OBJ))/$(d)))
@@ -2215,7 +2222,7 @@ $(TLOCDIR)/localedata/%/LC_CTYPE: $(TLOCLD) $(OBJ)/locale/localedef
 tests-locales: $(TLOCALES:%=$(TLOCDIR)/localedata/%/LC_CTYPE)
 .PHONY: tests-locales
 TSTEP = $(MAKE) --no-print-directory $(TFF)/$*$(1) > $(TFF)/$*.$(2).log 2>&1 || \
-	{ echo "not yet: $(3): $$(perl tests.pl why $(TFF)/$*.$(2).log)" > $@; exit 0; }
+	{ echo "not yet: $(3): $$($(TESTS_FF) why $(TFF)/$*.$(2).log)" > $@; exit 0; }
 # The runs' slot command: RUN's; or a pool of their own beside the machine's
 # slots, where the master allows it (lane tests2, 2026-11-18: two at a time,
 # TRUNSLOT='env TTP_SLOTS=<dir> TTP_NSLOTS=2 sh ../compiler/gen/slot.sh -v 4000000'),
@@ -2223,25 +2230,52 @@ TSTEP = $(MAKE) --no-print-directory $(TFF)/$*$(1) > $(TFF)/$*.$(2).log 2>&1 || 
 TRUNSLOT ?= $(RUN)
 # (and what its steps' outputs depend on, ttpc's and csema's: each step is
 # a make of its own, so that one that fails is the result's reason)
-$(TFF)/%.result: $(TBUILD)/$(AREA).mk $(TI)/support.ready $(FF)/glibc/index.ff $(TTPC) $(SHARED) $(CSEMA) $(CSVIEW) tests.pl $(TLOCALES:%=$(TLOCDIR)/localedata/%/LC_CTYPE)
+$(TFF)/%.result: $(TBUILD)/$(AREA).mk $(TI)/support.ready $(FF)/glibc/index.ff $(TTPC) $(SHARED) $(CSEMA) $(CSVIEW) tests.pl $(TLOCALES:%=$(TLOCDIR)/localedata/%/LC_CTYPE) | $(TESTST)
 	@mkdir -p $(TFF)
 	@if test -n "$(filter $*,$(TBROKEN))"; then echo "not yet: glibc's build did not make it (TOBJ/$(AREA).log)" > $@; exit 0; fi; \
 	$(call TSTEP,.ref,ref,gcc's link); \
 	$(call TSTEP,-prog.ff,c2ff,c2ff); \
 	$(call TSTEP,-prog,ttpc,ttpc); \
 	in=$(GLIBC_SRC)/$(AREA)/$*.input; test -e $$in || in=/dev/null; \
-	perl tests.pl run $(TFF) $* $$in $(TENV) $(TRUNSLOT) -t 600 -- $(TRUN) > $@
+	$(TESTS_FF) run $(TFF) $* $$in $(TENV) $(TRUNSLOT) -t 600 -- $(TRUN) > $@
 
 # (the .mk first: where glibc's tests build failed, it stops here, before
 # a make of each test would try that build again)
-tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk)
+tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk) | $(TESTST)
 	@test -n "$(AREA)" || { echo "tests-ref: which area? make tests-ref AREA=string"; exit 1; }
 	@test -s $(TBUILD)/$(AREA).mk || { echo "tests-ref: no $(TBUILD)/$(AREA).mk"; exit 1; }
 	@$(MAKE) --no-print-directory tests-locales
 	@$(MAKE) --no-print-directory $(TESTS:%=$(TFF)/%.result)
-	@perl tests.pl table $(AREA) $(GTARGET) $(TFF) $(TESTS) > $(TBUILD)/$(AREA).table
+	@$(TESTS_FF) table $(AREA) $(GTARGET) $(TFF) $(TESTS) > $(TBUILD)/$(AREA).table
 	@cat $(TBUILD)/$(AREA).table
 .PHONY: tests-ref
+
+# tests-crosscheck: tests in ff (TESTS_FF) against tests.pl, its twin, on
+# this BUILD's tests build (TBUILD, as cpp-tests-crosscheck: make tests-ref
+# AREA=x for each of TAREAS, or its obj a link to another BUILD's tests
+# obj, read only): for each area mk (of TESTS_PATTERN and of *), locales,
+# table and why on each step's log; and run on a copy of the area's first
+# test of an equal result (each CPU's run of gcc's build and of ttpc's
+# again); output, messages and exit status byte for byte.
+TSX := $(BUILD)/tests-crosscheck
+TSXCMP = s=0; $(1) > $$d/$(2).out 2> $$d/$(2).err || s=$$?; echo "exit $$s" >> $$d/$(2).err; sed -i '/^slot\.sh: /d' $$d/$(2).err
+TSXSAME = $(call TSXCMP,$(TESTS_PL) $(1),p); $(call TSXCMP,$(TESTS_FF) $(1),f); \
+	cmp -s $$d/p.out $$d/f.out && cmp -s $$d/p.err $$d/f.err || { echo "tests-crosscheck: tests $(1) is not tests.pl's ($$d)"; exit 1; }; n=$$((n + 1))
+tests-crosscheck: | $(TESTST)
+	@test -n "$(TXAREAS)" || { echo "tests-crosscheck: no tests build in $(TBUILD) (none of $(TAREAS)): make tests-ref AREA=x first"; exit 1; }
+	@set -e; rm -rf $(TSX); mkdir -p $(TSX); d=$(TSX); n=0; r=0; \
+	for a in $(TXAREAS); do \
+	    for p in '$(TESTS_PATTERN)' '*'; do $(call TSXSAME,mk $(TOBJ) $$a "$$p"); done; \
+	    $(call TSXSAME,locales $(GLIBC_SRC)/$$a/Makefile); \
+	    if test -e $(TBUILD)/$$a.mk; then ts=$$(sed -n 's/^TESTS := //p' $(TBUILD)/$$a.mk); $(call TSXSAME,table $$a $(GTARGET) $(TBUILD)/ff/$$a $$ts); fi; \
+	    for l in $$(ls $(TBUILD)/ff/$$a/*.log 2> /dev/null); do $(call TSXSAME,why $$l); done; \
+	    t=$$(grep -l '^equal' $(TBUILD)/ff/$$a/*.result 2> /dev/null | head -1); \
+	    if test -n "$$t"; then t=$$(basename $$t .result); mkdir -p $$d/run/$$a; cp $(TBUILD)/ff/$$a/$$t.ref $(TBUILD)/ff/$$a/$$t-prog $$d/run/$$a/; \
+	        in=$(GLIBC_SRC)/$$a/$$t.input; test -e $$in || in=/dev/null; \
+	        $(call TSXSAME,run $$d/run/$$a $$t $$in GCONV_PATH=$(abspath $(OBJ))/iconvdata LOCPATH=$(abspath $(TBUILD))/loc/$$a/localedata LC_ALL=C $(TRUNSLOT) -t 600 -- $(TRUN)); r=$$((r + 1)); fi; \
+	done; \
+	echo "tests-crosscheck: tests as tests.pl on the tests build of $(TXAREAS) ($(GTARGET)): $$n commands by both, $$r of them a test's run"
+.PHONY: tests-crosscheck
 
 # ---- programs against all of glibc in ff ------------------------------------
 # A program of one or more units (ALLPROG_<name>: progs/<unit>.c), built as
