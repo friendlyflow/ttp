@@ -2302,10 +2302,15 @@ tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk)
 #           builtins-x86_64.ff.txt, tst-setvbuf2; arm: get_eit_entry
 #           with glibc's exidx finder, WITH_unwind_arm, tst-freopen7)
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check statics-check anonrec-check x87math-check sincosf-check cxops-check fltinc-check insnames-check agginit-check weakref-check asmlabel-check ifuncglob-check regnames-check cancelsig-check
-ALLPROGS := locale enums statics anonrec x87math sincosf cxops fltinc insnames agginit weakref asmlabel ifuncglob regnames cancelsig
+#   asmmulti GNU asm statements of two and three register outputs ("+&r",
+#           "=&r") and clobbers: csema's asm function of the operands'
+#           addresses (x86_64, aarch64; the others in C)
+#
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check statics-check anonrec-check x87math-check sincosf-check cxops-check fltinc-check insnames-check agginit-check weakref-check asmlabel-check ifuncglob-check regnames-check cancelsig-check asmmulti-check
+ALLPROGS := locale enums statics anonrec x87math sincosf cxops fltinc insnames agginit weakref asmlabel ifuncglob regnames cancelsig asmmulti
 ALLPROG_regnames := regnames
 ALLPROG_cancelsig := cancelsig
+ALLPROG_asmmulti := asmmulti
 # (gcc's runs the cleanup local in the forced unwind with -fexceptions, as glibc's libio is built)
 ALLPROGCFLAGS_cancelsig := -fexceptions
 ALLPROG_ifuncglob := ifuncglob

@@ -3240,7 +3240,7 @@ static long cl_size_class (char *t)
   return 0;
 }
 
-struct cl_asm { char *tmpl; char **oc, **ic; long noc, nic; int clob1; };
+struct cl_asm { char *tmpl; char **oc, **ic; long noc, nic; int clob1; char **cl; long ncl; };
 static char *cl_str_raw (struct node *s)
 {
 
@@ -3269,6 +3269,8 @@ static void cl_asm_parts (struct cs_st *n, struct cl_asm *r)
   r->noc = 0;
   r->nic = 0;
   r->clob1 = 0;
+  r->ncl = 0;
+  r->cl = alloc (64 * sizeof (char *));
   r->oc = alloc (64 * sizeof (char *));
   r->ic = alloc (64 * sizeof (char *));
   while (i < a->count) {
@@ -3301,7 +3303,12 @@ static void cl_asm_parts (struct cs_st *n, struct cl_asm *r)
       }
       else if (sec == 2) {
         long j = 0;
-        while (j < k->count) { if (cl_eq (cl_str_raw (k->kids[j]), "st(1)")) r->clob1 = 1; j++; }
+        while (j < k->count) {
+          char *c = cl_str_raw (k->kids[j]);
+          if (cl_eq (c, "st(1)")) r->clob1 = 1;
+          if (r->ncl < 64) { r->cl[r->ncl] = c; r->ncl = r->ncl + 1; }
+          j++;
+        }
       }
       sec++;
     }
