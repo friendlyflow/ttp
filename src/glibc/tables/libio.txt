@@ -1,7 +1,7 @@
 # glibc's libio tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane (2026-11-28), tree 9e9f360 (ports b882762 merged; csema (a): a program's record the same as the tree's takes its name, (b): imaxdiv copied); src/glibc make tests-ref AREA=libio TESTS_PATTERN='*'. The reasons last.
+# The tests4 lane (2026-11-28), tree 9e9f360 (ports b882762 merged; csema (a): a program's record the same as the tree's takes its name, (b): imaxdiv copied; tst-sprintf-chk-ub rerun on 3822825 and on 7723b68 (x86_64, ports 46d81f3 merged: --plt): csema writes the fortify wrappers); src/glibc make tests-ref AREA=libio TESTS_PATTERN='*'. The reasons last.
 
-tests-ref libio (riscv64): 96 tests, 88 equal, 1 differ, 7 not yet
+tests-ref libio (riscv64): 96 tests, 89 equal, 0 differ, 7 not yet
   bug-fmemopen                       equal: exit 0 (PASS)
   bug-fopena+                        equal: exit 0 (PASS)
   bug-fseek                          equal: exit 0 (PASS)
@@ -70,7 +70,7 @@ tests-ref libio (riscv64): 96 tests, 88 equal, 1 differ, 7 not yet
   tst-popen-fork                     equal: exit 0 (PASS)
   tst-popen1                         equal: exit 0 (PASS)
   tst-setvbuf1                       equal: exit 0 (PASS)
-  tst-sprintf-chk-ub                 differ: ttpc's on rv64: exit 1, gcc's 0
+  tst-sprintf-chk-ub                 equal: exit 0 (PASS)
   tst-sprintf-ub                     equal: exit 0 (PASS)
   tst-sscanf                         equal: exit 0 (PASS)
   tst-stderr-compat                  not yet: c2ff: mki: no command for csu/crt1-2.0.o in /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/obj/libio.log
@@ -99,7 +99,7 @@ tests-ref libio (riscv64): 96 tests, 88 equal, 1 differ, 7 not yet
   tst_wprintf2                       equal: exit 1 (FAIL)
   tst_wscanf                         equal: exit 0 (PASS)
 
-tests-ref libio (x86_64): 96 tests, 88 equal, 1 differ, 7 not yet
+tests-ref libio (x86_64): 96 tests, 89 equal, 0 differ, 7 not yet
   bug-fmemopen                       equal: exit 0 (PASS)
   bug-fopena+                        equal: exit 0 (PASS)
   bug-fseek                          equal: exit 0 (PASS)
@@ -168,7 +168,7 @@ tests-ref libio (x86_64): 96 tests, 88 equal, 1 differ, 7 not yet
   tst-popen-fork                     equal: exit 0 (PASS)
   tst-popen1                         equal: exit 0 (PASS)
   tst-setvbuf1                       equal: exit 0 (PASS)
-  tst-sprintf-chk-ub                 differ: ttpc's on native: exit 1, gcc's 0
+  tst-sprintf-chk-ub                 equal: exit 0 (PASS)
   tst-sprintf-ub                     equal: exit 0 (PASS)
   tst-sscanf                         equal: exit 0 (PASS)
   tst-stderr-compat                  not yet: c2ff: mki: no command for csu/crt1-2.0.o in /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/obj/libio.log
@@ -197,7 +197,7 @@ tests-ref libio (x86_64): 96 tests, 88 equal, 1 differ, 7 not yet
   tst_wprintf2                       equal: exit 1 (FAIL)
   tst_wscanf                         equal: exit 0 (PASS)
 
-tests-ref libio (aarch64): 96 tests, 88 equal, 1 differ, 7 not yet
+tests-ref libio (aarch64): 96 tests, 89 equal, 0 differ, 7 not yet
   bug-fmemopen                       equal: exit 0 (PASS)
   bug-fopena+                        equal: exit 0 (PASS)
   bug-fseek                          equal: exit 0 (PASS)
@@ -266,7 +266,7 @@ tests-ref libio (aarch64): 96 tests, 88 equal, 1 differ, 7 not yet
   tst-popen-fork                     equal: exit 0 (PASS)
   tst-popen1                         equal: exit 0 (PASS)
   tst-setvbuf1                       equal: exit 0 (PASS)
-  tst-sprintf-chk-ub                 differ: ttpc's on max: exit 1, gcc's 0
+  tst-sprintf-chk-ub                 equal: exit 0 (PASS)
   tst-sprintf-ub                     equal: exit 0 (PASS)
   tst-sscanf                         equal: exit 0 (PASS)
   tst-stderr-compat                  not yet: c2ff: mki: no command for csu/crt1-2.0.o in /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/obj/libio.log
@@ -295,7 +295,7 @@ tests-ref libio (aarch64): 96 tests, 88 equal, 1 differ, 7 not yet
   tst_wprintf2                       equal: exit 1 (FAIL)
   tst_wscanf                         equal: exit 0 (PASS)
 
-tests-ref libio (arm): 96 tests, 88 equal, 1 differ, 7 not yet
+tests-ref libio (arm): 96 tests, 89 equal, 0 differ, 7 not yet
   bug-fmemopen                       equal: exit 0 (PASS)
   bug-fopena+                        equal: exit 0 (PASS)
   bug-fseek                          equal: exit 0 (PASS)
@@ -364,7 +364,7 @@ tests-ref libio (arm): 96 tests, 88 equal, 1 differ, 7 not yet
   tst-popen-fork                     equal: exit 0 (PASS)
   tst-popen1                         equal: exit 0 (PASS)
   tst-setvbuf1                       equal: exit 0 (PASS)
-  tst-sprintf-chk-ub                 differ: ttpc's on max: exit 1, gcc's 0
+  tst-sprintf-chk-ub                 equal: exit 0 (PASS)
   tst-sprintf-ub                     equal: exit 0 (PASS)
   tst-sscanf                         equal: exit 0 (PASS)
   tst-stderr-compat                  not yet: c2ff: mki: no command for csu/crt1-2.0.o in /home/nico/.cache/ttp/build/tests2/tb/arm/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/arm/tests/obj/libio.log
@@ -400,4 +400,3 @@ tests-ref libio (arm): 96 tests, 88 equal, 1 differ, 7 not yet
 #   tst-stderr-compat: not yet: it links csu/crt1-2.0.o, an object glibc's build makes outside the area's log (mki: no command for it)
 #   tst-stdio-static: not yet: it links libio/stdio-stripped.o, made outside the area's log too
 #   tst-vtables-interposed: not yet: vtables.c defines _IO_wfile_jumps by top-level asm, .set _IO_wfile_jumps, __io_vtables + OFFSET (declare_object_symbol_alias): a data alias at an offset, no ff form; csema takes only .set name, number (known, later)
-#   tst-sprintf-chk-ub: differ: _FORTIFY_SOURCE=2: bits/stdio2.h's sprintf is an extern always_inline gnu_inline wrapper calling __builtin___sprintf_chk, which gcc inlines; csema skips an extern inline body where the tree defines the name and calls glibc's plain sprintf (ABCD for CD; known, later)
