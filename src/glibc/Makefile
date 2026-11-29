@@ -2293,8 +2293,13 @@ tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk)
 #           headers is the tree's own type; one of its own under a name of
 #           the tree stays prog (stdlib's testdiv)
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check statics-check anonrec-check x87math-check sincosf-check cxops-check fltinc-check insnames-check agginit-check weakref-check asmlabel-check ifuncglob-check regnames-check structval-check
-ALLPROGS := locale enums statics anonrec x87math sincosf cxops fltinc insnames agginit weakref asmlabel ifuncglob regnames structval
+#   fortify _FORTIFY_SOURCE's always_inline wrappers (bits/stdio2.h's sprintf
+#           ...): the unit's own function each, __builtin___sprintf_chk as
+#           glibc's __sprintf_chk, __builtin_object_size where csema sees the
+#           object (libio's tst-sprintf-chk-ub)
+#
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check statics-check anonrec-check x87math-check sincosf-check cxops-check fltinc-check insnames-check agginit-check weakref-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check
+ALLPROGS := locale enums statics anonrec x87math sincosf cxops fltinc insnames agginit weakref asmlabel ifuncglob regnames structval fortify
 ALLPROG_regnames := regnames
 ALLPROG_ifuncglob := ifuncglob
 ALLPROG_asmlabel := asmlabel-a asmlabel-b
@@ -2305,6 +2310,7 @@ ALLPROG_insnames := insnames
 ALLPROG_fltinc := fltinc
 ALLPROG_weakref := weakref
 ALLPROG_structval := structval
+ALLPROG_fortify := fortify
 ALLPROG_x87math := x87math
 ALLPROGLIBS_x87math = $(OBJ)/math/libm.a
 ALLPROG_sincosf := sincosf

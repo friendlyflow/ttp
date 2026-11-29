@@ -60,6 +60,8 @@ static char *builtins[] = {
   "char *__builtin___stpncpy_chk (char *, const char *, SZ, SZ);", "char *__builtin___strncat_chk (char *, const char *, SZ, SZ);",
   "void *__builtin___memcpy_chk (void *, const void *, SZ, SZ);", "void *__builtin___mempcpy_chk (void *, const void *, SZ, SZ);",
   "void *__builtin___memmove_chk (void *, const void *, SZ, SZ);", "void *__builtin___memset_chk (void *, int, SZ, SZ);", "void *__builtin_assume_aligned (const void *, SZ, ...);",
+  "int __builtin___sprintf_chk (char *, int, SZ, const char *, ...);", "int __builtin___snprintf_chk (char *, SZ, int, SZ, const char *, ...);",
+  "int __builtin___vsprintf_chk (char *, int, SZ, const char *, VA);", "int __builtin___vsnprintf_chk (char *, SZ, int, SZ, const char *, VA);",
   "int __builtin_classify_type ();", "void __builtin___clear_cache (char *, char *);",
   "float __builtin_floorf (float);", "double __builtin_floor (double);", "float __builtin_ceilf (float);", "double __builtin_ceil (double);",
   "float __builtin_truncf (float);", "double __builtin_trunc (double);", "float __builtin_roundf (float);", "double __builtin_round (double);",
