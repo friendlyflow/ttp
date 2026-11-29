@@ -37,11 +37,15 @@
 #                   gcc's build, cpp's .i against gcc's, csema -l and ttpc
 #                   against all of glibc in ff, sed's test suite with both
 #                   programs (PORT_TARGETS; an hour a target the first time)
+#   make ports-grep, ports-bc, ports-gawk, ports-findutils, ports-coreutils,
+#   ports-diffutils, ports-gzip, ports-tar, ports-xz, ports-make
+#                   the same for each of those (src/ports/<name>; gzip, tar
+#                   and xz also their round trip, <name>-<target>.roundtrip)
 #   make clean      remove ./build
 
 BUILD := $(CURDIR)/build
 
-.PHONY: all os compiler os-test os-console compiler-test compiler-check bootstrap gcroots git-setup lane patch ports-check ports-sed clean
+.PHONY: all os compiler os-test os-console compiler-test compiler-check bootstrap gcroots git-setup lane patch ports-check clean
 
 all: os compiler
 
@@ -89,7 +93,7 @@ bootstrap:
 # a gc root, ~/.cache/ttp/gcroots/<name>, which `make gcroots` points at
 # what the flake names now.
 GCROOTS := $(HOME)/.cache/ttp/gcroots
-GCROOT_VARS := GLIBC_SRC GLIBC_CC GLIBC_CC_aarch64 GLIBC_CC_x86_64 GLIBC_HEADERS GLIBC_HEADERS_aarch64 GLIBC_HEADERS_x86_64 GLIBC_CC_arm GLIBC_HEADERS_arm C2FF_CLANG LIBGCC_HEADERS LIBGCC_HEADERS_aarch64 LIBGCC_HEADERS_x86_64 LIBGCC_HEADERS_arm SED_SRC
+GCROOT_VARS := GLIBC_SRC GLIBC_CC GLIBC_CC_aarch64 GLIBC_CC_x86_64 GLIBC_HEADERS GLIBC_HEADERS_aarch64 GLIBC_HEADERS_x86_64 GLIBC_CC_arm GLIBC_HEADERS_arm C2FF_CLANG LIBGCC_HEADERS LIBGCC_HEADERS_aarch64 LIBGCC_HEADERS_x86_64 LIBGCC_HEADERS_arm SED_SRC GREP_SRC BC_SRC GAWK_SRC FINDUTILS_SRC COREUTILS_SRC DIFFUTILS_SRC GZIP_SRC TAR_SRC XZ_SRC MAKE_SRC
 gcroots:
 	@mkdir -p $(GCROOTS)
 	@for v in $(GCROOT_VARS); do \
@@ -187,7 +191,7 @@ PC_STEPS := bootstrap tools compiler-check asm-riscv64 units-riscv64 $(foreach m
 	units-x86_64 $(foreach m,$(PC_X64),$(m)-x86_64 $(m)-roundtrip-x86_64) generic-x86_64 asm-x86_64 libgcc-x86_64 csema-x86_64 \
 	units-arm $(foreach m,$(PC_ARM),$(m)-arm $(m)-roundtrip-arm) asm-arm libgcc-arm csema-arm \
 	check-O-riscv64 check-O-aarch64 check-O-x86_64 check-O-arm \
-	$(foreach t,riscv64 aarch64 x86_64 arm,stdbit-$(t) textcount-$(t) roundnames-$(t) cpp-$(t))
+	$(foreach t,riscv64 aarch64 x86_64 arm,stdbit-$(t) textcount-$(t) roundnames-$(t) cpp-$(t) textnames-$(t))
 # $(call pc_step,name,command): the step, PASS or FAIL in CHECKLOG/name.result,
 # with its time and how much of it its commands waited for a slot
 pc_step = @s=$$(date +%s); if TTP_SLOTLOG=$(CHECKLOG)/$(1).slots $(2) > $(CHECKLOG)/$(1).log 2>&1; then r=PASS; else r=FAIL; fi; \
@@ -341,6 +345,16 @@ pc-check-O-x86_64: $(PC_X64:%=pc-%-x86_64)
 	$(call pc_step,check-O-x86_64,$(call PC_GLIBC,x86_64) check-O)
 pc-check-O-arm: $(PC_ARM:%=pc-%-arm)
 	$(call pc_step,check-O-arm,$(call PC_GLIBC,arm) check-O)
+# the text items of byte arrays that are names too (src/glibc's
+# textnames-check), each target's milestones' trees, seconds each
+pc-textnames-riscv64: $(PC_MS:%=pc-%-check)
+	$(call pc_step,textnames-riscv64,$(call PC_GLIBC) textnames-check)
+pc-textnames-aarch64: $(PC_A64:%=pc-%-aarch64)
+	$(call pc_step,textnames-aarch64,$(call PC_GLIBC,aarch64) textnames-check)
+pc-textnames-x86_64: $(PC_X64:%=pc-%-x86_64)
+	$(call pc_step,textnames-x86_64,$(call PC_GLIBC,x86_64) textnames-check)
+pc-textnames-arm: $(PC_ARM:%=pc-%-arm)
+	$(call pc_step,textnames-arm,$(call PC_GLIBC,arm) textnames-check)
 # C23's bit functions (progs/stdbit.c) on each target
 define pc_stdbit
 pc-stdbit-$(1): pc-units-$(1)
@@ -424,16 +438,23 @@ datacheck:
 	done; test -n "$$ok"
 .PHONY: datacheck
 
-# GNU sed in ff (src/ports/sed): each target's steps in turn, after bootstrap
-# and the tools (csema, cpp); the table of each in CHECKLOG/sed-<target>.table,
-# which fails where a test's result differs between gcc's sed and ttpc's
+# A program of the outside world in ff (src/ports/<name>: sed, grep, ...):
+# each target's steps in turn, after bootstrap and the tools (csema, cpp);
+# the table of each in CHECKLOG/<name>-<target>.table, which fails where a
+# test's result differs between gcc's program and ttpc's. PORT_FLAGS goes
+# to each port's make (GLIBC_FROM=..., see src/ports/port.mk).
+PORTS := sed grep bc gawk findutils coreutils diffutils gzip tar xz make
 PORT_TARGETS ?= x86_64 riscv64 aarch64 arm
-ports-sed:
+PORT_FLAGS ?=
+.PHONY: $(PORTS:%=ports-%)
+$(PORTS:%=ports-%): ports-%:
 	@mkdir -p $(CHECKLOG); ok=1; for t in $(PORT_TARGETS); do \
-	    if $(MAKE) --no-print-directory -C src/ports/sed GTARGET=$$t ref units ff licenses check > $(CHECKLOG)/sed-$$t.log 2>&1; \
-	    then cp $(HOME)/.cache/ttp/build/$(notdir $(CURDIR))/ports/sed/$$t/check.table $(CHECKLOG)/sed-$$t.table; echo "sed $$t: $$(head -1 $(CHECKLOG)/sed-$$t.table)"; \
-	        grep -q "differ 0, missing 0" $(CHECKLOG)/sed-$$t.table || ok=; \
-	    else echo "FAIL sed $$t, log $(CHECKLOG)/sed-$$t.log"; ok=; fi; \
+	    if $(MAKE) --no-print-directory -C src/ports/$* GTARGET=$$t $(PORT_FLAGS) ref units ff licenses check > $(CHECKLOG)/$*-$$t.log 2>&1; \
+	    then cp $(HOME)/.cache/ttp/build/$(notdir $(CURDIR))/ports/$*/$$t/check.table $(CHECKLOG)/$*-$$t.table; echo "$* $$t: $$(head -1 $(CHECKLOG)/$*-$$t.table)"; \
+	        grep -q "differ 0, missing 0" $(CHECKLOG)/$*-$$t.table || ok=; \
+	        r=$(HOME)/.cache/ttp/build/$(notdir $(CURDIR))/ports/$*/$$t/roundtrip.table; if test -e $$r; then \
+	            cp $$r $(CHECKLOG)/$*-$$t.roundtrip; echo "$* $$t: $$(head -1 $$r)"; grep -q "differ 0, missing 0" $$r || ok=; fi; \
+	    else echo "FAIL $* $$t, log $(CHECKLOG)/$*-$$t.log"; ok=; fi; \
 	done; test -n "$$ok"
 clean:
 	$(MAKE) -C src/os BUILD=$(BUILD)/os clean

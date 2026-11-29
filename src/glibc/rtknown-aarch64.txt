@@ -26,3 +26,5 @@ restore_initial_cwd	259990701802	false alarm	an asm function's value is a long i
 str_to_mpn_wcsmbs_wcstod_l	6c503ecd99f5	false alarm	x - L'0' with x a u64: the literal of 48 widened from int, not u32: the same
 str_to_mpn_wcsmbs_wcstof_l	af7e528a8c0f	false alarm	x - L'0' with x a u64: the literal of 48 widened from int, not u32: the same
 str_to_mpn_wcsmbs_wcstold_l	9e6d19bb94a3	false alarm	x - L'0' with x a u64: the literal of 48 widened from int, not u32: the same
+cmd	f23d838e6673	false alarm	enum constants as a u8 field's items (res_hconf.c's cmd[], a char name[11], a uint8_t cb, an unsigned int) written as their numbers under a cast to u8: the same values
+per_database_defaults	4609e3d2348b	false alarm	enum constants as items of a char array (nss_database.c's per_database_defaults) written as their numbers, of type char (csema; ttpc reads such a leaf as text, charitem.pl): the same values

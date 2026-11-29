@@ -380,7 +380,7 @@ static struct vec *a64_readdump (struct str *file, int symbols)
 }
 
 /* ---- the source */
-static struct hash *a_line, *a_alias, *rodata, *weakref, *zeroed;
+static struct hash *a_line, *a_alias, *rodata, *weakref, *zeroed, *aplt;
 static struct vec *a_data;
 static struct str *ffname (struct str *n)
 {

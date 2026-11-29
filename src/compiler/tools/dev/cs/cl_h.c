@@ -90,6 +90,8 @@ static char *cl_spdx_one (char *h)
     }
   }
   if (cl_ihas (t, "The Inner Net License, Version 2.00")) lic = "Inner-Net-2.0";
+  /* (BLAKE2's reference code, coreutils' src/blake2: any of three, at the user's option) */
+  else if (cl_ihas (t, "under the terms of the CC0, the OpenSSL Licence, or the Apache Public License 2.0, at your option")) lic = "(CC0-1.0 OR OpenSSL OR Apache-2.0)";
   else if (cl_ihas (t, "GNU Lesser General Public License") || cl_ihas (t, "GNU Library General Public License")) {
     char *v = cl_version_after (t, "Lesser General Public License", 1);
     char *w = cl_version_after (t, "Library General Public License", 1);
@@ -143,6 +145,13 @@ static char *cl_spdx (char *h)
       int dup = 0;
       if (cl_ihas (blk, "special exception") && cl_ihas (blk, "Bison parser skeleton") && nids) { ids[nids - 1] = cl_cat (ids[nids - 1], " WITH Bison-exception-2.2"); continue; }
       id = cl_spdx_one (blk);
+      /* (a note on a license named before it: gawk's random.c, on BSD's advertising clause, rescinded) */
+      if (!id && nids && cl_ihas (blk, "advertising clause")) continue;
+      /* (a note after the license named before it, on where its code came from, which that license covers
+         now: gzip's, of code put in the public domain (gzip.c: "See the license_msg below and the file
+         COPYING for the software license"), inflate.c's "Not copyrighted 1992 by Mark Adler" and "You can
+         do whatever you like with this source file"; the note stays in the file's header) */
+      if (!id && nids && (cl_ihas (blk, "public domain") || cl_ihas (blk, "Not copyrighted") || cl_ihas (blk, "You can do whatever you like with this source file"))) continue;
       if (!id) return 0;
       while (k < nids) { if (cl_eq (ids[k], id)) dup = 1; k++; }
       if (!dup && nids < 16) { ids[nids] = id; nids++; }
@@ -301,6 +310,8 @@ static char *cl_marker_name (unsigned char *s, long n, long *next_at, char *num)
   }
   return r;
 }
+static int cl_has_slash (char *p) { while (*p) { if (*p == '/') return 1; p++; } return 0; }
+static char *cl_base (char *p) { char *b = p; while (*p) { if (*p == '/') b = p + 1; p++; } return b; }
 static char *cl_source_of (char **cdirp)
 {
   unsigned char *s = T->src + T->skip;
@@ -375,7 +386,10 @@ static struct cl_header *cl_header_of (void)
         long b = q + 2, c = b;
         while (c < e && s[c] != '"') c++;
         if (c < e && c - 2 >= b && s[c - 2] == '.' && (s[c - 1] == 'c' || s[c - 1] == 'S')) {
-          char *f = cl_resolve (cdir, cl_copy (s + b, c - b));
+          char *f = cl_copy (s + b, c - b);
+          /* (a #line of the source's own, a generated file's: flex's scan.c, bison's bc.c, a bare name, is the source) */
+          if (src && !cl_has_slash (f) && cl_eq (f, cl_base (src))) f = src;
+          else f = cl_resolve (cdir, f);
           if (!cl_val (&seen, f)) {
             char *h;
             cl_set (&seen, f);
