@@ -2415,8 +2415,18 @@ tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk)
 #           lr, pc, zero, x5, r12): function pointers called by their names,
 #           which csema reached only as values (fault 37), and plain ints
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check ownenum-check tdenum-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check
-ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef ownenum tdenum agginit weakref asmlabel ifuncglob regnames
+#   structval a struct by value between the program and glibc (div, ldiv,
+#           lldiv, imaxdiv, inet_ntoa): the program's record from glibc's
+#           headers is the tree's own type; one of its own under a name of
+#           the tree stays prog (stdlib's testdiv)
+#
+#   fortify _FORTIFY_SOURCE's always_inline wrappers (bits/stdio2.h's sprintf
+#           ...): the unit's own function each, __builtin___sprintf_chk as
+#           glibc's __sprintf_chk, __builtin_object_size where csema sees the
+#           object (libio's tst-sprintf-chk-ub)
+#
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check ownenum-check tdenum-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef ownenum tdenum agginit weakref asmlabel ifuncglob regnames structval fortify
 ALLPROG_regnames := regnames
 ALLPROG_ifuncglob := ifuncglob
 ALLPROG_asmlabel := asmlabel-a asmlabel-b
@@ -2439,6 +2449,8 @@ ALLPROG_tdenum := tdenum-a tdenum-b
 ALLPROG_ptrsum := ptrsum
 ALLPROG_fltinc := fltinc
 ALLPROG_weakref := weakref
+ALLPROG_structval := structval
+ALLPROG_fortify := fortify
 ALLPROG_x87math := x87math
 ALLPROGLIBS_x87math = $(OBJ)/math/libm.a
 ALLPROG_sincosf := sincosf
