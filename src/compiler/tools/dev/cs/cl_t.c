@@ -967,6 +967,18 @@ static void cl_pass_typedef (struct cs_decl *d, char *name)
       /* a typedef of an anonymous enum: the enum takes its name */
       long i = 0;
       char *tag = cl_cat ("enum ", name);
+      struct cs_rec *o = cl_get (&C->enumd, tag);
+      /* (another unit's of that name otherwise, neither one's constants all the other's: this unit's own, named with
+         it: liblzma's stream_encoder_mt.c's and stream_decoder_mt.c's worker_state, THR_EXIT 4 and 2: decoder_mt's
+         constants named with it were written nowhere, ttpc unknown name: THR_RUN) */
+      if (o && o != c->rec && C->cu && !cl_same_enum (o, c->rec) && !cl_enum_more (o, c->rec)) {
+        char *ownk = cl_cat3 (tag, " ", cl_unit_name ());
+        cl_put (&C->ownrec, tag, ownk);
+        cl_put_new (&C->enumd, ownk, c->rec);
+        cl_put_new (&C->tagname, ownk, cl_cat3 (cl_ffname (name), " ", cl_unit_name ()));
+        while (i < c->rec->nenums) { cl_put (&C->enumof, cl_dn (c->rec->enums[i]), ownk); i++; }
+        return;
+      }
       cl_set_enumd (tag, c->rec);
       cl_put_new (&C->tagname, tag, cl_ffname (name));
       if (!was) { cl_put (&C->typedef_k, name, tag); cl_put (&C->typedef_t, name, d->t); }
