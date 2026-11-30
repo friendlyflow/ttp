@@ -142,7 +142,7 @@ static char *cl_spdx (char *h)
     if (!h[e]) break;
     blk = cl_copy ((unsigned char *) h + s, e + 2 - s);
     at = e + 2;
-    if (cl_licensed (blk) && (cl_ihas (blk, "license") || cl_ihas (blk, "licence") || cl_ihas (blk, "permission") || cl_ihas (blk, "permitted") || cl_ihas (blk, "redistribut") || cl_ihas (blk, "granted"))) {
+    if (cl_licensed (blk) && (cl_ihas (blk, "license") || cl_ihas (blk, "licence") || cl_ihas (blk, "permission") || cl_ihas (blk, "permitted") || cl_ihas (blk, "redistribut") || cl_ihas (blk, "granted") || cl_ihas (blk, "conditions of distribution"))) {
       char *id;
       long k = 0;
       int dup = 0;
