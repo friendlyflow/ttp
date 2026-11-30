@@ -1,0 +1,4 @@
+# Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+# software under the GNU General Public License, version 3; no warranty.
+tests mk|why|locales|run|table ...: glibc's own tests of an area, what glibc's build made of them (mk), why a step failed (why), the locales they need (locales), gcc's build and ttpc's of one run against each other (run), the table of them (table);
+src/glibc/tests.pl in ff (the same output: make tests-crosscheck compares them; dev source: tools/dev/tst, on tools/dev/s2ff's lib.c)
