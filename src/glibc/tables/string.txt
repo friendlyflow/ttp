@@ -1,7 +1,7 @@
 # glibc's string tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane (2026-11-25/26), tree 553c81c (ports 6e4748f merged; fault 28, the csema, s2ff and gthumb fixes below), the tests not equal before rerun with it; src/glibc make tests-ref AREA=string TESTS_PATTERN='t*'. The reasons last.
+# The tests4 lane (2026-11-28), t* with tree 553c81c (2026-11-26), bug-* and arm's test-memchr, test-memcpy, test-memcpy-large with tree 9e9f360 (ports b882762 merged); src/glibc make tests-ref AREA=string TESTS_PATTERN='*'. The reasons last.
 
-tests-ref string (riscv64): 80 tests, 73 equal, 7 differ, 0 not yet
+tests-ref string (riscv64): 87 tests, 80 equal, 7 differ, 0 not yet
   test-bcopy                   equal: exit 0 (PASS), on rv64 and rv64,v=false
   test-bzero                   equal: exit 0 (PASS), on rv64 and rv64,v=false
   test-endian-file-scope       equal: exit 0 (PASS), on rv64 and rv64,v=false
@@ -82,8 +82,15 @@ tests-ref string (riscv64): 80 tests, 73 equal, 7 differ, 0 not yet
   tst-xbzero-opt               differ: ttpc's on rv64: other output; ttpc's on rv64,v=false: other output
   tst-xmemset-opt              differ: ttpc's on rv64: other output; ttpc's on rv64,v=false: other output
   tst-xsi-strerror_r-strings   equal: exit 0 (PASS), on rv64 and rv64,v=false
+  bug-envz1                    equal: exit 0 (PASS), on rv64 and rv64,v=false
+  bug-strcoll1                 equal: exit 0 (PASS), on rv64 and rv64,v=false
+  bug-strcoll2                 equal: exit 1 (FAIL), on rv64 and rv64,v=false
+  bug-strncat1                 equal: exit 0 (PASS), on rv64 and rv64,v=false
+  bug-strpbrk1                 equal: exit 0 (PASS), on rv64 and rv64,v=false
+  bug-strspn1                  equal: exit 0 (PASS), on rv64 and rv64,v=false
+  bug-strtok1                  equal: exit 0 (PASS), on rv64 and rv64,v=false
 
-tests-ref string (x86_64): 97 tests, 94 equal, 2 differ, 1 not yet
+tests-ref string (x86_64): 104 tests, 101 equal, 2 differ, 1 not yet
   test-as-const-locale-defines  not yet: c2ff: mki: string/test-as-const-locale-defines.o: the compiler failed
   test-bcopy                    equal: exit 0 (PASS)
   test-bzero                    equal: exit 0 (PASS)
@@ -181,8 +188,15 @@ tests-ref string (x86_64): 97 tests, 94 equal, 2 differ, 1 not yet
   tst-xbzero-opt                differ: ttpc's on native: other output
   tst-xmemset-opt               differ: ttpc's on native: other output
   tst-xsi-strerror_r-strings    equal: exit 0 (PASS)
+  bug-envz1                     equal: exit 0 (PASS)
+  bug-strcoll1                  equal: exit 0 (PASS)
+  bug-strcoll2                  equal: exit 1 (FAIL)
+  bug-strncat1                  equal: exit 0 (PASS)
+  bug-strpbrk1                  equal: exit 0 (PASS)
+  bug-strspn1                   equal: exit 0 (PASS)
+  bug-strtok1                   equal: exit 0 (PASS)
 
-tests-ref string (aarch64): 80 tests, 76 equal, 4 differ, 0 not yet
+tests-ref string (aarch64): 87 tests, 83 equal, 4 differ, 0 not yet
   test-bcopy                   equal: exit 0 (PASS), on max and cortex-a57
   test-bzero                   equal: exit 0 (PASS), on max and cortex-a57
   test-endian-file-scope       equal: exit 0 (PASS), on max and cortex-a57
@@ -263,8 +277,15 @@ tests-ref string (aarch64): 80 tests, 76 equal, 4 differ, 0 not yet
   tst-xbzero-opt               differ: ttpc's on max: other output; ttpc's on cortex-a57: other output
   tst-xmemset-opt              differ: ttpc's on max: other output; ttpc's on cortex-a57: other output
   tst-xsi-strerror_r-strings   equal: exit 0 (PASS), on max and cortex-a57
+  bug-envz1                    equal: exit 0 (PASS), on max and cortex-a57
+  bug-strcoll1                 equal: exit 0 (PASS), on max and cortex-a57
+  bug-strcoll2                 equal: exit 1 (FAIL), on max and cortex-a57
+  bug-strncat1                 equal: exit 0 (PASS), on max and cortex-a57
+  bug-strpbrk1                 equal: exit 0 (PASS), on max and cortex-a57
+  bug-strspn1                  equal: exit 0 (PASS), on max and cortex-a57
+  bug-strtok1                  equal: exit 0 (PASS), on max and cortex-a57
 
-tests-ref string (arm): 80 tests, 73 equal, 4 differ, 3 not yet
+tests-ref string (arm): 87 tests, 83 equal, 4 differ, 0 not yet
   test-bcopy                   equal: exit 0 (PASS), on max and cortex-a15
   test-bzero                   equal: exit 0 (PASS), on max and cortex-a15
   test-endian-file-scope       equal: exit 0 (PASS), on max and cortex-a15
@@ -273,11 +294,11 @@ tests-ref string (arm): 80 tests, 73 equal, 4 differ, 3 not yet
   test-explicit_bzero          equal: exit 0 (PASS), on max and cortex-a15
   test-ffs                     equal: exit 0 (PASS), on max and cortex-a15
   test-memccpy                 equal: exit 0 (PASS), on max and cortex-a15
-  test-memchr                  not yet: ttpc: ttpc: not on this target: memchr
+  test-memchr                  equal: exit 0 (PASS), on max and cortex-a15
   test-memcmp                  equal: exit 0 (PASS), on max and cortex-a15
   test-memcmpeq                equal: exit 0 (PASS), on max and cortex-a15
-  test-memcpy                  not yet: ttpc: ttpc: not on this target: memcpy
-  test-memcpy-large            not yet: ttpc: ttpc: not on this target: memcpy
+  test-memcpy                  equal: exit 0 (PASS), on max and cortex-a15
+  test-memcpy-large            equal: exit 0 (PASS), on max and cortex-a15
   test-memmem                  equal: exit 0 (PASS), on max and cortex-a15
   test-memmove                 equal: exit 0 (PASS), on max and cortex-a15
   test-mempcpy                 equal: exit 0 (PASS), on max and cortex-a15
@@ -345,14 +366,21 @@ tests-ref string (arm): 80 tests, 73 equal, 4 differ, 3 not yet
   tst-xbzero-opt               differ: ttpc's on max: other output; ttpc's on cortex-a15: other output
   tst-xmemset-opt              differ: ttpc's on max: other output; ttpc's on cortex-a15: other output
   tst-xsi-strerror_r-strings   equal: exit 0 (PASS), on max and cortex-a15
+  bug-envz1                    equal: exit 0 (PASS), on max and cortex-a15
+  bug-strcoll1                 equal: exit 0 (PASS), on max and cortex-a15
+  bug-strcoll2                 equal: exit 1 (FAIL), on max and cortex-a15
+  bug-strncat1                 equal: exit 0 (PASS), on max and cortex-a15
+  bug-strpbrk1                 equal: exit 0 (PASS), on max and cortex-a15
+  bug-strspn1                  equal: exit 0 (PASS), on max and cortex-a15
+  bug-strtok1                  equal: exit 0 (PASS), on max and cortex-a15
 
 # reasons of what is not equal
 #   test-strcasecmp (aarch64), test-strncasecmp (riscv64, aarch64), test-strncmp (riscv64), test-strncmp-nonarray, tst-cmp (riscv64, arm): differ: timeout (exit 124): ttpc's program is much slower than gcc's -O2 one, under qemu past the 600 s limit; equal natively (x86_64), as wcsmbs's test-wcsncmp-nonarray
 #   tst-xbzero-opt, tst-xmemset-opt (4 targets): differ: an INFO line: gcc -O2 removes the ordinary case's dead memset (found 32 patterns), ttpc keeps it (found 0, memset not eliminated); both PASS, the explicit_bzero and memset_explicit cases alike
 #   test-as-const-locale-defines (x86_64): not yet: no test, a build step's program (mki: the compiler failed), as the pattern * takes every program the area's log links
-#   test-memchr, test-memcpy, test-memcpy-large (arm): not yet: ttpc: not on this target: an ifunc's address in a global's item (the impls table's memchr, memcpy) needs an IRELATIVE relocation of that data word, which ttpc writes on the 64-bit targets only: fault 35, open
-#   fixed in this round (tests4, 2026-11-26), now equal:
+#   fixed (tests4, 2026-11-26 and 11-28), now equal:
+#     test-memchr, test-memcpy, test-memcpy-large (arm): an ifunc's address in a global's item needed an IRELATIVE relocation of that data word on arm (fault 35, ttpcbugs3's irelglob32.pl)
 #     tester (4 targets): csema wrote a call through static __typeof (memset) *volatile memset_indirect by its name without wanting the global (3d7c417)
 #     test-rawmemchr (aarch64): rawmemchr.S's b __strlen, the ifunc, ran its slot's bytes (SIGILL): s2ff --plt __strlen, through builtins-aarch64's __ff_plt___strlen as ld's stub (553c81c)
 #     test-strlen, test-strcmp (arm): a global's item of a Thumb function's address (strlen, strcmp in the impls table) lacked bit 0, the call ran Thumb code as ARM (SIGILL, SIGSEGV): gen/patches/gthumb.pl (31c48eb); arm's test-strcasecmp, test-strncasecmp equal too since
-#   the area's programs t* (test-*, tst-*, tester; its .mk of 2026-11-18): its bug-* tests are not run yet (the next round)
+#   the area's programs: t* (test-*, tst-*, tester) 2026-11-26, bug-* (bug-envz1 ... bug-strtok1, all equal) 2026-11-28 with its .mk made again with the pattern *

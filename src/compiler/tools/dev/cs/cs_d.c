@@ -289,6 +289,7 @@ static void cs_attrs (struct node *a, struct cs_spec *spc)
     }
     else if (cs_attr_is (w, "weak")) spc->weak = 1;
     else if (cs_attr_is (w, "used")) spc->used = 1;
+    else if (cs_attr_is (w, "always_inline")) spc->ainl = 1;
     else if (cs_attr_is (w, "pcs")) spc->pcs = 1;
     else if (cs_attr_is (w, "error")) spc->err = 1;
     else if (cs_attr_is (w, "alias") && e > s) spc->aliasee = cs_attr_text (a, s + 1, e);
@@ -373,7 +374,7 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
   while (k < 16) cnt[k++] = 0;
   spc->t = 0; spc->sc = SC_NONE; spc->istypedef = 0; spc->inl = 0; spc->noret = 0; spc->algn = 0; spc->mode = 0;
   spc->vec = 0; spc->packed = 0; spc->transparent = 0; spc->thr = 0; spc->defined_rec = 0; spc->autotype = 0;
-  spc->alnmax = 0; spc->hasaln = 0; spc->weak = 0; spc->ctor = 0; spc->err = 0; spc->ctorprio = -1; spc->pcs = 0; spc->used = 0;
+  spc->alnmax = 0; spc->hasaln = 0; spc->weak = 0; spc->ctor = 0; spc->err = 0; spc->ctorprio = -1; spc->pcs = 0; spc->used = 0; spc->ainl = 0;
   spc->aliasee = 0; spc->ifunc = 0; spc->section = 0; spc->cleanup = 0; spc->asmlabel = 0;
   alone = T->alone;
   T->alone = 0;

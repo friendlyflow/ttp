@@ -39,7 +39,9 @@ static char *cl_ffname (char *n)
   return cl_cat (n, "'");
 }
 static char *cl_dn (struct cs_decl *d) { return cl_copy (d->name, d->nlen); }
-static char *cl_own (char *n) { char *o = cl_get (&C->own, n); if (o) return o; o = cl_get (&C->extown, n); if (o) return o; return n; }
+/* (inside an always_inline wrapper, its own name is the external's, as gnu_inline has it: open's calls __open_alias,
+   but a wrapper that calls its name calls the tree's) */
+static char *cl_own (char *n) { char *o = cl_get (&C->own, n); if (o && C->cur_fn && cl_eq (C->cur_fn, o) && cl_get (&C->ainlown, o)) return n; if (o) return o; o = cl_get (&C->extown, n); if (o) return o; return n; }
 static void cl_want (char *n)
 {
   if (cl_val (&C->done, n)) return;
@@ -1058,6 +1060,19 @@ static void cl_pass_one (struct cs_top *t)
   if (t->k == TOP_FN) {
     if (d->sp && d->sp->aliasee) { cl_put (&C->alias, name, d->sp->aliasee); cl_put (&C->aliasunit, name, C->cu); return; }
     if (d->sp && d->sp->ifunc) { cl_put (&C->ifunc, name, d); return; }
+    /* (an always_inline extern inline of a program's header that its tree defines, the fortify wrappers of bits/stdio2.h
+       and their kin: sprintf calling __builtin___sprintf_chk: gcc always inlines it, so the unit's calls of the name are
+       its body's, which is the unit's own function, named with the unit as a static; the external's is the tree's) */
+    if (d->body && C->program && C->treedefs.count && cl_extern_inline (d) && d->sp && d->sp->ainl && cl_val (&C->treedefs, cl_ffname (name))) {
+      char *k = cl_cat3 (name, " ", cl_unit_name ());
+      cl_put (&C->own, name, k);
+      cl_put (&C->ainlown, k, name);
+      fkey = k;
+      cl_put (&C->fn, k, d);
+      cl_ps_names (d);
+      cl_pass_tags (d, fkey);
+      return;
+    }
     if (d->body && !(C->treedefs.count && cl_extern_inline (d) && cl_val (&C->treedefs, cl_ffname (name)))) {
       /* (a program's function defined under another asm name is that name's definition: gnulib's printf __asm__ ("rpl_printf"),
          which its callers in other units call by the asm name too) */
