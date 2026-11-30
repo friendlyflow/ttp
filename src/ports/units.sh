@@ -33,6 +33,6 @@ for a in $arcs; do
     for m in $(ar t "$p"); do
         f=$(cd "$rec/u" && find "$d" -name "${m%.o}.cmd")
         test $(echo "$f" | grep -c .) = 1 || { echo "units.sh: $m of $a: not one object of ffcc's: $f" >&2; exit 1; }
-        echo "${f%.cmd}"
+        f=${f#./}; echo "${f%.cmd}"
     done
 done
