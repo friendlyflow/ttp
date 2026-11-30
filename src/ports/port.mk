@@ -174,11 +174,20 @@ $(SRCDIR)/configure: $(PKG_SRC)
 	rm -rf $(SRCDIR); mkdir -p $(SRCDIR)
 	tar -xf $(PKG_SRC) -C $(SRCDIR) --strip-components=1
 	touch $@
+# (PKG_CONFIGURE_STYLE: autoconf, configure --host=TRIPLE with the tools and
+# flags as its arguments; or env, a configure of its own (zlib's) that takes
+# only its options, the tools in its environment, the preprocessor's flags in
+# CFLAGS, and makes no config.status: the stamp is touched)
+PKG_CONFIGURE_STYLE ?= autoconf
+CONFIGURE_autoconf = $(SRCDIR)/configure --host=$(TRIPLE) $(PKG_CONFIGURE) \
+	CC=$(FFCC) CPPFLAGS="$(PKG_CPPFLAGS) $(PKG_DEFINES)" LDFLAGS="$(PKG_LDFLAGS)" AR=$(XPRE)ar RANLIB=$(XPRE)ranlib
+CONFIGURE_env = env CC=$(FFCC) CFLAGS="-g -O2 $(PKG_CPPFLAGS) $(PKG_DEFINES)" LDFLAGS="$(PKG_LDFLAGS)" AR=$(XPRE)ar RANLIB=$(XPRE)ranlib \
+	$(SRCDIR)/configure $(PKG_CONFIGURE)
 $(REFDIR)/config.status: $(SRCDIR)/configure $(SYSROOT)/.installed $(FFCC)
 	rm -rf $(REFDIR) $(REC); mkdir -p $(REFDIR)
-	cd $(REFDIR) && $(RUN) -t 1800 $(SRCDIR)/configure --host=$(TRIPLE) $(PKG_CONFIGURE) \
-	    CC=$(FFCC) CPPFLAGS="$(PKG_CPPFLAGS) $(PKG_DEFINES)" LDFLAGS="$(PKG_LDFLAGS)" AR=$(XPRE)ar RANLIB=$(XPRE)ranlib > configure.log 2>&1 \
+	cd $(REFDIR) && $(RUN) -t 1800 $(CONFIGURE_$(PKG_CONFIGURE_STYLE)) > configure.log 2>&1 \
 	    || { tail -30 configure.log; exit 1; }
+	$(if $(filter env,$(PKG_CONFIGURE_STYLE)),touch $@)
 $(REFDIR)/$(PKG_FIRST): $(REFDIR)/config.status
 	rm -rf $(REC); mkdir -p $(REC)
 	cd $(REFDIR) && FFCC_REC=$(REC) $(RUN) -t 3600 $(SUBMAKE) -j$(JOBS) $(PKG_BUILDFLAGS) > build.log 2>&1 || { tail -30 build.log; exit 1; }

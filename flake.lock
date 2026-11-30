@@ -90,7 +90,8 @@
         "nixpkgs": "nixpkgs",
         "raddebugger": "raddebugger",
         "tar-src": "tar-src",
-        "xz-src": "xz-src"
+        "xz-src": "xz-src",
+        "zlib-src": "zlib-src"
       }
     },
     "tar-src": {
@@ -115,6 +116,18 @@
       "original": {
         "type": "file",
         "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.xz"
+      }
+    },
+    "zlib-src": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-ZG8S+SjMoyt8h4R27rvJHr9+go4PSm4qo395BAXOxDg=",
+        "type": "file",
+        "url": "https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz"
       }
     }
   },

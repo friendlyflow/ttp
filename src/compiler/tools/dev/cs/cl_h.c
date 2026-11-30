@@ -109,6 +109,9 @@ static char *cl_spdx_one (char *h)
   else if (cl_ihas (t, "Copying and distribution of this file, with or without modification, are permitted in any medium without royalty provided the copyright notice and this notice are preserved")) lic = "FSFAP";
   else if (cl_ihas (t, "Permission to use, copy, modify, and distribute this software for any purpose with or without fee is hereby granted") || cl_ihas (t, "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted")) lic = "ISC";
   else if (cl_ihas (t, "Permission is hereby granted, free of charge, to any person obtaining a copy")) lic = "MIT";
+  /* (zlib's license, zlib.h's; and its other files' note that sends to it) */
+  else if (cl_ihas (t, "This software is provided 'as-is', without any express or implied warranty") && cl_ihas (t, "Permission is granted to anyone to use this software for any purpose")) lic = "Zlib";
+  else if (cl_ihas (t, "For conditions of distribution and use, see copyright notice in zlib.h")) lic = "Zlib";
   else if (cl_ihas (t, "Redistribution and use in source and binary forms")) {
     long count = 0;
     i = 0;

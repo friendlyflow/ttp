@@ -38,9 +38,14 @@
       url = "file+https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz";
       flake = false;
     };
+    # (wave C2) zlib, which curl, git and perf link
+    zlib-src = {
+      url = "file+https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz";
+      flake = false;
+    };
   };
 
-  outputs = { self, nixpkgs, raddebugger, glibc-src, diffutils-src, gzip-src, tar-src, xz-src, make-src }:
+  outputs = { self, nixpkgs, raddebugger, glibc-src, diffutils-src, gzip-src, tar-src, xz-src, make-src, zlib-src }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f {
@@ -181,6 +186,7 @@
           TAR_SRC = "${tar-src}";
           XZ_SRC = "${xz-src}";
           MAKE_SRC = "${make-src}";
+          ZLIB_SRC = "${zlib-src}";
           # the locales a package's tests ask for, made by a localedef of
           # glibc 2.44 (the reference's version; its own localedef is a
           # dynamic program of that build's, not runnable here)
