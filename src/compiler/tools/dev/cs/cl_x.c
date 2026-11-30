@@ -1164,6 +1164,130 @@ static int cl_own_proto_differs (struct cs_decl *d, char *name, long nargs)
   np = cl_tree_nparams (name);
   return np >= 0 && np != nargs;
 }
+/* the definition of a function of the tree (--index), past its aliases (imaxdiv of ldiv), its children flat; 0 if none */
+static struct cl_list *cl_tree_def (char *name)
+{
+  int hop = 0;
+  while (hop < 8) {
+    char *f = cl_get (&C->treefile, name);
+    struct cl_map *pg;
+    struct node *d;
+    struct cl_list *k;
+    if (!f) return 0;
+    /* (the page, read by cl_tree_nparams, which caches it) */
+    if (!cl_get (&C->treepage, f)) (void) cl_tree_nparams (name);
+    pg = cl_get (&C->treepage, f);
+    if (!pg) return 0;
+    d = cl_get (pg, name);
+    if (!d) return 0;
+    k = cl_l ();
+    cl_flat_layers (d, k);
+    if (k->n == 2 && cl_is (k->v[0], "alias")) { name = cl_txt (k->v[1]); hop++; continue; }
+    return k;
+  }
+  return 0;
+}
+/* a record's name without prog and its kind word: what the tree would call the same C record */
+static char *cl_rc_base (char *nm)
+{
+  long k = cstrlen (nm), j;
+  if (k > 5 && cl_ends (nm, " prog")) { nm = cl_copy ((unsigned char *) nm, k - 5); k = k - 5; }
+  j = k;
+  while (j > 0 && nm[j - 1] != ' ') j--;
+  if (j > 0 && (cl_eq (nm + j, "struct") || cl_eq (nm + j, "union"))) nm = cl_copy ((unsigned char *) nm, j - 1);
+  return nm;
+}
+/* (b), the master's (2026-11-28): a value of a record passed between the program and a function of its tree where
+   the program's C declaration gives another record than the tree's definition (glibc's imaxdiv, an alias of ldiv,
+   returns ldiv_t into the program's imaxdiv_t): copied through a temporary of the other's type, a statement
+   expression : / t1: / from / value / t2: / to / (: / (cast / to / * pointer) / t1 / & address) / * pointer / t2
+   (in the words of now).
+   Only where both are records of the same layout (cl_tree_types compares them at the end; another layout stops
+   csema); what the tree calls the same record (div_t, div_t struct prog) cl_tree_types renames instead */
+static long cl_rc_count;
+static struct node *cl_rc_copy (struct cl_list *v, struct cl_list *from, struct cl_list *to)
+{
+  struct cl_list *g = cl_l (), *x = cl_l (), *y = cl_l (), *c = cl_l (), *z = cl_l ();
+  char *a, *b;
+  cl_rc_count = cl_rc_count + 1;
+  a = cl_cat ("__rc_", cl_num (2 * cl_rc_count));
+  b = cl_cat ("__rc_", cl_num (2 * cl_rc_count + 1));
+  cl_append (x, from);
+  cl_append (x, v);
+  cl_push (g, cl_nl (cl_cat (a, ":"), x));
+  /* (in the words of before, as all of csema's output until cl_newwords: content / (cast / address to) / address a) */
+  cl_push (c, cl_n ("address"));
+  cl_append (c, to);
+  cl_push (z, cl_n1 ("address", cl_n (a)));
+  cl_append (y, to);
+  cl_push (y, cl_n1 ("content", cl_cast_node (c, z)));
+  cl_push (g, cl_nl (cl_cat (b, ":"), y));
+  cl_push (g, cl_n (b));
+  cl_push (&C->rcpairs, cl_n (cl_join (from)));
+  cl_push (&C->rcpairs, cl_n (cl_join (to)));
+  return cl_nl (":", g);
+}
+/* the tree's record a type run of its definition names by value (a leaf of a record of types.ff), else 0 */
+static char *cl_rc_tree_rec (struct node *t, struct node *next)
+{
+  char *nm;
+  if (!t || t->count) return 0;
+  nm = cl_txt (t);
+  if (!cl_get (&C->treerecn, nm)) return 0;
+  /* (a pointer to it, the tree's words of now: the word built, as a literal of them would stop c2ff's newwords) */
+  if (next && cl_is (next, cl_cat ("* ", "pointer"))) return 0;
+  return nm;
+}
+/* the program's record type of a value (a struct or union by value), else 0 */
+static struct cl_list *cl_rc_prog_rec (struct cs_ty *t)
+{
+  int k;
+  if (!t) return 0;
+  k = cs_kind (t);
+  if (k != TY_STRUCT && k != TY_UNION) return 0;
+  return cl_ct (t);
+}
+/* a call of a function of the tree, its arguments and value copied where (b) needs it */
+static struct node *cl_rc_call (char *sn, char *name, struct cs_ex *n)
+{
+  struct cl_list *def, *args = cl_l (), *pt = 0;
+  struct node *call;
+  char *tr = 0;
+  long i = 0, p = 0;
+  if (!C->program || !C->treedefs.count || cl_has (&C->fn, name)) return 0;
+  def = cl_tree_def (cl_ffname (name));
+  if (!def || !def->n) return 0;
+  /* (its parameters: the definition's name: children, in order) */
+  while (i < def->n && !cl_ends_colon (cl_txt (def->v[i]))) i++;
+  if (i > 0) tr = cl_rc_tree_rec (def->v[0], def->n > 1 ? def->v[1] : 0);
+  {
+    long a = 1;
+    while (a < n->nk) {
+      struct cs_ex *e = cl_k (n, a);
+      struct cl_list *v = cl_l (), *pr = cl_rc_prog_rec (e->t);
+      char *ptr = 0;
+      cl_arg (e, v);
+      if (i + p < def->n && cl_ends_colon (cl_txt (def->v[i + p])) && def->v[i + p]->count)
+        ptr = cl_rc_tree_rec (def->v[i + p]->kids[0], def->v[i + p]->count > 1 ? def->v[i + p]->kids[1] : 0);
+      if (pr && ptr && !cl_eq (cl_rc_base (cl_join (pr)), cl_rc_base (ptr))) {
+        struct cl_list *tl = cl_l ();
+        cl_push (tl, cl_n (ptr));
+        cl_push (args, cl_rc_copy (v, pr, tl));
+      } else cl_append (args, v);
+      p++;
+      a++;
+    }
+  }
+  call = cl_nl (sn, args);
+  pt = cl_rc_prog_rec (n->t);
+  if (pt && tr && !cl_eq (cl_rc_base (cl_join (pt)), cl_rc_base (tr))) {
+    struct cl_list *v = cl_l (), *tl = cl_l ();
+    cl_push (v, call);
+    cl_push (tl, cl_n (tr));
+    return cl_rc_copy (v, tl, pt);
+  }
+  return call;
+}
 /* a function of no C (an asm function: glibc's .S, s2ff's) whose declaration returns a value that is no integer
    or pointer (a float, a double, a long double, a complex, a struct): C calls an asm function's name as a long
    (rax, a0, x0, r0), so through a pointer of the declaration's type, whose call takes its result where the
@@ -1192,6 +1316,113 @@ static int cl_asm_value_callee (struct cs_decl *d, char *name)
 static int cl_wref (char *nm)
 {
   return C->cu && cl_val (&C->cu->wcand, nm) && !cl_val (&C->cu->wdef, nm);
+}
+/* (an always_inline wrapper's call written as its body, as gcc inlines it: the fortify wrappers of bits/stdio2.h,
+   sprintf's return __builtin___sprintf_chk (__s, 1, __glibc_objsize (__s), __fmt, __builtin_va_arg_pack ())): while
+   its return value is translated, a reference to a parameter is the call's argument, va_arg_pack the call's
+   arguments past the parameters, and __builtin_object_size sees the caller's object. Only a body of one return; an
+   argument with effects goes to a temporary first (__ia_N, evaluated once, in order), as gcc's inlining evaluates it
+   once; else the unit's own function is called) */
+static long cl_ia_count;
+struct cl_inl { struct cs_decl *fd; struct cs_ex *call; struct cl_inl *up; char **tmp; };
+static struct cl_inl *cl_inl_now;
+static struct cs_ex *cl_inl_arg (struct cs_ex *e)
+{
+  long i = 0;
+  struct cs_decl *fd;
+  if (!cl_inl_now || e->k != E_REF || !e->d || (e->d->k != DK_PARAM && !(e->d->k == DK_VAR && e->d->local))) return 0;
+  fd = cl_inl_now->fd;
+  while (i < fd->np) {
+    if (fd->ps[i].nlen == e->d->nlen && i + 1 < cl_inl_now->call->nk) {
+      long j = 0;
+      while (j < e->d->nlen && fd->ps[i].name[j] == e->d->name[j]) j++;
+      if (j == e->d->nlen) return cl_k (cl_inl_now->call, i + 1);
+    }
+    i++;
+  }
+  return 0;
+}
+/* the parameter's index (from 1, the call's argument), else 0 */
+static long cl_inl_index (struct cs_ex *e)
+{
+  long i = 0;
+  struct cs_decl *fd;
+  if (!cl_inl_now || e->k != E_REF || !e->d || (e->d->k != DK_PARAM && !(e->d->k == DK_VAR && e->d->local))) return 0;
+  fd = cl_inl_now->fd;
+  while (i < fd->np) {
+    if (fd->ps[i].nlen == e->d->nlen && i + 1 < cl_inl_now->call->nk) {
+      long j = 0;
+      while (j < e->d->nlen && fd->ps[i].name[j] == e->d->name[j]) j++;
+      if (j == e->d->nlen) return i + 1;
+    }
+    i++;
+  }
+  return 0;
+}
+static struct cs_ex *cl_inl_arg_of (struct cl_inl *in, struct cs_ex *e)
+{
+  struct cl_inl *up = cl_inl_now;
+  struct cs_ex *a;
+  cl_inl_now = in;
+  a = cl_inl_arg (e);
+  cl_inl_now = up;
+  return a;
+}
+/* the one return statement of a function's body, else 0 */
+static struct cs_st *cl_only_return (struct cs_decl *d)
+{
+  struct cs_st *b = d->body, *r = 0;
+  long i = 0;
+  if (!b) return 0;
+  if (b->k == S_RETURN) return b->e ? b : 0;
+  if (b->k != S_BLOCK) return 0;
+  while (i < b->nk) {
+    struct cs_st *x = b->kid[i];
+    if (x->k == S_NULL) { i++; continue; }
+    if (x->k != S_RETURN || !x->e || r) return 0;
+    r = x;
+    i++;
+  }
+  return r;
+}
+/* the size of the object a pointer expression points into, from where it points, where csema sees it (a variable of
+   the function or a global: an array, & of a variable, & of an array's element at a constant index); -1 if not */
+static long long cl_objsize (struct cs_ex *e)
+{
+  long long ix = 0;
+  for (;;) {
+    { struct cs_ex *a = cl_inl_arg (cl_strip (e)); if (a && cl_inl_now->tmp[cl_inl_index (cl_strip (e))]) return -1; if (a) { struct cl_inl *up = cl_inl_now; long long z; cl_inl_now = up->up; z = cl_objsize (a); cl_inl_now = up; return z; } }
+    while (e->k == E_PAREN || ((e->k == E_ICE || e->k == E_CAST) && (e->op == CK_NOOP || e->op == CK_BITCAST))) e = cl_k (e, 0);
+    if (e->k == E_ICE && e->op == CK_ARRAYTOPOINTERDECAY) { e = cl_k (e, 0); break; }
+    if (e->k == E_UN && cl_name_is (e, "&")) {
+      e = cl_strip (cl_k (e, 0));
+      if (e->k == E_IDX) {
+        struct cs_ex *b = cl_strip (cl_k (e, 0));
+        if (!cl_int_const (cl_k (e, 1), &ix)) return -1;
+        if (b->k == E_ICE && b->op == CK_ARRAYTOPOINTERDECAY) b = cl_strip (cl_k (b, 0));
+        if (b->k != E_REF || !b->d || b->d->k != DK_VAR) return -1;
+        {
+          struct cs_ty *c = cs_canon (b->d->t);
+          long long z;
+          if (c->k != TY_ARRAY || c->n < 0) return -1;
+          z = cl_csize (c->to);
+          if (!z || ix < 0 || ix > c->n) return -1;
+          return (c->n - ix) * z;
+        }
+      }
+      break;
+    }
+    return -1;
+  }
+  e = cl_strip (e);
+  if (e->k != E_REF || !e->d || e->d->k != DK_VAR) return -1;
+  {
+    struct cs_ty *c = cs_canon (e->d->t);
+    long long z;
+    if (c->k == TY_ARRAY) { if (c->n < 0) return -1; z = cl_csize (c->to); return z ? c->n * z : -1; }
+    z = cl_csize (c);
+    return z ? z : -1;
+  }
 }
 /* (a function's type, or a pointer to one) */
 static int cl_fn_or_fnptr (struct cs_ty *t)
@@ -1322,7 +1553,8 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   /* (gcc's object-size checked builtins, a program's own call of one, tst-gnuglob's __builtin___strcpy_chk (d, s, 255):
      glibc's __strcpy_chk ..., as gcc calls them; with the size unknown, (size_t) -1, they check nothing) */
   if (cl_starts (name, "__builtin___") && cl_ends (name, "_chk")) {
-    static char *chk[] = { "memcpy", "mempcpy", "memmove", "memset", "strcpy", "stpcpy", "strcat", "strncpy", "stpncpy", "strncat", 0 };
+    static char *chk[] = { "memcpy", "mempcpy", "memmove", "memset", "strcpy", "stpcpy", "strcat", "strncpy", "stpncpy", "strncat",
+      "sprintf", "snprintf", "vsprintf", "vsnprintf", 0 };
     long q = 0;
     while (chk[q]) {
       if (cl_eq (name, cl_cat3 ("__builtin___", chk[q], "_chk"))) { cl_push (o, cl_call_node (cl_cat3 ("__", chk[q], "_chk"), n)); return; }
@@ -1353,6 +1585,27 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   if (cl_eq (name, "__builtin_va_start") || cl_eq (name, "__builtin_c23_va_start")) { struct cl_list *x = cl_l (); cl_itemx (cl_k (n, 1), x); cl_push (o, cl_nl ("va_start", x)); return; }
   if (cl_eq (name, "__builtin_va_end")) { struct cl_list *x = cl_l (); cl_itemx (cl_k (n, 1), x); cl_push (o, cl_nl ("va_end", x)); return; }
   if (cl_eq (name, "__builtin_va_copy")) { struct cl_list *x = cl_l (); cl_itemx (cl_k (n, 1), x); cl_itemx (cl_k (n, 2), x); cl_push (o, cl_nl ("va_copy", x)); return; }
+  /* (gcc's __builtin_object_size and __builtin_dynamic_object_size, which the fortify wrappers pass on: the object's size
+     where csema sees it, a variable (an array, or & of one) less a constant index; else (size_t) -1 for types 0 and 1,
+     0 for 2 and 3, as gcc where it knows nothing) */
+  if ((cl_eq (name, "__builtin_object_size") || cl_eq (name, "__builtin_dynamic_object_size")) && na == 2) {
+    long long ty = 0, sz = -1;
+    struct cl_list *t = cl_ct (n->t), *v = cl_l ();
+    (void) cl_int_const (cl_k (n, 2), &ty);
+    sz = cl_objsize (cl_k (n, 1));
+    if (sz < 0) sz = (ty & 2) ? 0 : -1;
+    cl_push (v, cl_n (cl_num (sz)));
+    cl_push (o, cl_cast_node (t, v));
+    return;
+  }
+  if (cl_eq (name, "__builtin_va_arg_pack") && cl_inl_now) {
+    struct cl_inl *up = cl_inl_now;
+    long a = up->fd->np + 1;
+    cl_inl_now = up->up;
+    while (a < up->call->nk) { if (up->tmp[a]) cl_push (o, cl_n (up->tmp[a])); else cl_arg (cl_k (up->call, a), o); a++; }
+    cl_inl_now = up;
+    return;
+  }
   if (cl_eq (name, "__builtin_va_arg_pack")) { cl_push (o, cl_n ("va_arg_pack")); return; }
   if (cl_eq (name, "__builtin_va_arg_pack_len")) { cl_push (o, cl_n ("va_arg_pack_len")); return; }
   if (cl_starts (name, "__builtin_stdc_")) {
@@ -1426,6 +1679,34 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     cl_push (o, h);
     return;
   }
+  if (c->d->k == DK_FUNC && cl_get (&C->ainlown, cl_own (name))) {
+    struct cs_decl *fd = cl_get (&C->fn, cl_own (name));
+    struct cs_st *r = fd ? cl_only_return (fd) : 0;
+    long a = 1;
+    if (r) {
+      struct cl_inl in;
+      struct cl_list *v = cl_l ();
+      in.fd = fd; in.call = n; in.up = cl_inl_now;
+      in.tmp = alloc ((n->nk + 1) * sizeof (char *));
+      while (a < n->nk) {
+        in.tmp[a] = 0;
+        if (!cl_pure (cl_k (n, a))) {
+          struct cl_list *x = cl_l ();
+          cl_ia_count = cl_ia_count + 1;
+          in.tmp[a] = cl_cat ("__ia_", cl_num (cl_ia_count));
+          cl_append (x, cl_ct (cl_k (n, a)->t));
+          cl_itemx (cl_k (n, a), x);
+          cl_push (v, cl_nl (cl_cat (in.tmp[a], ":"), x));
+        }
+        a++;
+      }
+      cl_inl_now = &in;
+      cl_itemx (r->e, v);
+      cl_inl_now = in.up;
+      cl_push (o, cl_nl (":", v));
+      return;
+    }
+  }
   if (c->d->k == DK_FUNC) { name = cl_own (name); cl_want (name); }
   /* (a call through a global pointer, with arguments: its own name, wanted, as its value's E_REF; string's
      tester calls memset through static __typeof (memset) *volatile memset_indirect, which was left out) */
@@ -1441,7 +1722,10 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     if (c->d->k == DK_VAR && c->d->global) sn = c->d->global;
     if (!sn) sn = cl_ffname (name);
     if (c->d->k == DK_FUNC && cl_wref (cl_dn (c->d))) cl_push (o, cl_n1 ("weak", cl_call_node (sn, n)));
-    else cl_push (o, cl_call_node (sn, n));
+    else {
+      struct node *rc = c->d->k == DK_FUNC ? cl_rc_call (sn, name, n) : 0;
+      cl_push (o, rc ? rc : cl_call_node (sn, n));
+    }
   }
 }
 
@@ -2218,6 +2502,16 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
   }
   if (k == E_STR) { cl_string_value (n, o); return; }
   if (k == E_PREDEF) { cl_string_bytes (n->text, n->tlen, o); return; }
+  if (k == E_REF && cl_inl_arg (n) && cl_inl_now->tmp[cl_inl_index (n)]) { cl_push (o, cl_n (cl_inl_now->tmp[cl_inl_index (n)])); return; }
+  if (k == E_REF && cl_inl_arg (n)) {
+    struct cl_inl *up = cl_inl_now;
+    struct cl_list *v = cl_l ();
+    cl_inl_now = up->up;
+    cl_itemx (cl_inl_arg_of (up, n), v);
+    cl_inl_now = up;
+    cl_push (o, cl_nl (":", v));
+    return;
+  }
   if (k == E_REF) {
     struct cs_decl *d = n->d;
     char *nm = cl_dn (d);

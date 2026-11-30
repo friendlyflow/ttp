@@ -353,6 +353,117 @@ static void cl_enum_node (char *tag, struct cs_rec *d)
   cl_grouped (254, e, x);
   cl_unshift1 (&C->types, cl_nl (cl_cat (name, ":"), x));
 }
+/* a program's record that is the tree's own (same fields, same layout, as glibc's headers give it): the tree's
+   name, not a copy named prog, so that a value of it passes between the program and the tree (testdiv's div_t,
+   which div' returns; inet_ntoa's struct in_addr): its copy left out, every node of the prog name renamed */
+static int cl_same_node (struct node *a, struct node *b, struct cl_map *ren)
+{
+  long i = 0;
+  char *t = cl_txt (a), *r = cl_get (ren, t);
+  if (r) t = r;
+  if (!cl_eq (t, cl_txt (b)) || a->count != b->count) return 0;
+  while (i < a->count) { if (!cl_same_node (a->kids[i], b->kids[i], ren)) return 0; i++; }
+  return 1;
+}
+static void cl_rename_nodes (struct node *n, struct cl_map *ren)
+{
+  long i = 0;
+  char *r = cl_get (ren, cl_txt (n));
+  if (r) { n->text = (unsigned char *) r; n->len = cstrlen (r); }
+  while (i < n->count) { cl_rename_nodes (n->kids[i], ren); i++; }
+}
+/* (b)'s copies: the program's record and the tree's of each the same layout, their fields' types in order (their
+   names may differ); else csema stops: a copy between them would be wrong */
+static struct node *cl_rc_rec_of (char *nm)
+{
+  long i = 0;
+  struct node *t = cl_get (&C->treerecn, nm);
+  if (t) return t;
+  while (i < C->types.n) { if (cl_eq (cl_no_colon (cl_txt (C->types.v[i])), nm)) return C->types.v[i]; i++; }
+  return 0;
+}
+static int cl_rc_same_layout (struct node *a, struct node *b)
+{
+  long i = 0;
+  struct cl_map none;
+  none.tab = 0; none.count = 0;
+  if (!a || !b || a->count != b->count) return 0;
+  while (i < a->count) {
+    struct node *x = a->kids[i], *y = b->kids[i];
+    long j = 0;
+    if (cl_ends_colon (cl_txt (x)) != cl_ends_colon (cl_txt (y))) return 0;
+    if (!cl_ends_colon (cl_txt (x)) && !cl_eq (cl_txt (x), cl_txt (y))) return 0;
+    if (x->count != y->count) return 0;
+    while (j < x->count) { if (!cl_same_node (x->kids[j], y->kids[j], &none)) return 0; j++; }
+    i++;
+  }
+  return 1;
+}
+static void cl_rc_check (void)
+{
+  long i = 0;
+  while (i + 1 < C->rcpairs.n) {
+    char *a = cl_txt (C->rcpairs.v[i]), *b = cl_txt (C->rcpairs.v[i + 1]);
+    if (!cl_rc_same_layout (cl_rc_rec_of (a), cl_rc_rec_of (b)))
+      cl_fail (cl_cat3 (cl_cat3 ("a record by value between the program and its tree of another layout: ", a, " and "), b, ""), 0);
+    i += 2;
+  }
+}
+static void cl_tree_types (void)
+{
+  struct cl_map ren;
+  long i, w, more = 1;
+  ren.tab = 0; ren.count = 0;
+  while (more) {
+    more = 0;
+    i = 0;
+    while (i < C->types.n) {
+      struct node *x = C->types.v[i];
+      char *nm = cl_no_colon (cl_txt (x)), *base, *cand[2];
+      long k = cstrlen (nm), c = 0, j;
+      if (cl_get (&ren, nm)) { i++; continue; }
+      /* (a record the program names as the tree does, an anonymous one named for its place, __mbstate_t __value of
+         the tree's __mbstate_t: the tree's, its copy left out, where it is the same) */
+      if (cl_get (&C->treerecn, nm)) {
+        if (cl_same_node (x, cl_get (&C->treerecn, nm), &ren)) { cl_put (&ren, nm, nm); more = 1; }
+        i++;
+        continue;
+      }
+      if (k > 5 && cl_ends (nm, " prog")) {
+        base = cl_copy ((unsigned char *) nm, k - 5);
+        cand[0] = base;
+        /* (and without its kind word: the tree names a typedef's record by the typedef, div_t) */
+        j = cstrlen (base);
+        while (j > 0 && base[j - 1] != ' ') j--;
+        cand[1] = j > 0 && (cl_eq (base + j, "struct") || cl_eq (base + j, "union")) ? cl_copy ((unsigned char *) base, j - 1) : 0;
+      } else {
+        /* (a record the program names plainly, where the tree has it with its kind word: struct in_addr, the tree's
+           in_addr struct (in_addr is a field's name there), inet_ntoa's parameter) */
+        cand[0] = cl_cat (nm, " struct");
+        cand[1] = cl_cat (nm, " union");
+      }
+      while (c < 2) {
+        struct node *t = cand[c] ? cl_get (&C->treerecn, cand[c]) : 0;
+        if (t) {
+          struct node *a = cl_n (cl_cat (cand[c], ":"));
+          a->kids = x->kids; a->count = x->count;
+          if (cl_same_node (a, t, &ren)) { cl_put (&ren, nm, cand[c]); more = 1; break; }
+        }
+        c++;
+      }
+      i++;
+    }
+  }
+  if (!ren.count) return;
+  i = 0; w = 0;
+  while (i < C->types.n) {
+    if (!cl_get (&ren, cl_no_colon (cl_txt (C->types.v[i])))) { cl_rename_nodes (C->types.v[i], &ren); C->types.v[w] = C->types.v[i]; w++; }
+    i++;
+  }
+  C->types.n = w;
+  i = 0;
+  while (i < C->out.n) { cl_rename_nodes (C->out.v[i], &ren); i++; }
+}
 static void cl_types_all (void)
 {
   long i;
@@ -716,6 +827,20 @@ void cl_finish (void)
   cl_append (all, &C->out);
   cl_read_shared ();
   cl_newwords (all);
+  /* (the tree's records against the program's in the same words, those of now: after cl_newwords) */
+  if (C->program && C->treedefs.count) {
+    i = 0;
+    C->types.n = 0;
+    C->out.n = 0;
+    while (i < nt) { cl_push (&C->types, all->v[i]); i++; }
+    while (i < nt + nout) { cl_push (&C->out, all->v[i]); i++; }
+    cl_tree_types ();
+    cl_rc_check ();
+    all->n = 0;
+    cl_append (all, &C->types);
+    cl_append (all, &C->out);
+    nt = C->types.n;
+  }
   {
     struct cl_list *ty = cl_slice (all, 0, nt);
     if (C->program && !C->groups) {
@@ -849,7 +974,7 @@ static void cl_read_index (void)
       struct node *t = y->v[j];
       struct cl_list *z = cl_l ();
       cl_flat_layers (t, z);
-      if (z->n > 1 && (cl_is (z->v[0], "struct") || cl_is (z->v[0], "union")) && cl_ends_colon (cl_txt (t))) cl_set (&C->treerec, cl_no_colon (cl_txt (t)));
+      if (z->n > 1 && (cl_is (z->v[0], "struct") || cl_is (z->v[0], "union")) && cl_ends_colon (cl_txt (t))) { cl_set (&C->treerec, cl_no_colon (cl_txt (t))); cl_put (&C->treerecn, cl_no_colon (cl_txt (t)), t); }
       j++;
     }
     i++;
