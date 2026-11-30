@@ -2628,15 +2628,22 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
     struct cs_ex *base = n;
     for (;;) {
       if (base->k == E_MEM) {
+        struct cs_ex *from = cl_strip (cl_k (base, 0));
         if (base->nlen) { struct cl_list *one = cl_l (); cl_push (one, cl_n (cl_ffname (cl_name_of (base)))); cl_unshift (path, one); }
-        base = cl_strip (cl_k (base, 0));
+        /* (-> on an array is its first element's field, arr->f: written arr / 0 / f, as a leaf after an
+           array could be an index, a local of that name: fault 41's other side) */
+        if (base->arrow && from->t && cs_canon (from->t)->k == TY_ARRAY) { struct cl_list *z = cl_l (); cl_push (z, cl_n ("0")); cl_unshift (path, z); }
+        base = from;
         continue;
       }
       if (base->k == E_IDX) {
         struct cs_ex *s0 = cl_strip (cl_k (base, 0));
         if (s0->k == E_REF || s0->k == E_MEM || s0->k == E_IDX) {
           struct cl_list *ix = cl_l ();
-          int isrec = cl_spelled_rec (base->t);
+          /* (an index into an array of a record, a typedef's anonymous one too, is in a : unless a number: a
+             leaf there could be read as the element's field; liblzma's opts[pos_prev], fault 41) */
+          struct cs_ty *ec = cs_canon (base->t);
+          int isrec = cl_spelled_rec (base->t) || ec->k == TY_STRUCT || ec->k == TY_UNION;
           cl_itemx (cl_k (base, 1), ix);
           if ((ix->n > 1 || !cl_digit (ix->v[0]->text[0])) && !cl_is (ix->v[0], ":") && isrec) {
             struct node *h = cl_nl (":", ix);
