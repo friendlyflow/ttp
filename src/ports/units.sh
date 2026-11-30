@@ -14,7 +14,8 @@ while IFS= read -r a; do
     if test -n "$first"; then cwd=$a; first=; continue; fi
     if test -n "$skip"; then skip=; continue; fi
     case $a in
-        -o|-L|-T|-Xlinker|-z) skip=1 ;;
+        # (a link of the compiler flags too, zlib's: -isystem DIR ... take their argument)
+        -o|-L|-T|-Xlinker|-z|-isystem|-iquote|-idirafter|-include|-imacros|-I|-D|-U|-MF|-MT|-MQ) skip=1 ;;
         -*) ;;
         *.o) objs="$objs $a" ;;
         *.a) arcs="$arcs $a" ;;
