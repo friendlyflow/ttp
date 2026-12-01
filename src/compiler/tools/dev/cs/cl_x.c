@@ -849,8 +849,8 @@ static int cl_builtin_listed (char *name)
 }
 static int cl_ovf_ok (char *name, char *sig)
 {
-  static char *addv[] = { "u64 u64 u64", "i128 i128 i128", "u32 u32 u32", "u32 u32 u64", "u32 u64 u64", "u64 int u32", "u64 u64 int", "int int int", "long int long", "long long long", "u64 u32 u64", "u64 int u64", "long int int", "long u64 long", "int int long", "int long int", "int long long", "u64 int long", "u64 int u8", "u64 long u64", 0 };
-  static char *mulv[] = { "u64 u64 u64", "u32 u64 u64", "u64 int u32", "int int int", "long long long", "long int long", "u64 int u64", "u64 u64 long", "int int long", "u64 long long", 0 };
+  static char *addv[] = { "u64 u64 u64", "i128 i128 i128", "u32 u32 u32", "u32 u32 u64", "u32 u64 u64", "u64 int u32", "u64 u64 int", "int int int", "long int long", "long long long", "u64 u32 u64", "u64 int u64", "long int int", "long u64 long", "int int long", "int long int", "int long long", "u64 int long", "u64 int u8", "u64 long u64", "u32 int u64", 0 };
+  static char *mulv[] = { "u64 u64 u64", "u32 u64 u64", "u64 int u32", "int int int", "long long long", "long int long", "u64 int u64", "u64 u64 long", "int int long", "u64 long long", "u32 int u32", 0 };
   static char *subv[] = { "long long long", "int long int", "long int long", "i128 i128 i128", "int i128 i128", "int int int", "int long long", "u64 u64 u64", "long int int", "long long int", 0 };
   long i = 0;
   char **a = addv;
@@ -2269,6 +2269,18 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
       char *w = cl_name_of (n);
       if (!t) t = cl_k (n, 0)->t;
       if (cl_eq (w, "__alignof")) w = "alignof";
+      /* (the alignment of a typedef aligned (N), which its type in ff does not carry: N, as gcc has it; malloc's
+         tst-alloc_buffer, typedef char __attribute__ ((aligned (2))) char2, whose alignof char was 1) */
+      if (cl_eq (w, "alignof")) {
+        struct cs_ty *s = t;
+        while (s && (s->k == TY_TYPEDEF || s->k == TY_TYPEOF) && !(s->k == TY_TYPEDEF && s->algn)) s = s->to;
+        if (s && s->k == TY_TYPEDEF && s->algn) {
+          struct cl_list *v = cl_l ();
+          cl_push (v, cl_n (cl_num (s->algn)));
+          cl_push (o, cl_cast_node (cl_ct (n->t), v));
+          return;
+        }
+      }
       if (!n->lhsty && cl_eq (w, "sizeof") && cs_kind (t) == TY_ARRAY && cs_canon (t)->n == -2) {
         struct cs_ex *v = cl_strip (cl_k (n, 0));
         while (v->k == E_PAREN) v = cl_strip (cl_k (v, 0));
@@ -2294,6 +2306,18 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
           cl_push (o, cl_nl (":", l));
               return;
         }
+      }
+      /* (the address of a compound literal of a scalar, &(int){0x20}, in a function: a : holding its cast, then & address,
+         the address of a temporary as ttpc makes it (as csema wrote short's already); an int's literal had no cast,
+         32 / & address, ttpc: unknown name: 32 (misc's tst-syslog)) */
+      if (s->k == E_CLIT && C->cur_fn && !C->has_cur_global && cs_is_scalar (s->t)) {
+        struct cl_list *v = cl_l (), *g = cl_l (), *a = cl_l ();
+        cl_init (cl_k (s, 0), v);
+        if (!v->n) cl_push (v, cl_n ("0"));
+        cl_push (g, cl_cast_node (cl_ct (s->t), v));
+        cl_push (a, cl_nl (":", g));
+        cl_push (o, cl_nl ("address", a));
+        return;
       }
       cl_push (o, cl_nl ("address", cl_ex (e)));
       return;

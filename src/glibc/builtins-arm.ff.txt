@@ -67,42 +67,6 @@
       !=
       0
   comment
-    __builtin_mul_overflow of an unsigned int by an int into an unsigned int (dl-open): the exact product in an i64, cut to an unsigned int, and whether it is below 0 or past what an unsigned int holds.
-  __builtin_mul_overflow u32 int u32:
-    int
-    a:
-      u32
-    b:
-      int
-    r:
-      u32
-      * pointer
-    s:
-      i64
-      cast
-        i64
-      a
-      *
-      cast
-        i64
-      b
-    r
-    * pointer
-    =
-    cast
-      u32
-    s
-    return
-      :
-        s
-        <
-        0
-      ||
-      :
-        s
-        >
-        4294967295
-  comment
     __builtin_add_overflow of an unsigned int and an int into an unsigned int (wcsmbsload's counter): the exact sum in an i64, cut to an unsigned int, and whether it is below 0 or past what an unsigned int holds.
   __builtin_add_overflow u32 int u32:
     int

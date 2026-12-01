@@ -41,6 +41,10 @@ static char *cl_ffname (char *n)
 static char *cl_dn (struct cs_decl *d) { return cl_copy (d->name, d->nlen); }
 /* (inside an always_inline wrapper, its own name is the external's, as gnu_inline has it: open's calls __open_alias,
    but a wrapper that calls its name calls the tree's) */
+/* (cl_x.c's: the one return of a function's body; an always_inline wrapper of more, fcntl2.h's open (__va_arg_pack_len,
+   __open_too_many_args) or error.h's error, is skipped as before: the tree's function is called, which gcc's inlining
+   reaches too where the wrapper's checks pass) */
+static struct cs_st *cl_only_return (struct cs_decl *d);
 static char *cl_own (char *n) { char *o = cl_get (&C->own, n); if (o && C->cur_fn && cl_eq (C->cur_fn, o) && cl_get (&C->ainlown, o)) return n; if (o) return o; o = cl_get (&C->extown, n); if (o) return o; return n; }
 static void cl_want (char *n)
 {
@@ -1063,7 +1067,7 @@ static void cl_pass_one (struct cs_top *t)
     /* (an always_inline extern inline of a program's header that its tree defines, the fortify wrappers of bits/stdio2.h
        and their kin: sprintf calling __builtin___sprintf_chk: gcc always inlines it, so the unit's calls of the name are
        its body's, which is the unit's own function, named with the unit as a static; the external's is the tree's) */
-    if (d->body && C->program && C->treedefs.count && cl_extern_inline (d) && d->sp && d->sp->ainl && cl_val (&C->treedefs, cl_ffname (name))) {
+    if (d->body && C->program && C->treedefs.count && cl_extern_inline (d) && d->sp && d->sp->ainl && cl_val (&C->treedefs, cl_ffname (name)) && cl_only_return (d)) {
       char *k = cl_cat3 (name, " ", cl_unit_name ());
       cl_put (&C->own, name, k);
       cl_put (&C->ainlown, k, name);
