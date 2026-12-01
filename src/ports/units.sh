@@ -6,22 +6,38 @@
 # (port.mk), one a line, each the object's path under ROOT without .o: an
 # object of the link itself as "-O unit" (its constructors are roots, as
 # csema -l's -O), then each member of its archives (ar t), which csema
-# takes only as far as the roots reach, as the linker does.
+# takes only as far as the roots reach, as the linker does. A library by
+# -lNAME is the archive libNAME.a of the first -L folder that has one, as
+# the linker finds it (OpenSSL's -L. -lssl -lcrypto), when that folder is
+# the build's (not the sysroot's -ldl).
 set -eu
 root=$1 rec=$2 cmd=$3
-skip= first=1 objs= arcs=
+skip= first=1 objs= arcs= ldirs= libs=
 while IFS= read -r a; do
     if test -n "$first"; then cwd=$a; first=; continue; fi
+    if test "$skip" = L; then ldirs="$ldirs $a"; skip=; continue; fi
     if test -n "$skip"; then skip=; continue; fi
     case $a in
+        -L) skip=L ;;
+        -L*) ldirs="$ldirs ${a#-L}" ;;
+        -l*) libs="$libs ${a#-l}" ;;
         # (a link of the compiler flags too, zlib's: -isystem DIR ... take their argument)
-        -o|-L|-T|-Xlinker|-z|-isystem|-iquote|-idirafter|-include|-imacros|-I|-D|-U|-MF|-MT|-MQ) skip=1 ;;
+        -o|-T|-Xlinker|-z|-isystem|-iquote|-idirafter|-include|-imacros|-I|-D|-U|-MF|-MT|-MQ) skip=1 ;;
         -*) ;;
         *.o) objs="$objs $a" ;;
         *.a) arcs="$arcs $a" ;;
         *) echo "units.sh: an input of the link it does not know: $a" >&2; exit 1 ;;
     esac
 done < "$cmd"
+rroot=$(realpath -m "$root")
+for l in $libs; do
+    for d in $ldirs; do
+        case $d in /*) p=$d/lib$l.a ;; *) p=$cwd/$d/lib$l.a ;; esac
+        test -e "$p" || continue
+        case $(realpath -m "$p") in "$rroot"/*) arcs="$arcs $p" ;; esac
+        break
+    done
+done
 rel () { case $1 in /*) p=$1 ;; *) p=$cwd/$1 ;; esac; p=$(realpath -m "$p"); echo "${p#"$(realpath -m "$root")"/}"; }
 for o in $objs; do r=$(rel "$o"); echo "-O ${r%.o}"; done
 for a in $arcs; do
