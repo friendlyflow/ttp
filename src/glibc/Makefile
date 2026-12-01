@@ -2475,8 +2475,12 @@ tests-crosscheck: | $(TESTST)
 #           glibc's __sprintf_chk, __builtin_object_size where csema sees the
 #           object (libio's tst-sprintf-chk-ub)
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check ownenum-check tdenum-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check
-ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef ownenum tdenum agginit weakref asmlabel ifuncglob regnames structval fortify
+#   prefetch __builtin_prefetch, a hint: nothing but its address's effects
+#           (OpenSSL's hashtable.c)
+#
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check ownenum-check tdenum-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check prefetch-check
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef ownenum tdenum agginit weakref asmlabel ifuncglob regnames structval fortify prefetch
+ALLPROG_prefetch := prefetch
 ALLPROG_regnames := regnames
 ALLPROG_ifuncglob := ifuncglob
 ALLPROG_asmlabel := asmlabel-a asmlabel-b

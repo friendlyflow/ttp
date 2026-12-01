@@ -27,7 +27,7 @@ OSSL_TARGET_arm := linux-armv4
 PKG_CONFIGURE = --config=$(CURDIR)/ttp.conf ttp-$(OSSL_TARGET_$(GTARGET)) \
     no-shared no-module no-dso no-asm no-afalgeng no-docs
 PKG_PROGRAMS := apps/openssl
-PKG_CSHEAP := 24
+PKG_CSHEAP := 96
 PKG_TTPCSECS := 14400
 # the test suite: make test of the recipes that run the openssl program
 # (test/recipes' with an app(): 98 of 347; the others run test programs of

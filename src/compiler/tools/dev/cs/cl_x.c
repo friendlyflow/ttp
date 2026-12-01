@@ -1488,6 +1488,14 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     cl_push (o, cl_cast_node (cl_ct (n->t), v));
     return;
   }
+  /* (__builtin_prefetch (p [, rw [, locality]]): a hint, nothing done; p's effects kept, as a (void) p (OpenSSL's hashtable.c
+     ossl_ht_get; rw and locality are constants) */
+  if (cl_eq (name, "__builtin_prefetch") && na >= 1) {
+    struct cl_list *v = cl_l ();
+    cl_itemx (cl_k (n, 1), v);
+    cl_push (o, cl_cast_w ("void", v));
+    return;
+  }
   if (cl_eq (name, "__builtin_expect")) {
     struct cl_list *v = cl_l ();
     cl_itemx (cl_k (n, 1), v);

@@ -258,6 +258,9 @@ static char *cl_resolve (char *cdir, char *p)
   /* (without a folder of its own, gcc -E of a program: where the tool runs, as
      c2ff.pl's File::Spec->rel2abs; a round trip's unit of a program, progrt) */
   if (p[0] != '/' && cdir) r = cl_cat3 (cdir, "/", p);
+  /* (a .i of a compile without -g has no second line's folder: OpenSSL's -O3, gcc -E run at the build's top, -B,
+     its sources ../src/apps/...; not where csema runs) */
+  else if (p[0] != '/' && C->tree_build) r = cl_cat3 (C->tree_build, "/", p);
   else if (p[0] != '/') {
     unsigned char *wd = alloc (4097);
     long m = cp_readlink ("/proc/self/cwd", wd, 4096);
