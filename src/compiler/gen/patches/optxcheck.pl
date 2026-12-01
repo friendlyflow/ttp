@@ -5,8 +5,9 @@
 # have without -O.
 #
 #   optidx.pl's primitives of an element (cc_leaix, cc_ldix_X) stand for
-#   li k into X, cc_mulx, cc_add (and li e into X, cc_addx): without -O X
-#   is k (or e) after them, with -O what it was before. Each one marks X
+#   li k into X, cc_mulx, cc_add (and li e into X, cc_addx), those of a
+#   field (cc_addxd, cc_lddx_X) for li d into X, cc_addx: without -O X is
+#   k (or d, e) after them, with -O what it was before. Each one marks X
 #   poisoned (xck_p); a primitive that sets X clears it; one that reads X
 #   while it is poisoned stops ttpc with the function's name (lck_fn,
 #   optlcheck.pl's). Every primitive emitted (prim0's Z9) is checked, on
@@ -66,7 +67,7 @@ my $msg = 'ttpc: -O check: X read where an element\'s lea or load (optidx.pl) le
 my @xt = ([xck_msg => $msgt],
     [xck_pw => $tab->(qw(cc_setreg cc_li_pos cc_li_neg cc_li_big cc_li_pos32 cc_li_neg32))],
     [xck_pr => $tab->(qw(cc_getreg cc_addreg cc_subreg))], [xck_xr => $tab->(qw(cc_x r11 r11d r11w r11b))],
-    [xck_fu => $tab->('cc_leaix', map { "cc_ldix_$_" } qw(i8 i16 i32 i64 u8 u16 u32 u64))],
+    [xck_fu => $tab->('cc_leaix', 'cc_addxd', map { ("cc_ldix_$_", "cc_lddx_$_") } qw(i8 i16 i32 i64 u8 u16 u32 u64))],
     [xck_wr => $tab->(@setters)], [xck_rd => $tab->(@readers)]);
 my (%xoff, $xo);
 $xo = 0;

@@ -259,7 +259,7 @@ opt:
     cc_jeq ... cc_jgeu target (optcmp.pl): to target if L <cond> V, as cc_eq ... cc_geu and a cc_jnz do (with -O stage C makes a compare and a condition's jump one of them).
     cc_addpi k, cc_subpi k (k 0..2047), cc_andpi k cc_andni k cc_orpi ... (k of li_pos, li_neg), cc_shli k cc_sari k cc_shri k, cc_jltpi k target cc_jltni ... (optimm.pl): V op k, to target if V <cond> k; L is not set.
     cc_ldr_X r, cc_str_N r (optreg.pl): V = register r as cc_load_X reads (extended), r = V's low N bits (zero extended): a local in a callee-saved register; cc_rsave r off, cc_rrest r off: r kept at FP + off and back.
-    cc_leaix k d, cc_ldix_X k d (optidx.pl): V = L + V * k + d, k 1 2 4 8 (lea), and the load at it as cc_load_X: an element's address and the element.
+    cc_leaix k d, cc_ldix_X k d (optidx.pl): V = L + V * k + d, k 1 2 4 8 (lea), and the load at it as cc_load_X: an element's address and the element; cc_addxd d, cc_lddx_X d: V + d (a field's address) and the load at it.
   cc_ldfp_i8:
     off
     movsbq.m
@@ -861,6 +861,59 @@ opt:
       r10
       rax
       k
+      rax
+  cc_addxd:
+    d
+    addq.i
+      d
+      rax
+  cc_lddx_i8:
+    d
+    movsbq.m
+      d
+      rax
+      rax
+  cc_lddx_i16:
+    d
+    movswq.m
+      d
+      rax
+      rax
+  cc_lddx_i32:
+    d
+    movslq.m
+      d
+      rax
+      rax
+  cc_lddx_i64:
+    d
+    movq.m
+      d
+      rax
+      rax
+  cc_lddx_u8:
+    d
+    movzbq.m
+      d
+      rax
+      rax
+  cc_lddx_u16:
+    d
+    movzwq.m
+      d
+      rax
+      rax
+  cc_lddx_u32:
+    d
+    movl.m
+      d
+      rax
+      eax
+  cc_lddx_u64:
+    d
+    movq.m
+      d
+      rax
       rax
 linux:
   comment

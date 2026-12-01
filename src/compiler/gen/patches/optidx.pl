@@ -15,9 +15,17 @@
 #     anything else gets cc_leaix k d (V = L + V * k + d: leaq.x) first;
 #   any other primitive after a part of it gets the part as it was first
 #   (the pop with it, in its place), then goes through stage C again.
-#   L is as cc_add leaves it (the base). X is not set by them (k and e were
-#   only cc_mulx's and cc_addx's: the C layer sets X right before each
-#   primitive that reads it).
+#   p->x was a field's offset into X (cc_li_pos d cc_x, d not 1 2 4 8: 44),
+#   then cc_addx (V = V + d: 45, li e into X and cc_addx after it make d
+#   d + e: 46), then the load: on x86_64 mov, add, mov. Stage C makes
+#     a cc_load_X after it cc_lddx_X d: V = the load at V + d (movq.m d rax
+#       rax, extended as cc_load_X); li k X (k 1 2 4 8: 40) and cc_addx
+#       is such a field too;
+#     anything else gets cc_addxd d (V = V + d: addq.i) first.
+#   L is as cc_add leaves it (the base). X is not set by them (k, d and e
+#   were only cc_mulx's and cc_addx's: the C layer sets X right before each
+#   primitive that reads it; check-Ol's optxcheck.pl stops where one reads
+#   it after them).
 #
 # The decisions depend only on the primitives' names and li's values (known
 # in both passes) and the target (targ_abi 3): pass 1 and pass 2 make the
@@ -34,7 +42,9 @@ if ($tf =~ m{(?:^|/)x86_64\.ff\.txt$}) {
         u32 => 'movl.x d r10 rax k eax', u64 => 'movq.x d r10 rax k rax');
     my $m = fn('cc_leaix', "k\nd\nleaq.x d r10 rax k rax");
     $m .= fn("cc_ldix_$_", "k\nd\n$ld{$_}") for @tx;
-    my $line = "    cc_leaix k d, cc_ldix_X k d (optidx.pl): V = L + V * k + d, k 1 2 4 8 (lea), and the load at it as cc_load_X: an element's address and the element.\n";
+    $m .= fn('cc_addxd', "d\naddq.i d rax");
+    for (@tx) { (my $md = $ld{$_}) =~ s/\.x d r10 rax k /.m d rax / or die; $m .= fn("cc_lddx_$_", "d\n$md") }
+    my $line = "    cc_leaix k d, cc_ldix_X k d (optidx.pl): V = L + V * k + d, k 1 2 4 8 (lea), and the load at it as cc_load_X: an element's address and the element; cc_addxd d, cc_lddx_X d: V + d (a field's address) and the load at it.\n";
     $t =~ s/^(opt:\n  comment\n(?:    .*\n)+)/$1$line/m or die "optidx: no opt: group in $tf\n";
     $t =~ s/^(opt:\n(?:  .*\n)+)/$1$m/m or die "optidx: no opt: group in $tf\n";
     save();
@@ -45,13 +55,14 @@ exit if $tf =~ m{(?:^|/)(riscv64|aarch64|arm)\.ff\.txt$};
 # ---- the variables and the names (one label, optx_tab, its lists at offsets: layer 2 is full)
 once(\$t, "  optc_s:\n    reserve\n      8\n", "  optc_s:\n    reserve\n      8\n" . join('', map { "  $_:\n    reserve\n      8\n" } qw(optx_k optx_p optx_d optx_e)), 'optc_s');
 my $s12 = join '', map { my $n = "cc_ldix_$_"; $n . ('\x00' x (12 - length $n)) } @tx;
+my $d12 = join '', map { my $n = "cc_lddx_$_"; $n . ('\x00' x (12 - length $n)) } @tx;
 my @xt = ([optx_x => 'cc_x\x00'], [optx_mulx => 'cc_mulx\x00'], [optx_add => 'cc_add\x00'], [optx_addx => 'cc_addx\x00'],
-    [optx_lea => 'cc_leaix\x00'], [optx_ldix => $s12]);
+    [optx_lea => 'cc_leaix\x00'], [optx_ldix => $s12], [optx_lddx => $d12], [optx_addxd => 'cc_addxd\x00']);
 my (%xoff, $o);
 $o = 0;
 for (@xt) { $xoff{$_->[0]} = $o; (my $b = $_->[1]) =~ s/\\x00/\0/g; $o += length $b }
 once(\$t, "  optc_nm:\n", "  optx_tab:\n" . join('', map { "    ascii\n      $_->[1]\n" } @xt) . "  optc_nm:\n", 'optc_nm');
-my $xla = sub { my $c = shift; $c =~ s/^(\s*)la (optx_(?:x|mulx|add|addx|lea|ldix)) (\S+)$/$1la optx_tab $3\n$1addi $xoff{$2} $3 $3/mg; $c };
+my $xla = sub { my $c = shift; $c =~ s/^(\s*)la (optx_(?:x|mulx|add|addx|lea|ldix|lddx|addxd)) (\S+)$/$1la optx_tab $3\n$1addi $xoff{$2} $3 $3/mg; $c };
 
 # ---- optsync's list again, with the new macros
 {
@@ -123,14 +134,6 @@ edit(\$t, 'optc', "          j\n            OTOP\n", "          j\n            O
     li 2 t0
     bne rel:OTOP t0 s5
     beqz OTOP s9
-    li 1 s11
-    OX2:
-    beq rel:OX3 s11 s6
-    slli 1 s11 s11
-    li 8 t0
-    bge rel:OX2 s11 t0
-    j OTOP
-    OX3:
     mv s9 a0
     la optx_x a2
     call cstreq
@@ -138,24 +141,129 @@ edit(\$t, 'optc', "          j\n            OTOP\n", "          j\n            O
     mv s4 a0
     la opt_lipos a2
     call cstreq
+    bnez OX0 a0
+    mv s4 a0
+    la opt_lineg a2
+    call cstreq
     beqz OTOP a0
-    la optx_k t0
-    sd 0 s11 t0
+    OX0:
+    la optx_e t0
+    sd 0 s6 t0
     la optx_p t0
     sd 0 zero t0
     la optx_d t0
     sd 0 zero t0
+    li 44 s10
+    li 1 s11
+    OX2:
+    beq rel:OX3 s11 s6
+    slli 1 s11 s11
+    li 8 t0
+    bge rel:OX2 s11 t0
+    j OCH
+    OX3:
+    la optx_k t0
+    sd 0 s11 t0
     li 40 s10
     j OCH
     OX1:
+    li 44 t0
+    bge rel:OXD t0 s10
     li 40 t0
     bne rel:OX4 t0 s10
     bnez OXF s5
     mv s4 a0
     la optx_mulx a2
     call cstreq
-    beqz OXF a0
+    beqz OXA a0
     li 41 s10
+    j OCH
+    OXA:
+    mv s4 a0
+    la optx_addx a2
+    call cstreq
+    beqz OXF a0
+    la optx_e t0
+    ld 0 t0 t1
+    la optx_d t0
+    sd 0 t1 t0
+    li 45 s10
+    j OCH
+    OXD:
+    li 44 t0
+    bne rel:OXG t0 s10
+    bnez OXF s5
+    mv s4 a0
+    la optx_addx a2
+    call cstreq
+    beqz OXF a0
+    la optx_e t0
+    ld 0 t0 t1
+    la optx_d t0
+    sd 0 t1 t0
+    li 45 s10
+    j OCH
+    OXG:
+    li 45 t0
+    bne rel:OXI t0 s10
+    bnez OXH s5
+    mv s4 a0
+    la opt_lds a1
+    li 12 a2
+    li 8 a3
+    call orin
+    bltz OXF a0
+    slli 2 a0 t1
+    slli 3 a0 t2
+    add t1 t2 t1
+    la optx_lddx s4
+    add t1 s4 s4
+    la optc_s t0
+    sd 0 zero t0
+    li 1 s5
+    la optx_d t0
+    ld 0 t0 s6
+    li 0 s9
+    j OCE
+    OXH:
+    li 2 t0
+    bne rel:OXF t0 s5
+    beqz OXF s9
+    mv s9 a0
+    la optx_x a2
+    call cstreq
+    beqz OXF a0
+    mv s4 a0
+    la opt_lipos a2
+    call cstreq
+    bnez OXH1 a0
+    mv s4 a0
+    la opt_lineg a2
+    call cstreq
+    beqz OXF a0
+    OXH1:
+    la optx_e t0
+    sd 0 s6 t0
+    li 46 s10
+    j OCH
+    OXI:
+    bnez OXF s5
+    mv s4 a0
+    la optx_addx a2
+    call cstreq
+    beqz OXF a0
+    la optx_e t0
+    ld 0 t0 t1
+    la optx_d t0
+    ld 0 t0 t2
+    add t1 t2 t2
+    li 1 t3
+    slli 20 t3 t3
+    bge rel:OXF t3 t2
+    sub t3 zero t4
+    blt rel:OXF t4 t2
+    sd 0 t2 t0
+    li 45 s10
     j OCH
     OX4:
     li 41 t0
@@ -263,7 +371,7 @@ edit(\$t, 'optc', "          j\n            OTOP\n", "          j\n            O
     li 0 s9
     j OCE
 ")) . "        OTOP:\n");
-$t =~ s/^(      optc:\n        comment\n)/$1          40 cc_li_pos k cc_x held (k 1 2 4 8, x86_64), 41 and cc_mulx (and a cc_pop, optx_p), 42 and cc_add (+ d, optx_d), 43 and li e into X before a cc_addx: an element's address in one lea, a load after it one load (optidx.pl)\n/m or die;
+$t =~ s/^(      optc:\n        comment\n)/$1          40 cc_li_pos k cc_x held (k 1 2 4 8, x86_64), 41 and cc_mulx (and a cc_pop, optx_p), 42 and cc_add (+ d, optx_d), 43 and li e into X before a cc_addx: an element's address in one lea, a load after it one load (optidx.pl)\n          44 li d into X, 45 and cc_addx (V + d), 46 and li e into X: a field's load at V + d in one load, else V + d in one add (optidx.pl)\n/m or die;
 
 # ---- optcf: the states of an element
 edit(\$t, 'optcf', "        OF1:\n          sd\n            0\n            zero\n            t0\n", "        OF1:\n          sd\n            0\n            zero\n            t0\n" . asm(10, "
@@ -276,6 +384,8 @@ edit(\$t, 'optcf', "        OF1:\n          sd\n            0\n            zero\
     la optc_in t0
     li 1 t1
     sd 0 t1 t0
+    li 44 t0
+    bge rel:OFXD t0 s4
     li 42 t0
     bge rel:OFX5 t0 s4
     la opt_lipos a0
@@ -324,6 +434,29 @@ edit(\$t, 'optcf', "        OF1:\n          sd\n            0\n            zero\
     bgez OFX7 a2
     la opt_lineg a0
     OFX7:
+    li 2 a1
+    li 0 a3
+    la optx_x a5
+    call prim0
+    j OFX9
+    OFXD:
+    li 44 t0
+    beq rel:OFXL t0 s4
+    la optx_addxd a0
+    li 1 a1
+    la optx_d t0
+    ld 0 t0 a2
+    li 0 a5
+    call prim0
+    li 46 t0
+    bne rel:OFX9 t0 s4
+    OFXL:
+    la opt_lipos a0
+    la optx_e t0
+    ld 0 t0 a2
+    bgez OFXL1 a2
+    la opt_lineg a0
+    OFXL1:
     li 2 a1
     li 0 a3
     la optx_x a5
