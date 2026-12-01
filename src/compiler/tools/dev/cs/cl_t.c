@@ -165,6 +165,10 @@ static void cl_anon_fields (struct cs_rec *r, char *rname)
         char *key = cl_anon_key (in), *kind = cl_rec_kind (last);
         char *name = cl_cat3 (rname, " ", cl_copy (i->f->name, i->f->nlen));
         /* (the same place defined otherwise, a skeleton included for another type: by the record it is in) */
+        /* (a program's, of a name its tree has: its own, name prog, as its record's (cl_tree_types takes the tree's
+           where the same): fts.h's FTS fts_cycle, whose state is a cycle_check_state struct prog of no fields, was
+           arm's tree's FTS fts_cycle too, and fts.c's leave_dir read chdir_counter in it: io's tst-fts on arm) */
+        if (C->program && C->treedefs.count && cl_val (&C->treedefs, cl_ffname (name))) name = cl_cat (name, " prog");
         char *atag = cl_get (&C->anon_tag, key);
         struct cs_rec *first = atag ? cl_get (&C->rec, atag) : 0;
         /* (an anonymous enum of a field, another unit's of that name otherwise (liblzma's stream coders, each its
@@ -776,8 +780,10 @@ static char *cl_own_asm (char *name, struct cs_decl *d)
 {
   char *a;
   if (C->program && d->sp && d->sp->asmlabel && !cl_eq (d->sp->asmlabel, name) && !cl_starts (d->sp->asmlabel, "__GI_")) return d->sp->asmlabel;
-  /* (the label is on the header's declaration, the definition after it has none of its own) */
-  a = cl_get (&C->asml, name);
+  /* (the label is on the header's declaration, the definition after it has none of its own; the unit's own
+     declaration: arm's support/timespec.h labels timespec_sub timespec_sub_time64 in the -time64 units, and
+     timespec-sub.c's timespec_sub, of a unit of none, took that name: misc's tst-adjtimex ... unknown function) */
+  a = cl_get (&C->asml, cl_cat3 (name, " ", cl_unit_name ()));
   if (a && d->sc != SC_STATIC) return a;
   return name;
 }
@@ -1054,7 +1060,7 @@ static void cl_pass_one (struct cs_top *t)
     }
   }
   /* a program's function C names by another asm name: the unit's calls are of that name (not glibc's __GI_ names) */
-  if ((t->k == TOP_FN || (t->k == TOP_VAR && d->k == DK_VAR && d->sc != SC_REGISTER)) && C->program && d->sp && d->sp->asmlabel && !cl_eq (d->sp->asmlabel, name) && !cl_starts (d->sp->asmlabel, "__GI_")) { cl_put (&C->own, name, d->sp->asmlabel); if (d->sc != SC_STATIC) cl_put (&C->asml, name, d->sp->asmlabel); }
+  if ((t->k == TOP_FN || (t->k == TOP_VAR && d->k == DK_VAR && d->sc != SC_REGISTER)) && C->program && d->sp && d->sp->asmlabel && !cl_eq (d->sp->asmlabel, name) && !cl_starts (d->sp->asmlabel, "__GI_")) { cl_put (&C->own, name, d->sp->asmlabel); if (d->sc != SC_STATIC) cl_put (&C->asml, cl_cat3 (name, " ", cl_unit_name ()), d->sp->asmlabel); }
   if (d->sc == SC_REGISTER && d->sp && d->sp->asmlabel) { cl_put (&C->regvar, name, d->sp->asmlabel); return; }
   if ((d->k == DK_VAR || d->k == DK_FUNC) && ((d->sp && (d->sp->weak || d->sp->err)) || cl_val (&C->pragma_weak, name) || cl_val (&C->forceweak, name))) cl_put_new (&C->weak, name, d);
   /* (a weak reference: a name the unit declares weak and does not define, cl_wref) */
