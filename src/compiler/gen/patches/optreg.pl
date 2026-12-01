@@ -1,8 +1,8 @@
 # optreg.pl: -O, a function's most used scalar locals in callee-saved
-# registers (lane S3, item 1, stage 1: x86_64), after optcmp.pl and
-# optimm.pl; run on ttpc.ff (in src/compiler: it reads
-# macros/<target>.ff.txt), then with T=macros/x86_64.ff.txt (then make
-# refresh).
+# registers (lane S3, item 1: x86_64 rbx r12-r15, riscv64 s1-s7, aarch64
+# x19-x25; arm none yet), after optcmp.pl and optimm.pl; run with
+# T=macros/<target>.ff.txt for each target (then make refresh), then on
+# ttpc.ff (in src/compiler: it reads macros/<target>.ff.txt).
 #
 #   Before a function's body (frame) orfn scans its tree (orwalk): each name
 #   declared in it (name: with children) and how often a node names it; a
@@ -28,7 +28,7 @@
 #   (its VAR below CC_nvars: after its block the C layer's pushes reuse the
 #   slot, and its loads of them by FP are not the local).
 #
-#   Every primitive, before stage C (ormap): cc_ldfp_X off and cc_ldfx_X off
+#   Every primitive, before stage C (ormap): cc_ldfp_X off, cc_ldfm_X off and cc_ldfx_X off
 #   of a bound local are cc_ldr_X r (V = r, extended as the load does),
 #   cc_stfp_N off and cc_stfx_N off cc_str_N r (r = V's low N bits, zero
 #   extended); li of its offset into V or L, then cc_addfp or cc_addfp_l, is
@@ -46,8 +46,12 @@
 #   stack cut to it.
 #
 # Not with -g or where the pass records frames (eh_rec: their CFI would not
-# describe the registers saved), not inside compile time, only on x86_64
-# (targ_abi 3). The decisions depend only on the tree, the declarations'
+# describe the registers saved), not inside compile time, not with ttpc's
+# own convention (targ_abi 0). Each target's lists (orsel by targ_abi): its
+# registers, the bytes of its push (the saves' room rounded to it: aarch64's
+# sp stays 16-aligned), what of its macros reads or writes V and L and moves
+# sp (from its macros/<target>.ff.txt), the names of its registers in asm. arm keeps no 8-byte local
+# in a register (a pair there); r10 stays out (cc_call_l and cc_ctargs use it). The decisions depend only on the tree, the declarations'
 # types, the primitives' names and frame offsets: pass 1 and pass 2 make the
 # same. Without -O every byte is as before.
 our ($t, $tf); do "$ENV{PATCHLIB}" or die $@;
@@ -55,31 +59,66 @@ our ($t, $tf); do "$ENV{PATCHLIB}" or die $@;
 my @tx = qw(i8 i16 i32 i64 u8 u16 u32 u64);
 my @tn = qw(8 16 32 64);
 
-# ---- the macros (x86_64)
-if ($tf =~ m{(?:^|/)x86_64\.ff\.txt$}) {
-    my %ld = (i8 => 'movsbq r rax', i16 => 'movswq r rax', i32 => 'movslq r rax', i64 => 'movq r rax',
-        u8 => 'movzbq r rax', u16 => 'movzwq r rax', u32 => 'movl r eax', u64 => 'movq r rax');
-    my %st = (8 => 'movzbl al r', 16 => 'movzwl ax r', 32 => 'movl eax r', 64 => 'movq rax r');
+# ---- the macros (each target's opt: group)
+my %macros = (
+    x86_64 => [{ i8 => 'movsbq r rax', i16 => 'movswq r rax', i32 => 'movslq r rax', i64 => 'movq r rax',
+        u8 => 'movzbq r rax', u16 => 'movzwq r rax', u32 => 'movl r eax', u64 => 'movq r rax' },
+        { 8 => 'movzbl al r', 16 => 'movzwl ax r', 32 => 'movl eax r', 64 => 'movq rax r' },
+        "movq.mr r off rbp", "movq.m off rbp r"],
+    riscv64 => [{ i8 => "slli 56 r a0\nsrai 56 a0 a0", i16 => "slli 48 r a0\nsrai 48 a0 a0", i32 => 'addiw 0 r a0', i64 => 'addi 0 r a0',
+        u8 => 'andi 255 r a0', u16 => "slli 48 r a0\nsrli 48 a0 a0", u32 => "slli 32 r a0\nsrli 32 a0 a0", u64 => 'addi 0 r a0' },
+        { 8 => 'andi 255 a0 r', 16 => "slli 48 a0 r\nsrli 48 r r", 32 => "slli 32 a0 r\nsrli 32 r r", 64 => 'addi 0 a0 r' },
+        "sd off r s0", "ld off s0 r"],
+    aarch64 => [{ i8 => 'sxtb r x0', i16 => 'sxth r x0', i32 => 'sxtw r x0', i64 => 'orr r xzr x0',
+        u8 => 'uxtb r w0', u16 => 'uxth r w0', u32 => 'movw r w0', u64 => 'orr r xzr x0' },
+        { 8 => 'uxtb w0 r', 16 => 'uxth w0 r', 32 => 'movw w0 r', 64 => 'orr x0 xzr r' },
+        "stur off x29 r", "ldur off x29 r"],
+    arm => [{ i8 => 'sxtb 0 r r0', i16 => 'sxth 0 r r0', i32 => 'mov r r0', i64 => 'mov r r0',
+        u8 => 'uxtb 0 r r0', u16 => 'uxth 0 r r0', u32 => 'mov r r0', u64 => 'mov r r0' },
+        { 8 => 'uxtb 0 r0 r', 16 => 'uxth 0 r0 r', 32 => 'mov r0 r', 64 => 'mov r0 r' },
+        "str off r11 r", "ldr off r11 r"],
+);
+if ($tf =~ m{(?:^|/)(x86_64|riscv64|aarch64|arm)\.ff\.txt$}) {
+    my ($ld, $st, $sv, $rs) = @{ $macros{$1} };
     my $m = '';
-    $m .= fn("cc_ldr_$_", "r\n$ld{$_}") for @tx;
-    $m .= fn("cc_str_$_", "r\n$st{$_}") for @tn;
-    $m .= fn('cc_rsave', "r\noff\nmovq.mr r off rbp");
-    $m .= fn('cc_rrest', "r\noff\nmovq.m off rbp r");
+    $m .= fn("cc_ldr_$_", "r\n$ld->{$_}") for @tx;
+    $m .= fn("cc_str_$_", "r\n$st->{$_}") for @tn;
+    $m .= fn('cc_rsave', "r\noff\n$sv");
+    $m .= fn('cc_rrest', "r\noff\n$rs");
     my $line = "    cc_ldr_X r, cc_str_N r (optreg.pl): V = register r as cc_load_X reads (extended), r = V's low N bits (zero extended): a local in a callee-saved register; cc_rsave r off, cc_rrest r off: r kept at FP + off and back.\n";
     $t =~ s/^(opt:\n  comment\n(?:    .*\n)+)/$1$line/m or die "optreg: no opt: group in $tf\n";
     $t =~ s/^(opt:\n(?:  .*\n)+)/$1$m/m or die "optreg: no opt: group in $tf\n";
     save();
     exit;
 }
-die "optreg: macros/$1.ff.txt has none (x86_64 only)\n" if $tf =~ m{(riscv64|aarch64|arm)\.ff\.txt$};
 
-# ---- what reads and writes V (rax) and L (r10), by x86_64's macros (the
-# first use of it: an operand before the last is read, the last read too but
-# for mov, lea, set, pop and the like; a push of it and its pop keep it), and
-# what moves sp (any target's)
-my (%vr, %vw, %lr, %lw, %spk, %spd);
-{
-    open my $h, '<', "macros/x86_64.ff.txt" or die "optreg: macros/x86_64.ff.txt: $!\n";
+# ---- each target (at most 7: a byte of bits below 128, ff's text is UTF-8): its registers for locals, the slot of a push, what reads and writes V and L by
+# its macros (the first use of it: an operand before the last is read, the last read too for a
+# store, compare or branch, else written; a push of it and its pop keep it; a call writes both; a
+# macro of the group used as an instruction reads and writes them), what moves sp and by how much
+my %tg = (
+    x86_64 => { abi => 3, psz => 8, regs => [3, 12, 13, 14, 15], v => qr/^(rax|eax|ax|al|ah)$/, l => qr/^r10[dwb]?$/,
+        names => [[qw(rbx ebx bx bl bh cpuid)], map { [ "r$_", "r${_}d", "r${_}w", "r${_}b" ] } 12 .. 15],
+        call => qr/^call/, imp => qr/^(divq|idivq|divl|idivl|mulq|imulq\.1|cqo|cdq|cltq|cwtl|syscall|rep|repe|repne|stos[bwlq]|movs[bwlq]|scas[bwlq]|cmpxchg\S*)$/ },
+    riscv64 => { abi => 4, psz => 8, regs => [9, 18 .. 23], v => qr/^a0$/, l => qr/^t0$/,
+        names => [ map { [ "s$_->[0]", "x$_->[1]" ] } [1, 9], map { [$_, $_ + 16] } 2 .. 7 ],
+        call => qr/^call$/, imp => qr/^ecall$/ },
+    aarch64 => { abi => 2, psz => 16, regs => [19 .. 25], v => qr/^[xw]0$/, l => qr/^[xw]9$/,
+        names => [ map { [ "x$_", "w$_" ] } 19 .. 25 ],
+        call => qr/^(bl|blr)$/, imp => qr/^svc$/ },
+    # (arm: none yet; its L and X are pairs of registers, what its macros do to them needs more than
+    # the first use; ttpc stops in its programs where L holds a register's address)
+    arm => { abi => 1, psz => 4, regs => [], v => qr/^r[01]$/, l => qr/^(r12|lr|r14)$/, vbits => 3, lbits => 0x5000,
+        names => [],
+        call => qr/^(bl|blx)$/, imp => qr/^svc$/ },
+);
+my $store = qr/^(s[bhwd]|fs[wd]|str\S*|stur\S*|stp\S*|stl\S*|stx\S*|stm\S*|vstr\S*|vst\S*|vpush)$/;
+my $test = qr/^(b|b\.\S+|beq|bne|blt|bge|bltu|bgeu|beqz|bnez|bltz|bgez|blez|bgtz|cbz|cbnz|tbz|tbnz|cmp\S*|cmn\S*|tst\S*|teq\S*|fcmp\S*|vcmp\S*|j|jr|ret|bx|cmpi|cmni|bcc|bcs|bhi|bls|bgt|ble|bmi|bpl|bvs|bvc|bhs|blo)$/;
+my %per;
+for my $tn (sort keys %tg) {
+    my $T = $tg{$tn};
+    my (%vr, %vw, %lr, %lw, %spk, %spd);
+    open my $h, '<', "macros/$tn.ff.txt" or die "optreg: macros/$tn.ff.txt: $!\n";
     my ($g, $m, %mac);
     while (<$h>) {
         chomp;
@@ -88,81 +127,102 @@ my (%vr, %vw, %lr, %lw, %spk, %spd);
         next unless defined $m;
         if (/^    (\S+)$/) { push @{ $mac{$m} }, [$1] } elsif (/^      (\S+)$/ && @{ $mac{$m} }) { push @{ $mac{$m}[-1] }, $1 }
     }
+    close $h;
     for my $m (keys %mac) {
-        for my $r ([qr/^(rax|eax|ax|al|ah)$/, \%vr, \%vw], [qr/^r10[dwb]?$/, \%lr, \%lw]) {
-            my ($re, $rd, $wr) = @$r;
+        for my $r ([$T->{v}, \%vr, \%vw, $T->{vbits}], [$T->{l}, \%lr, \%lw, $T->{lbits}]) {
+            my ($re, $rd, $wr, $bits) = @$r;
             my $saved = 0;
             for my $i (@{ $mac{$m} }) {
                 my ($op, @a) = @$i;
+                next if $op eq 'comment';
                 my @l = grep { $a[$_] =~ $re } 0 .. $#a;
-                if ($op =~ /^push/) { $saved = 1 if @l; next }
-                next if $op =~ /^pop/ && $saved;
-                # (an instruction that uses rax without naming it: div, mul, cqo, syscall, ...)
-                # (a call returns its value in rax and leaves r10 as it will)
-                if (!@l && $op =~ /^call/) { $wr->{$m} = 1; last }
-                if (!@l && $rd == \%vr && $op =~ /^(divq|idivq|divl|idivl|mulq|imulq\.1|cqo|cdq|cltq|cwtl|syscall|rep|repe|repne|stos[bwlq]|movs[bwlq]|scas[bwlq]|cmpxchg\S*)$/) { $rd->{$m} = 1; last }
+                # (arm's push and pop of a mask of registers)
+                if ($tn eq 'arm' && $op =~ /^(push|pop)$/ && @a == 1 && $a[0] =~ /^(0x[0-9a-f]+|\d+)$/) {
+                    my $k = oct($a[0] =~ /^0x/ ? $a[0] : $a[0] + 0) & $bits;
+                    if ($op eq 'push') { $saved = 1 if $k; next }
+                    next unless $k;
+                    if ($saved) { next } else { $wr->{$m} = 1; last }
+                }
+                if ($tn eq 'x86_64' && $op =~ /^push/) { $saved = 1 if @l; next }
+                if ($tn ne 'x86_64' && $op =~ /^(str\.pre|sd)$/ && @l && $l[-1] == $#a && grep({ $_ eq 'sp' } @a)) { $saved = 1; next }
+                next if $tn eq 'x86_64' && $op =~ /^pop/ && $saved;
+                next if $tn ne 'x86_64' && $op =~ /^(ldr\.post|ld)$/ && @l && $saved && grep({ $_ eq 'sp' } @a);
+                # (a call writes V and L; what it passes went to the argument registers by cc_arg and
+                # cc_toarg before it, checked there: V before a call is what a push left, no argument)
+                # (riscv64's jal and jalr call only where they link ra: jal 12 zero, cc_li_big's, jumps)
+                if (!@l && ($op =~ $T->{call} || ($tn eq 'riscv64' && $op =~ /^jalr?$/ && $a[-1] eq 'ra'))) { $wr->{$m} = 1; last }
+                # (an instruction that reads V without naming it: div, syscall, ecall, svc, ...)
+                if (!@l && $rd == \%vr && $op =~ $T->{imp}) { $rd->{$m} = 1; last }
+                # (a macro of the group as an instruction or an operand, cc_argreg i: V read, as it may be
+                # either (V is the first argument's register); L is no argument's)
+                if ($tn ne 'x86_64' && ($mac{$op} || grep { $mac{$_} } @a)) { if ($rd == \%vr) { $rd->{$m} = 1; last } next }
                 next unless @l;
-                my $w = $op =~ /^(mov|lea|set|pop|cvt|bsf|bsr|popcnt|lzcnt|tzcnt)/ && $op !~ /\.mr|\.xr|\.pr/;
-                if (grep { $_ < $#a } @l) { $rd->{$m} = 1 } elsif ($w) { $wr->{$m} = 1 } else { $rd->{$m} = 1 }
+                if ($tn eq 'x86_64') {
+                    my $w = $op =~ /^(mov|lea|set|pop|cvt|bsf|bsr|popcnt|lzcnt|tzcnt)/ && $op !~ /\.mr|\.xr|\.pr/;
+                    if (grep { $_ < $#a } @l) { $rd->{$m} = 1 } elsif ($w) { $wr->{$m} = 1 } else { $rd->{$m} = 1 }
+                } else {
+                    my $nd = $op =~ /^(ldp|ldnp|ldrd|ldp\.\S+|umull|smull|umlal|smlal)$/ ? 2 : 1;
+                    # (movk, movt and the like keep the rest of the register; a conditional one may keep all of it)
+                    if ($op =~ $store || $op =~ $test || $op =~ $T->{call} || $op =~ /^(movk\S*|movt\S*|bfi|bfxil|bfm|ins\S*)$|\.if|^cond/ || grep { $_ < @a - $nd } @l) { $rd->{$m} = 1 } else { $wr->{$m} = 1 }
+                }
                 last;
             }
         }
+        # what moves sp: bytes, else unknown
+        my ($net, $unk) = (0, 0);
+        for my $i (@{ $mac{$m} }) {
+            my ($op, @a) = @$i;
+            next if $op eq 'comment';
+            if ($tn eq 'x86_64') {
+                if ($op =~ /^push/) { $net += 8 } elsif ($op =~ /^pop/) { $net -= 8 }
+                elsif ($op =~ /^(leave|enter|ret\S*)$/) { $unk = 1 }
+                elsif (@a == 2 && $a[-1] eq 'rsp' && $op =~ /^(add|sub)q\.i8?$/ && $a[0] =~ /^\d+$/) { $net += ($op =~ /^sub/ ? 1 : -1) * $a[0] }
+                elsif (@a && $a[-1] eq 'rsp' && $op !~ /\.(mr|mi|mi8|xr|xi|xi8|m1|mcl)$/ && !($op =~ /\.m$/ && @a == 2)) { $unk = 1 }
+                next;
+            }
+            my $sp = grep { $_ eq 'sp' } @a;
+            next unless $sp;
+            if ($op =~ /^(str|stp|ldr|ldp)\.(pre|post)$/ && $a[0] =~ /^-?\d+$/ && $a[1] eq 'sp') { $net -= $a[0] }
+            elsif ($tn eq 'arm' && $op =~ /^(push|pop)$/) { my $k = oct($a[0] =~ /^0x/ ? $a[0] : $a[0] + 0); my $c = 0; while ($k) { $c += $k & 1; $k >>= 1 } $net += ($op eq 'push' ? 4 : -4) * $c }
+            elsif ($tn eq 'riscv64' && $op eq 'addi' && $a[0] =~ /^-?\d+$/ && $a[1] eq 'sp' && $a[2] eq 'sp') { $net -= $a[0] }
+            elsif ($tn eq 'arm' && $op =~ /^(addi|subi)$/ && @a == 4 && $a[0] eq '0' && $a[1] =~ /^\d+$/ && $a[2] eq 'sp' && $a[3] eq 'sp') { $net += ($op eq 'subi' ? 1 : -1) * $a[1] }
+            elsif ($op =~ $store || ($a[-1] ne 'sp' && $op !~ /^(ldm\S*|stm\S*)$/)) { }
+            else { $unk = 1 }
+        }
+        if ($unk) { $spk{$m} = 1 } elsif ($net) { die "optreg: $tn $m moves sp by $net, not by fours\n" if $net % 4; $spd{$m} = $net / 4 }
     }
+    delete @spk{qw(cc_push cc_pop cc_drop cc_spfp cc_arg cc_call cc_calll cc_call_l)};
+    delete @spd{qw(cc_push cc_pop cc_drop cc_spfp cc_arg)};
+    for (keys %spd) { die "optreg: $tn $_ moves sp by more than the list holds\n" if abs $spd{$_} > 60 }
+    my @spd = sort keys %spd;
+    my $P = $per{$tn} = { spd => \@spd, spdv => join('', map { sprintf '\\x%02x', 64 + $spd{$_} } @spd),
+        vw => [sort grep { !$vr{$_} } keys %vw], vr => [sort keys %vr], lw => [sort grep { !$lr{$_} } keys %lw], lr => [sort keys %lr], spk => [sort keys %spk] };
+    die "optreg: $tn cc_global writes V\n" unless grep { $_ eq 'cc_global' } @{ $P->{vw} };
+    die "optreg: $tn cc_add reads V and L\n" unless $vr{cc_add} && $lr{cc_add};
+    print STDERR "optreg $tn: V read @{$P->{vr}}\nV written @{$P->{vw}}\nL read @{$P->{lr}}\nL written @{$P->{lw}}\nsp @{$P->{spk}}\nsp by @spd ($P->{spdv})\n" if $ENV{OPTREG_LIST};
 }
-# (x86_64's: a macro whose pushes and pops do not balance, or that writes
-# rsp (its last operand, not a store's base), or returns, enters or leaves;
-# a call leaves sp as it was)
-{
-    open my $h, '<', "macros/x86_64.ff.txt" or die "optreg: macros/x86_64.ff.txt: $!\n";
-    my ($g, $m, %net, @i);
-    my $done = sub {
-        return unless @i;
-        my ($op, @a) = @i;
-        @i = ();
-        if ($op =~ /^push/) { $net{$m}++ } elsif ($op =~ /^pop/) { $net{$m}-- }
-        elsif ($op =~ /^(leave|enter|ret\S*)$/) { $spk{$m} = 1 }
-        elsif (@a == 2 && $a[-1] eq 'rsp' && $op =~ /^(add|sub)q\.i8?$/ && $a[0] =~ /^\d+$/ && $a[0] % 8 == 0) { $net{$m} += ($op =~ /^sub/ ? 1 : -1) * $a[0] / 8 }
-        elsif (@a && $a[-1] eq 'rsp' && $op !~ /\.(mr|mi|mi8|xr|xi|xi8|m1|mcl)$/ && !($op =~ /\.m$/ && @a == 2)) { $spk{$m} = 1 }
-    };
-    while (<$h>) {
-        if (/^(\S+):$/) { $done->() if defined $m; $g = $1; $m = undef; next }
-        if (/^  (\S+):$/) { $done->() if defined $m; $m = ($g eq 'c' || $g eq 'opt') ? $1 : undef; $net{$m} = 0 if defined $m; next }
-        next unless defined $m;
-        if (/^    (\S+)$/) { $done->(); @i = ($1) } elsif (/^      (\S+)$/ && @i) { push @i, $1 }
-    }
-    $done->() if defined $m;
-    $spd{$_} = $net{$_} for grep { $net{$_} && !$spk{$_} } keys %net;
-}
-delete @spk{qw(cc_push cc_pop cc_drop cc_spfp cc_arg cc_call cc_calll cc_call_l)};
-delete @spd{qw(cc_push cc_pop cc_drop cc_spfp cc_arg)};
-my @spd = sort keys %spd;
-my $spdv = join '', map { sprintf '\\x%02x', 64 + $spd{$_} } @spd;
-my @vw = sort grep { !$vr{$_} } keys %vw;
-my @vr = sort keys %vr;
-my @lw = sort grep { !$lr{$_} } keys %lw;
-my @lr = sort keys %lr;
-my @spk = sort keys %spk;
-die "optreg: cc_global writes V\n" unless grep { $_ eq 'cc_global' } @vw;
-die "optreg: cc_add reads V and L\n" unless $vr{cc_add} && $lr{cc_add};
-print STDERR "optreg: V read @vr\noptreg: V written @vw\noptreg: L read @lr\noptreg: L written @lw\noptreg: sp @spk\noptreg: sp by @spd ($spdv)\n" if $ENV{OPTREG_LIST};
 my $list = sub { my $s = join('', map { "$_\\x00" } @_) . '\x00'; my @l; while (length $s > 200) { $s =~ s/^(.{150,200}?\\x00)//s or die; push @l, $1 } push @l, $s; join '', map { "    ascii\n      $_\n" } @l };
 
 # ---- the variables
 once(\$t, "  optc_s:\n    reserve\n      8\n", "  optc_s:\n    reserve\n      8\n" . join('', map { "  $_->[0]:\n    reserve\n      $_->[1]\n" }
-    [or_on => 8], [or_bad => 8], [or_n => 8], [or_tab => 48 * 512], [or_k => 8], [or_regs => 24 * 5], [or_bn => 8], [or_bt => 32 * 5],
-    [or_sv => 8 * 5], [or_v => 8], [or_l => 8], [or_sn => 8], [or_ss => 16 * 128], [or_dep => 8], [or_lv => 8], [or_pk => 8], [or_pr => 8], [or_pb => 48], [or_fn => 8], [or_ring => 24 * 32], [or_ri => 8], [or_stmt => 8], [or_cm => 8]), 'optc_s');
+    [or_on => 8], [or_bad => 8], [or_n => 8], [or_tab => 48 * 512], [or_k => 8], [or_regs => 24 * 8], [or_bn => 8], [or_bt => 32 * 8],
+    [or_sv => 8 * 8], [or_v => 8], [or_l => 8], [or_sn => 8], [or_ss => 16 * 128], [or_dep => 8], [or_lv => 8], [or_pk => 8], [or_pr => 8], [or_pb => 48], [or_fn => 8], [or_ring => 24 * 32], [or_ri => 8], [or_stmt => 8], [or_cm => 8], [or_nr => 8], [or_psz => 8], (map { ["or_p$_" => 8] } qw(rnum cmr cmb spdv vw vr spd lw spk lr))), 'optc_s');
 
 # ---- the names (one label, or_names, its lists at offsets: layer 2 is full)
-my @nt = ([or_rnum => '\x03\x0c\x0d\x0e\x0f'],
+my @nt = (
     [or_badw => 'cleanup\x00cpuid\x00cmpxchg8b\x00cmpxchg16b\x00cmpxchg8b.m\x00cmpxchg16b.m\x00\x00'],
     [or_valist => 'va_list\x00array\x00vector\x00struct\x00union\x00\x00'],
     [or_ldr => join('', map { "cc_ldr_$_" . ('\x00' x (12 - length "cc_ldr_$_")) } @tx)],
     [or_str => join('', map { "cc_str_$_" . ('\x00' x (12 - length "cc_str_$_")) } @tn)],
     [or_rsv => 'cc_rsave\x00'], [or_rrs => 'cc_rrest\x00'],
-    [or_cmr => 'rbx\x00ebx\x00bx\x00bl\x00bh\x00cpuid\x00r12\x00r12d\x00r12w\x00r12b\x00r13\x00r13d\x00r13w\x00r13b\x00r14\x00r14d\x00r14w\x00r14b\x00r15\x00r15d\x00r15w\x00r15b\x00\x00'], [or_cmb => '\x01\x01\x01\x01\x01\x01\x02\x02\x02\x02\x04\x04\x04\x04\x08\x08\x08\x08\x10\x10\x10\x10'], [or_bit => '\x01\x02\x04\x08\x10'], [or_asmw => 'asm\x00\x00'],
+    [or_bit => '\x01\x02\x04\x08\x10\x20\x40'], [or_asmw => 'asm\x00\x00'], [or_vdot => '...\x00\x00'], [or_vaops => 'va_start\x00va_arg\x00va_end\x00va_copy\x00\x00'],
     [or_li => 'cc_li_pos\x00cc_li_neg\x00cc_li_big\x00\x00'], [or_sysarg => 'cc_sysarg\x00'],
     [or_msg => 'ttpc: -O: the address of a local in a register is used, in:\x20\x00'], [or_pm => 'ttpc: -O: the last primitives:\x20\x00'], [or_sm => '\x0attpc: -O: the statement:\x20\x00'], [or_sp => '\x20\x00'], [or_lp => '(\x00'], [or_rp => ')\x00'], [or_nl => '\x0a\x00'], [or_ps => '\x0attpc: -O: in pass\x20\x00'],
-    [or_spdv => $spdv], [or_vw => undef, \@vw], [or_vr => undef, \@vr], [or_spd => undef, \@spd], [or_lw => undef, \@lw], [or_spk => undef, \@spk], [or_lr => undef, \@lr]);
+    (map { my $tn = $_; my $T = $tg{$tn}; my $P = $per{$tn}; my $a = $T->{abi};
+        my @n = map { my $i = $_; map { [$_, $i] } @{ $T->{names}[$i] } } 0 .. $#{ $T->{names} };
+        (["or_rnum_$a" => join('', map { sprintf '\\x%02x', $_ } @{ $T->{regs} })],
+         ["or_cmr_$a" => join('', map { "$_->[0]\\x00" } @n) . '\\x00'], ["or_cmb_$a" => join('', map { sprintf '\\x%02x', 1 << $_->[1] } @n)],
+         ["or_spdv_$a" => $P->{spdv} eq '' ? '\\x40' : $P->{spdv}], map { ["or_${_}_$a" => undef, $P->{$_}] } qw(vw vr spd lw spk lr)) } sort keys %tg));
 my %noff; my $no = 0;
 my $nt = '';
 for (@nt) {
@@ -175,7 +235,9 @@ for (@nt) {
 once(\$t, "  optc_nm:\n", "  or_names:\n$nt  optc_nm:\n", 'optc_nm');
 # (an offset past 2047 by addi of 2000 at most each)
 my $adds = sub { my ($i, $o, $r) = @_; my $c = ''; while ($o > 2000) { $c .= "${i}addi 2000 $r $r\n"; $o -= 2000 } "$c${i}addi $o $r $r" };
-my $la = sub { my $c = shift; $c =~ s/^(\s*)la (or_(?:cmr|cmb|bit|asmw|rnum|badw|valist|ldr|str|rsv|rrs|li|sysarg|msg|pm|sm|sp|lp|rp|nl|ps|spdv|vw|vr|spd|lw|spk|lr)) (\S+)$/"$1la or_names $3\n" . $adds->($1, $noff{$2}, $3)/mge; $c };
+# (a list of the target's: its address from or_p<list>, set by orsel)
+my $la = sub { my $c = shift; $c =~ s/^(\s*)la or_(rnum|cmr|cmb|spdv|vw|vr|spd|lw|spk|lr) (\S+)$/$1la or_p$2 $3\n$1ld 0 $3 $3/mg;
+    $c =~ s/^(\s*)la (or_\w+) (\S+)$/exists $noff{$2} ? "$1la or_names $3\n" . $adds->($1, $noff{$2}, $3) : $&/mge; $c };
 (my $msglen = '-O: the address of a local in a register is used, in: ') =~ s/^/ttpc: /;
 
 # ---- optsync's list again, with the new macros
@@ -417,6 +479,27 @@ $f .= fn('ormark', "
 $f .= fn('orone', $la->("
     enter2
     mv a0 s4
+    la or_vdot a1
+    call lookup
+    bltz OV1 a0
+    la targ_abi t0
+    ld 0 t0 t0
+    li 3 t1
+    bne rel:OBAD t1 t0
+    OV1:
+    mv s4 a0
+    la or_vaops a1
+    call lookup
+    bltz OV2 a0
+    la targ_abi t0
+    ld 0 t0 t0
+    li 3 t1
+    beq rel:OV2 t1 t0
+    mv s4 a0
+    call ormark
+    leave2
+    OV2:
+    mv s4 a0
     call xreg
     bgez OBAD a0
     mv s4 a0
@@ -484,6 +567,19 @@ $f .= fn('orone', $la->("
     sd 0 t1 t0
     leave2
 "), 6);
+# the target's lists (or_p<list>), the slot of its push (or_psz) and how many registers it gives locals (or_nr, 0 for none)
+{
+    my $c = "    la targ_abi t0\n    ld 0 t0 t0\n";
+    $c .= "    li $tg{$_}{abi} t1\n    beq rel:OS$tg{$_}{abi} t1 t0\n" for sort keys %tg;
+    $c .= "    la or_nr t2\n    sd 0 zero t2\n    ret\n";
+    for my $tn (sort keys %tg) {
+        my $T = $tg{$tn};
+        $c .= "    OS$T->{abi}:\n";
+        $c .= "    la or_${_}_$T->{abi} t1\n    la or_p$_ t2\n    sd 0 t1 t2\n" for qw(rnum cmr cmb spdv vw vr spd lw spk lr);
+        $c .= "    li $T->{psz} t1\n    la or_psz t2\n    sd 0 t1 t2\n    li " . scalar(@{ $T->{regs} }) . " t1\n    la or_nr t2\n    sd 0 t1 t2\n    ret\n";
+    }
+    $f .= fn('orsel', $la->($c), 6);
+}
 # a0 node (a use): where its name is a function in asm (find_fn), the callee-saved registers its tree names into or_cm
 $f .= fn('orcall', $la->("
     enter2
@@ -620,8 +716,11 @@ $f .= fn('orfn', $la->("
     bnez F9 t0
     la targ_abi t0
     ld 0 t0 t0
-    li 3 t1
-    bne rel:F9 t1 t0
+    beqz F9 t0
+    call orsel
+    la or_nr t0
+    ld 0 t0 t0
+    beqz F9 t0
     la or_fn t0
     sd 0 s4 t0
     la or_n t0
@@ -636,7 +735,8 @@ $f .= fn('orfn', $la->("
     ld 0 t0 t0
     bnez FP0 t0
     F1:
-    li 5 t0
+    la or_nr t0
+    ld 0 t0 t0
     beq rel:FP0 t0 s8
     la or_cm t0
     ld 0 t0 t0
@@ -693,7 +793,8 @@ $f .= fn('orfn', $la->("
     FP0:
     li 0 s8
     FP1:
-    li 5 t0
+    la or_nr t0
+    ld 0 t0 t0
     beq rel:F5 t0 s8
     la or_cm t0
     ld 0 t0 t0
@@ -726,6 +827,12 @@ $f .= fn('orfn', $la->("
     la ccs t0
     ld CC_depth t0 s6
     slli 3 s5 t1
+    la or_psz t2
+    ld 0 t2 t2
+    add t2 t1 t1
+    addi -1 t1 t1
+    sub t2 zero t3
+    and t3 t1 t1
     add t1 s6 t1
     sd CC_depth t1 t0
     call syncsp
@@ -861,7 +968,7 @@ $f .= fn('orbind', "
     li 4 t1
     beq rel:B6 t1 t0
     li 8 t1
-    beq rel:B6 t1 t0
+    beq rel:B7 t1 t0
     li 17 t1
     beq rel:B6 t1 t0
     li 18 t1
@@ -869,10 +976,16 @@ $f .= fn('orbind', "
     li 20 t1
     beq rel:B6 t1 t0
     li 24 t1
-    beq rel:B6 t1 t0
+    beq rel:B7 t1 t0
     li 65 t1
     beq rel:B6 t1 t0
     j B9
+    B7:
+    la targ_abi t1
+    ld 0 t1 t1
+    li 1 t2
+    beq rel:B9 t2 t1
+    j B6
     B5:
     ld TY_kind t0 t1
     li TY_ADDRESS t2
@@ -883,7 +996,7 @@ $f .= fn('orbind', "
     bnez B9 a0
     la or_bn t0
     ld 0 t0 t1
-    li 5 t2
+    li 8 t2
     bge rel:B9 t2 t1
     addi 1 t1 t2
     sd 0 t2 t0
@@ -1164,6 +1277,12 @@ $f .= fn('ormap', $la->("
     call orin
     bgez RLD a0
     mv s4 a0
+    la opt_fms a1
+    li 12 a2
+    li 12 a3
+    call orin
+    bgez RLD a0
+    mv s4 a0
     la opt_fxs a1
     li 12 a2
     li 12 a3
@@ -1359,7 +1478,9 @@ $f .= fn('ormap', $la->("
     la or_dep t0
     ld 0 t0 t1
     bltz RM70 t1
-    addi 8 t1 t1
+    la or_psz t3
+    ld 0 t3 t3
+    add t3 t1 t1
     sd 0 t1 t0
     la or_v t3
     ld 0 t3 t3
@@ -1402,7 +1523,9 @@ $f .= fn('ormap', $la->("
     RM712:
     la or_dep t0
     ld 0 t0 t1
-    addi -8 t1 t1
+    la or_psz t2
+    ld 0 t2 t2
+    sub t2 t1 t1
     sd 0 t1 t0
     RM713:
     la or_l t0
@@ -1468,7 +1591,7 @@ $f .= fn('ormap', $la->("
     add a0 t1 t1
     lbu 0 t1 t1
     addi -64 t1 t1
-    slli 3 t1 t1
+    slli 2 t1 t1
     la or_dep t0
     ld 0 t0 t2
     bltz REMIT t2
@@ -1550,11 +1673,12 @@ $f .= fn('ormap', $la->("
 my %cmt = (orname => 'a0 a1 a name: its entry of or_tab (its name, length, uses; 24: 1 address taken, 2 chosen; 25: its declarations; 32: its declaration\'s text), made if new; 0 when full',
     ornode => 'a0 node: its name\'s entry (orname), 0 when it is no name (no letter or _ first)',
     ormark => 'a0 node: every name in it and under it address-taken (or_tab)',
-    orone => 'a0 a node of the function: or_bad where it names a register, a function that returns twice, cleanup, cpuid, cmpxchg8b(16b); else a declaration (name: with children; va_list, array, vector, struct or union among them: out) or a use counted',
+    orone => 'a0 a node of the function: va_*\'s names address-taken (not x86_64); or_bad at ... (variadic; not x86_64), a register, a fn returning twice, cleanup, cpuid, cmpxchg8b(16b); else a declaration (va_list, array, vector, struct, union: out) or a use counted',
+    orsel => 'the target\'s lists of optreg.pl (or_p<list>), the bytes of its push (or_psz), how many registers it gives locals (or_nr: 0 none)',
     orcall => 'a0 a node that uses a name: where the name is a function in asm (find_fn: its first child asm), the callee-saved registers its tree names (orasm) into or_cm',
-    orasm => 'a0 node: the bits (1 rbx, 2 r12, 4 r13, 8 r14, 16 r15) of the registers it and its tree name, any width (cpuid: rbx)',
+    orasm => 'a0 node: the bits (1 the first of or_rnum, 2 the second, ...) of the registers it and its tree name, any width (x86_64 cpuid: rbx)',
     orwalk => 'a0 node: its children classified (orone), the one before & address marked (ormark), each walked',
-    orfn => 'a0 a function\'s node, before its body (-O, x86_64, no -g, frames, JIT): its names used most, declared once, not address-taken, in or_rnum\'s registers no asm it names has (or_cm; those kept, name 0) (or_regs); old values in slots (or_sv); or_on if any',
+    orfn => 'a0 a function\'s node, before its body (-O, an ABI, no -g, frames, JIT): its names used most, declared once, not address-taken, in or_rnum\'s registers no asm it names has (or_cm; those kept, name 0) (or_regs); old values in slots (or_sv); or_on if any',
     orend => 'before the epilogue: the registers of orfn back from their slots, none after',
     orbind => 'a0 a local declared (every register kept), not in compile time: bound to its register (or_bt) where it is the declaration orfn chose (its name\'s address: not a temporary of the C layer) and a scalar of 1 2 4 8 bytes or a pointer',
     orreg => 'a0 a frame offset: the register of the local bound there (still it, by its name, and in scope: its VAR below CC_nvars; after its block the slot holds the C layer\'s pushes), else -1',
