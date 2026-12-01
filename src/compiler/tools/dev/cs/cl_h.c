@@ -112,6 +112,9 @@ static char *cl_spdx_one (char *h)
   /* (zlib's license, zlib.h's; and its other files' note that sends to it) */
   else if (cl_ihas (t, "This software is provided 'as-is', without any express or implied warranty") && cl_ihas (t, "Permission is granted to anyone to use this software for any purpose")) lic = "Zlib";
   else if (cl_ihas (t, "For conditions of distribution and use, see copyright notice in zlib.h")) lic = "Zlib";
+  /* (OpenSSL's files: "Licensed under the Apache License 2.0 (the "License")"; a contributor's block in one,
+     ecp_nistp224.c's Google's, "Licensed under the Apache License, Version 2.0") */
+  else if (cl_ihas (t, "Licensed under the Apache License 2.0") || cl_ihas (t, "Licensed under the Apache License, Version 2.0")) lic = "Apache-2.0";
   else if (cl_ihas (t, "Redistribution and use in source and binary forms")) {
     long count = 0;
     i = 0;

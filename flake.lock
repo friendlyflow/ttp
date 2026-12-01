@@ -49,6 +49,19 @@
         "url": "https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz"
       }
     },
+    "nist-shavs": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1499690066,
+        "narHash": "sha256-rOc2FVU4Kyo1crVRDSs+c0TlIxVPaktIGIzoIgTtuUg=",
+        "type": "tarball",
+        "url": "https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/shs/shabytetestvectors.zip"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/shs/shabytetestvectors.zip"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1792116957,
@@ -63,6 +76,18 @@
         "ref": "nixpkgs-unstable",
         "repo": "nixpkgs",
         "type": "github"
+      }
+    },
+    "openssl-src": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-YXWhOFcFRYurkxCz+dlItdi91dR4hwLk3oD6mQ/yHcc=",
+        "type": "file",
+        "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.8/openssl-3.5.8.tar.gz"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.8/openssl-3.5.8.tar.gz"
       }
     },
     "raddebugger": {
@@ -87,7 +112,9 @@
         "glibc-src": "glibc-src",
         "gzip-src": "gzip-src",
         "make-src": "make-src",
+        "nist-shavs": "nist-shavs",
         "nixpkgs": "nixpkgs",
+        "openssl-src": "openssl-src",
         "raddebugger": "raddebugger",
         "tar-src": "tar-src",
         "xz-src": "xz-src",

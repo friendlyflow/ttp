@@ -177,17 +177,22 @@ $(SRCDIR)/configure: $(PKG_SRC)
 # (PKG_CONFIGURE_STYLE: autoconf, configure --host=TRIPLE with the tools and
 # flags as its arguments; or env, a configure of its own (zlib's) that takes
 # only its options, the tools in its environment, the preprocessor's flags in
-# CFLAGS, and makes no config.status: the stamp is touched)
+# CFLAGS, and makes no config.status: the stamp is touched; or openssl,
+# OpenSSL's Configure (perl), run in the build's folder: its options, then
+# the tools and flags as VAR=value, CFLAGS its target's own; no config.status
+# either. The src's configure is then an empty stamp of the unpacking.)
 PKG_CONFIGURE_STYLE ?= autoconf
 CONFIGURE_autoconf = $(SRCDIR)/configure --host=$(TRIPLE) $(PKG_CONFIGURE) \
 	CC=$(FFCC) CPPFLAGS="$(PKG_CPPFLAGS) $(PKG_DEFINES)" LDFLAGS="$(PKG_LDFLAGS)" AR=$(XPRE)ar RANLIB=$(XPRE)ranlib
 CONFIGURE_env = env CC=$(FFCC) CFLAGS="-g -O2 $(PKG_CPPFLAGS) $(PKG_DEFINES)" LDFLAGS="$(PKG_LDFLAGS)" AR=$(XPRE)ar RANLIB=$(XPRE)ranlib \
 	$(SRCDIR)/configure $(PKG_CONFIGURE)
+CONFIGURE_openssl = perl $(SRCDIR)/Configure $(PKG_CONFIGURE) \
+	CC=$(FFCC) CPPFLAGS="$(PKG_CPPFLAGS) $(PKG_DEFINES)" LDFLAGS="$(PKG_LDFLAGS)" AR=$(XPRE)ar RANLIB=$(XPRE)ranlib
 $(REFDIR)/config.status: $(SRCDIR)/configure $(SYSROOT)/.installed $(FFCC)
 	rm -rf $(REFDIR) $(REC); mkdir -p $(REFDIR)
 	cd $(REFDIR) && $(RUN) -t 1800 $(CONFIGURE_$(PKG_CONFIGURE_STYLE)) > configure.log 2>&1 \
 	    || { tail -30 configure.log; exit 1; }
-	$(if $(filter env,$(PKG_CONFIGURE_STYLE)),touch $@)
+	$(if $(filter env openssl,$(PKG_CONFIGURE_STYLE)),touch $@)
 $(REFDIR)/$(PKG_FIRST): $(REFDIR)/config.status
 	rm -rf $(REC); mkdir -p $(REC)
 	cd $(REFDIR) && FFCC_REC=$(REC) $(RUN) -t 3600 $(SUBMAKE) -j$(JOBS) $(PKG_BUILDFLAGS) > build.log 2>&1 || { tail -30 build.log; exit 1; }
