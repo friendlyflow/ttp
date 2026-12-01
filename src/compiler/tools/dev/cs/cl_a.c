@@ -80,11 +80,36 @@ static struct node *cl_pct_node (char *op, char **a, long na)
 }
 static int cl_in_words (char *s, char **w) { long i = 0; while (w[i]) { if (cl_eq (s, w[i])) return 1; i++; } return 0; }
 static int cl_r_reg (char *s) { long i = 1; if (s[0] != 'r' || !s[1]) return 0; while (s[i]) { if (!cl_digit (s[i])) return 0; i++; } return 1; }
-static void cl_ins_other (char *line, struct cl_list *o)
+/* the line without its C comments: support's .inst 0x9ac10000 /* subp x0, x0, x1 *\/ (MTE's address_diff, malloc's
+   tst-memalign-2 ... on aarch64), whose comment were operands */
+static char *cl_no_c_comments (char *line)
+{
+  long i = 0, w = 0, n = cstrlen (line);
+  char *r = alloc (n + 1);
+  while (i < n) {
+    if (line[i] == '/' && line[i + 1] == '*') {
+      long e = i + 2;
+      while (e + 1 < n && !(line[e] == '*' && line[e + 1] == '/')) e++;
+      if (e + 1 >= n) break;
+      i = e + 2;
+      r[w++] = ' ';
+      continue;
+    }
+    r[w++] = line[i++];
+  }
+  while (w > 0 && (r[w - 1] == ' ' || r[w - 1] == '\t')) w--;
+  r[w] = 0;
+  return r;
+}
+static void cl_ins_other (char *line0, struct cl_list *o)
 {
   long na;
-  char **v = cl_split_ws (line, &na), *op = v[0];
-  char **a = v + 1;
+  char *line = cl_no_c_comments (line0);
+  char **v, *op, **a;
+  if (!line[0]) return;
+  v = cl_split_ws (line, &na);
+  op = v[0];
+  a = v + 1;
   na = na - 1;
   if (C->target == 2) {
     int ok;

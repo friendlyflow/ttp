@@ -2996,6 +2996,17 @@ static void cl_vla_count (struct node *p, struct cs_ex *ce, struct cl_list *o)
     nm = cl_own (nm);
     cl_want (nm);
     cl_push (x, cl_nl (cl_ffname (nm), args));
+  } else if (cs_is (p, "[]") && p->count == 2 && p->kids[0]->count == 0 && cl_alpha (p->kids[0]->text[0]) && !c_parens_of (p->kids[0])) {
+    /* (an element of an array by its name, line_lengths[lineno] (malloc's tst-interpose run_tests): the array's ff
+       name called with the index, as ff indexes: xs i) */
+    struct cs_ex *r = cl_count_ref (ce, nd_cstr (p->kids[0]));
+    struct cl_list *b = cl_l (), *y = cl_l (), *ix = cl_l ();
+    if (!r) cl_fail ("the count of a variable-length array: no such name", nd_cstr (p->kids[0]));
+    cl_expr (r, b);
+    if (b->n != 1 || b->v[0]->count) cl_fail ("the count of a variable-length array: an element of", nd_cstr (p->kids[0]));
+    cl_vla_count (p->kids[1], ce, y);
+    if (y->n == 1) cl_append (ix, y); else cl_push (ix, cl_nl (":", y));
+    cl_push (x, cl_nl (cl_txt (b->v[0]), ix));
   } else cl_fail ("the count of a variable-length array of that form", nd_cstr (p));
   while (par > 0) { struct node *h = cl_nl (":", x); x = cl_l (); cl_push (x, h); par--; }
   cl_append (o, x);
