@@ -329,7 +329,7 @@ static void cl_enum_node (char *tag, struct cs_rec *d)
   if (!name) {
     /* its name, where no ctype gave it yet */
     char *nm = tag + 5;
-    if (cl_has (&C->var, nm) || cl_has (&C->fn, nm) || cl_has (&C->alias, nm) || cl_has (&C->enumval, nm) || cl_val (&C->localname, nm) || cl_is_fieldname (cl_ffname (nm)) || cl_val (&C->treedefs, cl_ffname (nm))) {
+    if (cl_has (&C->var, nm) || cl_has (&C->fn, nm) || cl_has (&C->alias, nm) || cl_has (&C->enumval, nm) || cl_val (&C->localname, nm) || cl_is_fieldname (cl_ffname (nm)) || cl_val (&C->treedefs, cl_ffname (nm)) || cl_val (&C->asmname, nm)) {
       name = cl_cat (nm, " enum");
       if (C->treedefs.count) name = cl_cat (name, " prog");
     }
@@ -978,6 +978,7 @@ static void cl_read_index (void)
   }
 }
 void cl_statics_file (char *f) { C->staticsf = f; }
+void cl_asm_names (char **v, long n) { long i = 0; while (i < n) { cl_set (&C->asmname, v[i]); i++; } }
 void cl_statics_out (char *f) { C->staticsout = f; }
 void cl_tree (char *name, char *spdx, char *copying, char *build, int groups) { C->tree = name; C->tree_spdx = spdx; C->tree_copying = copying; C->tree_build = build; C->groups = groups; }
 void cl_options2 (char *program, char *indexf, int start, char **zero, long nzero, char **weak, long nweak, int keep_going)

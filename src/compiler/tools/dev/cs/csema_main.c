@@ -223,8 +223,8 @@ int csema_main (int argc0, char **argv0)
   char **argv = expand_args (argc0, argv0, &argc);
   int target = 0, mode = 0;
   char *page = "glibc", *gsrc = 0, *lsrc = 0, *shared = 0, *iname = 0, *program = 0, *indexf = 0, *staticsf = 0, *staticsout = 0;
-  char **zero = alloc (argc * sizeof (char *)), **weak = alloc (argc * sizeof (char *));
-  long nzero = 0, nweak = 0;
+  char **zero = alloc (argc * sizeof (char *)), **weak = alloc (argc * sizeof (char *)), **asmn = alloc (argc * sizeof (char *));
+  long nzero = 0, nweak = 0, nasmn = 0;
   int start = 0, keep_going = 0, pagegiven = 0;
   char *tree = 0, *tree_spdx = 0, *tree_copying = 0, *tree_build = 0;
   while (a < argc && argv[a][0] == '-') {
@@ -255,6 +255,9 @@ int csema_main (int argc0, char **argv0)
     }
     else if (same ((unsigned char *) argv[a], 2, "-Z") && a + 1 < argc) { a++; zero[nzero] = argv[a]; nzero++; }
     else if (same ((unsigned char *) argv[a], 2, "-W") && a + 1 < argc) { a++; weak[nweak] = argv[a]; nweak++; }
+    /* (-X name: a name the asm defines, which csema reads none of: a tag of that name takes its kind word, struct flock's
+       flock struct beside syscall-template's flock) */
+    else if (same ((unsigned char *) argv[a], 2, "-X") && a + 1 < argc) { a++; asmn[nasmn] = argv[a]; nasmn++; }
     else if (same ((unsigned char *) argv[a], 2, "-t") && a + 1 < argc) {
       char *t = argv[++a];
       long tl = cstrlen (t);
@@ -276,6 +279,7 @@ int csema_main (int argc0, char **argv0)
     if (dd == argc) {
       cl_options (page, gsrc, lsrc, shared, argv + a + 1, argc - a - 1);
       cl_options2 (program, indexf, start, zero, nzero, weak, nweak, keep_going);
+      cl_asm_names (asmn, nasmn);
       cl_statics_file (staticsf);
       cl_statics_out (staticsout);
       cl_tree (tree, tree_spdx, tree_copying, tree_build, pagegiven && program);
@@ -286,6 +290,7 @@ int csema_main (int argc0, char **argv0)
       int object = 0;
       cl_options (page, gsrc, lsrc, shared, argv + dd + 1, argc - dd - 1);
       cl_options2 (program, indexf, start, zero, nzero, weak, nweak, keep_going);
+      cl_asm_names (asmn, nasmn);
       cl_statics_file (staticsf);
       cl_statics_out (staticsout);
       cl_tree (tree, tree_spdx, tree_copying, tree_build, pagegiven && program);
