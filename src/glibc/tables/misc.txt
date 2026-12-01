@@ -453,7 +453,7 @@ tests-ref misc (arm): 116 tests, 85 equal, 10 differ, 21 not yet
 #   tst-getpid1-internal (x86_64), tst-sched-affinity-inheritance (4 targets), tst-rseq-disable (aarch64, arm, x86_64), tst-mkstemp-fuse-parallel (x86_64): differ: other output only: process ids, the cpu the run is on, random names the test prints
 #   tst-epoll, tst-epoll-time64 (arm): differ: both time out under qemu, the runs' times printed
 #   tst-ntp_gettime-time64, tst-ntp_gettimex-time64 (arm): differ: ttpc's times out under qemu (gcc's passes)
-#   tst-sysvsem-linux (x86_64): differ: ttpc's child: SIGSEGV (to look into)
+#   tst-sysvsem-linux (x86_64): differ: fault 42 (ttpcbugs2, abiscope.pl): ttpc's ABI classifiers read a member type a caller's local hides, so semctl's union went on the stack (SIGSEGV in semctl_syscall); rerun after its merge
 #   tst-adjtimex, tst-clock_adjtime, tst-ntp_adjtime, tst-ntp_gettime, tst-ntp_gettimex, tst-ppoll, tst-select, tst-sigtimedwait, tst-timerfd and their -time64 (arm): not yet: ttpc: unknown function: timespec_sub, support_timespec_ns, xclock_gettime, timespec_add, support_timespec_check_in_range: arm's support has each twice (support/timespec.c and timespec-time64.c, ...), the program page has neither (csema's choice of the units, to look into)
 #   tst-ldbl-error, tst-ldbl-errorfptr (arm): not yet: ttpc: va_arg_pack ...: error.h's always_inline wrapper (an if, two calls with __builtin_va_arg_pack) became the unit's own function with the fortify change (3822825); now only a wrapper of one return is (fixed in dev C, next round)
 #   tst-ofdlocks-compat (4 targets): not yet: gcc's static link fails: the test needs a compat symbol of the shared libc only
