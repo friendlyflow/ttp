@@ -301,4 +301,4 @@ tests-ref io (arm): 82 tests, 74 equal, 5 differ, 3 not yet
 #   tst-fts, tst-fts-lfs, tst-fts-time64, tst-fts-time64-y2038: differ: other output only: the random name of the test's folder it prints
 #   tst-nftw-bz33882 (riscv64, aarch64, arm): differ: both time out under qemu, the runs' times printed
 #   tst-fts, tst-fts-bz22944, tst-fts-newflags (arm): not yet: ttpc: unknown name: chdir_counter: glibc in ff's fts.c (leave_dir) reaches it through FTS's fts_cycle state, a record arm has three of (cycle_check_state, io/fts64's, io/fts64-time64's; to look into)
-#   tst-read-zero (4 targets): differ: ttpc's child: SIGSEGV: struct test_st {} test_info[16], a local array of an empty struct (size 0): ttpc's zeroing loop runs on (a ttpc fault, sent to the master; repro scratch/t4/rc/mo/es.c); its wrapper fault (wrong number of arguments: weak) was fixed in caebfe9
+#   tst-read-zero (4 targets): differ: ttpc's child: SIGSEGV: struct test_st {} test_info[16], a local array of an empty struct (size 0): ttpc's zeroing loop runs on: fault 43 (ttpcbugs3); its wrapper fault (wrong number of arguments: weak) was fixed in caebfe9
