@@ -515,6 +515,42 @@
       b
       !=
       a
+  comment
+    __builtin_mul_overflow of an i64 by an int into a long, 32 bits on arm (support's support_timespec_ns_time64, misc's tst-*-time64): the i64 product, cut to a long, and whether either is not the exact one.
+  __builtin_mul_overflow i64 int long:
+    int
+    a:
+      i64
+    n:
+      int
+    r:
+      long
+      * pointer
+    p:
+      i64
+    o:
+      int
+      __builtin_mul_overflow i64 int i64
+        a
+        n
+        p
+        & address
+    r
+    * pointer
+    =
+    cast
+      long
+    p
+    return
+      o
+      ||
+      p
+      <
+      -2147483648
+      ||
+      p
+      >
+      2147483647
   __builtin_add_overflow int u32 int:
     int
     a:
