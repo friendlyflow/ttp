@@ -2672,6 +2672,16 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
       struct node *h;
       if (b->n > 1) { struct node *w = cl_nl (":", b); b = cl_l (); cl_push (b, w); }
       h = b->v[0];
+      /* (a call without arguments through a pointer, x / . (OpenSSL's pmeth_func_cmp, ((**b) ())->pkey_id: b / * pointer / .):
+         the call one node in a :, then the path, : / (x / .) / . / f; its own . and the path's side by side were the
+         variable's path, ttpc "unknown name: pkey_id") */
+      if (h->count && cl_leaf (h->kids[h->count - 1]) && cl_is (h->kids[h->count - 1], ".")) {
+        struct cl_list *w = cl_l ();
+        cl_push (w, h);
+        h = cl_nl (":", w);
+        b = cl_l ();
+        cl_push (b, h);
+      }
       nd_add (h, cl_n ("."));
       cl_add_all (h, path);
       cl_append (o, b);
