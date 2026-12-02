@@ -36,6 +36,7 @@ struct cl_state {
   char *page;
   char *ifile, *glibc_src, *libgcc_src, *shared;
   struct cl_map fn, var, alias, ifunc, weak, regvar, section, asml;
+  struct cl_map withfn;   /* --with FN=NAME: FN's definition places NAME with it (a list of NAME nodes) */
   struct cl_map rec, enumd, anon_tag, anon_name, tagname, wanttag, tdone, enumof, enumval, enumref, enumused;
   struct cl_map treefile, treepage;
   struct cl_map extown;         /* a program's external that a name of the tree (a static of glibc's) made take its unit's name: that name in every unit */

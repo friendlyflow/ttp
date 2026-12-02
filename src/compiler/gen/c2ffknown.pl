@@ -30,7 +30,11 @@
 # const of one name whose texts differ in their last token alone (since
 # 2026-11-23 csema's def text has that token, c2ff.pl's clang range ends
 # where it begins: e_asin's and s_sin's static const double big, 0x1.8p36
-# and 0x1.8p45, are two in csema's page, one in c2ff.pl's).
+# and 0x1.8p45, are two in csema's page, one in c2ff.pl's); since 2026-11-30
+# (fault 41) an index into an array of a typedef's anonymous record in a :
+# as into one of a spelled record (c2ff.pl writes it bare), and -> on an
+# array, the first element's field, as arr / 0 / f (c2ff.pl's arr / f): a
+# leaf after an array could be an index, a local of that name.
 #
 # A host tool (Perl).
 use strict;

@@ -118,6 +118,7 @@ void cl_options (char *page, char *glibc_src, char *libgcc_src, char *shared, ch
 void cl_new_unit (char *name, int object);
 void cl_finish (void);
 void cl_options2 (char *program, char *indexf, int start, char **zero, long nzero, char **weak, long nweak, int keep_going);
+void cl_option_with (char *spec);
 void cl_statics_file (char *f);
 void cl_asm_names (char **v, long n);
 void cl_statics_out (char *f);
