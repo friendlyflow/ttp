@@ -50,9 +50,28 @@ if ($cmd eq 'mk') {
     $re =~ s/\*/[^\/\\s]*/g;
     $re =~ s/\?/[^\/\\s]/g;
     my $o = qr{(?:\Q$obj\E|\Q$real\E)};
-    my (%tests, %objs, %files, %libs, %broken);
+    my (%tests, %objs, %files, %libs, %broken, %made);
     open my $log, '<', "$obj/$area.log" or die "tests: cannot open $obj/$area.log: $!\n";
-    while (my $l = <$log>) {
+    my @lines = <$log>;
+    close $log;
+    # (an object the area's log or build.log makes of others, not of a source: a
+    # relocatable link, gcc -r -o csu/crt1-2.0.o csu/start.o ..., its inputs;
+    # strip -o libio/stdio-stripped.o libio/stdio.o, its input: a test's
+    # objects are theirs (libio's tst-stderr-compat, tst-fopen-compat,
+    # tst-stdio-static), glibc's startup (csu/) left out as crt1's)
+    my @made = @lines;
+    if (open my $b, '<', "$obj/build.log") { push @made, <$b>; close $b }
+    for my $l (@made) {
+        if ($l =~ m{ -r -o $o/(\S+)\.o } && $l !~ / -c /) {
+            my $x = $1;
+            $made{$x} = [map { m{^$o/(.*)\.os?$} ? ($1) : () } grep { !/^-/ } split ' ', ($l =~ m{ -r -o \S+ (.*)$})[0]];
+        } elsif ($l =~ m{^strip\b.* -o $o/(\S+)\.o $o/(\S+)\.o\s*$}) {
+            $made{$1} = [$2];
+        }
+    }
+    my $expand;
+    $expand = sub { my ($x) = @_; return ($x) unless $made{$x}; map { m{^csu/} ? () : $expand->($_) } @{ $made{$x} } };
+    for my $l (@lines) {
         # make's own word for a test it could not make: its program or object
         if ($l =~ m{^make\S*: \*\*\* \[\S+: $o/\Q$area\E/($re?)(?:\.o)?\] Error}) { $broken{$1} = 1; next }
         next if $l =~ / -c /;
@@ -64,7 +83,7 @@ if ($cmd eq 'mk') {
         for my $w (split ' ', $l) {
             next unless $w =~ s{^$o/}{};
             next if $w =~ m{^csu/(?:S?crt1|crti|crtn|rcrt1|grcrt1)\.o$} || $w eq "$area/$t";
-            if ($w =~ /^(.*)\.o$/) { push @o, $1; push @f, $w }
+            if ($w =~ /^(.*)\.o$/) { push @o, $expand->($1); push @f, $w }
             # a shared module of the test's own (tst-x-mod.so): its object,
             # x.os, linked in
             elsif ($w =~ m{^(.*/(?!lib)[^/]+)\.so$} && -e "$obj/$1.os") { push @o, $1; push @f, "$1.os" }
@@ -81,7 +100,6 @@ if ($cmd eq 'mk') {
         $files{$t} = \@f;
         $libs{$t} = \@a;
     }
-    close $log;
     delete $broken{$_} for keys %tests;
     my @support = map { chomp; s/\.oS$//; "support/$_" } `ar t $obj/support/libsupport_nonshared.a`;
     $? == 0 or die "tests: no libsupport_nonshared.a in $obj/support\n";
