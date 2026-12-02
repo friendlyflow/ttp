@@ -163,7 +163,7 @@ static void out_list (char *head, struct vec *v)
    out as crt1's) */
 static void mk_made (struct hash *made, struct lines *ls, struct str *o)
 {
-  struct str *rp = cat3 (" -r -o ", o, "/(\\S+)\\.o "), *sp = cat3 ("^strip\\b.* -o ", o, "/(\\S+)\\.o "), *inp = cat3 ("^", o, "/(.*)\\.os?$");
+  struct str *rp = cat3 (" -r -o ", o, "/(\\S+)\\.o "), *sp = cat3 ("^(?:\\S*-)?strip\\b.* -o ", o, "/(\\S+)\\.o "), *inp = cat3 ("^", o, "/(.*)\\.os?$");
   struct rx *rr, *rs, *ri;
   long i, j;
   s_app (sp, o); s_cat (sp, "/(\\S+)\\.o\\s*$");

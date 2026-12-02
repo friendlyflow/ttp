@@ -65,7 +65,7 @@ if ($cmd eq 'mk') {
         if ($l =~ m{ -r -o $o/(\S+)\.o } && $l !~ / -c /) {
             my $x = $1;
             $made{$x} = [map { m{^$o/(.*)\.os?$} ? ($1) : () } grep { !/^-/ } split ' ', ($l =~ m{ -r -o \S+ (.*)$})[0]];
-        } elsif ($l =~ m{^strip\b.* -o $o/(\S+)\.o $o/(\S+)\.o\s*$}) {
+        } elsif ($l =~ m{^(?:\S*-)?strip\b.* -o $o/(\S+)\.o $o/(\S+)\.o\s*$}) {
             $made{$1} = [$2];
         }
     }
