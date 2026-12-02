@@ -1,5 +1,5 @@
 # glibc's malloc tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane, round 8 (2026-11-30, tree 7d46656) and round 9's reruns (2026-12-01, tree caebfe9: fault 40, round 8's csema faults; tests in ff); src/glibc make tests-ref AREA=malloc TESTS_PATTERN='*'. The reasons last.
+# The tests4 lane: every test's latest result as of 2026-12-02 (rounds up to 11; tree 3e7b2f7 and before; tests in ff); src/glibc make tests-ref AREA=malloc TESTS_PATTERN='*'. The reasons last.
 
 tests-ref malloc (riscv64): 302 tests, 266 equal, 30 differ, 6 not yet
   mallocbug                                                 equal: exit 0 (PASS)
@@ -88,12 +88,12 @@ tests-ref malloc (riscv64): 302 tests, 266 equal, 30 differ, 6 not yet
   tst-free-sized-trace-malloc-largetcache                   equal: exit 0 (PASS)
   tst-free-sized-trace-threaded-main                        equal: exit 0 (PASS)
   tst-free-sized-trace-threaded-worker                      equal: exit 0 (PASS)
-  tst-interpose-nothread                                    not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/malloc/tst-interpose-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.cache/ ...
-  tst-interpose-nothread-malloc-check                       not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/malloc/tst-interpose-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.cache/ ...
-  tst-interpose-static-nothread                             not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/malloc/tst-interpose-static-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/ ...
-  tst-interpose-static-thread                               not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/malloc/tst-interpose-static-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cac ...
-  tst-interpose-thread                                      not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/malloc/tst-interpose-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache/ttp/ ...
-  tst-interpose-thread-malloc-check                         not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/malloc/tst-interpose-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache/ttp/ ...
+  tst-interpose-nothread                                    not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-nothread-malloc-check                       not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-static-nothread                             not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-static-thread                               not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-thread                                      not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-thread-malloc-check                         not yet: ttpc: ttpc: cannot compile:
   tst-mallinfo2                                             differ: ttpc's on rv64: other output
   tst-mallinfo2-malloc-check                                differ: ttpc's on rv64: other output
   tst-mallinfo2-malloc-hugetlb1                             differ: ttpc's on rv64: other output
@@ -406,14 +406,14 @@ tests-ref malloc (x86_64): 345 tests, 309 equal, 20 differ, 16 not yet
   tst-free-sized-trace-mcheck                               equal: exit 0 (PASS)
   tst-free-sized-trace-threaded-main                        equal: exit 0 (PASS)
   tst-free-sized-trace-threaded-worker                      equal: exit 0 (PASS)
-  tst-interpose-nothread                                    not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.cache/tt ...
-  tst-interpose-nothread-malloc-check                       not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.cache/tt ...
-  tst-interpose-nothread-mcheck                             not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.cache/tt ...
-  tst-interpose-static-nothread                             not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-static-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.c ...
-  tst-interpose-static-thread                               not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-static-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache ...
-  tst-interpose-thread                                      not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache/ttp/bu ...
-  tst-interpose-thread-malloc-check                         not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache/ttp/bu ...
-  tst-interpose-thread-mcheck                               not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache/ttp/bu ...
+  tst-interpose-nothread                                    not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-nothread-malloc-check                       not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-nothread-mcheck                             not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-static-nothread                             not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-static-thread                               not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-thread                                      not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-thread-malloc-check                         not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-thread-mcheck                               not yet: ttpc: ttpc: cannot compile:
   tst-mallinfo2                                             differ: ttpc's on native: other output
   tst-mallinfo2-malloc-check                                differ: ttpc's on native: other output
   tst-mallinfo2-malloc-hugetlb1                             differ: ttpc's on native: other output
@@ -652,7 +652,7 @@ tests-ref malloc (x86_64): 345 tests, 309 equal, 20 differ, 16 not yet
   tst-valloc-threaded-main                                  equal: exit 0 (PASS)
   tst-valloc-threaded-worker                                equal: exit 0 (PASS)
 
-tests-ref malloc (aarch64): 345 tests, 283 equal, 28 differ, 34 not yet
+tests-ref malloc (aarch64): 345 tests, 301 equal, 28 differ, 16 not yet
   mallocbug                                                 equal: exit 0 (PASS)
   mallocbug-malloc-check                                    equal: exit 0 (PASS)
   mallocbug-malloc-hugetlb1                                 equal: exit 0 (PASS)
@@ -753,14 +753,14 @@ tests-ref malloc (aarch64): 345 tests, 283 equal, 28 differ, 34 not yet
   tst-free-sized-trace-mcheck                               equal: exit 0 (PASS)
   tst-free-sized-trace-threaded-main                        equal: exit 0 (PASS)
   tst-free-sized-trace-threaded-worker                      equal: exit 0 (PASS)
-  tst-interpose-nothread                                    not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.cache/ ...
-  tst-interpose-nothread-malloc-check                       not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.cache/ ...
-  tst-interpose-nothread-mcheck                             not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.cache/ ...
-  tst-interpose-static-nothread                             not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-static-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/ ...
-  tst-interpose-static-thread                               not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-static-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cac ...
-  tst-interpose-thread                                      not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache/ttp/ ...
-  tst-interpose-thread-malloc-check                         not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache/ttp/ ...
-  tst-interpose-thread-mcheck                               not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache/ttp/ ...
+  tst-interpose-nothread                                    not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-nothread-malloc-check                       not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-nothread-mcheck                             not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-static-nothread                             not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-static-thread                               not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-thread                                      not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-thread-malloc-check                         not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-thread-mcheck                               not yet: ttpc: ttpc: cannot compile:
   tst-mallinfo2                                             differ: ttpc's on max: other output
   tst-mallinfo2-malloc-check                                differ: ttpc's on max: other output
   tst-mallinfo2-malloc-hugetlb1                             differ: ttpc's on max: other output
@@ -878,16 +878,16 @@ tests-ref malloc (aarch64): 345 tests, 283 equal, 28 differ, 34 not yet
   tst-mallopt-threaded-main                                 equal: exit 0 (PASS)
   tst-mallopt-threaded-worker                               equal: exit 0 (PASS)
   tst-memalign                                              equal: exit 0 (PASS)
-  tst-memalign-2                                            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-memalign-2.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aarch ...
-  tst-memalign-2-malloc-hugetlb1                            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-memalign-2-malloc-hugetlb1.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build ...
-  tst-memalign-2-malloc-hugetlb2                            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-memalign-2-malloc-hugetlb2.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build ...
-  tst-memalign-2-malloc-largetcache                         not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-memalign-2.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aarch ...
-  tst-memalign-2-threaded-main                              not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-memalign-2-threaded-main.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/t ...
-  tst-memalign-2-threaded-worker                            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-memalign-2-threaded-worker.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build ...
-  tst-memalign-3                                            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-memalign-3.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aarch ...
-  tst-memalign-3-malloc-hugetlb1                            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-memalign-3-malloc-hugetlb1.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build ...
-  tst-memalign-3-malloc-hugetlb2                            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-memalign-3-malloc-hugetlb2.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build ...
-  tst-memalign-3-malloc-largetcache                         not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-memalign-3.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aarch ...
+  tst-memalign-2                                            equal: exit 0 (PASS)
+  tst-memalign-2-malloc-hugetlb1                            equal: exit 0 (PASS)
+  tst-memalign-2-malloc-hugetlb2                            equal: exit 0 (PASS)
+  tst-memalign-2-malloc-largetcache                         equal: exit 0 (PASS)
+  tst-memalign-2-threaded-main                              equal: exit 0 (PASS)
+  tst-memalign-2-threaded-worker                            equal: exit 0 (PASS)
+  tst-memalign-3                                            equal: exit 0 (PASS)
+  tst-memalign-3-malloc-hugetlb1                            equal: exit 0 (PASS)
+  tst-memalign-3-malloc-hugetlb2                            equal: exit 0 (PASS)
+  tst-memalign-3-malloc-largetcache                         equal: exit 0 (PASS)
   tst-memalign-malloc-check                                 equal: exit 0 (PASS)
   tst-memalign-malloc-hugetlb1                              equal: exit 0 (PASS)
   tst-memalign-malloc-hugetlb2                              equal: exit 0 (PASS)
@@ -928,14 +928,14 @@ tests-ref malloc (aarch64): 345 tests, 283 equal, 28 differ, 34 not yet
   tst-pvalloc-mcheck                                        equal: exit 0 (PASS)
   tst-pvalloc-threaded-main                                 equal: exit 0 (PASS)
   tst-pvalloc-threaded-worker                               equal: exit 0 (PASS)
-  tst-realloc                                               not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-realloc.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/ ...
-  tst-realloc-malloc-check                                  not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-realloc.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/ ...
-  tst-realloc-malloc-hugetlb1                               not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-realloc-malloc-hugetlb1.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/te ...
-  tst-realloc-malloc-hugetlb2                               not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-realloc-malloc-hugetlb2.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/te ...
-  tst-realloc-malloc-largetcache                            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-realloc.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/ ...
-  tst-realloc-mcheck                                        not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-realloc.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/ ...
-  tst-realloc-threaded-main                                 not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-realloc-threaded-main.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/test ...
-  tst-realloc-threaded-worker                               not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/malloc/tst-realloc-threaded-worker.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/te ...
+  tst-realloc                                               equal: exit 0 (PASS)
+  tst-realloc-malloc-check                                  equal: exit 0 (PASS)
+  tst-realloc-malloc-hugetlb1                               equal: exit 0 (PASS)
+  tst-realloc-malloc-hugetlb2                               equal: exit 0 (PASS)
+  tst-realloc-malloc-largetcache                            equal: exit 0 (PASS)
+  tst-realloc-mcheck                                        equal: exit 0 (PASS)
+  tst-realloc-threaded-main                                 equal: exit 0 (PASS)
+  tst-realloc-threaded-worker                               equal: exit 0 (PASS)
   tst-reallocarray                                          equal: exit 0 (PASS)
   tst-reallocarray-malloc-check                             equal: exit 0 (PASS)
   tst-reallocarray-malloc-hugetlb1                          equal: exit 0 (PASS)
@@ -1100,14 +1100,14 @@ tests-ref malloc (arm): 345 tests, 298 equal, 31 differ, 16 not yet
   tst-free-sized-trace-mcheck                               equal: exit 0 (PASS)
   tst-free-sized-trace-threaded-main                        equal: exit 0 (PASS)
   tst-free-sized-trace-threaded-worker                      equal: exit 0 (PASS)
-  tst-interpose-nothread                                    not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.cache/ttp/buil ...
-  tst-interpose-nothread-malloc-check                       not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.cache/ttp/buil ...
-  tst-interpose-nothread-mcheck                             not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.cache/ttp/buil ...
-  tst-interpose-static-nothread                             not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-static-nothread.i -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-aux-nothread.i /home/nico/.cache/t ...
-  tst-interpose-static-thread                               not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-static-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache/ttp/b ...
-  tst-interpose-thread                                      not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache/ttp/build/te ...
-  tst-interpose-thread-malloc-check                         not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache/ttp/build/te ...
-  tst-interpose-thread-mcheck                               not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-thread.i -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/malloc/tst-interpose-aux-thread.i /home/nico/.cache/ttp/build/te ...
+  tst-interpose-nothread                                    not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-nothread-malloc-check                       not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-nothread-mcheck                             not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-static-nothread                             not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-static-thread                               not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-thread                                      not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-thread-malloc-check                         not yet: ttpc: ttpc: cannot compile:
+  tst-interpose-thread-mcheck                               not yet: ttpc: ttpc: cannot compile:
   tst-mallinfo2                                             differ: ttpc's on max: other output
   tst-mallinfo2-malloc-check                                differ: ttpc's on max: other output
   tst-mallinfo2-malloc-hugetlb1                             differ: ttpc's on max: other output
@@ -1352,9 +1352,8 @@ tests-ref malloc (arm): 345 tests, 298 equal, 31 differ, 16 not yet
 #   tst-malloc-thread-fail and variants (riscv64, aarch64): differ: both fail under qemu, which runs out of memory under the test's allocation failures: gcc's child: QEMU internal SIGTRAP (133); ttpc's: "libgcc_s.so.1 must be installed for pthread_exit to work", qemu's own host pthread_exit (the string is in neither program), 134
 #   tst-dynarray-fail (riscv64, arm): differ: ttpc's times out under qemu (exit 124; gcc's runs to 38 million elements); x86_64: other output only, the element counts it prints
 #   tst-malloc-stats-cancellation and variants (arm): differ: ttpc's times out under qemu
-#   tst-interpose-* (4 targets): not yet: csema: the count of a variable-length array of the form [] (not yet)
-#   tst-memalign-2, tst-memalign-3, tst-realloc and variants (aarch64): not yet: csema: the asm instruction .inst 0x9ac10000 /* subp x0, x0, x1 */ (support's MTE address_diff; not yet)
 #   tst-realloc and variants (riscv64): differ: other output only: the usable sizes it prints (where the heap's chunks fall)
 #   tst-compathooks-*, tst-mallocstate-* (aarch64, x86_64, arm): not yet: gcc's static link fails: compat symbols of the shared libc only
 #   fixed in round 9: tst-alloc_buffer and its variants (4 targets): alignof of an aligned typedef (caebfe9)
-#   tst-interpose-* and aarch64's tst-memalign-2/-3, tst-realloc: fixed in 3f8cfe6 (VLA count of an element, asm comments), rerun in round 10
+#   tst-interpose-* (4 targets): not yet: ttpc: cannot compile: (a node of no name): csema reads its VLA count since 3f8cfe6; what ttpc stops at is to look into
+#   fixed in round 10 (3f8cfe6, asm comments): tst-memalign-2, tst-memalign-3, tst-realloc and their variants (aarch64) equal

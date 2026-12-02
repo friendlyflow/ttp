@@ -1,7 +1,7 @@
 # glibc's libio tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane (2026-11-28), tree 9e9f360 (ports b882762 merged; csema (a): a program's record the same as the tree's takes its name, (b): imaxdiv copied; tst-sprintf-chk-ub rerun on 3822825 and on 7723b68 (x86_64, ports 46d81f3 merged: --plt): csema writes the fortify wrappers); src/glibc make tests-ref AREA=libio TESTS_PATTERN='*'. The reasons last.
+# The tests4 lane: every test's latest result as of 2026-12-02 (rounds up to 11; tree 3e7b2f7 and before; tests in ff); src/glibc make tests-ref AREA=libio TESTS_PATTERN='*'. The reasons last.
 
-tests-ref libio (riscv64): 96 tests, 89 equal, 0 differ, 7 not yet
+tests-ref libio (riscv64): 96 tests, 93 equal, 0 differ, 3 not yet
   bug-fmemopen                       equal: exit 0 (PASS)
   bug-fopena+                        equal: exit 0 (PASS)
   bug-fseek                          equal: exit 0 (PASS)
@@ -28,8 +28,8 @@ tests-ref libio (riscv64): 96 tests, 89 equal, 0 differ, 7 not yet
   tst-asprintf-null                  equal: exit 1 (FAIL)
   tst-atime                          equal: exit 0 (PASS)
   tst-bz22415                        equal: exit 0 (PASS)
-  tst-bz24051                        not yet: c2ff: mki: libio/tst-bz24051.o: the compiler failed
-  tst-bz24153                        not yet: c2ff: mki: libio/tst-bz24153.o: the compiler failed
+  tst-bz24051                        equal: exit 0 (PASS)
+  tst-bz24153                        equal: exit 0 (PASS)
   tst-bz24228                        equal: exit 0 (PASS)
   tst-bz28828                        equal: exit 0 (PASS)
   tst-closeall                       equal: exit 0 (PASS)
@@ -45,7 +45,7 @@ tests-ref libio (riscv64): 96 tests, 89 equal, 0 differ, 7 not yet
   tst-fgetwc                         equal: exit 0 (PASS)
   tst-fgetws                         equal: exit 0 (PASS)
   tst-file-init-race                 equal: exit 0 (PASS)
-  tst-fopen-compat                   not yet: c2ff: mki: no command for csu/crt1-2.0.o in /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/obj/libio.log
+  tst-fopen-compat                   equal: exit 77 (UNSUPPORTED)
   tst-fopenloc                       equal: exit 1 (FAIL)
   tst-fopenloc2                      equal: exit 0 (PASS)
   tst-fputws                         equal: exit 0 (PASS)
@@ -73,7 +73,7 @@ tests-ref libio (riscv64): 96 tests, 89 equal, 0 differ, 7 not yet
   tst-sprintf-chk-ub                 equal: exit 0 (PASS)
   tst-sprintf-ub                     equal: exit 0 (PASS)
   tst-sscanf                         equal: exit 0 (PASS)
-  tst-stderr-compat                  not yet: c2ff: mki: no command for csu/crt1-2.0.o in /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/obj/libio.log
+  tst-stderr-compat                  equal: exit 0 (PASS)
   tst-stdio-static                   not yet: c2ff: mki: no command for libio/stdio-stripped.o in /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/obj/libio.log
   tst-swscanf                        equal: exit 0 (PASS)
   tst-ungetwc1                       equal: exit 0 (PASS)
@@ -99,7 +99,7 @@ tests-ref libio (riscv64): 96 tests, 89 equal, 0 differ, 7 not yet
   tst_wprintf2                       equal: exit 1 (FAIL)
   tst_wscanf                         equal: exit 0 (PASS)
 
-tests-ref libio (x86_64): 96 tests, 89 equal, 0 differ, 7 not yet
+tests-ref libio (x86_64): 96 tests, 94 equal, 0 differ, 2 not yet
   bug-fmemopen                       equal: exit 0 (PASS)
   bug-fopena+                        equal: exit 0 (PASS)
   bug-fseek                          equal: exit 0 (PASS)
@@ -126,8 +126,8 @@ tests-ref libio (x86_64): 96 tests, 89 equal, 0 differ, 7 not yet
   tst-asprintf-null                  equal: exit 0 (PASS)
   tst-atime                          equal: exit 0 (PASS)
   tst-bz22415                        equal: exit 0 (PASS)
-  tst-bz24051                        not yet: c2ff: mki: libio/tst-bz24051.o: the compiler failed
-  tst-bz24153                        not yet: c2ff: mki: libio/tst-bz24153.o: the compiler failed
+  tst-bz24051                        equal: exit 0 (PASS)
+  tst-bz24153                        equal: exit 0 (PASS)
   tst-bz24228                        equal: exit 0 (PASS)
   tst-bz28828                        equal: exit 0 (PASS)
   tst-closeall                       equal: exit 0 (PASS)
@@ -143,7 +143,7 @@ tests-ref libio (x86_64): 96 tests, 89 equal, 0 differ, 7 not yet
   tst-fgetwc                         equal: exit 0 (PASS)
   tst-fgetws                         equal: exit 0 (PASS)
   tst-file-init-race                 equal: exit 0 (PASS)
-  tst-fopen-compat                   not yet: c2ff: mki: libio/tst-fopen-compat.o: the compiler failed
+  tst-fopen-compat                   equal: exit 77 (UNSUPPORTED)
   tst-fopenloc                       equal: exit 1 (FAIL)
   tst-fopenloc2                      equal: exit 0 (PASS)
   tst-fputws                         equal: exit 0 (PASS)
@@ -171,8 +171,8 @@ tests-ref libio (x86_64): 96 tests, 89 equal, 0 differ, 7 not yet
   tst-sprintf-chk-ub                 equal: exit 0 (PASS)
   tst-sprintf-ub                     equal: exit 0 (PASS)
   tst-sscanf                         equal: exit 0 (PASS)
-  tst-stderr-compat                  not yet: c2ff: mki: no command for csu/crt1-2.0.o in /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/obj/libio.log
-  tst-stdio-static                   not yet: c2ff: mki: no command for libio/stdio-stripped.o in /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/obj/libio.log
+  tst-stderr-compat                  equal: exit 0 (PASS)
+  tst-stdio-static                   equal: exit 0 (PASS)
   tst-swscanf                        equal: exit 0 (PASS)
   tst-ungetwc1                       equal: exit 0 (PASS)
   tst-ungetwc2                       equal: exit 0 (PASS)
@@ -197,7 +197,7 @@ tests-ref libio (x86_64): 96 tests, 89 equal, 0 differ, 7 not yet
   tst_wprintf2                       equal: exit 1 (FAIL)
   tst_wscanf                         equal: exit 0 (PASS)
 
-tests-ref libio (aarch64): 96 tests, 89 equal, 0 differ, 7 not yet
+tests-ref libio (aarch64): 96 tests, 93 equal, 0 differ, 3 not yet
   bug-fmemopen                       equal: exit 0 (PASS)
   bug-fopena+                        equal: exit 0 (PASS)
   bug-fseek                          equal: exit 0 (PASS)
@@ -224,8 +224,8 @@ tests-ref libio (aarch64): 96 tests, 89 equal, 0 differ, 7 not yet
   tst-asprintf-null                  equal: exit 1 (FAIL)
   tst-atime                          equal: exit 0 (PASS)
   tst-bz22415                        equal: exit 0 (PASS)
-  tst-bz24051                        not yet: c2ff: mki: libio/tst-bz24051.o: the compiler failed
-  tst-bz24153                        not yet: c2ff: mki: libio/tst-bz24153.o: the compiler failed
+  tst-bz24051                        equal: exit 0 (PASS)
+  tst-bz24153                        equal: exit 0 (PASS)
   tst-bz24228                        equal: exit 0 (PASS)
   tst-bz28828                        equal: exit 0 (PASS)
   tst-closeall                       equal: exit 0 (PASS)
@@ -241,7 +241,7 @@ tests-ref libio (aarch64): 96 tests, 89 equal, 0 differ, 7 not yet
   tst-fgetwc                         equal: exit 0 (PASS)
   tst-fgetws                         equal: exit 0 (PASS)
   tst-file-init-race                 equal: exit 0 (PASS)
-  tst-fopen-compat                   not yet: c2ff: mki: libio/tst-fopen-compat.o: the compiler failed
+  tst-fopen-compat                   equal: exit 77 (UNSUPPORTED)
   tst-fopenloc                       equal: exit 1 (FAIL)
   tst-fopenloc2                      equal: exit 0 (PASS)
   tst-fputws                         equal: exit 0 (PASS)
@@ -269,7 +269,7 @@ tests-ref libio (aarch64): 96 tests, 89 equal, 0 differ, 7 not yet
   tst-sprintf-chk-ub                 equal: exit 0 (PASS)
   tst-sprintf-ub                     equal: exit 0 (PASS)
   tst-sscanf                         equal: exit 0 (PASS)
-  tst-stderr-compat                  not yet: c2ff: mki: no command for csu/crt1-2.0.o in /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/obj/libio.log
+  tst-stderr-compat                  equal: exit 0 (PASS)
   tst-stdio-static                   not yet: c2ff: mki: no command for libio/stdio-stripped.o in /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/obj/libio.log
   tst-swscanf                        equal: exit 0 (PASS)
   tst-ungetwc1                       equal: exit 0 (PASS)
@@ -295,7 +295,7 @@ tests-ref libio (aarch64): 96 tests, 89 equal, 0 differ, 7 not yet
   tst_wprintf2                       equal: exit 1 (FAIL)
   tst_wscanf                         equal: exit 0 (PASS)
 
-tests-ref libio (arm): 96 tests, 89 equal, 0 differ, 7 not yet
+tests-ref libio (arm): 96 tests, 93 equal, 0 differ, 3 not yet
   bug-fmemopen                       equal: exit 0 (PASS)
   bug-fopena+                        equal: exit 0 (PASS)
   bug-fseek                          equal: exit 0 (PASS)
@@ -322,8 +322,8 @@ tests-ref libio (arm): 96 tests, 89 equal, 0 differ, 7 not yet
   tst-asprintf-null                  equal: exit 1 (FAIL)
   tst-atime                          equal: exit 0 (PASS)
   tst-bz22415                        equal: exit 0 (PASS)
-  tst-bz24051                        not yet: c2ff: mki: libio/tst-bz24051.o: the compiler failed
-  tst-bz24153                        not yet: c2ff: mki: libio/tst-bz24153.o: the compiler failed
+  tst-bz24051                        equal: exit 0 (PASS)
+  tst-bz24153                        equal: exit 0 (PASS)
   tst-bz24228                        equal: exit 0 (PASS)
   tst-bz28828                        equal: exit 0 (PASS)
   tst-closeall                       equal: exit 0 (PASS)
@@ -339,7 +339,7 @@ tests-ref libio (arm): 96 tests, 89 equal, 0 differ, 7 not yet
   tst-fgetwc                         equal: exit 1 (FAIL)
   tst-fgetws                         equal: exit 1 (FAIL)
   tst-file-init-race                 equal: exit 0 (PASS)
-  tst-fopen-compat                   not yet: c2ff: mki: libio/tst-fopen-compat.o: the compiler failed
+  tst-fopen-compat                   equal: exit 77 (UNSUPPORTED)
   tst-fopenloc                       equal: exit 1 (FAIL)
   tst-fopenloc2                      equal: exit 0 (PASS)
   tst-fputws                         equal: exit 0 (PASS)
@@ -367,7 +367,7 @@ tests-ref libio (arm): 96 tests, 89 equal, 0 differ, 7 not yet
   tst-sprintf-chk-ub                 equal: exit 0 (PASS)
   tst-sprintf-ub                     equal: exit 0 (PASS)
   tst-sscanf                         equal: exit 0 (PASS)
-  tst-stderr-compat                  not yet: c2ff: mki: no command for csu/crt1-2.0.o in /home/nico/.cache/ttp/build/tests2/tb/arm/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/arm/tests/obj/libio.log
+  tst-stderr-compat                  equal: exit 0 (PASS)
   tst-stdio-static                   not yet: c2ff: mki: no command for libio/stdio-stripped.o in /home/nico/.cache/ttp/build/tests2/tb/arm/tests/obj/build.log, /home/nico/.cache/ttp/build/tests2/tb/arm/tests/obj/libio.log
   tst-swscanf                        equal: exit 1 (FAIL)
   tst-ungetwc1                       equal: exit 1 (FAIL)
@@ -393,10 +393,7 @@ tests-ref libio (arm): 96 tests, 89 equal, 0 differ, 7 not yet
   tst_wprintf2                       equal: exit 1 (FAIL)
   tst_wscanf                         equal: exit 0 (PASS)
 
-# reasons of what is not equal (the same on 4 targets)
 #   test-as-const-libio-macros: not yet: no test, a build step's program (mki: the compiler failed), as the pattern * takes every program the area's log links
-#   tst-bz24051, tst-bz24153: not yet: cpp has no predefined macros for #pragma GCC optimize ("O0") in --predef (make predef: the area's option sets; known, later)
-#   tst-fopen-compat: not yet: the same predef gap (its option set; on riscv64 first crt1-2.0.o, as tst-stderr-compat)
-#   tst-stderr-compat: not yet: it links csu/crt1-2.0.o, an object glibc's build makes outside the area's log (mki: no command for it)
-#   tst-stdio-static: not yet: it links libio/stdio-stripped.o, made outside the area's log too
-#   tst-vtables-interposed: not yet: vtables.c defines _IO_wfile_jumps by top-level asm, .set _IO_wfile_jumps, __io_vtables + OFFSET (declare_object_symbol_alias): a data alias at an offset, no ff form; csema takes only .set name, number (known, later)
+#   tst-stdio-static (riscv64, aarch64, arm): not yet: it links libio/stdio-stripped.o, a strip of stdio.o: tests' mk takes a strip of a target's prefix since 7509fe7 (rerun in round 12)
+#   tst-vtables-interposed (4 targets): not yet: ttpc: cannot compile: _IO_wfile_jumps: vtables.c's .set _IO_wfile_jumps, __io_vtables + 840, a data alias at an offset: alias / target / n (the user's choice (a)); csema's side waits on ttpcbugs3's
+#   fixed in round 11: tst-bz24051, tst-bz24153 (predef: the O0 pragma's state), tst-fopen-compat (predef's -fno-pie; 77 in both), tst-stderr-compat (tests mk: crt1-2.0.o, a gcc -r link, is its inputs), 8242300 and 3ff61ca

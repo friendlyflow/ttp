@@ -1,7 +1,7 @@
 # glibc's misc tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane, round 8 (2026-11-30, tree 7d46656) and round 9's reruns (2026-12-01, tree caebfe9: fault 40, round 8's csema faults; tests in ff); src/glibc make tests-ref AREA=misc TESTS_PATTERN='*'. The reasons last.
+# The tests4 lane: every test's latest result as of 2026-12-02 (rounds up to 11; tree 3e7b2f7 and before; tests in ff); src/glibc make tests-ref AREA=misc TESTS_PATTERN='*'. The reasons last.
 
-tests-ref misc (riscv64): 103 tests, 98 equal, 3 differ, 2 not yet
+tests-ref misc (riscv64): 103 tests, 98 equal, 4 differ, 1 not yet
   bug-hsearch1                    equal: exit 0 (PASS)
   bug18240                        equal: exit 0 (PASS)
   test-errno-linux                equal: exit 0 (PASS)
@@ -87,7 +87,7 @@ tests-ref misc (riscv64): 103 tests, 98 equal, 3 differ, 2 not yet
   tst-sched_setattr-thread        equal: exit 77 (UNSUPPORTED)
   tst-scm_rights                  equal: exit 0 (PASS)
   tst-select                      equal: exit 0 (PASS)
-  tst-sigcontext-get_pc           not yet: c2ff: mki: misc/tst-sigcontext-get_pc.o: the compiler failed
+  tst-sigcontext-get_pc           differ: ttpc's on rv64: other output
   tst-sigtimedwait                equal: exit 0 (PASS)
   tst-sync_file_range             equal: exit 0 (PASS)
   tst-syscall-restart             equal: exit 0 (PASS)
@@ -106,7 +106,7 @@ tests-ref misc (riscv64): 103 tests, 98 equal, 3 differ, 2 not yet
   tst-warn-wide                   equal: exit 1 (FAIL)
   tst-writev                      equal: exit 0 (PASS)
 
-tests-ref misc (x86_64): 104 tests, 95 equal, 6 differ, 3 not yet
+tests-ref misc (x86_64): 104 tests, 95 equal, 7 differ, 2 not yet
   bug-hsearch1                       equal: exit 0 (PASS)
   bug18240                           equal: exit 0 (PASS)
   test-as-const-sigaltstack-offsets  not yet: c2ff: mki: misc/test-as-const-sigaltstack-offsets.o: the compiler failed
@@ -193,7 +193,7 @@ tests-ref misc (x86_64): 104 tests, 95 equal, 6 differ, 3 not yet
   tst-sched_setattr-thread           equal: exit 77 (UNSUPPORTED)
   tst-scm_rights                     equal: exit 0 (PASS)
   tst-select                         equal: exit 0 (PASS)
-  tst-sigcontext-get_pc              not yet: c2ff: mki: misc/tst-sigcontext-get_pc.o: the compiler failed
+  tst-sigcontext-get_pc              differ: ttpc's on native: exit 1, gcc's 0
   tst-sigtimedwait                   equal: exit 0 (PASS)
   tst-sync_file_range                equal: exit 0 (PASS)
   tst-syscall-restart                equal: exit 0 (PASS)
@@ -212,7 +212,7 @@ tests-ref misc (x86_64): 104 tests, 95 equal, 6 differ, 3 not yet
   tst-warn-wide                      equal: exit 1 (FAIL)
   tst-writev                         equal: exit 0 (PASS)
 
-tests-ref misc (aarch64): 112 tests, 99 equal, 3 differ, 10 not yet
+tests-ref misc (aarch64): 112 tests, 100 equal, 3 differ, 9 not yet
   bug-hsearch1                    equal: exit 0 (PASS)
   bug18240                        equal: exit 0 (PASS)
   test-errno-linux                equal: exit 0 (PASS)
@@ -299,7 +299,7 @@ tests-ref misc (aarch64): 112 tests, 99 equal, 3 differ, 10 not yet
   tst-sched_setattr-thread        equal: exit 77 (UNSUPPORTED)
   tst-scm_rights                  equal: exit 0 (PASS)
   tst-select                      equal: exit 0 (PASS)
-  tst-sigcontext-get_pc           not yet: c2ff: mki: misc/tst-sigcontext-get_pc.o: the compiler failed
+  tst-sigcontext-get_pc           equal: exit 0 (PASS)
   tst-sigtimedwait                equal: exit 0 (PASS)
   tst-sme-clone                   not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/misc/tst-sme-clone.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/ ...
   tst-sme-clone3                  not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/misc/clone3.i
@@ -326,18 +326,18 @@ tests-ref misc (aarch64): 112 tests, 99 equal, 3 differ, 10 not yet
   tst-warn-wide                   equal: exit 1 (FAIL)
   tst-writev                      equal: exit 0 (PASS)
 
-tests-ref misc (arm): 116 tests, 90 equal, 8 differ, 18 not yet
+tests-ref misc (arm): 116 tests, 104 equal, 7 differ, 5 not yet
   bug-hsearch1                    equal: exit 0 (PASS)
   bug18240                        equal: exit 0 (PASS)
   test-errno-linux                equal: exit 0 (PASS)
-  tst-adjtimex                    not yet: ttpc: ttpc: unknown function: timespec_sub
-  tst-adjtimex-time64             not yet: ttpc: ttpc: unknown function: support_timespec_ns
+  tst-adjtimex                    equal: exit 77 (UNSUPPORTED)
+  tst-adjtimex-time64             not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/misc/tst-adjtimex-time64.i /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/arm/tests/ ...
   tst-align-clone-internal        equal: exit 1 (FAIL)
   tst-allocate_once               equal: exit 0 (PASS)
   tst-atomic                      equal: exit 0 (PASS)
   tst-atomic-long                 equal: exit 0 (PASS)
-  tst-clock_adjtime               not yet: ttpc: ttpc: unknown function: timespec_sub
-  tst-clock_adjtime-time64        not yet: ttpc: ttpc: unknown function: support_timespec_ns
+  tst-clock_adjtime               equal: exit 77 (UNSUPPORTED)
+  tst-clock_adjtime-time64        not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/misc/tst-clock_adjtime-time64.i /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/arm/t ...
   tst-clone                       differ: ttpc's on max: other output
   tst-clone2                      equal: exit 1 (FAIL)
   tst-clone2-internal             equal: exit 1 (FAIL)
@@ -388,12 +388,12 @@ tests-ref misc (arm): 116 tests, 90 equal, 8 differ, 18 not yet
   tst-mremap2                     equal: exit 0 (PASS)
   tst-mseal                       equal: exit 77 (UNSUPPORTED)
   tst-mseal-pkey                  equal: exit 77 (UNSUPPORTED)
-  tst-ntp_adjtime                 not yet: ttpc: ttpc: unknown function: timespec_sub
-  tst-ntp_adjtime-time64          not yet: ttpc: ttpc: unknown function: support_timespec_ns
-  tst-ntp_gettime                 not yet: ttpc: ttpc: unknown function: xclock_gettime
-  tst-ntp_gettime-time64          differ: ttpc's on max: exit 1, gcc's 0
-  tst-ntp_gettimex                not yet: ttpc: ttpc: unknown function: xclock_gettime
-  tst-ntp_gettimex-time64         differ: ttpc's on max: exit 1, gcc's 0
+  tst-ntp_adjtime                 equal: exit 77 (UNSUPPORTED)
+  tst-ntp_adjtime-time64          not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/misc/tst-ntp_adjtime-time64.i /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/arm/tes ...
+  tst-ntp_gettime                 equal: exit 0 (PASS)
+  tst-ntp_gettime-time64          equal: exit 0 (PASS)
+  tst-ntp_gettimex                equal: exit 0 (PASS)
+  tst-ntp_gettimex-time64         equal: exit 0 (PASS)
   tst-ofdlocks                    equal: exit 0 (PASS)
   tst-ofdlocks-compat             not yet: gcc's link: collect2: error: ld returned 1 exit status
   tst-personality                 equal: exit 0 (PASS)
@@ -401,8 +401,8 @@ tests-ref misc (arm): 116 tests, 90 equal, 8 differ, 18 not yet
   tst-pidfd_getinfo               equal: exit 77 (UNSUPPORTED)
   tst-pidfd_getpid                equal: exit 77 (UNSUPPORTED)
   tst-pkey                        equal: exit 77 (UNSUPPORTED)
-  tst-ppoll                       not yet: ttpc: ttpc: unknown function: xclock_gettime
-  tst-ppoll-time64                not yet: ttpc: ttpc: unknown function: timespec_sub
+  tst-ppoll                       equal: exit 0 (PASS)
+  tst-ppoll-time64                equal: exit 0 (PASS)
   tst-prctl                       equal: exit 0 (PASS)
   tst-prctl-time64                equal: exit 0 (PASS)
   tst-preadvwritev                equal: exit 0 (PASS)
@@ -422,11 +422,11 @@ tests-ref misc (arm): 116 tests, 90 equal, 8 differ, 18 not yet
   tst-sched_setattr-thread        equal: exit 77 (UNSUPPORTED)
   tst-scm_rights                  equal: exit 0 (PASS)
   tst-scm_rights-time64           equal: exit 0 (PASS)
-  tst-select                      not yet: ttpc: ttpc: unknown function: timespec_add
-  tst-select-time64               not yet: ttpc: ttpc: unknown function: timespec_sub
-  tst-sigcontext-get_pc           not yet: c2ff: mki: misc/tst-sigcontext-get_pc.o: the compiler failed
-  tst-sigtimedwait                not yet: ttpc: ttpc: unknown function: xclock_gettime
-  tst-sigtimedwait-time64         not yet: ttpc: ttpc: unknown function: timespec_sub
+  tst-select                      equal: exit 0 (PASS)
+  tst-select-time64               equal: exit 0 (PASS)
+  tst-sigcontext-get_pc           differ: ttpc's on max: exit 1, gcc's 0
+  tst-sigtimedwait                equal: exit 0 (PASS)
+  tst-sigtimedwait-time64         equal: exit 0 (PASS)
   tst-sync_file_range             equal: exit 0 (PASS)
   tst-syscall-restart             equal: exit 0 (PASS)
   tst-syscalls                    equal: exit 0 (PASS)
@@ -437,8 +437,8 @@ tests-ref misc (arm): 116 tests, 90 equal, 8 differ, 18 not yet
   tst-sysvsem-linux               equal: exit 0 (PASS)
   tst-sysvshm-linux               equal: exit 0 (PASS)
   tst-tgkill                      equal: exit 0 (PASS)
-  tst-timerfd                     not yet: ttpc: ttpc: unknown function: support_timespec_check_in_range
-  tst-timerfd-time64              not yet: ttpc: ttpc: unknown function: support_timespec_ns
+  tst-timerfd                     equal: exit 0 (PASS)
+  tst-timerfd-time64              not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/misc/tst-timerfd-time64.i /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i ...
   tst-tsearch                     equal: exit 0 (PASS)
   tst-ttyname-direct              equal: exit 0 (PASS)
   tst-ttyname-namespace           equal: exit 77 (UNSUPPORTED)
@@ -448,11 +448,11 @@ tests-ref misc (arm): 116 tests, 90 equal, 8 differ, 18 not yet
 #   tst-getpid1-internal (x86_64), tst-sched-affinity-inheritance (4 targets), tst-rseq-disable (aarch64, arm, x86_64), tst-mkstemp-fuse-parallel (x86_64): differ: other output only: process ids, the cpu the run is on, random names the test prints
 #   tst-epoll, tst-epoll-time64 (arm): differ: both time out under qemu, the runs' times printed
 #   tst-ntp_gettime-time64, tst-ntp_gettimex-time64 (arm): differ: ttpc's times out under qemu (gcc's passes)
-#   tst-sysvsem-linux (x86_64): differ: fault 42 (ttpcbugs2, abiscope.pl), rerun after its merge
-#   tst-adjtimex, tst-clock_adjtime, tst-ntp_adjtime, tst-ntp_gettime, tst-ntp_gettimex, tst-ppoll, tst-select, tst-sigtimedwait, tst-timerfd and their -time64 (arm): not yet: ttpc: unknown function: timespec_sub, support_timespec_ns, xclock_gettime, timespec_add, support_timespec_check_in_range: arm's support has each twice (support/timespec.c and timespec-time64.c, ...), the program page has neither (csema's choice of the units, to look into)
 #   tst-ofdlocks-compat (4 targets): not yet: gcc's static link fails: the test needs a compat symbol of the shared libc only
-#   tst-sigcontext-get_pc (4 targets): not yet: cpp has no predefined macros for its option set (-fasynchronous-unwind-tables ...) in --predef (make predef; known, later)
 #   test-as-const-sigaltstack-offsets (x86_64): not yet: no test, a build step's program (as the pattern * takes every program the area's log links)
-#   tst-sme-clone, tst-sme-fork, tst-sme-jmp, tst-sme-signal, tst-sme-vfork, tst-sme-za-state (aarch64): not yet: waiting on the N-output asm (ttpcbugs3, 2fa11e2): load_za's asm has three "+r" register outputs (their .inst lines now read: 3f8cfe6); tst-sme-clone3, tst-sme-za-disable-fail: they link test-side asm (clone3.S, __arm_za_disable.S), which has no .i (not yet)
 #   fixed in round 9 (tests4, 2026-12-01), now equal: test-errno-linux (4 targets; fault 40, d5b6897), tst-syslog (4: &(int){N}), tst-pidfd (4: a union member designated twice; riscv64, aarch64, arm: both fail on si_errno under qemu), tst-fd_to_filename (3: an overflow builtin), tst-ldbl-error, tst-ldbl-errorfptr (arm: wrappers of one return only) (caebfe9)
-#   fixed in 2785e28, rerun in round 10: arm's time64 group (support's asm label per unit); tst-sysvsem-linux: after fault 42's merge
+#   tst-adjtimex-time64, tst-clock_adjtime-time64, tst-ntp_adjtime-time64, tst-timerfd-time64 (arm): not yet: csema: __builtin_mul_overflow i64 int long (support_timespec_ns_time64; added in 3e7b2f7, rerun in round 12)
+#   tst-sigcontext-get_pc (riscv64, x86_64, arm): differ: backtrace () from a signal handler walks ttpc's frames, which have no unwind tables: riscv64 3 entries for gcc's 10, x86_64 SIGSEGV, arm none (the EH class, known); aarch64 equal
+#   tst-sysvsem-linux (x86_64): differ: fault 42 (merged with b67faf4, rerun in round 12)
+#   tst-sme-clone, tst-sme-fork, tst-sme-jmp, tst-sme-signal, tst-sme-vfork, tst-sme-za-state (aarch64): not yet: the N-output asm (merged with b67faf4, rerun in round 12); tst-sme-clone3, tst-sme-za-disable-fail: they link test-side asm (clone3.S, __arm_za_disable.S), which has no .i (not yet)
+#   fixed in round 10 (2785e28, csema: an asm label is its unit's), now equal: tst-adjtimex, tst-clock_adjtime, tst-ntp_adjtime, tst-ntp_gettime, tst-ntp_gettimex, tst-ppoll, tst-select, tst-sigtimedwait, tst-timerfd and some -time64 (arm)
