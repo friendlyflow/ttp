@@ -202,11 +202,19 @@ static void cl_index_enum (struct cs_rec *d)
   if (d->tag && C->cu && cl_get (&C->ownrec, cl_cat ("enum ", cl_copy (d->tag, d->tlen)))) {
     tag = cl_get (&C->ownrec, cl_cat ("enum ", cl_copy (d->tag, d->tlen)));
     i = d->nenums;
-  } else
-  while (i < d->nenums) {
-    char *c = cl_dn (d->enums[i]);
-    if (cl_has (&C->enumval, c) && cl_find (&C->enumval, c)->num != d->enums[i]->val) break;
-    i++;
+  } else {
+    /* (a named enum of a program that another unit of it has with other constants, each of them of no other
+       value than another unit's: OpenSSL's apps, each with its own enum OPTION_choice { OPT_COMMON, OPT_V ... },
+       ciphers.c's OPT_V a name asn1parse.c's has not: this unit's own too, as one of a constant of another value;
+       not one that has every constant of the other's and more, or fewer: cl_enum_more's) */
+    struct cs_rec *oe = d->tag && C->cu && C->treedefs.count ? cl_get (&C->progenum, cl_cat ("enum ", cl_copy (d->tag, d->tlen))) : 0;
+    if (oe && oe != d && !cl_same_enum (oe, d) && !cl_enum_more (oe, d) && !cl_enum_more (d, oe)) i = 0;
+    else
+    while (i < d->nenums) {
+      char *c = cl_dn (d->enums[i]);
+      if (cl_has (&C->enumval, c) && cl_find (&C->enumval, c)->num != d->enums[i]->val) break;
+      i++;
+    }
   }
   if (tag) ;
   /* (a typedef's anonymous enum too: liblzma's stream_encoder_mt.c and stream_decoder_mt.c each have
@@ -256,6 +264,7 @@ static void cl_index_enum (struct cs_rec *d)
   else if (d->tag) tag = cl_cat ("enum ", cl_copy (d->tag, d->tlen));
   else if (d->nenums) tag = cl_cat3 ("enum ", cl_dn (d->enums[0]), " enum");
   if (!tag) return;
+  if (d->tag && C->cu && C->treedefs.count && cl_eq (tag, cl_cat ("enum ", cl_copy (d->tag, d->tlen)))) cl_put_new (&C->progenum, tag, d);
   cl_set_enumd (tag, d);
   if (!d->tag && d->nenums) cl_put_new (&C->tagname, tag, cl_cat (cl_dn (d->enums[0]), " enum"));
   while (i < d->nenums) {
