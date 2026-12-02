@@ -1,14 +1,14 @@
 # glibc's dirent tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane, round 8 (2026-11-30), tree 7d46656 (= ports then; csema's fortify wrappers 3822825); src/glibc make tests-ref AREA=dirent TESTS_PATTERN='*' (tests.pl). The reasons last.
+# The tests4 lane, round 8 (2026-11-30, tree 7d46656) and round 9's reruns (2026-12-01, tree caebfe9: fault 40, round 8's csema faults; tests in ff); src/glibc make tests-ref AREA=dirent TESTS_PATTERN='*'. The reasons last.
 
-tests-ref dirent (riscv64): 14 tests, 13 equal, 0 differ, 1 not yet
+tests-ref dirent (riscv64): 14 tests, 14 equal, 0 differ, 0 not yet
   bug-readdir1            equal: exit 0 (PASS)
   list                    equal: exit 0 (PASS)
   opendir-tst1            equal: exit 0 (PASS)
   tst-closedir-leaks      equal: exit 0 (PASS)
   tst-fdopendir           equal: exit 0 (PASS)
   tst-fdopendir2          equal: exit 0 (PASS)
-  tst-getdents64          not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/dirent/tst-getdents64.i /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/riscv ...
+  tst-getdents64          equal: exit 0 (PASS)
   tst-readdir-long        equal: exit 77 (UNSUPPORTED)
   tst-readdir-zero-inode  equal: exit 77 (UNSUPPORTED)
   tst-readdir64-compat    equal: exit 0 (PASS)
@@ -17,14 +17,14 @@ tests-ref dirent (riscv64): 14 tests, 13 equal, 0 differ, 1 not yet
   tst-scandir64           equal: exit 0 (PASS)
   tst-seekdir             equal: exit 0 (PASS)
 
-tests-ref dirent (x86_64): 14 tests, 13 equal, 0 differ, 1 not yet
+tests-ref dirent (x86_64): 14 tests, 14 equal, 0 differ, 0 not yet
   bug-readdir1            equal: exit 0 (PASS)
   list                    equal: exit 0 (PASS)
   opendir-tst1            equal: exit 0 (PASS)
   tst-closedir-leaks      equal: exit 0 (PASS)
   tst-fdopendir           equal: exit 0 (PASS)
   tst-fdopendir2          equal: exit 0 (PASS)
-  tst-getdents64          not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/dirent/tst-getdents64.i /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/x86_64/ ...
+  tst-getdents64          equal: exit 0 (PASS)
   tst-readdir-long        equal: exit 0 (PASS)
   tst-readdir-zero-inode  equal: exit 0 (PASS)
   tst-readdir64-compat    equal: exit 0 (PASS)
@@ -33,14 +33,14 @@ tests-ref dirent (x86_64): 14 tests, 13 equal, 0 differ, 1 not yet
   tst-scandir64           equal: exit 0 (PASS)
   tst-seekdir             equal: exit 0 (PASS)
 
-tests-ref dirent (aarch64): 14 tests, 13 equal, 0 differ, 1 not yet
+tests-ref dirent (aarch64): 14 tests, 14 equal, 0 differ, 0 not yet
   bug-readdir1            equal: exit 0 (PASS)
   list                    equal: exit 0 (PASS)
   opendir-tst1            equal: exit 0 (PASS)
   tst-closedir-leaks      equal: exit 0 (PASS)
   tst-fdopendir           equal: exit 0 (PASS)
   tst-fdopendir2          equal: exit 0 (PASS)
-  tst-getdents64          not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/dirent/tst-getdents64.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aarch ...
+  tst-getdents64          equal: exit 0 (PASS)
   tst-readdir-long        equal: exit 77 (UNSUPPORTED)
   tst-readdir-zero-inode  equal: exit 77 (UNSUPPORTED)
   tst-readdir64-compat    equal: exit 0 (PASS)
@@ -64,6 +64,5 @@ tests-ref dirent (arm): 14 tests, 14 equal, 0 differ, 0 not yet
   tst-scandir             equal: exit 1 (FAIL)
   tst-scandir64           equal: exit 0 (PASS)
   tst-seekdir             equal: exit 0 (PASS)
-
 # reasons of what is not equal
-#   tst-getdents64 (riscv64, aarch64, x86_64): not yet: csema: __builtin_add_overflow u32 int u64 is not in builtins.ff.txt (to add); equal on arm
+#   fixed in round 9: tst-getdents64 (riscv64, aarch64, x86_64): __builtin_add_overflow u32 int u64 (caebfe9); all equal on 4 targets

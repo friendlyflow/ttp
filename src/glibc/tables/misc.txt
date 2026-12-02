@@ -1,10 +1,10 @@
 # glibc's misc tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane, round 8 (2026-11-30), tree 7d46656 (= ports then; csema's fortify wrappers 3822825); src/glibc make tests-ref AREA=misc TESTS_PATTERN='*' (tests.pl). The reasons last.
+# The tests4 lane, round 8 (2026-11-30, tree 7d46656) and round 9's reruns (2026-12-01, tree caebfe9: fault 40, round 8's csema faults; tests in ff); src/glibc make tests-ref AREA=misc TESTS_PATTERN='*'. The reasons last.
 
-tests-ref misc (riscv64): 103 tests, 94 equal, 5 differ, 4 not yet
+tests-ref misc (riscv64): 103 tests, 98 equal, 3 differ, 2 not yet
   bug-hsearch1                    equal: exit 0 (PASS)
   bug18240                        equal: exit 0 (PASS)
-  test-errno-linux                differ: ttpc's on rv64: exit 1, gcc's 0
+  test-errno-linux                equal: exit 0 (PASS)
   tst-adjtimex                    equal: exit 77 (UNSUPPORTED)
   tst-align-clone-internal        equal: exit 1 (FAIL)
   tst-allocate_once               equal: exit 0 (PASS)
@@ -24,7 +24,7 @@ tests-ref misc (riscv64): 103 tests, 94 equal, 5 differ, 4 not yet
   tst-epoll-ioctls                equal: exit 77 (UNSUPPORTED)
   tst-error1                      equal: exit 0 (PASS)
   tst-fanotify                    equal: exit 0 (PASS)
-  tst-fd_to_filename              not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/misc/tst-fd_to_filename.i /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/ris ...
+  tst-fd_to_filename              equal: exit 0 (PASS)
   tst-fdopendir-o_path            equal: exit 0 (PASS)
   tst-fdset                       equal: exit 0 (PASS)
   tst-getauxval                   differ: ttpc's on rv64: other output
@@ -65,7 +65,7 @@ tests-ref misc (riscv64): 103 tests, 94 equal, 5 differ, 4 not yet
   tst-ofdlocks                    equal: exit 0 (PASS)
   tst-ofdlocks-compat             not yet: gcc's link: collect2: error: ld returned 1 exit status
   tst-personality                 equal: exit 1 (FAIL)
-  tst-pidfd                       differ: ttpc's on rv64: other output
+  tst-pidfd                       equal: exit 1 (FAIL)
   tst-pidfd_getinfo               equal: exit 77 (UNSUPPORTED)
   tst-pidfd_getpid                equal: exit 77 (UNSUPPORTED)
   tst-pkey                        equal: exit 77 (UNSUPPORTED)
@@ -93,7 +93,7 @@ tests-ref misc (riscv64): 103 tests, 94 equal, 5 differ, 4 not yet
   tst-syscall-restart             equal: exit 0 (PASS)
   tst-syscalls                    equal: exit 0 (PASS)
   tst-sysconf-iov_max             equal: exit 0 (PASS)
-  tst-syslog                      not yet: ttpc: ttpc: unknown name: 32
+  tst-syslog                      equal: exit 1 (FAIL)
   tst-syslog-long-progname        equal: exit 0 (PASS)
   tst-sysvmsg-linux               equal: exit 0 (PASS)
   tst-sysvsem-linux               equal: exit 0 (PASS)
@@ -106,11 +106,11 @@ tests-ref misc (riscv64): 103 tests, 94 equal, 5 differ, 4 not yet
   tst-warn-wide                   equal: exit 1 (FAIL)
   tst-writev                      equal: exit 0 (PASS)
 
-tests-ref misc (x86_64): 104 tests, 91 equal, 8 differ, 5 not yet
+tests-ref misc (x86_64): 104 tests, 95 equal, 6 differ, 3 not yet
   bug-hsearch1                       equal: exit 0 (PASS)
   bug18240                           equal: exit 0 (PASS)
   test-as-const-sigaltstack-offsets  not yet: c2ff: mki: misc/test-as-const-sigaltstack-offsets.o: the compiler failed
-  test-errno-linux                   differ: ttpc's on native: exit 1, gcc's 0
+  test-errno-linux                   equal: exit 0 (PASS)
   tst-adjtimex                       equal: exit 77 (UNSUPPORTED)
   tst-align-clone-internal           equal: exit 0 (PASS)
   tst-allocate_once                  equal: exit 0 (PASS)
@@ -130,7 +130,7 @@ tests-ref misc (x86_64): 104 tests, 91 equal, 8 differ, 5 not yet
   tst-epoll-ioctls                   equal: exit 0 (PASS)
   tst-error1                         equal: exit 0 (PASS)
   tst-fanotify                       equal: exit 0 (PASS)
-  tst-fd_to_filename                 not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/misc/tst-fd_to_filename.i /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/x86_6 ...
+  tst-fd_to_filename                 equal: exit 0 (PASS)
   tst-fdopendir-o_path               equal: exit 0 (PASS)
   tst-fdset                          equal: exit 0 (PASS)
   tst-getauxval                      differ: ttpc's on native: other output
@@ -171,7 +171,7 @@ tests-ref misc (x86_64): 104 tests, 91 equal, 8 differ, 5 not yet
   tst-ofdlocks                       equal: exit 0 (PASS)
   tst-ofdlocks-compat                not yet: gcc's link: collect2: error: ld returned 1 exit status
   tst-personality                    equal: exit 0 (PASS)
-  tst-pidfd                          differ: ttpc's on native: exit 1, gcc's 0
+  tst-pidfd                          equal: exit 0 (PASS)
   tst-pidfd_getinfo                  equal: exit 0 (PASS)
   tst-pidfd_getpid                   equal: exit 0 (PASS)
   tst-pkey                           equal: exit 0 (PASS)
@@ -199,7 +199,7 @@ tests-ref misc (x86_64): 104 tests, 91 equal, 8 differ, 5 not yet
   tst-syscall-restart                equal: exit 0 (PASS)
   tst-syscalls                       equal: exit 0 (PASS)
   tst-sysconf-iov_max                equal: exit 0 (PASS)
-  tst-syslog                         not yet: ttpc: ttpc: unknown name: 32
+  tst-syslog                         equal: exit 1 (FAIL)
   tst-syslog-long-progname           equal: exit 0 (PASS)
   tst-sysvmsg-linux                  equal: exit 0 (PASS)
   tst-sysvsem-linux                  differ: ttpc's on native: exit 1, gcc's 0
@@ -212,10 +212,10 @@ tests-ref misc (x86_64): 104 tests, 91 equal, 8 differ, 5 not yet
   tst-warn-wide                      equal: exit 1 (FAIL)
   tst-writev                         equal: exit 0 (PASS)
 
-tests-ref misc (aarch64): 112 tests, 95 equal, 5 differ, 12 not yet
+tests-ref misc (aarch64): 112 tests, 99 equal, 3 differ, 10 not yet
   bug-hsearch1                    equal: exit 0 (PASS)
   bug18240                        equal: exit 0 (PASS)
-  test-errno-linux                differ: ttpc's on max: exit 1, gcc's 0
+  test-errno-linux                equal: exit 0 (PASS)
   tst-aarch64-pkey                equal: exit 77 (UNSUPPORTED)
   tst-adjtimex                    equal: exit 77 (UNSUPPORTED)
   tst-align-clone-internal        equal: exit 1 (FAIL)
@@ -236,7 +236,7 @@ tests-ref misc (aarch64): 112 tests, 95 equal, 5 differ, 12 not yet
   tst-epoll-ioctls                equal: exit 77 (UNSUPPORTED)
   tst-error1                      equal: exit 0 (PASS)
   tst-fanotify                    equal: exit 0 (PASS)
-  tst-fd_to_filename              not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/misc/tst-fd_to_filename.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aar ...
+  tst-fd_to_filename              equal: exit 0 (PASS)
   tst-fdopendir-o_path            equal: exit 0 (PASS)
   tst-fdset                       equal: exit 0 (PASS)
   tst-getauxval                   differ: ttpc's on max: other output
@@ -277,7 +277,7 @@ tests-ref misc (aarch64): 112 tests, 95 equal, 5 differ, 12 not yet
   tst-ofdlocks                    equal: exit 0 (PASS)
   tst-ofdlocks-compat             not yet: gcc's link: collect2: error: ld returned 1 exit status
   tst-personality                 equal: exit 1 (FAIL)
-  tst-pidfd                       differ: ttpc's on max: other output
+  tst-pidfd                       equal: exit 1 (FAIL)
   tst-pidfd_getinfo               equal: exit 77 (UNSUPPORTED)
   tst-pidfd_getpid                equal: exit 77 (UNSUPPORTED)
   tst-pkey                        equal: exit 77 (UNSUPPORTED)
@@ -313,7 +313,7 @@ tests-ref misc (aarch64): 112 tests, 95 equal, 5 differ, 12 not yet
   tst-syscall-restart             equal: exit 0 (PASS)
   tst-syscalls                    equal: exit 0 (PASS)
   tst-sysconf-iov_max             equal: exit 0 (PASS)
-  tst-syslog                      not yet: ttpc: ttpc: unknown name: 32
+  tst-syslog                      equal: exit 1 (FAIL)
   tst-syslog-long-progname        equal: exit 0 (PASS)
   tst-sysvmsg-linux               equal: exit 0 (PASS)
   tst-sysvsem-linux               equal: exit 0 (PASS)
@@ -326,10 +326,10 @@ tests-ref misc (aarch64): 112 tests, 95 equal, 5 differ, 12 not yet
   tst-warn-wide                   equal: exit 1 (FAIL)
   tst-writev                      equal: exit 0 (PASS)
 
-tests-ref misc (arm): 116 tests, 85 equal, 10 differ, 21 not yet
+tests-ref misc (arm): 116 tests, 90 equal, 8 differ, 18 not yet
   bug-hsearch1                    equal: exit 0 (PASS)
   bug18240                        equal: exit 0 (PASS)
-  test-errno-linux                differ: ttpc's on max: exit 1, gcc's 0
+  test-errno-linux                equal: exit 0 (PASS)
   tst-adjtimex                    not yet: ttpc: ttpc: unknown function: timespec_sub
   tst-adjtimex-time64             not yet: ttpc: ttpc: unknown function: support_timespec_ns
   tst-align-clone-internal        equal: exit 1 (FAIL)
@@ -367,8 +367,8 @@ tests-ref misc (arm): 116 tests, 85 equal, 10 differ, 21 not yet
   tst-ioctl                       equal: exit 0 (PASS)
   tst-ioctl-time64                equal: exit 0 (PASS)
   tst-ldbl-efgcvt                 equal: exit 0 (PASS)
-  tst-ldbl-error                  not yet: ttpc: ttpc: va_arg_pack goes last in a call whose arguments before it are its function's own (as many, of the same kinds; none on the stack): __error_at_line
-  tst-ldbl-errorfptr              not yet: ttpc: ttpc: va_arg_pack goes last in a call whose arguments before it are its function's own (as many, of the same kinds; none on the stack): __error_at_line
+  tst-ldbl-error                  equal: exit 1 (FAIL)
+  tst-ldbl-errorfptr              equal: exit 1 (FAIL)
   tst-ldbl-warn                   equal: exit 1 (FAIL)
   tst-linux-mremap1               equal: exit 1 (FAIL)
   tst-makedev                     equal: exit 0 (PASS)
@@ -397,7 +397,7 @@ tests-ref misc (arm): 116 tests, 85 equal, 10 differ, 21 not yet
   tst-ofdlocks                    equal: exit 0 (PASS)
   tst-ofdlocks-compat             not yet: gcc's link: collect2: error: ld returned 1 exit status
   tst-personality                 equal: exit 0 (PASS)
-  tst-pidfd                       differ: ttpc's on max: other output
+  tst-pidfd                       equal: exit 1 (FAIL)
   tst-pidfd_getinfo               equal: exit 77 (UNSUPPORTED)
   tst-pidfd_getpid                equal: exit 77 (UNSUPPORTED)
   tst-pkey                        equal: exit 77 (UNSUPPORTED)
@@ -431,7 +431,7 @@ tests-ref misc (arm): 116 tests, 85 equal, 10 differ, 21 not yet
   tst-syscall-restart             equal: exit 0 (PASS)
   tst-syscalls                    equal: exit 0 (PASS)
   tst-sysconf-iov_max             equal: exit 0 (PASS)
-  tst-syslog                      not yet: ttpc: ttpc: unknown name: 32
+  tst-syslog                      equal: exit 1 (FAIL)
   tst-syslog-long-progname        equal: exit 0 (PASS)
   tst-sysvmsg-linux               equal: exit 0 (PASS)
   tst-sysvsem-linux               equal: exit 0 (PASS)
@@ -443,20 +443,16 @@ tests-ref misc (arm): 116 tests, 85 equal, 10 differ, 21 not yet
   tst-ttyname-direct              equal: exit 0 (PASS)
   tst-ttyname-namespace           equal: exit 77 (UNSUPPORTED)
   tst-warn-wide                   equal: exit 1 (FAIL)
-
 # reasons of what is not equal
-#   test-errno-linux (4 targets): differ: fault 40, fixed (d5b6897): struct flock and syscall-template's flock were one name in the tree, the program's flock (-1, LOCK_SH) reached the record; csema -X names such a tag flock struct
-#   tst-syslog (4 targets): not yet: csema writes &(int){0x20}, the address of a compound literal of a scalar of no suffix (int), as 32 / & address: ttpc: unknown name: 32 (csema, to fix)
-#   tst-pidfd (4 targets): differ: siginfo_t info = { ..., ._sifields._kill.si_pid = ppid, ._sifields._kill.si_uid = puid }: the second designator into the same union member loses si_uid (0, puid expected; csema, to fix); riscv64, aarch64, arm: gcc's fails too, on si_errno under qemu (more lines)
-#   tst-fd_to_filename (riscv64, aarch64, x86_64): not yet: csema: __builtin_mul_overflow u32 int u32 is not in builtins.ff.txt (to add)
 #   tst-getauxval (4 targets), tst-clone (riscv64, arm): differ: other output only: addresses the test prints (AT_PHDR, AT_PHNUM, fn and stack), the programs' layouts differ
 #   tst-getpid1-internal (x86_64), tst-sched-affinity-inheritance (4 targets), tst-rseq-disable (aarch64, arm, x86_64), tst-mkstemp-fuse-parallel (x86_64): differ: other output only: process ids, the cpu the run is on, random names the test prints
 #   tst-epoll, tst-epoll-time64 (arm): differ: both time out under qemu, the runs' times printed
 #   tst-ntp_gettime-time64, tst-ntp_gettimex-time64 (arm): differ: ttpc's times out under qemu (gcc's passes)
-#   tst-sysvsem-linux (x86_64): differ: fault 42 (ttpcbugs2, abiscope.pl): ttpc's ABI classifiers read a member type a caller's local hides, so semctl's union went on the stack (SIGSEGV in semctl_syscall); rerun after its merge
+#   tst-sysvsem-linux (x86_64): differ: fault 42 (ttpcbugs2, abiscope.pl), rerun after its merge
 #   tst-adjtimex, tst-clock_adjtime, tst-ntp_adjtime, tst-ntp_gettime, tst-ntp_gettimex, tst-ppoll, tst-select, tst-sigtimedwait, tst-timerfd and their -time64 (arm): not yet: ttpc: unknown function: timespec_sub, support_timespec_ns, xclock_gettime, timespec_add, support_timespec_check_in_range: arm's support has each twice (support/timespec.c and timespec-time64.c, ...), the program page has neither (csema's choice of the units, to look into)
-#   tst-ldbl-error, tst-ldbl-errorfptr (arm): not yet: ttpc: va_arg_pack ...: error.h's always_inline wrapper (an if, two calls with __builtin_va_arg_pack) became the unit's own function with the fortify change (3822825); now only a wrapper of one return is (fixed in dev C, next round)
 #   tst-ofdlocks-compat (4 targets): not yet: gcc's static link fails: the test needs a compat symbol of the shared libc only
 #   tst-sigcontext-get_pc (4 targets): not yet: cpp has no predefined macros for its option set (-fasynchronous-unwind-tables ...) in --predef (make predef; known, later)
 #   test-as-const-sigaltstack-offsets (x86_64): not yet: no test, a build step's program (as the pattern * takes every program the area's log links)
 #   tst-sme-clone, tst-sme-fork, tst-sme-jmp, tst-sme-signal, tst-sme-vfork, tst-sme-za-state (aarch64): not yet: waiting on the N-output asm (ttpcbugs3, 2fa11e2): load_za's asm has three "+r" register outputs (their .inst lines now read: 3f8cfe6); tst-sme-clone3, tst-sme-za-disable-fail: they link test-side asm (clone3.S, __arm_za_disable.S), which has no .i (not yet)
+#   fixed in round 9 (tests4, 2026-12-01), now equal: test-errno-linux (4 targets; fault 40, d5b6897), tst-syslog (4: &(int){N}), tst-pidfd (4: a union member designated twice; riscv64, aarch64, arm: both fail on si_errno under qemu), tst-fd_to_filename (3: an overflow builtin), tst-ldbl-error, tst-ldbl-errorfptr (arm: wrappers of one return only) (caebfe9)
+#   fixed in 2785e28, rerun in round 10: arm's time64 group (support's asm label per unit); tst-sysvsem-linux: after fault 42's merge

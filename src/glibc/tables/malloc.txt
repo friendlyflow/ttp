@@ -1,7 +1,7 @@
 # glibc's malloc tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane, round 8 (2026-11-30), tree 7d46656 (= ports then; csema's fortify wrappers 3822825); src/glibc make tests-ref AREA=malloc TESTS_PATTERN='*' (tests.pl). The reasons last.
+# The tests4 lane, round 8 (2026-11-30, tree 7d46656) and round 9's reruns (2026-12-01, tree caebfe9: fault 40, round 8's csema faults; tests in ff); src/glibc make tests-ref AREA=malloc TESTS_PATTERN='*'. The reasons last.
 
-tests-ref malloc (riscv64): 302 tests, 259 equal, 37 differ, 6 not yet
+tests-ref malloc (riscv64): 302 tests, 266 equal, 30 differ, 6 not yet
   mallocbug                                                 equal: exit 0 (PASS)
   mallocbug-malloc-check                                    equal: exit 0 (PASS)
   mallocbug-malloc-hugetlb1                                 equal: exit 0 (PASS)
@@ -37,13 +37,13 @@ tests-ref malloc (riscv64): 302 tests, 259 equal, 37 differ, 6 not yet
   tst-aligned-alloc-static-malloc-largetcache               equal: exit 0 (PASS)
   tst-aligned-alloc-threaded-main                           equal: exit 0 (PASS)
   tst-aligned-alloc-threaded-worker                         equal: exit 0 (PASS)
-  tst-alloc_buffer                                          differ: ttpc's on rv64: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-check                             differ: ttpc's on rv64: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-hugetlb1                          differ: ttpc's on rv64: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-hugetlb2                          differ: ttpc's on rv64: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-largetcache                       differ: ttpc's on rv64: exit 1, gcc's 0
-  tst-alloc_buffer-threaded-main                            differ: ttpc's on rv64: exit 1, gcc's 0
-  tst-alloc_buffer-threaded-worker                          differ: ttpc's on rv64: exit 1, gcc's 0
+  tst-alloc_buffer                                          equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-check                             equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-hugetlb1                          equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-hugetlb2                          equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-largetcache                       equal: exit 0 (PASS)
+  tst-alloc_buffer-threaded-main                            equal: exit 0 (PASS)
+  tst-alloc_buffer-threaded-worker                          equal: exit 0 (PASS)
   tst-calloc                                                equal: exit 0 (PASS)
   tst-calloc-malloc-check                                   equal: exit 0 (PASS)
   tst-calloc-malloc-hugetlb1                                equal: exit 0 (PASS)
@@ -305,7 +305,7 @@ tests-ref malloc (riscv64): 302 tests, 259 equal, 37 differ, 6 not yet
   tst-valloc-threaded-main                                  equal: exit 0 (PASS)
   tst-valloc-threaded-worker                                equal: exit 0 (PASS)
 
-tests-ref malloc (x86_64): 345 tests, 301 equal, 28 differ, 16 not yet
+tests-ref malloc (x86_64): 345 tests, 309 equal, 20 differ, 16 not yet
   mallocbug                                                 equal: exit 0 (PASS)
   mallocbug-malloc-check                                    equal: exit 0 (PASS)
   mallocbug-malloc-hugetlb1                                 equal: exit 0 (PASS)
@@ -344,14 +344,14 @@ tests-ref malloc (x86_64): 345 tests, 301 equal, 28 differ, 16 not yet
   tst-aligned-alloc-static-malloc-largetcache               equal: exit 0 (PASS)
   tst-aligned-alloc-threaded-main                           equal: exit 0 (PASS)
   tst-aligned-alloc-threaded-worker                         equal: exit 0 (PASS)
-  tst-alloc_buffer                                          differ: ttpc's on native: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-check                             differ: ttpc's on native: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-hugetlb1                          differ: ttpc's on native: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-hugetlb2                          differ: ttpc's on native: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-largetcache                       differ: ttpc's on native: exit 1, gcc's 0
-  tst-alloc_buffer-mcheck                                   differ: ttpc's on native: exit 1, gcc's 0
-  tst-alloc_buffer-threaded-main                            differ: ttpc's on native: exit 1, gcc's 0
-  tst-alloc_buffer-threaded-worker                          differ: ttpc's on native: exit 1, gcc's 0
+  tst-alloc_buffer                                          equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-check                             equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-hugetlb1                          equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-hugetlb2                          equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-largetcache                       equal: exit 0 (PASS)
+  tst-alloc_buffer-mcheck                                   equal: exit 0 (PASS)
+  tst-alloc_buffer-threaded-main                            equal: exit 0 (PASS)
+  tst-alloc_buffer-threaded-worker                          equal: exit 0 (PASS)
   tst-calloc                                                equal: exit 0 (PASS)
   tst-calloc-malloc-check                                   equal: exit 0 (PASS)
   tst-calloc-malloc-hugetlb1                                equal: exit 0 (PASS)
@@ -652,7 +652,7 @@ tests-ref malloc (x86_64): 345 tests, 301 equal, 28 differ, 16 not yet
   tst-valloc-threaded-main                                  equal: exit 0 (PASS)
   tst-valloc-threaded-worker                                equal: exit 0 (PASS)
 
-tests-ref malloc (aarch64): 345 tests, 275 equal, 36 differ, 34 not yet
+tests-ref malloc (aarch64): 345 tests, 283 equal, 28 differ, 34 not yet
   mallocbug                                                 equal: exit 0 (PASS)
   mallocbug-malloc-check                                    equal: exit 0 (PASS)
   mallocbug-malloc-hugetlb1                                 equal: exit 0 (PASS)
@@ -691,14 +691,14 @@ tests-ref malloc (aarch64): 345 tests, 275 equal, 36 differ, 34 not yet
   tst-aligned-alloc-static-malloc-largetcache               equal: exit 0 (PASS)
   tst-aligned-alloc-threaded-main                           equal: exit 0 (PASS)
   tst-aligned-alloc-threaded-worker                         equal: exit 0 (PASS)
-  tst-alloc_buffer                                          differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-check                             differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-hugetlb1                          differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-hugetlb2                          differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-largetcache                       differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-mcheck                                   differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-threaded-main                            differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-threaded-worker                          differ: ttpc's on max: exit 1, gcc's 0
+  tst-alloc_buffer                                          equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-check                             equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-hugetlb1                          equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-hugetlb2                          equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-largetcache                       equal: exit 0 (PASS)
+  tst-alloc_buffer-mcheck                                   equal: exit 0 (PASS)
+  tst-alloc_buffer-threaded-main                            equal: exit 0 (PASS)
+  tst-alloc_buffer-threaded-worker                          equal: exit 0 (PASS)
   tst-calloc                                                equal: exit 0 (PASS)
   tst-calloc-malloc-check                                   equal: exit 0 (PASS)
   tst-calloc-malloc-hugetlb1                                equal: exit 0 (PASS)
@@ -999,7 +999,7 @@ tests-ref malloc (aarch64): 345 tests, 275 equal, 36 differ, 34 not yet
   tst-valloc-threaded-main                                  equal: exit 0 (PASS)
   tst-valloc-threaded-worker                                equal: exit 0 (PASS)
 
-tests-ref malloc (arm): 345 tests, 290 equal, 39 differ, 16 not yet
+tests-ref malloc (arm): 345 tests, 298 equal, 31 differ, 16 not yet
   mallocbug                                                 equal: exit 0 (PASS)
   mallocbug-malloc-check                                    equal: exit 0 (PASS)
   mallocbug-malloc-hugetlb1                                 equal: exit 0 (PASS)
@@ -1038,14 +1038,14 @@ tests-ref malloc (arm): 345 tests, 290 equal, 39 differ, 16 not yet
   tst-aligned-alloc-static-malloc-largetcache               equal: exit 0 (PASS)
   tst-aligned-alloc-threaded-main                           equal: exit 0 (PASS)
   tst-aligned-alloc-threaded-worker                         equal: exit 0 (PASS)
-  tst-alloc_buffer                                          differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-check                             differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-hugetlb1                          differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-hugetlb2                          differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-malloc-largetcache                       differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-mcheck                                   differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-threaded-main                            differ: ttpc's on max: exit 1, gcc's 0
-  tst-alloc_buffer-threaded-worker                          differ: ttpc's on max: exit 1, gcc's 0
+  tst-alloc_buffer                                          equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-check                             equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-hugetlb1                          equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-hugetlb2                          equal: exit 0 (PASS)
+  tst-alloc_buffer-malloc-largetcache                       equal: exit 0 (PASS)
+  tst-alloc_buffer-mcheck                                   equal: exit 0 (PASS)
+  tst-alloc_buffer-threaded-main                            equal: exit 0 (PASS)
+  tst-alloc_buffer-threaded-worker                          equal: exit 0 (PASS)
   tst-calloc                                                equal: exit 0 (PASS)
   tst-calloc-malloc-check                                   equal: exit 0 (PASS)
   tst-calloc-malloc-hugetlb1                                equal: exit 0 (PASS)
@@ -1345,9 +1345,7 @@ tests-ref malloc (arm): 345 tests, 290 equal, 39 differ, 16 not yet
   tst-valloc-mcheck                                         equal: exit 0 (PASS)
   tst-valloc-threaded-main                                  equal: exit 0 (PASS)
   tst-valloc-threaded-worker                                equal: exit 0 (PASS)
-
 # reasons of what is not equal
-#   tst-alloc_buffer and its variants (4 targets): differ: typedef char __attribute__ ((aligned (2))) char2: csema wrote __alignof__ (char2) as alignof char, 1, so alloc_buffer_alloc_array (&buf, char2, SIZE_MAX - 1) found room; now alignof of an aligned typedef is its number (fixed in dev C, next round)
 #   tst-mallinfo2, tst-malloc_info, tst-malloc-tcache-leak and their variants (4 targets): differ: other output only: the heap's numbers they print (arena, in use) differ by the programs' own allocations and where their heap starts
 #   tst-mallocfork2, tst-mallocfork3 and variants (4 targets): differ: other output only: the counts of signals received, which vary run to run
 #   tst-safe-linking and variants (riscv64, aarch64, arm): differ: other output only: heap addresses printed
@@ -1358,3 +1356,5 @@ tests-ref malloc (arm): 345 tests, 290 equal, 39 differ, 16 not yet
 #   tst-memalign-2, tst-memalign-3, tst-realloc and variants (aarch64): not yet: csema: the asm instruction .inst 0x9ac10000 /* subp x0, x0, x1 */ (support's MTE address_diff; not yet)
 #   tst-realloc and variants (riscv64): differ: other output only: the usable sizes it prints (where the heap's chunks fall)
 #   tst-compathooks-*, tst-mallocstate-* (aarch64, x86_64, arm): not yet: gcc's static link fails: compat symbols of the shared libc only
+#   fixed in round 9: tst-alloc_buffer and its variants (4 targets): alignof of an aligned typedef (caebfe9)
+#   tst-interpose-* and aarch64's tst-memalign-2/-3, tst-realloc: fixed in 3f8cfe6 (VLA count of an element, asm comments), rerun in round 10

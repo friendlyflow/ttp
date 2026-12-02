@@ -1,7 +1,7 @@
 # glibc's io tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane, round 8 (2026-11-30), tree 7d46656 (= ports then; csema's fortify wrappers 3822825); src/glibc make tests-ref AREA=io TESTS_PATTERN='*' (tests.pl). The reasons last.
+# The tests4 lane, round 8 (2026-11-30, tree 7d46656) and round 9's reruns (2026-12-01, tree caebfe9: fault 40, round 8's csema faults; tests in ff); src/glibc make tests-ref AREA=io TESTS_PATTERN='*'. The reasons last.
 
-tests-ref io (riscv64): 69 tests, 65 equal, 3 differ, 1 not yet
+tests-ref io (riscv64): 69 tests, 65 equal, 4 differ, 0 not yet
   bug-ftw1                   equal: exit 0 (PASS)
   bug-ftw2                   equal: exit 1 (FAIL)
   bug-ftw3                   equal: exit 0 (PASS)
@@ -58,7 +58,7 @@ tests-ref io (riscv64): 69 tests, 65 equal, 3 differ, 1 not yet
   tst-openat2-lfs            equal: exit 0 (PASS)
   tst-posix_fallocate        equal: exit 0 (PASS)
   tst-posix_fallocate64      equal: exit 0 (PASS)
-  tst-read-zero              not yet: ttpc: ttpc: wrong number of arguments: weak
+  tst-read-zero              differ: ttpc's on rv64: exit 1, gcc's 0
   tst-readlinkat             equal: exit 0 (PASS)
   tst-renameat               equal: exit 0 (PASS)
   tst-stat                   equal: exit 0 (PASS)
@@ -72,7 +72,7 @@ tests-ref io (riscv64): 69 tests, 65 equal, 3 differ, 1 not yet
   tst-utimensat              equal: exit 0 (PASS)
   tst-utimes                 equal: exit 0 (PASS)
 
-tests-ref io (x86_64): 69 tests, 66 equal, 2 differ, 1 not yet
+tests-ref io (x86_64): 69 tests, 66 equal, 3 differ, 0 not yet
   bug-ftw1                   equal: exit 0 (PASS)
   bug-ftw2                   equal: exit 1 (FAIL)
   bug-ftw3                   equal: exit 0 (PASS)
@@ -129,7 +129,7 @@ tests-ref io (x86_64): 69 tests, 66 equal, 2 differ, 1 not yet
   tst-openat2-lfs            equal: exit 0 (PASS)
   tst-posix_fallocate        equal: exit 0 (PASS)
   tst-posix_fallocate64      equal: exit 0 (PASS)
-  tst-read-zero              not yet: ttpc: ttpc: wrong number of arguments: weak
+  tst-read-zero              differ: ttpc's on native: exit 1, gcc's 0
   tst-readlinkat             equal: exit 0 (PASS)
   tst-renameat               equal: exit 0 (PASS)
   tst-stat                   equal: exit 0 (PASS)
@@ -143,7 +143,7 @@ tests-ref io (x86_64): 69 tests, 66 equal, 2 differ, 1 not yet
   tst-utimensat              equal: exit 0 (PASS)
   tst-utimes                 equal: exit 0 (PASS)
 
-tests-ref io (aarch64): 69 tests, 65 equal, 3 differ, 1 not yet
+tests-ref io (aarch64): 69 tests, 65 equal, 4 differ, 0 not yet
   bug-ftw1                   equal: exit 0 (PASS)
   bug-ftw2                   equal: exit 1 (FAIL)
   bug-ftw3                   equal: exit 0 (PASS)
@@ -200,7 +200,7 @@ tests-ref io (aarch64): 69 tests, 65 equal, 3 differ, 1 not yet
   tst-openat2-lfs            equal: exit 0 (PASS)
   tst-posix_fallocate        equal: exit 0 (PASS)
   tst-posix_fallocate64      equal: exit 0 (PASS)
-  tst-read-zero              not yet: ttpc: ttpc: wrong number of arguments: weak
+  tst-read-zero              differ: ttpc's on max: exit 1, gcc's 0
   tst-readlinkat             equal: exit 0 (PASS)
   tst-renameat               equal: exit 0 (PASS)
   tst-stat                   equal: exit 0 (PASS)
@@ -214,7 +214,7 @@ tests-ref io (aarch64): 69 tests, 65 equal, 3 differ, 1 not yet
   tst-utimensat              equal: exit 0 (PASS)
   tst-utimes                 equal: exit 0 (PASS)
 
-tests-ref io (arm): 82 tests, 74 equal, 4 differ, 4 not yet
+tests-ref io (arm): 82 tests, 74 equal, 5 differ, 3 not yet
   bug-ftw1                   equal: exit 0 (PASS)
   bug-ftw2                   equal: exit 1 (FAIL)
   bug-ftw3                   equal: exit 0 (PASS)
@@ -280,7 +280,7 @@ tests-ref io (arm): 82 tests, 74 equal, 4 differ, 4 not yet
   tst-openat2-lfs            equal: exit 0 (PASS)
   tst-posix_fallocate        equal: exit 0 (PASS)
   tst-posix_fallocate64      equal: exit 0 (PASS)
-  tst-read-zero              not yet: ttpc: ttpc: wrong number of arguments: weak
+  tst-read-zero              differ: ttpc's on max: exit 1, gcc's 0
   tst-readlinkat             equal: exit 0 (PASS)
   tst-renameat               equal: exit 0 (PASS)
   tst-stat                   equal: exit 0 (PASS)
@@ -297,9 +297,8 @@ tests-ref io (arm): 82 tests, 74 equal, 4 differ, 4 not yet
   tst-utimensat-time64       equal: exit 0 (PASS)
   tst-utimes                 equal: exit 0 (PASS)
   tst-utimes-time64          equal: exit 0 (PASS)
-
 # reasons of what is not equal
-#   tst-read-zero (4 targets): not yet: ttpc: wrong number of arguments: weak: fcntl2.h's always_inline open (__va_arg_pack_len, __open_too_many_args) became the unit's own function with the fortify change (3822825); now only a wrapper of one return is (fixed in dev C, next round)
 #   tst-fts, tst-fts-lfs, tst-fts-time64, tst-fts-time64-y2038: differ: other output only: the random name of the test's folder it prints
 #   tst-nftw-bz33882 (riscv64, aarch64, arm): differ: both time out under qemu, the runs' times printed
 #   tst-fts, tst-fts-bz22944, tst-fts-newflags (arm): not yet: ttpc: unknown name: chdir_counter: glibc in ff's fts.c (leave_dir) reaches it through FTS's fts_cycle state, a record arm has three of (cycle_check_state, io/fts64's, io/fts64-time64's; to look into)
+#   tst-read-zero (4 targets): differ: ttpc's child: SIGSEGV: struct test_st {} test_info[16], a local array of an empty struct (size 0): ttpc's zeroing loop runs on (a ttpc fault, sent to the master; repro scratch/t4/rc/mo/es.c); its wrapper fault (wrong number of arguments: weak) was fixed in caebfe9
