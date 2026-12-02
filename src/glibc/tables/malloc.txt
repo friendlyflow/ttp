@@ -1349,7 +1349,7 @@ tests-ref malloc (arm): 345 tests, 298 equal, 31 differ, 16 not yet
 #   tst-mallinfo2, tst-malloc_info, tst-malloc-tcache-leak and their variants (4 targets): differ: other output only: the heap's numbers they print (arena, in use) differ by the programs' own allocations and where their heap starts
 #   tst-mallocfork2, tst-mallocfork3 and variants (4 targets): differ: other output only: the counts of signals received, which vary run to run
 #   tst-safe-linking and variants (riscv64, aarch64, arm): differ: other output only: heap addresses printed
-#   tst-malloc-thread-fail and variants (riscv64, aarch64): differ: exit status 134 for 133 in the child: pthread_exit's unwinding: libgcc_s.so.1 must be installed for pthread_exit to work (a static glibc in ff has no libgcc_s to load; known, later)
+#   tst-malloc-thread-fail and variants (riscv64, aarch64): differ: both fail under qemu, which runs out of memory under the test's allocation failures: gcc's child: QEMU internal SIGTRAP (133); ttpc's: "libgcc_s.so.1 must be installed for pthread_exit to work", qemu's own host pthread_exit (the string is in neither program), 134
 #   tst-dynarray-fail (riscv64, arm): differ: ttpc's times out under qemu (exit 124; gcc's runs to 38 million elements); x86_64: other output only, the element counts it prints
 #   tst-malloc-stats-cancellation and variants (arm): differ: ttpc's times out under qemu
 #   tst-interpose-* (4 targets): not yet: csema: the count of a variable-length array of the form [] (not yet)
