@@ -1613,7 +1613,8 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     char *w;
     while (a->k == E_ICE && a->op == CK_INTEGRALCAST) a = cl_k (a, 0);
     w = cl_tword_int (a);
-    if (!(cl_eq (w, "u8") || cl_eq (w, "u16") || cl_eq (w, "u32") || cl_eq (w, "u64"))) cl_fail (name, w);
+    /* (u128 where ttpc has it, stdbit128.ff.txt: riscv64, x86_64, aarch64) */
+    if (!(cl_eq (w, "u8") || cl_eq (w, "u16") || cl_eq (w, "u32") || cl_eq (w, "u64") || (cl_eq (w, "u128") && C->target != 3))) cl_fail (name, w);
     cl_push (o, cl_call_node (cl_cat3 (name, " ", w), n));
     return;
   }

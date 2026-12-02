@@ -903,7 +903,7 @@ endef
 define milestone
 OBJS_all_$(1) := $$(call objs_of,OBJS,$(1))
 ASMS_all_$(1) := $$(call objs_of,ASMS,$(1))
-$$(FF)/$(1).ff: $$(call csdeps,$$(OBJS_all_$(1))) $$(CSEMA) $$(CSVIEW) $$(ASMS_all_$(1):%=$$(I)/%.dump) $$(if $$(filter csu/crti,$$(ASMS_all_$(1))),$$(I)/csu/crtn.dump) builtins.ff.txt $$(X87B) $$(ARMB) stdbit.ff.txt $$(wildcard builtins-$$(GTARGET).ff.txt) $$(ATOMICS) license.ff.txt $$(S2FFDEPS) | $$(FFTEXTT)
+$$(FF)/$(1).ff: $$(call csdeps,$$(OBJS_all_$(1))) $$(CSEMA) $$(CSVIEW) $$(ASMS_all_$(1):%=$$(I)/%.dump) $$(if $$(filter csu/crti,$$(ASMS_all_$(1))),$$(I)/csu/crtn.dump) builtins.ff.txt $$(X87B) $$(ARMB) $$(STDBIT) $$(wildcard builtins-$$(GTARGET).ff.txt) $$(ATOMICS) license.ff.txt $$(S2FFDEPS) | $$(FFTEXTT)
 	mkdir -p $$(FF)
 	cp $$(or $$(LICENSE_$(1)),license.ff.txt) $$(FF)/$(1).ff.txt
 	$$(file >$$(FF)/$(1).csunits,$$(foreach o,$$(OBJS_all_$(1)),$$(call csread,$$(o))$$(nl)))
@@ -920,7 +920,7 @@ $$(FF)/$(1).ff: $$(call csdeps,$$(OBJS_all_$(1))) $$(CSEMA) $$(CSVIEW) $$(ASMS_a
 	    sed 's/^/  /' $$(FF)/$(1).asm.txt >> $$(FF)/$(1).asm.page.txt; \
 	done
 	$$(if $$(ASMS_all_$(1)),$$(LAYERS) $$(FF)/$(1).asm.page.txt >> $$(FF)/$(1).ff.txt)
-	{ $$(BUILTINS); cat stdbit.ff.txt $$(wildcard builtins-$$(GTARGET).ff.txt) $$(ATOMICS); } >> $$(FF)/$(1).ff.txt
+	{ $$(BUILTINS); cat $(STDBIT) $$(wildcard builtins-$$(GTARGET).ff.txt) $$(ATOMICS); } >> $$(FF)/$(1).ff.txt
 	$$(FFTEXT) ff $$(FF)/$(1).ff.txt > $$@
 endef
 $(foreach m,$(MILESTONES),$(eval $(call milestone,$(m))))
@@ -1272,7 +1272,7 @@ datacheck: $(DCDIR)/all datacheck.pl
 LICENSES = $(CPRUN) $(abspath $(LICENSEST)) --spdx ../compiler/gen/spdx.txt
 LICENSES_PL := perl ../compiler/gen/licenses.pl
 licenses: | $(LICENSEST)
-	$(LICENSES) --fragment builtins.ff.txt stdbit.ff.txt atomics.ff.txt $(wildcard atomics-*.ff.txt)
+	$(LICENSES) --fragment builtins.ff.txt stdbit.ff.txt stdbit128.ff.txt atomics.ff.txt $(wildcard atomics-*.ff.txt)
 	$(LICENSES) license.ff.txt license-libgcc.ff.txt ../libgcc/license.ff.txt progs/strlen.ff
 define licenses
 $(1)-licenses: $$(FF)/$(1).ff $$(FF)/$(1)/index.ff $$(FF)/$(1)-prog.ff | $$(LICENSEST)
@@ -1323,7 +1323,7 @@ fftext-crosscheck: | $(FFTEXTT) $(LICENSEST)
 	    n=$$((n + 1)); done; \
 	test $$n -gt 0 || { echo "fftext-crosscheck: no page of fftext's in $(BUILD)"; exit 1; }; \
 	echo "fftext-crosscheck: fftext as fftext.pl on $$n pages of $(BUILD), both ways"; \
-	n=0; $(call FFXLIC,--fragment builtins.ff.txt stdbit.ff.txt atomics.ff.txt $(wildcard atomics-*.ff.txt)); \
+	n=0; $(call FFXLIC,--fragment builtins.ff.txt stdbit.ff.txt stdbit128.ff.txt atomics.ff.txt $(wildcard atomics-*.ff.txt)); \
 	$(call FFXLIC,license.ff.txt license-libgcc.ff.txt ../libgcc/license.ff.txt progs/strlen.ff); \
 	for m in $(MILESTONES); do test -e $(FF)/$$m-prog.ff && test -e $(FF)/$$m/index.ff || continue; \
 	    $(call FFXLIC,--pages $(FF)/$$m.ff $(FF)/$$m/*.ff); $(call FFXLIC,$(FF)/$$m-prog.ff); done; \
@@ -1519,12 +1519,13 @@ cpp-tests-crosscheck:
 # make predef without one keeps their answers)
 # The tests' sets: make check's commands of the tests (a tests build, TAREAS)
 # add these to the tests' base set TKEY (-fno-builtin, -O3, the -std= of
-# tst-strtol-binary-c11 and its kin, ...; on x86_64 the tst-*-rtm tests'
-# -mrtm), the same on every target. A tests build with a set not here fails
+# tst-strtol-binary-c11 and its kin, ...; misc's tst-sigcontext-get_pc's
+# -fasynchronous-unwind-tables, libio's tst-fopen-compat's -fno-pie; on
+# x86_64 the tst-*-rtm tests' -mrtm), the same on every target. A tests build with a set not here fails
 # cpp-tests-crosscheck (cpp: no macros in --predef for it).
 TKEY := -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE
 TKEYS_x86_64 := -mrtm
-TKEYS = -O3 -fexceptions -fno-builtin -fno-exceptions,-fno-asynchronous-unwind-tables -funwind-tables -std=c11 -std=gnu11 -std=gnu89 $(TKEYS_$(GTARGET))
+TKEYS = -O3 -fexceptions -fno-builtin -fno-exceptions,-fno-asynchronous-unwind-tables -funwind-tables -std=c11 -std=gnu11 -std=gnu89 -fasynchronous-unwind-tables -fno-pie $(TKEYS_$(GTARGET))
 PREDEF_ARGS = --key "$(PROGFLAGS)" $(foreach k,$(TKEYS),--key "$(TKEY) $(subst $(comma), ,$(k))") $(OBJ)/build.log $(LOBJ)/build.log
 CPPCOLLECT = "$(CPRUN) $(abspath $(CPP)) --collect" --predef $$d/predef.txt
 # (each list of units goes on past a unit that fails, which --collect
@@ -1707,10 +1708,13 @@ units-crosscheck: units-check
 # of a type, alone or a field's, which csema writes in a : (not in
 # c2ff-crosscheck: the frozen c2ff.pl writes it bare, which ttpc takes for a
 # function).
+# (stdbit128.ff.txt, mkstdbit.pl --u128: the same of unsigned __int128, where
+# ttpc has it: riscv64, x86_64, aarch64; stdlib's tst-stdbit-builtins)
+STDBIT = stdbit.ff.txt $(if $(filter arm,$(GTARGET)),,stdbit128.ff.txt)
 OWNSTART := generic stdbit textcount roundnames globsize
-$(OWNSTART:%=$(FF)/%.ff): $(FF)/%.ff: builtins.ff.txt $(X87B) $(ARMB) stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) license.ff.txt | $(FFTEXTT)
+$(OWNSTART:%=$(FF)/%.ff): $(FF)/%.ff: builtins.ff.txt $(X87B) $(ARMB) $(STDBIT) $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) license.ff.txt | $(FFTEXTT)
 	mkdir -p $(FF)
-	{ cat license.ff.txt; $(BUILTINS); cat stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS); } > $(FF)/$*.ff.txt
+	{ cat license.ff.txt; $(BUILTINS); cat $(STDBIT) $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS); } > $(FF)/$*.ff.txt
 	$(FFTEXT) ff $(FF)/$*.ff.txt > $@
 $(eval $(call check,generic))
 $(eval $(call check,stdbit))
@@ -1923,7 +1927,7 @@ $(FF)/glibc.asmnames: $(GLIBC_ASM:%=$(I)/%.dump)
 	mkdir -p $(FF)
 	for a in $(GLIBC_ASM); do $(XPRE)objdump -t $(I)/$$a.ref.o | awk '$$2 ~ /[gw]/ && $$4 != "*UND*" && NF >= 6 { print $$NF }'; done | sort -u | awk '{ print "-X"; print }' > $(FF)/glibc.asmnames
 
-$(FF)/glibc.ff: $(FF)/glibc.roots $(FF)/glibc.asmnames $(CSEMA) $(CSVIEW) $(GLIBC_ASM:%=$(I)/%$(SSRC)) builtins.ff.txt $(X87B) $(ARMB) stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) license.ff.txt license-libgcc.ff.txt $(S2FFDEPS) | $(FFTEXTT)
+$(FF)/glibc.ff: $(FF)/glibc.roots $(FF)/glibc.asmnames $(CSEMA) $(CSVIEW) $(GLIBC_ASM:%=$(I)/%$(SSRC)) builtins.ff.txt $(X87B) $(ARMB) $(STDBIT) $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) license.ff.txt license-libgcc.ff.txt $(S2FFDEPS) | $(FFTEXTT)
 	cp $(if $(LIBGCC_glibc),license-libgcc.ff.txt,license.ff.txt) $(FF)/glibc.ff.txt
 	$(file >$(FF)/glibc.csunits,$(foreach o,$(filter $(ALL_CRT),$(ALL_C)) $(filter-out $(ALL_CRT),$(ALL_C)) $(LIBGCC_glibc:%=libgcc/%),$(call csread,$(o))$(nl)))
 	$(SLOT) $(call csmem,glibc) -t 3600 $(call cstrans,glibc) -k @$(FF)/glibc.asmnames -K $(FF)/glibc.statics $(foreach z,$(ZEROS_glibc),-Z $(z)) $(foreach w,$(WEAKS_glibc),-W $(w)) \
@@ -1939,7 +1943,7 @@ $(FF)/glibc.ff: $(FF)/glibc.roots $(FF)/glibc.asmnames $(CSEMA) $(CSVIEW) $(GLIB
 	    sed 's/^/  /' $(FF)/glibc.asm.txt >> $(FF)/glibc.asm.page.txt; \
 	done
 	$(LAYERS) $(FF)/glibc.asm.page.txt >> $(FF)/glibc.ff.txt
-	{ $(BUILTINS); cat stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS); } >> $(FF)/glibc.ff.txt
+	{ $(BUILTINS); cat $(STDBIT) $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS); } >> $(FF)/glibc.ff.txt
 	$(FFTEXT) ff $(FF)/glibc.ff.txt > $@
 
 # the list of a kind of object, for a look at it: make print-ALL_ASM
@@ -2057,7 +2061,7 @@ $(FF)/libgcc.roots $(FF)/libgcc.units &: $(FF)/libgcc.lists $(LIBGCC_C:%=$(LI)/%
 	for o in $(LIBGCC_C); do $(XPRE)nm --defined-only -g $(LOBJ)/$$o.o | awk 'NF == 3 { print $$3 }'; done | sort -u > $(FF)/libgcc.roots
 	for o in $(LIBGCC_C); do echo "$(LI)/$$o.json=$(LI)/$$o.i"; done > $(FF)/libgcc.units
 
-$(FF)/libgcc.ff: $(FF)/libgcc.roots $(FF)/libgcc.units $(CSEMA) $(CSVIEW) builtins.ff.txt $(X87B) $(ARMB) stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) ../libgcc/license.ff.txt $(S2FFDEPS) | $(FFTEXTT)
+$(FF)/libgcc.ff: $(FF)/libgcc.roots $(FF)/libgcc.units $(CSEMA) $(CSVIEW) builtins.ff.txt $(X87B) $(ARMB) $(STDBIT) $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) ../libgcc/license.ff.txt $(S2FFDEPS) | $(FFTEXTT)
 	cp ../libgcc/license.ff.txt $(FF)/libgcc.ff.txt
 	$(file >$(FF)/libgcc.csunits,$(foreach o,$(LIBGCC_C),$(LI)/$(o).i$(nl)))
 	$(RUN) $(call csmem,libgcc) -t 900 $(call cstrans,libgcc) -k -p gcc @$(FF)/libgcc.csunits -- @$(FF)/libgcc.roots \
@@ -2071,7 +2075,7 @@ $(FF)/libgcc.ff: $(FF)/libgcc.roots $(FF)/libgcc.units $(CSEMA) $(CSVIEW) builti
 	    sed 's/^/  /' $(FF)/libgcc.asm.txt >> $(FF)/libgcc.asm.page.txt; \
 	done
 	$(LAYERS) $(FF)/libgcc.asm.page.txt >> $(FF)/libgcc.ff.txt
-	{ $(BUILTINS); cat stdbit.ff.txt $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS); } >> $(FF)/libgcc.ff.txt
+	{ $(BUILTINS); cat $(STDBIT) $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS); } >> $(FF)/libgcc.ff.txt
 	$(FFTEXT) ff $(FF)/libgcc.ff.txt > $@
 	@echo "libgcc.ff: $$(grep -c '^csema: left out' $(FF)/libgcc.csema.err) names left out, why in $(FF)/libgcc.csema.err"
 # (and its cross-check, c2ff.pl's page from each unit's pass, as csema's)
@@ -2494,8 +2498,11 @@ tests-crosscheck: | $(TESTST)
 #           array's element (tst-interpose), an asm line with a C comment,
 #           .inst 0x... /* subp ... */ (support's MTE address_diff, aarch64)
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check asmtag-check csround8-check csround9-check csround10-check
-ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify asmtag csround8 csround9 csround10
+#   csround11 C23's bit functions of unsigned __int128 (stdbit128.ff.txt)
+#           where ttpc has the type; arm: none (csround11.arm.expect)
+#
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check asmtag-check csround8-check csround9-check csround10-check csround11-check
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify asmtag csround8 csround9 csround10 csround11
 ALLPROG_regnames := regnames
 ALLPROG_ifuncglob := ifuncglob
 ALLPROG_asmlabel := asmlabel-a asmlabel-b
@@ -2523,6 +2530,7 @@ ALLPROG_csround8 := csround8
 ALLPROG_csround9 := csround9-a
 ALLPROGAR_csround9 := csround9-b csround9-c
 ALLPROG_csround10 := csround10
+ALLPROG_csround11 := csround11
 ALLPROG_x87math := x87math
 ALLPROGLIBS_x87math = $(OBJ)/math/libm.a
 ALLPROG_sincosf := sincosf

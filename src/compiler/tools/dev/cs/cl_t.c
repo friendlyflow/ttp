@@ -169,6 +169,12 @@ static void cl_anon_fields (struct cs_rec *r, char *rname)
            where the same): fts.h's FTS fts_cycle, whose state is a cycle_check_state struct prog of no fields, was
            arm's tree's FTS fts_cycle too, and fts.c's leave_dir read chdir_counter in it: io's tst-fts on arm) */
         if (C->program && C->treedefs.count && cl_val (&C->treedefs, cl_ffname (name))) name = cl_cat (name, " prog");
+        /* (a name another unit's record of other fields has already, at another place: this unit's own, named with
+           it, as its typedef's (csround9's own __mbstate_t of c.c beside stdio.h's of a.c: its __value was a.c's)) */
+        if (C->cu && last->k != TY_ENUM) {
+          struct cs_rec *o2 = cl_get (&C->rec, cl_cat3 (cl_rec_kind (last), " ", name));
+          if (o2 && o2 != last && !cl_same_def (last, o2)) name = cl_cat3 (name, " ", cl_unit_name ());
+        }
         char *atag = cl_get (&C->anon_tag, key);
         struct cs_rec *first = atag ? cl_get (&C->rec, atag) : 0;
         /* (an anonymous enum of a field, another unit's of that name otherwise (liblzma's stream coders, each its
