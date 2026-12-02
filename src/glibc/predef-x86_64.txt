@@ -1250,6 +1250,12 @@ predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftra
 -__STDC_UTF_16__
 -__STDC_UTF_32__
 -__STDC_VERSION__
+predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE -fasynchronous-unwind-tables
++#define __PIE__ 2
++#define __pie__ 2
+predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE -fno-pie
+-__PIC__
+-__pic__
 predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE -mrtm
 +#define __PIE__ 2
 +#define __RTM__ 1
@@ -2651,3 +2657,5 @@ target -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftra
 +#define __XOP__ 1
 +#define __XSAVE__ 1
 target -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE -msse4 -ftls-model=initial-exec	t ("mwait")
+target -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE	o ("O0")
+-__OPTIMIZE__

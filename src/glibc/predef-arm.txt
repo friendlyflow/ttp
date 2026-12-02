@@ -3048,6 +3048,92 @@ predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftra
 -__STDC_UTF_16__
 -__STDC_UTF_32__
 -__STDC_VERSION__
+predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE -fasynchronous-unwind-tables
++#define __GNUC_GNU_INLINE__ 1
++#define __PIE__ 2
++#define __ROUNDING_MATH__ 1
++#define __STDC_VERSION__ 201112L
++#define __pie__ 2
+-__CHAR8_TYPE__
+-__GCC_ATOMIC_CHAR8_T_LOCK_FREE
+-__GNUC_STDC_INLINE__
+-__LIBGCC_BF_MANT_DIG__
+-__LIBGCC_BITINT_LIMB_WIDTH__
+-__LIBGCC_BITINT_ORDER__
+-__LIBGCC_CTORS_SECTION_ASM_OP__
+-__LIBGCC_DF_EPSILON__
+-__LIBGCC_DF_EXCESS_PRECISION__
+-__LIBGCC_DF_FUNC_EXT__
+-__LIBGCC_DF_MANT_DIG__
+-__LIBGCC_DF_MAX__
+-__LIBGCC_DF_MIN__
+-__LIBGCC_DTORS_SECTION_ASM_OP__
+-__LIBGCC_DWARF_CIE_DATA_ALIGNMENT__
+-__LIBGCC_DWARF_FRAME_REGISTERS__
+-__LIBGCC_EH_FRAME_SECTION_NAME__
+-__LIBGCC_EH_RETURN_STACKADJ_RTX__
+-__LIBGCC_EH_TABLES_CAN_BE_READ_ONLY__
+-__LIBGCC_HAS_DF_MODE__
+-__LIBGCC_HAS_SF_MODE__
+-__LIBGCC_HAVE_HWDBL__
+-__LIBGCC_HAVE_LIBATOMIC
+-__LIBGCC_HF_MANT_DIG__
+-__LIBGCC_INIT_ARRAY_SECTION_ASM_OP__
+-__LIBGCC_SF_EPSILON__
+-__LIBGCC_SF_EXCESS_PRECISION__
+-__LIBGCC_SF_FUNC_EXT__
+-__LIBGCC_SF_MANT_DIG__
+-__LIBGCC_SF_MAX__
+-__LIBGCC_SF_MIN__
+-__LIBGCC_STACK_GROWS_DOWNWARD__
+-__LIBGCC_STACK_POINTER_REGNUM__
+-__LIBGCC_TEXT_SECTION_ASM_OP__
+-__LIBGCC_TRAMPOLINE_SIZE__
+-__LIBGCC_VTABLE_USES_DESCRIPTORS__
+-__NO_INLINE__
+predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE -fno-pie
++#define __GNUC_GNU_INLINE__ 1
++#define __ROUNDING_MATH__ 1
++#define __STDC_VERSION__ 201112L
+-__CHAR8_TYPE__
+-__GCC_ATOMIC_CHAR8_T_LOCK_FREE
+-__GNUC_STDC_INLINE__
+-__LIBGCC_BF_MANT_DIG__
+-__LIBGCC_BITINT_LIMB_WIDTH__
+-__LIBGCC_BITINT_ORDER__
+-__LIBGCC_CTORS_SECTION_ASM_OP__
+-__LIBGCC_DF_EPSILON__
+-__LIBGCC_DF_EXCESS_PRECISION__
+-__LIBGCC_DF_FUNC_EXT__
+-__LIBGCC_DF_MANT_DIG__
+-__LIBGCC_DF_MAX__
+-__LIBGCC_DF_MIN__
+-__LIBGCC_DTORS_SECTION_ASM_OP__
+-__LIBGCC_DWARF_CIE_DATA_ALIGNMENT__
+-__LIBGCC_DWARF_FRAME_REGISTERS__
+-__LIBGCC_EH_FRAME_SECTION_NAME__
+-__LIBGCC_EH_RETURN_STACKADJ_RTX__
+-__LIBGCC_EH_TABLES_CAN_BE_READ_ONLY__
+-__LIBGCC_HAS_DF_MODE__
+-__LIBGCC_HAS_SF_MODE__
+-__LIBGCC_HAVE_HWDBL__
+-__LIBGCC_HAVE_LIBATOMIC
+-__LIBGCC_HF_MANT_DIG__
+-__LIBGCC_INIT_ARRAY_SECTION_ASM_OP__
+-__LIBGCC_SF_EPSILON__
+-__LIBGCC_SF_EXCESS_PRECISION__
+-__LIBGCC_SF_FUNC_EXT__
+-__LIBGCC_SF_MANT_DIG__
+-__LIBGCC_SF_MAX__
+-__LIBGCC_SF_MIN__
+-__LIBGCC_STACK_GROWS_DOWNWARD__
+-__LIBGCC_STACK_POINTER_REGNUM__
+-__LIBGCC_TEXT_SECTION_ASM_OP__
+-__LIBGCC_TRAMPOLINE_SIZE__
+-__LIBGCC_VTABLE_USES_DESCRIPTORS__
+-__NO_INLINE__
+-__PIC__
+-__pic__
 sysdir 1 /nix/store/zlcxw7255518z8fdvszsnsmzksi6scw0-armv7l-unknown-linux-gnueabihf-gcc-16.2.0/lib/gcc/armv7l-unknown-linux-gnueabihf/16.2.0/include
 sysdir 1 /nix/store/zlcxw7255518z8fdvszsnsmzksi6scw0-armv7l-unknown-linux-gnueabihf-gcc-16.2.0/lib/gcc/armv7l-unknown-linux-gnueabihf/16.2.0/include-fixed
 sysdir 1 /nix/store/zlcxw7255518z8fdvszsnsmzksi6scw0-armv7l-unknown-linux-gnueabihf-gcc-16.2.0/lib/gcc/armv7l-unknown-linux-gnueabihf/16.2.0/../../../../armv7l-unknown-linux-gnueabihf/sys-include
@@ -3096,3 +3182,5 @@ has extension __attribute_deprecated_with_message__ 1
 has extension c_generic_selections 1
 target -O2 -O2 -fPIC -fno-inline -fbuilding-libgcc -fno-stack-protector -fPIC -fno-inline -fexceptions -fvisibility=hidden	t ("general-regs-only")
 target -O2 -O2 -fPIC -fno-inline -fbuilding-libgcc -fno-stack-protector -fPIC -fno-inline -fvisibility=hidden	o ("-fno-harden-control-flow-redundancy")
+target -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE	o ("O0")
+-__OPTIMIZE__
