@@ -5,7 +5,7 @@
 # mk.sh: the C layer tools' pages from their dev C. The committed tools/*.ff
 # are the truth, and what the build reads; the C here is what they are made
 # from: c/ tools/c.ff, cparse.ff, cprint.ff; cs/ tools/csem.ff, csema.ff,
-# csema-<target>.ff (cs/ takes c/c.h); pp/ tools/cpp.ff and cpp-start.ff, the C preprocessor
+# csema-<target>.ff (cs/ takes c/c.h, and s2ff/'s C for its x86_64 asm: asmx.c); pp/ tools/cpp.ff and cpp-start.ff, the C preprocessor
 # (on tools/rt.ff and c.ff's runtime); mki/ tools/mki.ff and mki-start.ff, src/glibc's and
 # src/libgcc's mki.pl in ff (the same); s2ff/ tools/s2ff.ff and s2ff-start.ff, gen/s2ff.pl in ff (the same); hd/ tools/headers.ff and headers-start.ff,
 # gen/headers.pl in ff (the same; hd/ takes s2ff/lib.c and header.c); f2c/ tools/ff2c.ff and ff2c-start.ff, gen/ff2c.pl in ff (the
@@ -96,12 +96,14 @@ for w in ${*:-c cs pp mki s2ff hd f2c rtr tst}; do
     cs)
         fresh cs
         cp "$D/c/c.h" "$D/c/c.c" "$D/c/cpr.c" "$OUT/cs"/
+        # (and s2ff's x86_64 translation, s2ff itself as one more unit, asmx.c: cs/cl_a.c's inline asm)
+        for f in lib.c header.c a64.c arm.c x86.c s2ff.c asmx.c shim.ff.txt; do cp "$D/s2ff/$f" "$OUT/cs"/; done
         cd "$OUT/cs"
-        units cs csema_main
-        perl "$C/gen/c2ff.pl" --page csema --target riscv64 cs.json=cs.i csema_main.json=csema_main.i -- csema_main > all.ff.txt 2> c2ff.err
+        units cs csema_main asmx
+        perl "$C/gen/c2ff.pl" --page csema --target riscv64 cs.json=cs.i csema_main.json=csema_main.i asmx.json=asmx.i -- csema_main > all.ff.txt 2> c2ff.err
         python3 mkpages.py
         pages csem csema csema-riscv64 csema-x86_64 csema-aarch64 csema-arm || bad=1
-        if test -n "$native"; then gcc -O1 -w -o csema shim.c c.c cs.c csema_main.c; fi
+        if test -n "$native"; then gcc -O1 -w -o csema shim.c c.c cs.c csema_main.c asmx.c; fi
         ;;
     pp)
         fresh pp
