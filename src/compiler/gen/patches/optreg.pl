@@ -106,10 +106,10 @@ my %tg = (
     aarch64 => { abi => 2, psz => 16, regs => [19 .. 25], v => qr/^[xw]0$/, l => qr/^[xw]9$/,
         names => [ map { [ "x$_", "w$_" ] } 19 .. 25 ],
         call => qr/^(bl|blr)$/, imp => qr/^svc$/ },
-    # (arm: none yet; its L and X are pairs of registers, what its macros do to them needs more than
-    # the first use; ttpc stops in its programs where L holds a register's address)
-    arm => { abi => 1, psz => 4, regs => [], v => qr/^r[01]$/, l => qr/^(r12|lr|r14)$/, vbits => 3, lbits => 0x5000,
-        names => [],
+    # (arm: a local in a register is a word, never a pair, and so is an address: V is r0 and L r12 for what
+    # optreg.pl follows, not r1 and lr, their pairs' high halves; lr is X too: cc_addx, cc_mulx read no L)
+    arm => { abi => 1, psz => 4, regs => [4 .. 9], v => qr/^r0$/, l => qr/^(r12|ip)$/, vbits => 1, lbits => 0x1000,
+        names => [ map { ["r$_"] } 4 .. 9 ],
         call => qr/^(bl|blx)$/, imp => qr/^svc$/ },
 );
 my $store = qr/^(s[bhwd]|fs[wd]|str\S*|stur\S*|stp\S*|stl\S*|stx\S*|stm\S*|vstr\S*|vst\S*|vpush)$/;
@@ -180,10 +180,14 @@ for my $tn (sort keys %tg) {
                 elsif (@a && $a[-1] eq 'rsp' && $op !~ /\.(mr|mi|mi8|xr|xi|xi8|m1|mcl)$/ && !($op =~ /\.m$/ && @a == 2)) { $unk = 1 }
                 next;
             }
+            # (arm's push and pop of a mask of registers name no sp: 4 bytes a register)
+            if ($tn eq 'arm' && $op =~ /^(push|pop)$/) {
+                if (@a == 1 && $a[0] =~ /^(0x[0-9a-f]+|\d+)$/) { my $k = oct($a[0] =~ /^0x/ ? $a[0] : $a[0] + 0); my $c = 0; while ($k) { $c += $k & 1; $k >>= 1 } $net += ($op eq 'push' ? 4 : -4) * $c } else { $unk = 1 }
+                next;
+            }
             my $sp = grep { $_ eq 'sp' } @a;
             next unless $sp;
             if ($op =~ /^(str|stp|ldr|ldp)\.(pre|post)$/ && $a[0] =~ /^-?\d+$/ && $a[1] eq 'sp') { $net -= $a[0] }
-            elsif ($tn eq 'arm' && $op =~ /^(push|pop)$/) { my $k = oct($a[0] =~ /^0x/ ? $a[0] : $a[0] + 0); my $c = 0; while ($k) { $c += $k & 1; $k >>= 1 } $net += ($op eq 'push' ? 4 : -4) * $c }
             elsif ($tn eq 'riscv64' && $op eq 'addi' && $a[0] =~ /^-?\d+$/ && $a[1] eq 'sp' && $a[2] eq 'sp') { $net -= $a[0] }
             elsif ($tn eq 'arm' && $op =~ /^(addi|subi)$/ && @a == 4 && $a[0] eq '0' && $a[1] =~ /^\d+$/ && $a[2] eq 'sp' && $a[3] eq 'sp') { $net += ($op eq 'subi' ? 1 : -1) * $a[1] }
             elsif ($op =~ $store || ($a[-1] ne 'sp' && $op !~ /^(ldm\S*|stm\S*)$/)) { }
