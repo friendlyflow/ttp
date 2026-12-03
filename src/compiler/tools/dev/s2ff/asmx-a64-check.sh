@@ -61,7 +61,10 @@ for dump in sorted(glob.glob(os.path.join(B, 'i', '*', '*.dump'))):
 r = subprocess.run([T], input=''.join(p[1] + '\n' for p in pairs), capture_output=True, text=True).stdout.split('--\n')
 same = differ = untaken = 0
 for (f, txt, w, kids), out in zip(pairs, r):
-    if out.startswith('ERR'): untaken += 1; continue
+    if out.startswith('ERR'):
+        untaken += 1
+        if os.environ.get('SHOW'): print('refused: %s | a64 %s %s' % (txt, w, kids))
+        continue
     l = out.rstrip('\n').split('\n'); rw = l[0]; rk = [x[2:] for x in l[1:] if not x.startswith('    ')]
     if rw == w and rk == kids: same += 1
     else:

@@ -81,7 +81,8 @@ char *asmx_x86_tie (void) { return xany_tie ? asmx_cstr (xany_tie) : 0; }
    names: 64-bit the default, a w suffix for 32 bits, an i before it for an immediate; the operands in field
    order, the destination last; a branch's target rel / label). Only what csema's inline asm meets now (SME's
    load_za: a local label, add w15, w15, 1, cmp w15, w17, bne .L_ldr_loop): local labels, b and b.cond (and
-   GNU's bne beq ... without the dot), cbz cbnz, add sub adds subs of registers or an immediate, cmp cmn. A
+   GNU's bne beq ... without the dot), cbz cbnz, add sub adds subs cmp cmn of registers (shifted, extended) or an
+   immediate (lsl #12 too). A
    numeric label (1:, 1f, 1b) is .L1 n, as x86's. Anything else: 0, asmx_a64_error says what. */
 static struct hash *anumeric;
 static struct str *a64x_err;
@@ -174,35 +175,87 @@ char *asmx_a64_line (char *line)
     a64x_op (t, ops->v[0]);
     return asmx_cstr (t);
   }
-  /* add sub adds subs rd, rn, (rm | #imm); cmp cmn rn, (rm | #imm): subs adds of xzr/wzr */
+  /* add sub adds subs rd, rn, (rm [, shift #n | , extend [#n]] | #imm [, lsl #12]); cmp cmn rn, ...: subs adds of
+     xzr/wzr. A register form whose rd or rn is sp is the extended one (uxtx, uxtw for w), as GNU's: add sp, x4, x0 is
+     add.ext x0 3 0 x4 sp */
   if (s_is (mn, "add") || s_is (mn, "sub") || s_is (mn, "adds") || s_is (mn, "subs") || s_is (mn, "cmp") || s_is (mn, "cmn")) {
     int cmp = s_is (mn, "cmp") || s_is (mn, "cmn");
-    struct str *rd, *rn, *x, *imm;
-    int kd, kn, kx;
-    if (ops->n != (cmp ? 2 : 3)) { a64x_err = s_of ("operands of that number"); return 0; }
-    rn = ops->v[cmp ? 0 : 1];
-    x = ops->v[cmp ? 1 : 2];
+    long base = cmp ? 0 : 1, nm;
+    struct str *rd, *rn, *x, *imm, *ext = 0, *sh = 0, *amt = 0;
+    int kd, kn, kx, setf, issp;
+    static char *shifts[] = { "lsl", "lsr", "asr", 0 };
+    static char *exts[] = { "uxtb", "uxth", "uxtw", "uxtx", "sxtb", "sxth", "sxtw", "sxtx", 0 };
+    nm = ops->n - base;
+    if (nm != 2 && nm != 3) { a64x_err = s_of ("operands of that number"); return 0; }
+    rn = ops->v[base];
+    x = ops->v[base + 1];
     kn = a64x_reg (rn);
+    setf = s_is (mn, "adds") || s_is (mn, "subs") || cmp;
     rd = cmp ? s_of (kn == 2 ? "wzr" : "xzr") : ops->v[0];
     kd = a64x_reg (rd);
     kx = a64x_reg (x);
     imm = kx ? 0 : a64x_imm (x);
-    if (!kd || kd != kn || (kx && kx != kn) || (!kx && !imm)) { a64x_err = s_of ("registers or an immediate of that form"); return 0; }
-    w = s_is (mn, "cmp") ? s_of ("subs") : s_is (mn, "cmn") ? s_of ("adds") : s_dup (mn);
-    /* (an immediate: 0..4095; a negative one is the other operation's, as GNU's) */
-    if (imm && imm->p[0] == '-') {
-      imm = s_sub (imm, 1, imm->n);
-      if (m (w, "^add")) w = ssub (w, "^add", "", "sub"); else w = ssub (w, "^sub", "", "add");
+    if (nm == 3) {
+      struct str *o = ops->v[base + 2];
+      long q;
+      if (!m (o, "^([a-z]+)\\s*(#?\\s*(\\S+))?$")) { a64x_err = s_of ("a shift or an extension of that form"); return 0; }
+      {
+        struct str *op = g (1), *n = g (3);
+        for (q = 0; shifts[q]; q++) if (s_is (op, shifts[q])) sh = s_num (q);
+        for (q = 0; exts[q]; q++) if (s_is (op, exts[q])) ext = s_num (q);
+        if (!sh && !ext) { a64x_err = s_of ("a shift or an extension of that form"); return 0; }
+        amt = n ? a64x_imm (n) : s_of ("0");
+        if (!amt) { a64x_err = s_of ("a shift amount of that form"); return 0; }
+      }
     }
+    issp = s_is (rd, "sp") || s_is (rd, "wsp") || s_is (rn, "sp") || s_is (rn, "wsp");
+    /* (an extension's rm: w for uxtb ... uxtw, sxtb ... sxtw, of either width) */
+    if (!kd || !kn || (kd != kn && !(s_is (rd, "sp") || s_is (rn, "sp"))) || (kx && kx != kn && !ext) || (!kx && !imm)) { a64x_err = s_of ("registers or an immediate of that form"); return 0; }
+    w = s_is (mn, "cmp") ? s_of ("subs") : s_is (mn, "cmn") ? s_of ("adds") : s_dup (mn);
     if (imm) {
       long v = 0;
+      if (ext || (sh && !(s_is (sh, "0") && s_is (amt, "12")))) { a64x_err = s_of ("an immediate shifted otherwise than lsl #12"); return 0; }
+      if (imm->p[0] == '-') {
+        imm = s_sub (imm, 1, imm->n);
+        if (m (w, "^add")) w = ssub (w, "^add", "", "sub"); else w = ssub (w, "^sub", "", "add");
+      }
       for (i = 0; i < imm->n; i++) v = v * 10 + (imm->p[i] - '0');
       if (v > 4095) { a64x_err = s_of ("an immediate over 4095"); return 0; }
       s_cat (w, "i");
+      if (kn == 2) s_cat (w, "w");
+      if (sh) { s_cat (w, ".lsl12"); imm = s_num (v * 4096); }
+      s_app (t, w); s_cat (t, "\n");
+      a64x_op (t, imm);
+      a64x_op (t, rn);
+      a64x_op (t, rd);
+      return asmx_cstr (t);
     }
     if (kn == 2) s_cat (w, "w");
+    /* (sp: the extended form, lsl #n there uxtx / uxtw #n) */
+    if (!ext && issp && !(sh && !s_is (sh, "0"))) { ext = s_num (kn == 2 ? 2 : 3); if (!amt) amt = s_of ("0"); sh = 0; }
+    if (ext) {
+      s_cat (w, ".ext");
+      s_app (t, w); s_cat (t, "\n");
+      a64x_op (t, x);
+      a64x_op (t, ext);
+      a64x_op (t, amt ? amt : s_of ("0"));
+      a64x_op (t, rn);
+      a64x_op (t, rd);
+      return asmx_cstr (t);
+    }
+    if (sh) {
+      s_cat (w, ".sh");
+      s_app (t, w); s_cat (t, "\n");
+      a64x_op (t, sh);
+      a64x_op (t, x);
+      a64x_op (t, amt);
+      a64x_op (t, rn);
+      a64x_op (t, rd);
+      return asmx_cstr (t);
+    }
+    (void) setf;
     s_app (t, w); s_cat (t, "\n");
-    a64x_op (t, imm ? imm : x);
+    a64x_op (t, x);
     a64x_op (t, rn);
     a64x_op (t, rd);
     return asmx_cstr (t);
