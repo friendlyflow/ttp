@@ -104,5 +104,5 @@ H9:
     ret
 ", 6);
 }
-once(\$t, "  tdefonly:\n    reserve\n      8\n", "  tdefonly:\n    reserve\n      8\n  ty_slot:\n    reserve\n      8\n  ty_dummy:\n    reserve\n      8\n  ty_hash:\n    reserve\n      8388608\n", 'tdefonly');
+once(\$t, "  opt_on:\n", "  ty_slot:\n    reserve\n      8\n  ty_dummy:\n    reserve\n      8\n  ty_hash:\n    reserve\n      8388608\n  opt_on:\n", 'opt_on');
 save();

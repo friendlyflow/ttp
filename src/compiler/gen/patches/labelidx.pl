@@ -23,5 +23,5 @@ for my $f (qw(place label_entry)) {
     }
     substr($t, $from, $to - $from) = $b;
 }
-once(\$t, "  tdefonly:\n    reserve\n      8\n", "  tdefonly:\n    reserve\n      8\n  lbl_slots:\n    reserve\n      33554432\n", 'tdefonly');
+once(\$t, "  opt_on:\n", "  lbl_slots:\n    reserve\n      33554432\n  opt_on:\n", 'opt_on');
 save();

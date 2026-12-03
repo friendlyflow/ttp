@@ -44,5 +44,5 @@ B9:
     ld 8 t2 a0
     ret
 ");
-once(\$t, "  tdefonly:\n    reserve\n      8\n", "  tdefonly:\n    reserve\n      8\n  idx_own2:\n    reserve\n      33554432\n  idx_full:\n    reserve\n      32\n", 'tdefonly');
+once(\$t, "  opt_on:\n", "  idx_own2:\n    reserve\n      33554432\n  idx_full:\n    reserve\n      32\n  opt_on:\n", 'opt_on');
 save();

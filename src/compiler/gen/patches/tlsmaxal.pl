@@ -169,5 +169,5 @@ M6:
 ", 6);
 }
 once(\$t, "  tls_names:\n    ascii\n      __tls_start__tls_end\n", "  tls_names:\n    ascii\n      __tls_start__tls_end__tls_al0__tls_al1\n", 'tls_names');
-once(\$t, "  tdefonly:\n    reserve\n      8\n", "  tdefonly:\n    reserve\n      8\n  tls_d:\n    reserve\n      8\n", 'tdefonly');
+once(\$t, "  opt_on:\n", "  tls_d:\n    reserve\n      8\n  opt_on:\n", 'opt_on');
 save();
