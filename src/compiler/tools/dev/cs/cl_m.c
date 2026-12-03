@@ -139,6 +139,9 @@ static void cl_with_first (struct node *x, struct cl_unit *u, char *self)
     if (!cl_eq (nm, self)) { nd_add (w, cl_n (cl_ffname (nm))); cl_want (nm); }
     i++;
   }
+  l = self ? cl_get (&C->withfn, self) : 0;
+  i = 0;
+  while (l && i < l->n) { char *nm = (char *) l->v[i]->text; nd_add (w, cl_n (cl_ffname (nm))); cl_want (nm); i++; }
   if (!w->count) return;
   nd_add (x, w);
   i = x->count - 1;
@@ -991,6 +994,22 @@ void cl_options2 (char *program, char *indexf, int start, char **zero, long nzer
   while (i < nzero) { cl_set (&C->zero, zero[i]); i++; }
   i = 0;
   while (i < nweak) { cl_set (&C->forceweak, weak[i]); i++; }
+}
+/* --with FN=NAME: the definition of FN gets with / NAME, so that wherever FN is placed NAME is too (arm's
+   libgcc get_eit_entry and glibc's __gnu_Unwind_Find_exidx, which it references only weakly: ld's __exidx_start
+   and __exidx_end, the table's bounds gcc's static programs read instead, have no ff form) */
+void cl_option_with (char *spec)
+{
+  long q = 0;
+  char *fn, *name;
+  struct cl_list *l;
+  while (spec[q] && spec[q] != '=') q++;
+  if (!spec[q] || !q || !spec[q + 1]) { err_str ("csema: --with FN=NAME\n"); cp_exit (2); }
+  fn = cl_copy ((unsigned char *) spec, q);
+  name = spec + q + 1;
+  l = cl_get (&C->withfn, fn);
+  if (!l) { l = cl_l (); cl_put (&C->withfn, fn, l); }
+  cl_push (l, cl_n (name));
 }
 /* the options of csema -l */
 void cl_options (char *page, char *glibc_src, char *libgcc_src, char *shared, char **roots, long nroots)

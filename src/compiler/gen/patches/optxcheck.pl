@@ -63,7 +63,7 @@ my $tab = sub { my @n = @_; my @l; my $s = ''; for (@n) { $s .= "$_\\x00"; if (l
 once(\$t, "  optc_s:\n    reserve\n      8\n", "  optc_s:\n    reserve\n      8\n  xck_p:\n    reserve\n      8\n", 'optc_s');
 my $msg = 'ttpc: -O check: X read where an element\'s lea or load (optidx.pl) left it other than it was, in: ';
 (my $msgt = $msg) =~ s/ $/\\x20\\x00/;
-# (one label, xck_tab, its lists at offsets: layer 2 is full)
+# (in optidx.pl's optx_tab, its lists at offsets: layers 1 and 2 are full, optlcheck's lck_tab takes the last room)
 my @xt = ([xck_msg => $msgt],
     [xck_pw => $tab->(qw(cc_setreg cc_li_pos cc_li_neg cc_li_big cc_li_pos32 cc_li_neg32))],
     [xck_pr => $tab->(qw(cc_getreg cc_addreg cc_subreg))], [xck_xr => $tab->(qw(cc_x r11 r11d r11w r11b))],
@@ -78,9 +78,17 @@ for (@xt) {
     $_->[1] = $v;
     for my $l ($v =~ /^      (.*)$/mg) { (my $b = $l) =~ s/\\x[0-9a-f]{2}/X/g; $xo += length $b }
 }
-die "optxcheck: xck_tab past 2047 before its last list\n" if $xoff{xck_rd} > 2047;
-once(\$t, "  optc_nm:\n", "  xck_tab:\n" . join('', map { $_->[1] } @xt) . "  optc_nm:\n", 'optc_nm');
-my $xla = sub { my $c = shift; $c =~ s/^(\s*)la (xck_(?:msg|pw|pr|xr|fu|wr|rd)) (\S+)$/$1la xck_tab $3\n$1addi $xoff{$2} $3 $3/mg; $c };
+# (what is appended to optx_tab is at its offset: a byte each escape of FF.pm's, \\ \n \xNN)
+my $xbase = do {
+    $t =~ /^  optx_tab:\n((?:    ascii\n      .*\n)+)/m or die "optxcheck: no optx_tab (optidx.pl first)\n";
+    my ($end, $body) = ($+[1], $1);
+    my $off = 0;
+    for my $l ($body =~ /^      (.*)$/mg) { next if $l eq '\e'; (my $b = $l) =~ s/\\(?:\\|n|x[0-9a-fA-F]{2})/X/g; $off += length $b }
+    substr($t, $end, 0) = join('', map { $_->[1] } @xt);
+    $off;
+};
+my $xadd = sub { my ($i, $o, $r) = @_; my $c = "${i}la optx_tab $r\n"; while ($o > 2000) { $c .= "${i}addi 2000 $r $r\n"; $o -= 2000 } "$c${i}addi $o $r $r" };
+my $xla = sub { my $c = shift; $c =~ s/^(\s*)la (xck_(?:msg|pw|pr|xr|fu|wr|rd)) (\S+)$/$xadd->($1, $xbase + $xoff{$2}, $3)/mge; $c };
 
 # ---- prim0: each primitive emitted checked (before optlcheck's own)
 edit(\$t, 'prim0', "        Z9:\n", "        Z9:\n" . asm(8, "

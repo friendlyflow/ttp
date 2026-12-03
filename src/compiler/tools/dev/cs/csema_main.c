@@ -224,12 +224,14 @@ int csema_main (int argc0, char **argv0)
   int target = 0, mode = 0;
   char *page = "glibc", *gsrc = 0, *lsrc = 0, *shared = 0, *iname = 0, *program = 0, *indexf = 0, *staticsf = 0, *staticsout = 0;
   char **zero = alloc (argc * sizeof (char *)), **weak = alloc (argc * sizeof (char *));
-  long nzero = 0, nweak = 0;
+  long nzero = 0, nweak = 0, nwith = 0, wi;
+  char **with = alloc (argc * sizeof (char *));
   int start = 0, keep_going = 0, pagegiven = 0;
   char *tree = 0, *tree_spdx = 0, *tree_copying = 0, *tree_build = 0;
   while (a < argc && argv[a][0] == '-') {
     /* (-O belongs to the file after it: tst-printf-format-*'s first object lost it, its destructor no root) */
     if (same ((unsigned char *) argv[a], 2, "-O")) break;
+    if (cstrlen (argv[a]) == 6 && same ((unsigned char *) argv[a], 6, "--with") && a + 1 < argc) { a++; with[nwith] = argv[a]; nwith++; a++; continue; }
     if (same ((unsigned char *) argv[a], 2, "-d")) mode = 1;
     else if (same ((unsigned char *) argv[a], 2, "-l")) mode = 2;
     else if (same ((unsigned char *) argv[a], 2, "-p") && a + 1 < argc) { page = argv[++a]; pagegiven = 1; }
@@ -276,6 +278,7 @@ int csema_main (int argc0, char **argv0)
     if (dd == argc) {
       cl_options (page, gsrc, lsrc, shared, argv + a + 1, argc - a - 1);
       cl_options2 (program, indexf, start, zero, nzero, weak, nweak, keep_going);
+      for (wi = 0; wi < nwith; wi++) cl_option_with (with[wi]);
       cl_statics_file (staticsf);
       cl_statics_out (staticsout);
       cl_tree (tree, tree_spdx, tree_copying, tree_build, pagegiven && program);
@@ -286,6 +289,7 @@ int csema_main (int argc0, char **argv0)
       int object = 0;
       cl_options (page, gsrc, lsrc, shared, argv + dd + 1, argc - dd - 1);
       cl_options2 (program, indexf, start, zero, nzero, weak, nweak, keep_going);
+      for (wi = 0; wi < nwith; wi++) cl_option_with (with[wi]);
       cl_statics_file (staticsf);
       cl_statics_out (staticsout);
       cl_tree (tree, tree_spdx, tree_copying, tree_build, pagegiven && program);

@@ -1719,8 +1719,6 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   }
   {
     char *sn = 0;
-    /* (a global function pointer called by its name, int (*gp) (int) = f; gp (40): reached as its value use is) */
-    if (c->d->k == DK_VAR && !c->d->local && !c->d->global) { name = cl_own (name); cl_want (name); }
     if (c->d->k == DK_VAR && c->d->global) sn = c->d->global;
     if (!sn) sn = cl_ffname (name);
     if (c->d->k == DK_FUNC && cl_wref (cl_dn (c->d))) cl_push (o, cl_n1 ("weak", cl_call_node (sn, n)));
@@ -2630,15 +2628,22 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
     struct cs_ex *base = n;
     for (;;) {
       if (base->k == E_MEM) {
+        struct cs_ex *from = cl_strip (cl_k (base, 0));
         if (base->nlen) { struct cl_list *one = cl_l (); cl_push (one, cl_n (cl_ffname (cl_name_of (base)))); cl_unshift (path, one); }
-        base = cl_strip (cl_k (base, 0));
+        /* (-> on an array is its first element's field, arr->f: written arr / 0 / f, as a leaf after an
+           array could be an index, a local of that name: fault 41's other side) */
+        if (base->arrow && from->t && cs_canon (from->t)->k == TY_ARRAY) { struct cl_list *z = cl_l (); cl_push (z, cl_n ("0")); cl_unshift (path, z); }
+        base = from;
         continue;
       }
       if (base->k == E_IDX) {
         struct cs_ex *s0 = cl_strip (cl_k (base, 0));
         if (s0->k == E_REF || s0->k == E_MEM || s0->k == E_IDX) {
           struct cl_list *ix = cl_l ();
-          int isrec = cl_spelled_rec (base->t);
+          /* (an index into an array of a record, a typedef's anonymous one too, is in a : unless a number: a
+             leaf there could be read as the element's field; liblzma's opts[pos_prev], fault 41) */
+          struct cs_ty *ec = cs_canon (base->t);
+          int isrec = cl_spelled_rec (base->t) || ec->k == TY_STRUCT || ec->k == TY_UNION;
           cl_itemx (cl_k (base, 1), ix);
           if ((ix->n > 1 || !cl_digit (ix->v[0]->text[0])) && !cl_is (ix->v[0], ":") && isrec) {
             struct node *h = cl_nl (":", ix);
@@ -3756,7 +3761,7 @@ static long cl_size_class (char *t)
   return 0;
 }
 
-struct cl_asm { char *tmpl; char **oc, **ic; long noc, nic; int clob1; };
+struct cl_asm { char *tmpl; char **oc, **ic; long noc, nic; int clob1; char **cl; long ncl; char **on, **inm; };
 static char *cl_str_raw (struct node *s)
 {
 
@@ -3785,8 +3790,12 @@ static void cl_asm_parts (struct cs_st *n, struct cl_asm *r)
   r->noc = 0;
   r->nic = 0;
   r->clob1 = 0;
+  r->ncl = 0;
+  r->cl = alloc (64 * sizeof (char *));
   r->oc = alloc (64 * sizeof (char *));
   r->ic = alloc (64 * sizeof (char *));
+  r->on = alloc (64 * sizeof (char *));
+  r->inm = alloc (64 * sizeof (char *));
   while (i < a->count) {
     struct node *k = a->kids[i];
     if (!r->tmpl && (cs_is (k, "str") || (!k->count && k->len && k->text[0] == '"') || cs_is (k, "token"))) {
@@ -3809,15 +3818,22 @@ static void cl_asm_parts (struct cs_st *n, struct cl_asm *r)
         while (j < k->count) {
           struct node *o = k->kids[j];
           if (cs_is (o, "operand")) {
-            char *c = cl_str_raw (o->kids[o->count - 2]);
-            if (sec == 0) { r->oc[r->noc] = c; r->noc = r->noc + 1; } else { r->ic[r->nic] = c; r->nic = r->nic + 1; }
+            char *c = cl_str_raw (o->kids[o->count - 2]), *nm = 0;
+            /* ([name]: %[name] in the template) */
+            if (o->count >= 3 && cs_is (o->kids[0], "[]") && o->kids[0]->count) { struct node *t = o->kids[0]->kids[0]; nm = cl_copy (t->text, t->len); }
+            if (sec == 0) { r->on[r->noc] = nm; r->oc[r->noc] = c; r->noc = r->noc + 1; } else { r->inm[r->nic] = nm; r->ic[r->nic] = c; r->nic = r->nic + 1; }
           }
           j++;
         }
       }
       else if (sec == 2) {
         long j = 0;
-        while (j < k->count) { if (cl_eq (cl_str_raw (k->kids[j]), "st(1)")) r->clob1 = 1; j++; }
+        while (j < k->count) {
+          char *c = cl_str_raw (k->kids[j]);
+          if (cl_eq (c, "st(1)")) r->clob1 = 1;
+          if (r->ncl < 64) { r->cl[r->ncl] = c; r->ncl = r->ncl + 1; }
+          j++;
+        }
       }
       sec++;
     }
