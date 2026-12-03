@@ -3928,6 +3928,7 @@ static void cl_alnum (struct cs_buf *b, char *s)
   while (s[i]) { if (cl_digit (s[i]) || (s[i] >= 'a' && s[i] <= 'z') || (s[i] >= 'A' && s[i] <= 'Z')) cs_b_byte (b, s[i]); i++; }
 }
 static void cl_asm_other (struct cs_st *n, struct cl_list *o);
+static void cl_asm_keep (struct cl_list *code);
 static void cl_unshift1 (struct cl_list *l, struct node *n) { struct cl_list *one = cl_l (); cl_push (one, n); cl_unshift (l, one); }
 
 static unsigned int cl_rol (unsigned int v, int b) { return (v << b) | (v >> (32 - b)); }
@@ -4127,6 +4128,7 @@ static void cl_asm_stmt (struct cs_st *n, struct cl_list *o)
       cl_set (&C->asmfn, name);
       cl_push (d, cl_n ("asm"));
       cl_push (d, cl_n1 ("comment", cl_n (cl_cat3 ("glibc's asm statement \"", p.tmpl, "\""))));
+      cl_asm_keep (code);
       cl_append (d, code);
       cl_push (d, cl_n ("ret"));
       cl_out (cl_nl (cl_cat (name, ":"), d));
