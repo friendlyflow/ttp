@@ -254,6 +254,7 @@ elf:
   comment
     __tls_start and __tls_end are the linker's bounds of the TLS image, the thread locals of a C program, which the C layer lays out between them (and so places them as labels); a program with none has them at elf_base, the image empty.
     tls_size is the image's size; tprel a thread local's offset in it, which is its offset from tp (riscv64's TLS, variant I: tp points at the image of the thread's block).
+    __tls_al0 and __tls_al1 (the C layer's, before the image) are A - 64 bytes apart, A the image's alignment: 64, or a thread local's larger one; tls_align is A, PT_TLS's p_align.
   __tls_start:
     addi
       0x10000
@@ -268,6 +269,25 @@ elf:
     sub
       __tls_start
       __tls_end
+      a0
+  __tls_al0:
+    addi
+      0x10000
+      zero
+      a0
+  __tls_al1:
+    addi
+      0x10000
+      zero
+      a0
+  tls_align:
+    sub
+      __tls_al0
+      __tls_al1
+      a0
+    addi
+      64
+      a0
       a0
   tprel:
     sym
@@ -407,7 +427,7 @@ elf:
     dword
       tls_size
     dword
-      64
+      tls_align
   comment
     frame: lays out a program whose page does not (no origin, no elf_header): its children go where program stands.
     _end is the linker's end of the bss (ld's default script), mem_end: glibc's minimal malloc (ld.so's, dl-minimal-malloc.c) starts there.

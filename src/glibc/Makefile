@@ -2478,6 +2478,10 @@ tests-crosscheck: | $(TESTST)
 #   arrfield a leaf after an array in a path, both readings: arr->f (the first
 #           element's field) and arr[i].f, a local i named as a field of the
 #           element (fault 41: csema's arr / 0 / f and its index in a :)
+#   tlsalign a thread local of a struct whose field is aligned to 512, in
+#           main and in a thread (fault 46: the TLS image aligned to its
+#           largest thread local, PT_TLS's p_align and the thread pointer's
+#           offset of each target's TLS variant)
 #   asmnamed x86_64 asm as xz's range decoder writes it: named operands, "n"
 #           constants, %b %w %k %q %c, a numeric label repeated, instructions
 #           of s2ff's translation (tools/dev/s2ff/asmx.c; the others in C)
@@ -2492,13 +2496,14 @@ tests-crosscheck: | $(TESTST)
 #           glibc's __sprintf_chk, __builtin_object_size where csema sees the
 #           object (libio's tst-sprintf-chk-ub)
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check
-ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check tlsalign-check
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield tlsalign
 ALLPROG_regnames := regnames
 ALLPROG_cancelsig := cancelsig
 ALLPROG_asmmulti := asmmulti
 ALLPROG_asmnamed := asmnamed
 ALLPROG_arrfield := arrfield
+ALLPROG_tlsalign := tlsalign
 # (gcc's runs the cleanup local in the forced unwind with -fexceptions, as glibc's libio is built)
 ALLPROGCFLAGS_cancelsig := -fexceptions
 ALLPROG_ifuncglob := ifuncglob
