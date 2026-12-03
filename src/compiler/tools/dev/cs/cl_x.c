@@ -1247,6 +1247,28 @@ static struct cl_list *cl_rc_prog_rec (struct cs_ty *t)
   if (k != TY_STRUCT && k != TY_UNION) return 0;
   return cl_ct (t);
 }
+/* two record types of one layout: their sizes, and each field's (named or a bitfield's) place and size, in order */
+static int cl_cs_same_layout (struct cs_ty *a, struct cs_ty *b)
+{
+  struct cs_ty *x = cs_canon (a), *y = cs_canon (b);
+  struct cs_field *f, *g;
+  if ((x->k != TY_STRUCT && x->k != TY_UNION) || x->k != y->k) return 0;
+  if (cs_ty_size (x) != cs_ty_size (y)) return 0;
+  cs_layout (x->rec);
+  cs_layout (y->rec);
+  f = x->rec->first;
+  g = y->rec->first;
+  while (f || g) {
+    while (f && !f->name && f->width < 0) f = f->nxt;
+    while (g && !g->name && g->width < 0) g = g->nxt;
+    if (!f || !g) return !f && !g;
+    if (f->off != g->off || f->width != g->width) return 0;
+    if (f->width < 0 && cs_ty_size (f->t) != cs_ty_size (g->t)) return 0;
+    f = f->nxt;
+    g = g->nxt;
+  }
+  return 1;
+}
 /* a call of a function of the tree, its arguments and value copied where (b) needs it */
 static struct node *cl_rc_call (char *sn, char *name, struct cs_ex *n)
 {
@@ -1254,6 +1276,26 @@ static struct node *cl_rc_call (char *sn, char *name, struct cs_ex *n)
   struct node *call;
   char *tr = 0;
   long i = 0, p = 0;
+  /* (a program's function defined with another record by value than the caller declares it: arm's support
+     timespec-sub-time64.c's struct __timespec64 timespec_sub_time64, which a -time64 test calls as timespec_sub
+     returning its struct timespec, of 64 bits there: the value copied through a temporary, as (b)) */
+  if (C->program && cl_has (&C->fn, name)) {
+    struct cs_decl *fd = cl_get (&C->fn, name);
+    struct cs_ty *ft = fd ? cs_canon (fd->t) : 0;
+    if (ft && ft->k == TY_FUNC && ft->to) {
+      struct cl_list *pc = cl_rc_prog_rec (n->t), *dc = cl_rc_prog_rec (ft->to);
+      if (pc && dc && !cl_eq (cl_join (pc), cl_join (dc))) {
+        struct cl_list *v = cl_l ();
+        struct node *r;
+        cl_push (v, cl_nl (sn, cl_args (n, 1)));
+        r = cl_rc_copy (v, dc, pc);
+        /* (both records C's, of one layout by their fields' places and sizes: __int32_t tv_nsec and long
+           tv_nsec are one on arm; the ff words of their fields differ, so cl_rc_check is not asked) */
+        if (cl_cs_same_layout (n->t, ft->to)) C->rcpairs.n = C->rcpairs.n - 2;
+        return r;
+      }
+    }
+  }
   if (!C->program || !C->treedefs.count || cl_has (&C->fn, name)) return 0;
   def = cl_tree_def (cl_ffname (name));
   if (!def || !def->n) return 0;

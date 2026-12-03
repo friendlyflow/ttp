@@ -528,6 +528,7 @@
       * pointer
     p:
       i64
+      0
     o:
       int
       __builtin_mul_overflow i64 int i64
