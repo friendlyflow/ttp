@@ -137,7 +137,12 @@ static void cl_anon_fields (struct cs_rec *r, char *rname)
       last = k;
       if (k->tag) {
         char *nm = cl_copy (k->tag, k->tlen);
-        if (k->k == TY_ENUM) cl_set_enumd (cl_cat ("enum ", nm), k);
+        /* (a program's tagged enum declared in a record's field is indexed as one at the top: its constants
+           named with its unit where another unit has one of them of another value; xz's lzma2_decoder.c
+           enum sequence { ..., SEQ_COPY } (7) beside lzma_decoder.c's field enum's SEQ_COPY (22): lzma_decode
+           stored 7, every resume in a match corrupt) */
+        if (k->k == TY_ENUM && C->cu && C->treedefs.count) cl_index_enum (k);
+        else if (k->k == TY_ENUM) cl_set_enumd (cl_cat ("enum ", nm), k);
         else { cl_put_new (&C->rec, cl_cat3 (cl_rec_kind (k), " ", nm), k); cl_anon_fields (k, nm); }
       }
     } else if (i->f->anon && last && !last->tag && last->k != TY_ENUM) {
