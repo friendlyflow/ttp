@@ -116,7 +116,7 @@ read_uleb128	-	clang refuses	in file libgcc_unwind-dw2, see it
 restore_initial_cwd	259990701802	false alarm	an asm function's value is a long in ff, so C converts the other arm of its ?: or % to long; same value (__fchdir in a ?:)
 round_and_return_stdlib_strtof128_l	ffbade4c2a52	false alarm	__builtin_types_compatible_p (__typeof (x), _Float128) of a float128 is 1 in csema, as in gcc; clang reads it 0 (math-barriers: then the =t branch): the branches differ only there
 round_and_return_wcsmbs_wcstof128_l	ffbade4c2a52	false alarm	__builtin_types_compatible_p (__typeof (x), _Float128) of a float128 is 1 in csema, as in gcc; clang reads it 0 (math-barriers: then the =t branch): the branches differ only there
-sincosf_poly	-	ff2c cannot write	v2df_t vector arithmetic (sincosf_poly's x2 * p->s1c2 ...): ff2c does not write it; ttpc stops on it too (cannot compile: p), not yet
+sincosf_poly	-	ff2c cannot write	v2df_t vector arithmetic (sincosf_poly's x2 * p->s1c2 ...): ff2c does not write it (ttpc compiles it: sinf and cosf on x86_64 by hand, 2026-12-03)
 __sincosf_table	c9aa6b45fcd7	false alarm	a v2df_t vector's two items in a : group: ff2c writes them as (a, b), C's comma; the tree has the two items
 __sinpif128	61a54d3f6be6	false alarm	__builtin_types_compatible_p (__typeof (x), _Float128) of a float128 is 1 in csema, as in gcc; clang reads it 0 (math-barriers: then the =t branch): the branches differ only there
 size_of_encoded_value	-	clang refuses	in file libgcc_unwind-dw2, see it
