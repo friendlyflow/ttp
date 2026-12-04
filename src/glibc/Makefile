@@ -2481,6 +2481,8 @@ tests-crosscheck: | $(TESTST)
 #   withalias a with that names an alias (pthread_create's
 #           __pthread_mutex_trylock): its target placed, mtx_trylock's weak
 #           call reaches it (fault 51)
+#   svmlentry asm that reads a data label of another asm function whose
+#           words begin in a layer (libmvec's tanhf, fault 50; x86_64's)
 #   tlsalign a thread local of a struct whose field is aligned to 512, in
 #           main and in a thread (fault 46: the TLS image aligned to its
 #           largest thread local, PT_TLS's p_align and the thread pointer's
@@ -2499,15 +2501,15 @@ tests-crosscheck: | $(TESTST)
 #           glibc's __sprintf_chk, __builtin_object_size where csema sees the
 #           object (libio's tst-sprintf-chk-ub)
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check tlsalign-check withalias-check
-ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield tlsalign withalias
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check tlsalign-check withalias-check svmlentry-check
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield tlsalign withalias svmlentry
 ALLPROG_regnames := regnames
 ALLPROG_cancelsig := cancelsig
 ALLPROG_asmmulti := asmmulti
 ALLPROG_asmnamed := asmnamed
 ALLPROG_arrfield := arrfield
 ALLPROG_tlsalign := tlsalign
-ALLPROG_withalias := withalias
+ALLPROG_withalias := withalias svmlentry
 # (gcc's runs the cleanup local in the forced unwind with -fexceptions, as glibc's libio is built)
 ALLPROGCFLAGS_cancelsig := -fexceptions
 ALLPROG_ifuncglob := ifuncglob
