@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
-#include <stddef.h>
+
 typedef struct { char name[12]; uint32_t value; } name_value_map;
 static const name_value_map mode_map[] = { { "fast", 1 }, { "normal", 2 }, { "", 0 } };
 typedef struct {
@@ -24,11 +24,11 @@ typedef struct {
 typedef struct { uint32_t dict_size; uint32_t lc, lp, pb; int mode; } opts;
 static const option_map optmap12[] = {
   { .name = "preset", .type = 3 },
-  { .name = "dict", .flags = 2, .offset = offsetof (opts, dict_size), .u.range.min = 4096, .u.range.max = (UINT32_C(1) << 30) + (UINT32_C(1) << 29) },
-  { .name = "lc", .offset = offsetof (opts, lc), .u.range.min = 0, .u.range.max = 4 },
-  { .name = "lp", .offset = offsetof (opts, lp), .u.range.min = 0, .u.range.max = 4 },
-  { .name = "pb", .offset = offsetof (opts, pb), .u.range.min = 0, .u.range.max = 4 },
-  { .name = "mode", .type = 1, .flags = 1, .offset = offsetof (opts, mode), .u.map = mode_map },
+  { .name = "dict", .flags = 2, .offset = __builtin_offsetof (opts, dict_size), .u.range.min = 4096, .u.range.max = (UINT32_C(1) << 30) + (UINT32_C(1) << 29) },
+  { .name = "lc", .offset = __builtin_offsetof (opts, lc), .u.range.min = 0, .u.range.max = 4 },
+  { .name = "lp", .offset = __builtin_offsetof (opts, lp), .u.range.min = 0, .u.range.max = 4 },
+  { .name = "pb", .offset = __builtin_offsetof (opts, pb), .u.range.min = 0, .u.range.max = 4 },
+  { .name = "mode", .type = 1, .flags = 1, .offset = __builtin_offsetof (opts, mode), .u.map = mode_map },
 };
 static int find (const char *s, size_t name_len, const option_map *const optmap, const size_t optmap_size)
 {
