@@ -21,6 +21,120 @@ static char *cl_argreg (long j)
   return 0;
 }
 static long cl_nargreg (void) { if (C->target == 1) return 6; if (C->target == 2) return 8; return 4; }
+/* the callee-saved registers of the target, in order (x86_64 rbx rbp r12..r15; aarch64 x19..x29; riscv64 s0..s11;
+   arm r4..r11): an asm function's code that names one (any width; x86_64's cpuid writes ebx) keeps it, saved first
+   and restored last, as the ABI wants of a function (its caller's locals may be in them: ttpc -O's registers) */
+static char *cl_keep_name (long i)
+{
+  static char *x86[] = { "rbx", "rbp", "r12", "r13", "r14", "r15" };
+  if (C->target == 1) return x86[i];
+  if (C->target == 2) return cl_cat ("x", cl_num (19 + i));
+  if (C->target == 0) return cl_cat ("s", cl_num (i));
+  return cl_cat ("r", cl_num (4 + i));
+}
+static long cl_keep_reg (char *s)
+{
+  static char *x86[] = { "rbx", "ebx", "bx", "bl", "bh", "cpuid", "rbp", "ebp", "bp", "bpl", 0 };
+  static char *rv[] = { "fp", "x8", "x9", "x18", "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", 0 };
+  static long rvn[] = { 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+  static char *arm[] = { "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "sb", "sl", "fp", 0 };
+  static long armn[] = { 0, 1, 2, 3, 4, 5, 6, 7, 5, 6, 7 };
+  long i = 0, v = 0;
+  if (C->target == 1) {
+    while (x86[i]) { if (cl_eq (s, x86[i])) return i < 6 ? 0 : 1; i++; }
+    if (s[0] == 'r' && s[1] == '1' && s[2] >= '2' && s[2] <= '5' && (!s[3] || ((s[3] == 'd' || s[3] == 'w' || s[3] == 'b') && !s[4]))) return 2 + (s[2] - '2');
+    return 0 - 1;
+  }
+  if (C->target == 0) { while (rv[i]) { if (cl_eq (s, rv[i])) return rvn[i]; i++; } }
+  if (C->target == 3) { while (arm[i]) { if (cl_eq (s, arm[i])) return armn[i]; i++; } }
+  if (C->target == 2 && cl_eq (s, "fp")) return 10;
+  /* x19 w19 (aarch64), s0 (riscv64), r4 (arm): a letter, then the number */
+  if (!s[0] || !cl_digit (s[1])) return 0 - 1;
+  i = 1;
+  while (cl_digit (s[i])) { v = v * 10 + (s[i] - '0'); i++; }
+  if (s[i] || (s[1] == '0' && s[2])) return 0 - 1;
+  if (C->target == 2 && (s[0] == 'x' || s[0] == 'w') && v >= 19 && v <= 29) return v - 19;
+  if (C->target == 0 && s[0] == 's' && v <= 11) return v;
+  if (C->target == 3 && s[0] == 'r' && v >= 4 && v <= 11) return v - 4;
+  return 0 - 1;
+}
+static void cl_keep_scan (struct node *n, int *use)
+{
+  long i = 0, r = cl_keep_reg (cl_copy (n->text, n->len));
+  if (r >= 0) use[r] = 1;
+  while (i < n->count) { cl_keep_scan (n->kids[i], use); i++; }
+}
+static char *cl_hex (long v)
+{
+  static char *dg = "0123456789abcdef";
+  struct cs_buf b;
+  long sh = 28;
+  int any = 0;
+  cs_b_init (&b);
+  cs_b_str (&b, "0x");
+  while (sh >= 0) { long q = (v >> sh) & 15; if (q || any || !sh) { cs_b_byte (&b, dg[q]); any = 1; } sh -= 4; }
+  return cl_copy (b.p, b.n);
+}
+/* an asm function's code (its body before ret): the callee-saved registers it names saved before it, restored after */
+static void cl_asm_keep (struct cl_list *code)
+{
+  int use[12];
+  char *nm[12];
+  long i = 0, n = 0, mask = 0;
+  struct cl_list *pre = cl_l ();
+  while (i < 12) { use[i] = 0; i++; }
+  i = 0;
+  while (i < code->n) { cl_keep_scan (code->v[i], use); i++; }
+  i = 0;
+  while (i < 12) { if (use[i]) { nm[n] = cl_keep_name (i); n++; if (C->target == 3) mask = mask | (1L << (4 + i)); } i++; }
+  if (!n) return;
+  if (C->target == 3) {
+    struct node *m = cl_n ("push");
+    nd_add (m, cl_n (cl_hex (mask)));
+    cl_push (pre, m);
+    m = cl_n ("pop");
+    nd_add (m, cl_n (cl_hex (mask)));
+    cl_unshift (code, pre);
+    cl_push (code, m);
+    return;
+  }
+  if (C->target == 0) {
+    long room = (8 * n + 15) / 16 * 16;
+    struct node *m = cl_n ("addi");
+    nd_add (m, cl_n (cl_num (0 - room)));
+    nd_add (m, cl_n ("sp"));
+    nd_add (m, cl_n ("sp"));
+    cl_push (pre, m);
+    i = 0;
+    while (i < n) { m = cl_n ("sd"); nd_add (m, cl_n (cl_num (8 * i))); nd_add (m, cl_n (nm[i])); nd_add (m, cl_n ("sp")); cl_push (pre, m); i++; }
+    cl_unshift (code, pre);
+    i = 0;
+    while (i < n) { m = cl_n ("ld"); nd_add (m, cl_n (cl_num (8 * i))); nd_add (m, cl_n ("sp")); nd_add (m, cl_n (nm[i])); cl_push (code, m); i++; }
+    m = cl_n ("addi");
+    nd_add (m, cl_n (cl_num (room)));
+    nd_add (m, cl_n ("sp"));
+    nd_add (m, cl_n ("sp"));
+    cl_push (code, m);
+    return;
+  }
+  i = 0;
+  while (i < n) {
+    struct node *m;
+    if (C->target == 1) { m = cl_n ("pushq"); nd_add (m, cl_n (nm[i])); }
+    else { m = cl_n ("str.pre"); nd_add (m, cl_n ("-16")); nd_add (m, cl_n ("sp")); nd_add (m, cl_n (nm[i])); }
+    cl_push (pre, m);
+    i++;
+  }
+  cl_unshift (code, pre);
+  i = n - 1;
+  while (i >= 0) {
+    struct node *m;
+    if (C->target == 1) { m = cl_n ("popq"); nd_add (m, cl_n (nm[i])); }
+    else { m = cl_n ("ldr.post"); nd_add (m, cl_n ("16")); nd_add (m, cl_n ("sp")); nd_add (m, cl_n (nm[i])); }
+    cl_push (code, m);
+    i--;
+  }
+}
 static long long cl_sysreg (char *rname0, int *ok)
 {
   static char *nm[] = { "fpcr", "fpsr", "tpidr_el0", "tpidrro_el0", "ctr_el0", "tpidr2_el0", "dczid_el0", "midr_el1", "cntvct_el0", "cntfrq_el0", "id_aa64pfr0_el1", "id_aa64pfr1_el1", "id_aa64zfr0_el1", "id_aa64isar0_el1", "id_aa64isar1_el1", "id_aa64mmfr1_el1", 0 };
@@ -546,6 +660,7 @@ static void cl_x87 (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
       cl_set (&C->asmfn, name);
       cl_push (d, cl_n ("asm"));
       cl_push (d, cl_n1 ("comment", cl_n (cl_cat3 ("glibc's asm statement \"", tmpl, "\" of the x87"))));
+      cl_asm_keep (code);
       cl_append (d, code);
       cl_push (d, cl_n ("ret"));
       cl_out (cl_nl (cl_cat (name, ":"), d));
@@ -1283,6 +1398,7 @@ static void cl_asm_other (struct cs_st *n, struct cl_list *o)
       cl_set (&C->asmfn, name);
       cl_push (d, cl_n ("asm"));
       cl_push (d, cl_n1 ("comment", cl_n (cl_cat3 ("glibc's asm statement \"", tmpl, "\""))));
+      cl_asm_keep (code);
       cl_append (d, code);
       cl_push (d, cl_n ("ret"));
       cl_out (cl_nl (cl_cat (name, ":"), d));

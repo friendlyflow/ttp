@@ -50,14 +50,14 @@ TTPC1_FF := ttpc1.ff
 TTPC2_SRC := ttpc2.defs.ff ttpc2.ff
 TTPC3_SRC := ttpc3.defs.ff ttpc3.ff
 PROGS := exit42 hello wide
-CPROGS := cexit cfib cloop chello cexpr cstruct cnow cct cct2 cunroll ctasm ctmix celse casm casm2 casmfail cstring cscope cint cint64 ci128 cf16 cfixed cflow ctypes cself cunion cbits cinit ccalls cvarargs ctls clib cifunc cifuncaddr cifunclib ccomplit casmfn cincdec cparen cdot cgroups ccast caddrc cweak cifvalue cvapack cfloat cfloats cfloats32 cgnu cpath ccond clabels calloca caddrlit canon casmentry cloopsp cvamem cnullary clayers clayerslib clazy ctlstp cpair cpaircall cpairmul cchar cfnaddr cvlasize carraylit clicense calign cldlit cgroupdot casmalign ccomplex cbodylayers cgeneric csection creach cldneg ctextitem cemptyitem cctor cnarrowret cdatasep cenumtype ctlitstmt calignattr ccleanup ccleanupeh chexinf cvaptr cmanyargs cdeclcolon ccomplexq cdebug cline cldalign cglobroom cwidestmt clocalign32 cenumbits cempty cvlaglob cctemit canonlit cunionld carrayop clocaltype clibscope cprogroups cjitdata cenum ctsize cflexinit cenumtext cselfinit cpacked cgsizeof cenumchar cselfcl caggitem cstartparam casmaddr ctlslate cvalgroup cvecops casmlayers clocalpath ctextdef casmalignpage cfltinc cweakref clocalpathlib cvalpath caddrname casmdata ccasescope cldend ccharitem cdecay clocaltext cvalrec cmanytexts cbraces cctlong ccomplexlit cvoidcast cgtextoff cfcmpsig ccharsole cstructlazy cparamscope clocaltype2 ccmpdcvt cctldlit casmlib csetjmp cjitpair cvapackstk cvapackstkd cdeclzero cpwlocal cenumlit cvapackarm cfltcond caggcopy carrindex cabiscope clabellocal cweakobj ctextname clocalabel cgfold
+CPROGS := cexit cfib cloop chello cexpr cstruct cnow cct cct2 cunroll ctasm ctmix celse casm casm2 casmfail cstring cscope cint cint64 ci128 cf16 cfixed cflow ctypes cself cunion cbits cinit ccalls cvarargs ctls clib cifunc cifuncaddr cifunclib ccomplit casmfn cincdec cparen cdot cgroups ccast caddrc cweak cifvalue cvapack cfloat cfloats cfloats32 cgnu cpath ccond clabels calloca caddrlit canon casmentry cloopsp cvamem cnullary clayers clayerslib clazy ctlstp cpair cpaircall cpairmul cchar cfnaddr cvlasize carraylit clicense calign cldlit cgroupdot casmalign ccomplex cbodylayers cgeneric csection creach cldneg ctextitem cemptyitem cctor cnarrowret cdatasep cenumtype ctlitstmt calignattr ccleanup ccleanupeh chexinf cvaptr cmanyargs cdeclcolon ccomplexq cdebug cline cldalign cglobroom cwidestmt clocalign32 cenumbits cempty cvlaglob cctemit canonlit cunionld carrayop clocaltype clibscope cprogroups cjitdata cenum ctsize cflexinit cenumtext cselfinit cpacked cgsizeof cenumchar cselfcl caggitem cstartparam casmaddr ctlslate cvalgroup cvecops casmlayers clocalpath ctextdef casmalignpage cfltinc cweakref clocalpathlib cvalpath caddrname casmdata ccasescope cldend ccharitem cdecay clocaltext cvalrec cmanytexts cbraces cctlong ccomplexlit cvoidcast cgtextoff cfcmpsig ccharsole cstructlazy cparamscope clocaltype2 ccmpdcvt cctldlit casmlib csetjmp cjitpair cvapackstk cvapackstkd cdeclzero cpwlocal cenumlit cvapackarm cfltcond caggcopy carrindex cabiscope czerosize caliasoff ctyshare calignlit ctlsalign ccondtext cemptytext clabellocal cweakobj ctextname clocalabel cgfold casmsave cindex cloopsp2 cptrdiff
 SHARED := shared.ff
 # the forms GNU as picks for x86_64, for its asm alone (gen/mkgnuff.pl)
 X86GNU := x86_64gnu.ff
 WHOLE := $(TTPC1_FF) $(PROGS:%=progs/riscv64/%.ff)
 TREES := $(WHOLE) $(SHARED) ttpc.defs.ff $(TTPC_FF) $(TTPC2_SRC) $(TTPC3_SRC) $(filter-out $(WHOLE) progs/clazylib/never.ff,$(wildcard progs/*/*.ff)) $(wildcard tools/*.ff) $(wildcard isa/*.ff) $(CPROGS:%=progs/%.ff) progs/cnowfail.ff progs/creserved.ff progs/cmisplaced.ff progs/cgfoldfail.ff \
 	progs/cws.ff progs/cinclude.ff progs/cwsnofile.ff progs/cwsplace.ff progs/cincludelate.ff \
-	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff
+	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff progs/caliasoffdefs.ff progs/caliasofffail1.ff progs/caliasofffail2.ff progs/casmsavedefs.ff
 P := $(BUILD)/progs
 
 # The trees as the frozen ttpcs read them (stage0 and the seeds of the
@@ -302,9 +302,9 @@ ctest: $(CPROGS:%=$(P)/%.celf)
 # type as a value with no items after it (on every target), cselfclfail, a union global from a compound literal of its type, clitplacefail, a literal's struct place of a number (on every target), csfnamefail, a runtime function ttpc calls (__addtf3) that nothing defines, named (on every target),
 # caddrnamefail1-4, name / & address of a name defined nowhere (a local's item, after =, after a cast) and a goto to a
 # label the function lacks: unknown name, ccxopfail, a complex operand of + (on every target). cgitemcall1-2, a global's item calling
-# a function of the program, defined before it and after it (on every target). cvapackfixfail and cvapackfixfail2, a va_arg_pack call whose arguments before it are not the function's own (on every target; on arm one of other parity). caggcopyfail1 .. caggcopyfail3, a local struct given a struct of another type: as its one item (a call, a variable) and as the item of an int field (on every target). (cvecx64, x86_64's vector
+# a function of the program, defined before it and after it (on every target). cvapackfixfail and cvapackfixfail2, a va_arg_pack call whose arguments before it are not the function's own (on every target; on arm one of other parity). caggcopyfail1 .. caggcopyfail3, a local struct given a struct of another type: as its one item (a call, a variable) and as the item of an int field (on every target). caliasofffail1 and caliasofffail2, alias / target / n of a target that is no array and n 8, and of an array of i64 and n 4 (on every target). cmanytypes, 70000 struct types and their globals (gen/mkmanytypes.pl), compiles and exits 42. (cvecx64, x86_64's vector
 # test, no longer stops riscv64's ttpc: vectors are every target's, vecops.pl, cvecops.)
-ctime: $(P)/cnow.celf $(P)/cct.celf $(P)/ctasm.celf $(P)/ctmix.celf
+ctime: $(P)/cnow.celf $(P)/cct.celf $(P)/ctasm.celf $(P)/ctmix.celf $(P)/cmanytypes.ff
 	grep -qx compiling $(P)/cnow.lst
 	grep -qx "asm at compile time" $(P)/ctasm.lst
 	grep -qx "asm and C at compile time" $(P)/ctmix.lst
@@ -361,7 +361,19 @@ ctime: $(P)/cnow.celf $(P)/cct.celf $(P)/ctasm.celf $(P)/ctmix.celf
 	for t in riscv64 $(TARGETS); do for i in 1 2 3; do \
 	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/caggcopyfail$$i.ff $(P)/caggcopyfail$$i.$$t.celf 2> $(P)/caggcopyfail$$i.$$t.err || exit 1; \
 	    grep -q "a struct of another type is no copy, nor an item of a scalar type: d: pb, the value pa$$" $(P)/caggcopyfail$$i.$$t.err || exit 1; done; done
+	for t in riscv64 $(TARGETS); do for i in 1 2; do \
+	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/caliasofffail$$i.ff $(P)/caliasofffail$$i.$$t.celf 2> $(P)/caliasofffail$$i.$$t.err || exit 1; \
+	    grep -q "alias / target / n needs target an array and n a multiple of its element's size, or n 0: bad$$i$$" $(P)/caliasofffail$$i.$$t.err || exit 1; done; done
+	timeout 600 $(QEMU) $(BOOT)/stage2 $(J) $(SHARED) $(P)/cmanytypes.ff $(P)/cmanytypes.celf > $(P)/cmanytypes.lst
+	$(QEMU) $(P)/cmanytypes.celf; test $$? -eq 42
 	@echo "ctime: compile time runs and stays out of the program"
+
+# fault 44's tree (gen/mkmanytypes.pl): 70000 struct types and a global of
+# each, some 210000 labels and 70000 owners of find_label's index; ctime
+# compiles it (an old ttpc ran on without end) and runs it (exit 42)
+$(P)/cmanytypes.ff: gen/mkmanytypes.pl | $(P)
+	perl gen/mkmanytypes.pl 70000 > $(P)/cmanytypes.ff.txt
+	perl gen/fftext.pl ff $(P)/cmanytypes.ff.txt > $@
 
 # Build files. progs/cws.ff is one, run as ttpc progs/cws.ff with nothing
 # else on the command line, here from the build folder (its paths are from
@@ -429,7 +441,7 @@ cws: $(P)/chello.celf $(P)/x86_64/chello.celf $(P)/cexit.celf $(P)/cfib.celf
 # its .expect says (progs/<name>.<target>.expect where the target differs),
 # compile time still running on riscv64.
 TARGETS := x86_64 aarch64 arm
-CPORTABLE := cfixed cexit cfib cloop chello cexpr cstruct cnow cct cct2 cunroll celse casm casm2 cstring cscope cint cint64 cflow ctypes cself cunion cbits cinit ccalls cvarargs ctls clib cifunc cifuncaddr cifunclib ccomplit cincdec cparen cdot cgroups ccast caddrc cweak cifvalue cvapack cfloat cfloats cfloats32 cgnu cpath ccond clabels calloca caddrlit canon cloopsp cvamem cnullary clayers clayerslib clazy cpair cpaircall cpairmul cchar cfnaddr cvlasize carraylit calign cldlit cgroupdot casmalign ccomplex cbodylayers cgeneric csection cglobcast creach cldneg ctextitem cemptyitem cctor cnarrowret cenumtype ctlitstmt calignattr ccleanup ccleanupeh chexinf cvaptr cmanyargs cdeclcolon ccomplexq cdebug cline cldalign cglobroom cwidestmt clocalign32 cenumbits cempty cvlaglob cctemit canonlit cunionld carrayop clocaltype clibscope cprogroups cjitdata cenum ctsize cflexinit cenumtext cselfinit cpacked cgsizeof cenumchar cselfcl caggitem cstartparam casmaddr ctlslate cvalgroup cvecops casmlayers clocalpath ctextdef casmalignpage cfltinc cweakref clocalpathlib cvalpath caddrname casmdata ccasescope cldend ccharitem cdecay clocaltext cvalrec cmanytexts cbraces ccomplexlit cvoidcast cgtextoff cfcmpsig ccharsole cstructlazy cparamscope clocaltype2 ccmpdcvt cctldlit casmlib csetjmp cjitpair cvapackstk cvapackstkd cdeclzero cpwlocal cenumlit cvapackarm cfltcond caggcopy carrindex cabiscope clabellocal cweakobj ctextname clocalabel cgfold
+CPORTABLE := cfixed cexit cfib cloop chello cexpr cstruct cnow cct cct2 cunroll celse casm casm2 cstring cscope cint cint64 cflow ctypes cself cunion cbits cinit ccalls cvarargs ctls clib cifunc cifuncaddr cifunclib ccomplit cincdec cparen cdot cgroups ccast caddrc cweak cifvalue cvapack cfloat cfloats cfloats32 cgnu cpath ccond clabels calloca caddrlit canon cloopsp cvamem cnullary clayers clayerslib clazy cpair cpaircall cpairmul cchar cfnaddr cvlasize carraylit calign cldlit cgroupdot casmalign ccomplex cbodylayers cgeneric csection cglobcast creach cldneg ctextitem cemptyitem cctor cnarrowret cenumtype ctlitstmt calignattr ccleanup ccleanupeh chexinf cvaptr cmanyargs cdeclcolon ccomplexq cdebug cline cldalign cglobroom cwidestmt clocalign32 cenumbits cempty cvlaglob cctemit canonlit cunionld carrayop clocaltype clibscope cprogroups cjitdata cenum ctsize cflexinit cenumtext cselfinit cpacked cgsizeof cenumchar cselfcl caggitem cstartparam casmaddr ctlslate cvalgroup cvecops casmlayers clocalpath ctextdef casmalignpage cfltinc cweakref clocalpathlib cvalpath caddrname casmdata ccasescope cldend ccharitem cdecay clocaltext cvalrec cmanytexts cbraces ccomplexlit cvoidcast cgtextoff cfcmpsig ccharsole cstructlazy cparamscope clocaltype2 ccmpdcvt cctldlit casmlib csetjmp cjitpair cvapackstk cvapackstkd cdeclzero cpwlocal cenumlit cvapackarm cfltcond caggcopy carrindex cabiscope czerosize caliasoff ctyshare calignlit ctlsalign ccondtext cemptytext clabellocal cweakobj ctextname clocalabel cgfold casmsave cindex cloopsp2 cptrdiff
 # cgnu has bitfields of u64, which arm does not have yet (a pair as the unit).
 CSKIP_arm := cgnu
 # x86_64's long double is the x87's (gen/patches/x87.pl): the tests of
@@ -565,6 +577,41 @@ TTPCFLAGS ?=
 check-O:
 	$(MAKE) --no-print-directory P=$(BUILD)/progs-O TTPCFLAGS=-O ctest $(TARGETS:%=ctest-%)
 .PHONY: check-O
+
+# -O's check of L (gen/patches/optlcheck.pl): optimm.pl's primitives of a
+# constant leave L other than it was, so nothing may read L after them
+# before it sets L. LCK/ttpc is ttpc.ff with the check (a copy, patched):
+# every C program of check-O built by it with -O, on riscv64 and each
+# target, must give stage2 -O's bytes, and none may stop with its message;
+# progs/cOlcheck.ff, which reads t0 (L) after x + 5, must stop it.
+# The copy checks X too (gen/patches/optxcheck.pl): optidx.pl's lea and
+# load of an element leave X other than it was (k, the element's size), so
+# nothing may read X after them before it sets X; progs/cOxcheck.ff, which
+# reads r11 (X) after a[i] on x86_64, must stop it.
+LCK := $(BUILD)/lcheck
+$(LCK)/ttpc: $(TTPC_FF) ttpc.defs.ff $(SHARED) gen/patches/optlcheck.pl gen/patches/optxcheck.pl gen/patchlib.pl $(BOOT)/stage2
+	@mkdir -p $(LCK)
+	perl gen/fftext.pl txt $(TTPC_FF) > $(LCK)/ttpc.ff.txt
+	PATCHLIB=$(CURDIR)/gen/patchlib.pl perl gen/patches/optlcheck.pl $(LCK)/ttpc.ff.txt
+	PATCHLIB=$(CURDIR)/gen/patchlib.pl perl gen/patches/optxcheck.pl $(LCK)/ttpc.ff.txt
+	perl gen/fftext.pl ff $(LCK)/ttpc.ff.txt > $(LCK)/ttpc.ff
+	$(QEMU) $(BOOT)/stage2 $(J) --target riscv64 $(SHARED) ttpc.defs.ff $(LCK)/ttpc.ff $@ > $@.lst
+	chmod +x $@
+check-Ol: $(LCK)/ttpc
+	@d=$(LCK); one() { \
+	    s1=0; $(QEMU) $(BOOT)/stage2 --target $$1 -O $(SHARED) progs/$$2.ff $$d/o.ttpc > /dev/null 2>&1 || s1=$$?; \
+	    s2=0; $(QEMU) $$d/ttpc --target $$1 -O $(SHARED) progs/$$2.ff $$d/o.lck > /dev/null 2> $$d/o.err || s2=$$?; \
+	    if grep -q "O check" $$d/o.err; then cat $$d/o.err; echo "check-Ol: $$2 on $$1: L read after a fused constant"; exit 1; fi; \
+	    test $$s1 -eq $$s2 || { echo "check-Ol: $$2 on $$1: exit $$s2, stage2's $$s1"; exit 1; }; \
+	    test $$s1 -ne 0 || cmp -s $$d/o.ttpc $$d/o.lck || { echo "check-Ol: $$2 on $$1: not stage2 -O's bytes"; exit 1; }; }; \
+	$(QEMU) $$d/ttpc --target riscv64 -O $(SHARED) progs/cOlcheck.ff $$d/o.lck > /dev/null 2> $$d/o.err && { echo "check-Ol: progs/cOlcheck.ff did not stop the check"; exit 1; }; \
+	grep -q "O check: .* in: _start" $$d/o.err || { cat $$d/o.err; echo "check-Ol: progs/cOlcheck.ff: not the check's message"; exit 1; }; \
+	$(QEMU) $$d/ttpc --target x86_64 -O $(SHARED) progs/cOxcheck.ff $$d/o.lck > /dev/null 2> $$d/o.err && { echo "check-Ol: progs/cOxcheck.ff did not stop the check"; exit 1; }; \
+	grep -q "O check: X read .* in: _start" $$d/o.err || { cat $$d/o.err; echo "check-Ol: progs/cOxcheck.ff: not the check's message"; exit 1; }; \
+	for p in $(CPROGS); do one riscv64 $$p || exit 1; done; \
+	$(foreach t,$(TARGETS),for p in $(filter-out $(CSKIP_$(t)),$(CPORTABLE)) $(CONLY_$(t)); do one $(t) $$p || exit 1; done;) \
+	echo "check-Ol: every C program of check-O on riscv64 $(TARGETS): with -O no L read after a fused constant, no X after an element's lea or load, the bytes as stage2's"
+.PHONY: check-Ol
 
 targets: $(TARGETS:%=check-%) $(TARGETS:%=ctest-%) x86gnu
 	! $(QEMU) $(BOOT)/stage2 $(J) --target mips $(SHARED) progs/cexit.ff $(P)/mips.celf 2> $(P)/mips.err
@@ -1431,7 +1478,7 @@ endif
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test roundtrip decls check rvv simd run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
+.PHONY: all test roundtrip decls check check-Ol rvv simd run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
 
 # compiler-check's tools-check-<t> through ports-check's cache of results
 include pccache.mk
