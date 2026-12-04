@@ -639,6 +639,28 @@ static void cl_asm_absdefs (char *s)
       while (s[q] == ' ' || s[q] == '\t') q++;
       if (s[q] == '=') { q++; nm = w; v = cl_asm_word (s, &q); p = q; }
     }
+    /* (.set N, T + K of a .globl N, T a name: a data alias at an offset, vtables.c's _IO_wfile_jumps of
+       __io_vtables + 840 (declare_object_symbol_alias): N: / alias / T / K; libio's tst-vtables-interposed) */
+    if (nm && v && v[0] && !cl_digit (v[0]) && cl_val (&globl, nm)) {
+      long q = p;
+      char *k;
+      while (s[q] == ' ' || s[q] == '\t') q++;
+      if (s[q] == '+') {
+        q++;
+        k = cl_asm_word (s, &q);
+        while (s[q] == ' ' || s[q] == '\t') q++;
+        if (k[0] && cl_digit (k[0]) && q == e) {
+          long d = 0, okk = 1;
+          while (k[d]) { if (!cl_digit (k[d])) okk = 0; d++; }
+          if (okk) {
+            struct cl_list *x = cl_l ();
+            cl_push (x, cl_n (k));
+            cl_put (&C->asmoff, nm, cl_nl (v, x));
+            cl_put (&C->asmoff, cl_cat (nm, " unit"), (void *) C->cu);
+          }
+        }
+      }
+    }
     if (nm && v && v[0] && cl_digit (v[0]) && cl_val (&globl, nm)) {
       long q = 0, ok = 1;
       while (v[q]) { if (!cl_digit (v[q])) ok = 0; q++; }

@@ -203,6 +203,18 @@ static void cl_reach (void)
       cl_out (v);
       continue;
     }
+    /* a data alias at an offset of a unit's top-level asm (cl_asm_absdefs): alias / T / K, T wanted */
+    if (cl_get (&C->asmoff, name)) {
+      struct cl_list *x = cl_l ();
+      struct node *t = cl_get (&C->asmoff, name);
+      cl_enter ((struct cl_unit *) cl_get (&C->asmoff, cl_cat (name, " unit")));
+      cl_w (x, "alias");
+      cl_w (x, cl_ffname (cl_own (cl_txt (t))));
+      cl_push (x, cl_n (cl_txt (t->kids[0])));
+      cl_out (cl_nl (cl_cat (cl_ffname (name), ":"), x));
+      cl_want (cl_own (cl_txt (t)));
+      continue;
+    }
     /* an absolute symbol of a unit's top-level asm (cl_asm_absdefs): a char of its value there */
     if (cl_get (&C->absdef, name)) {
       struct cl_list *x = cl_l ();
