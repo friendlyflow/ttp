@@ -649,7 +649,8 @@ elf:
       0x1000
   comment
     __tls_start and __tls_end are the linker's bounds of the TLS image, the thread locals of a C program, which the C layer lays out between them (and so places them as labels); a program with none has them at elf_base, the image empty.
-    tls_size is the image's size; tprel a thread local's offset from tpidr_el0: its offset in the image + 64 (TLS variant I: tp points at the thread's TCB, 16 bytes, the image after it at the image's alignment, 64).
+    tls_size is the image's size; tprel a thread local's offset from tpidr_el0: its offset in the image + tls_align (TLS variant I: tp points at the thread's TCB, 16 bytes, the image after it at the image's alignment).
+    __tls_al0 and __tls_al1 (the C layer's, before the image) are A - 64 bytes apart, A the image's alignment: 64, or a thread local's larger one; tls_align is A, PT_TLS's p_align.
   __tls_start:
     addi
       0x10000
@@ -665,11 +666,38 @@ elf:
       __tls_start
       __tls_end
       a0
+  __tls_al0:
+    addi
+      0x10000
+      zero
+      a0
+  __tls_al1:
+    addi
+      0x10000
+      zero
+      a0
+  tls_align:
+    sub
+      __tls_al0
+      __tls_al1
+      a0
+    addi
+      64
+      a0
+      a0
   tprel:
     sym
     sub
       __tls_start
       sym
+      a0
+    sub
+      __tls_al0
+      __tls_al1
+      a1
+    add
+      a1
+      a0
       a0
     addi
       64
@@ -755,7 +783,7 @@ elf:
     dword
       tls_size
     dword
-      64
+      tls_align
   comment
     frame: lays out a program whose page does not (no origin, no elf_header): its children go where program stands.
     _end is the linker's end of the bss (ld's default script), mem_end: glibc's minimal malloc (ld.so's, dl-minimal-malloc.c) starts there.
@@ -837,7 +865,8 @@ c:
       zero
       a0
   comment
-    cc_addtls: V += the address of the thread's TLS image: tpidr_el0 (mrs 56962) + 64, its TCB's 16 bytes rounded up to the image's alignment (TLS variant I, as glibc's static TLS lays it out).
+    cc_addtls: V += the address of the thread's TLS image: tpidr_el0 (mrs 56962) + 64, its TCB's 16 bytes rounded up to 64 (TLS variant I, as glibc's static TLS lays it out).
+    The C layer (tlsaddr) adds the rest of the image's alignment to the offset, tls_align - 64.
     cc_settls: the thread's TLS image is V (a C _start of the program's own). x16 is their scratch.
     cc_irel: the type of an IRELATIVE relocation, R_AARCH64_IRELATIVE.
   cc_addtls:
