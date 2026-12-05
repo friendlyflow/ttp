@@ -1250,9 +1250,14 @@ DCKNOWN ?= dcknown-$(GTARGET).txt
 # name; each a definition's name of glibc.ff.txt, what reaches it is left out
 # (none now: x86_64's sincosf_poly and sinf_poly, v2df_t's arithmetic, since
 # ../compiler/gen/patches/vecops.pl)
-DCSKIP_x86_64 :=
+# (x86_64: _ZGVbN4v_tanhf_sse4, whose asm names _ZGVdN8v_tanhf_avx2's data label
+# __svml_stanh_data_internal_avx2: ttpc's "unknown name", fault 50)
+DCSKIP_x86_64 := _ZGVbN4v_tanhf_sse4
 DCSKIP := $(DCSKIP_$(GTARGET))
-$(DCDIR)/all.i: datacheck.pl $(if $(wildcard $(DCFF)/glibc/index.ff),,$(FF)/glibc/index.ff) $(OBJ)/libc.a
+# (made again where it is older than the index: glibc in ff made since, its
+# globals another set; the index not a prerequisite, which would make it)
+DCSTALE = $(shell test -e $(DCDIR)/all.i && test $(DCFF)/glibc/index.ff -nt $(DCDIR)/all.i && echo FORCE)
+$(DCDIR)/all.i: datacheck.pl $(if $(wildcard $(DCFF)/glibc/index.ff),,$(FF)/glibc/index.ff) $(OBJ)/libc.a $(DCSTALE)
 	mkdir -p $(DCDIR)
 	perl allobjs.pl $(OBJ) > $(DCDIR)/objs
 	perl datacheck.pl --target $(GTARGET) $(DCSKIP:%=--skip %) --program $(DCFF) $(OBJ) $(DCDIR)/objs > $@

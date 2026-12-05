@@ -20,6 +20,8 @@
 # A host tool of the checks (Perl, JSON::XS or JSON::PP): not in the build.
 use strict;
 use warnings;
+# (the function walk is in, and a __PRETTY_FUNCTION__'s string type, gcc's)
+our ($curfn, $strty);
 my $json_parser = eval { require JSON::XS; JSON::XS->new } || do { require JSON::PP; JSON::PP->new };
 
 my $text = do { local $/; <STDIN> };
@@ -354,6 +356,7 @@ sub walk {
     if ($k eq 'EnumDecl') { line('enum', $n->{name} // '-') if @in; walk($_) for @in; return }
     if ($k eq 'EnumConstantDecl') { line('enumerator', $n->{name}, ty($n)); walk($_) for @in; return }
     if ($k eq 'FunctionDecl') {
+        local $curfn = $n->{name};
         push @tdscope, {};
         line('function', $n->{name}, ty($n), $n->{storageClass} // ());
         walk($_) for @in;
@@ -385,7 +388,7 @@ sub walk {
     elsif ($k eq 'CharacterLiteral') { line('CHR', $n->{value}, ty($n)) }
     elsif ($k eq 'FloatingLiteral') { line('FLT', ty($n)) }
     elsif ($k eq 'FixedPointLiteral') { line('FIX', $n->{value}, ty($n)) }
-    elsif ($k eq 'StringLiteral') { line('STR', ty($n), $vc) }
+    elsif ($k eq 'StringLiteral') { line('STR', $strty // ty($n), $vc) }
     elsif ($k eq 'UnaryOperator') { line('UN', ($n->{isPostfix} ? 'post' : '') . $n->{opcode}, ty($n), $vc) }
     elsif ($k eq 'BinaryOperator') { line('BIN', $n->{opcode}, ty($n), $vc) }
     elsif ($k eq 'CompoundAssignOperator') { line('CASS', $n->{opcode}, ty($n), $vc, qt($n->{computeLHSType}), qt($n->{computeResultType})) }
@@ -403,6 +406,15 @@ sub walk {
     elsif ($k eq 'StmtExpr') { line('STMTX', ty($n), $vc) }
     elsif ($k eq 'OffsetOfExpr') { line('OFFSETOF', ty($n)) }
     elsif ($k eq 'VAArgExpr') { line('VAARG', ty($n), $vc) }
+    # (__PRETTY_FUNCTION__ as gcc's in C, and csema's: the function's name, as __func__, where clang's is its
+    # prototype; its string the same: nptl's tst-stack4, assert's message)
+    elsif ($k eq 'PredefinedExpr' && ($n->{name} // '') eq '__PRETTY_FUNCTION__' && defined $curfn) {
+        (my $t = ty($n)) =~ s/\[\d+\]$/'[' . (length($curfn) + 1) . ']'/e;
+        line('PREDEF', $n->{name}, $t, $vc);
+        local $strty = $t;
+        walk($_) for @in;
+        return;
+    }
     elsif ($k eq 'PredefinedExpr') { line('PREDEF', $n->{name}, ty($n), $vc) }
     elsif ($k eq 'AddrLabelExpr') { line('ADDRLABEL', ty($n)) }
     elsif ($k eq 'AtomicExpr') { line('ATOMIC', $n->{name} // '-', ty($n), $vc) }

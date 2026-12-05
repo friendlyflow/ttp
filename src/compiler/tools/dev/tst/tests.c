@@ -349,8 +349,13 @@ static int cmd_locales (struct str *mk)
 /* ---- run: gcc's build of a test and ttpc's, on each CPU */
 static int implarea;
 static struct str *norm_pat, *norm_rep;
-static struct str *unaddr (struct str *s) { return ssub (s, "\\b0x[0-9a-f]{6,}\\b", "g", "0x..."); }
+/* (and one printed without 0x, %016lx's 16 digits of a 48-bit address: aarch64's tst-sme-* print tpidr2 so) */
+static struct str *unaddr (struct str *s) { return ssub (ssub (s, "\\b0x[0-9a-f]{6,}\\b", "g", "0x..."), "\\b0000[1-9a-f][0-9a-f]{11}\\b", "g", "0x..."); }
 static struct str *unaddr5 (struct str *s) { return ssub (s, "\\b0x[0-9a-f]{5}\\b", "g", "0x..."); }
+/* (and on riscv64 a 5-digit one on both sides: gcc's static program's code and ttpc's both below 0x100000,
+   tst-sigcontext-get_pc's backtrace) */
+static int low5;
+static int has5 (struct str *s) { return mf (s, "\\b0x[0-9a-f]{5}\\b", ""); }
 static struct str *norm (struct str *s) { return ssub (unaddr (s), (char *) norm_pat->p, "g", (char *) norm_rep->p); }
 static struct str *tmpname (struct str *s) { return ssub (s, "(/[^/\\s\"']*?)[A-Za-z0-9]{6}(?=[/\\s\"'):]|\\z)", "g", "$1XXXXXX"); }
 static struct str *sorted_tabs (struct str *s)
@@ -380,7 +385,7 @@ static int same (struct str *a, struct str *b)
     struct str *x = av->v[i], *y = bv->v[i], *xy;
     if (s_eq (x, y) || s_eq (tmpname (x), tmpname (y)) || implhead (x, y)) continue;
     xy = s_dup (x); s_app (xy, y);
-    if (!(mf (xy, "0x\\.\\.\\.", "") && s_eq (unaddr5 (x), unaddr5 (y)))) return 0;
+    if (!((mf (xy, "0x\\.\\.\\.", "") || (low5 && has5 (x) && has5 (y))) && s_eq (unaddr5 (x), unaddr5 (y)))) return 0;
   }
   return 1;
 }
@@ -407,6 +412,7 @@ static int cmd_run (int argc, char **argv)
   while (a < argc && !s_is (s_of (argv[a]), "--")) v_push (slot, s_of (argv[a++]));
   a++;
   qemu = argv_s (argv, a++, argc);
+  low5 = s_is (qemu, "qemu-riscv64");
   while (a < argc) v_push (cpus, s_of (argv[a++]));
   /* (the slot command by its full path: each run is in a folder of its own) */
   for (i = 0; i < slot->n; i++) { struct str *x = slot->v[i]; if (f_exists ((char *) x->p)) { struct str *p = abs_path ((char *) x->p); slot->v[i] = p ? p : s_of (""); } }

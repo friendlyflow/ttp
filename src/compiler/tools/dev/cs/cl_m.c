@@ -807,6 +807,19 @@ void cl_finish (void)
     }
     i++;
   }
+  /* (in a program, a function of its own that the tree defines too is a root: glibc's code calls it, as ld takes the
+     program's for glibc's references; malloc's tst-interpose defines realloc, which only getdelim calls: left out,
+     glibc's realloc took the pointers of the program's malloc) */
+  if (C->indexf) {
+    long count = 0, j = 0;
+    char **keys = cl_keys (&C->fn, &count);
+    while (j < count) {
+      struct cs_decl *d = cl_get (&C->fn, keys[j]);
+      char *f = cl_get (&C->treefile, cl_ffname (keys[j]));
+      if (d && d->hasbody && d->sc != SC_STATIC && f && !cl_eq (f, "types.ff")) cl_want (keys[j]);
+      j++;
+    }
+  }
   cl_reach ();
   if (C->staticsout) cl_write_statics ();
   /* (an alias of what was left out is left out too: libgcc's __nehf2, of __eqhf2, a function of _Float16) */

@@ -344,35 +344,15 @@ static struct cs_ex *cs_ref (struct cs_decl *d)
   e->d = d;
   return e;
 }
-static void cs_p_pretty (struct cs_buf *b)
-{
-  struct cs_decl *f = T->fn;
-  struct cs_ty *t = f->t;
-  struct cs_buf in;
-  cs_b_init (&in);
-  cs_b_bytes (&in, f->name, f->nlen);
-  if (t->k == TY_FUNC) {
-    long i = 0;
-    cs_b_byte (&in, '(');
-    if (t->proto) {
-      while (i < t->np) { if (i) cs_b_str (&in, ", "); cs_p_ty (&in, t->ps[i], 1); i++; }
-      if (t->var) cs_b_str (&in, cs_pick (i, ", ...", "..."));
-      else if (i == 0) cs_b_str (&in, "void");
-    }
-    cs_b_byte (&in, ')');
-    cs_p_type (b, t->to, &in, 1);
-  } else cs_b_buf (b, &in);
-}
 static struct cs_ex *cs_predef (struct node *n)
 {
   struct cs_buf b;
   struct cs_ty *t;
   struct cs_ex *e;
   cs_b_init (&b);
-  if (T->fn) {
-    if (same (n->text, n->len, "__PRETTY_FUNCTION__")) cs_p_pretty (&b);
-    else cs_b_bytes (&b, T->fn->name, T->fn->nlen);
-  }
+  /* (__PRETTY_FUNCTION__ too: gcc's in C is the function's name, as __func__; clang's is its prototype, which
+     clangsema.pl's check takes as gcc's: nptl's tst-stack4, assert's message) */
+  if (T->fn) cs_b_bytes (&b, T->fn->name, T->fn->nlen);
   t = cs_array_of (cs_qual (cs_basic (TY_CHAR), Q_CONST), b.n + 1);
   e = cs_mk (E_PREDEF, t, 1);
   e->name = n->text;
