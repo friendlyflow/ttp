@@ -1446,9 +1446,15 @@ MSUNITS = $(sort $(foreach m,$(CHECK_MS),$(OBJS_all_$(m))))
 # (and their asm objects: cpp-check's and mki-crosscheck's .s)
 MSASMS = $(sort $(foreach m,$(CHECK_MS),$(ASMS_all_$(m))))
 SCOPEI = $(if $(ALLUNITS),$(wildcard $(I)/*/*.i),$(wildcard $(MSUNITS:%=$(I)/%.i)))
-cparse-check:
-	@echo "cparse-check: $(words $(sort $(SCOPEI) $(wildcard $(FF)/*-prog.i))) units of $(BUILD)"
-	@$(call unitsfile,$(BUILD)/cparse.units,$(sort $(SCOPEI) $(wildcard $(FF)/*-prog.i)))$(RUN) -t 3600 sh ../compiler/gen/cparsecheck.sh -r "$(CPRUN)" $(CPTOOLS)/cparse $(CPTOOLS)/cprint $(GLIBC_CC) $(BUILD)/cparse \
+# (the programs' .i the BUILD has (an ALLPROG check made them), each of a
+# progs/*.c there is: prerequisites of the checks that read them, so a test
+# changed since is made again first, and one whose source went is left out;
+# a stale unioninit-prog.i, of a test that included <stddef.h> no more,
+# failed ports-check's csema-check on 2026-12-04)
+PROGI = $(filter $(patsubst progs/%.c,$(FF)/%-prog.i,$(wildcard progs/*.c)),$(wildcard $(FF)/*-prog.i))
+cparse-check: $(PROGI)
+	@echo "cparse-check: $(words $(sort $(SCOPEI) $(PROGI))) units of $(BUILD)"
+	@$(call unitsfile,$(BUILD)/cparse.units,$(sort $(SCOPEI) $(PROGI)))$(RUN) -t 3600 sh ../compiler/gen/cparsecheck.sh -r "$(CPRUN)" $(CPTOOLS)/cparse $(CPTOOLS)/cprint $(GLIBC_CC) $(BUILD)/cparse \
 	    @$(BUILD)/cparse.units
 .PHONY: cparse-check
 
@@ -1458,10 +1464,10 @@ cparse-check:
 # build (I, but libgcc's, which clang reads through clangfix.pl) and each
 # milestone program's .i, csema's lines (types, value categories, implicit
 # casts, folded constants, layouts) clang's (clangsema.pl), unit by unit.
-CSUNITS = $(sort $(filter-out $(I)/libgcc/% %.clang.i,$(SCOPEI)) $(wildcard $(FF)/*-prog.i))
+CSUNITS = $(sort $(filter-out $(I)/libgcc/% %.clang.i,$(SCOPEI)) $(PROGI))
 CSCLANG = $(C2FF_CLANG) -x c -include clang-prelude.h -Xclang -ast-dump=json -Xclang -fdump-record-layouts -fsyntax-only \
 	--target=$(CTARGET) $(PROGFLAGS) $(PROGCLANG_$(GTARGET)) -std=gnu11 -fgnu89-inline -w
-csema-check:
+csema-check: $(PROGI)
 	@echo "csema-check: $(words $(CSUNITS)) units of $(BUILD)"
 	@$(call unitsfile,$(BUILD)/csema.units,$(CSUNITS))CLANG="$(CSCLANG)" CLANGFIX='$(subst ','\'',$(CLANGFIX))' CLANGVEC="$(CLANGVEC)" CLANGVECPL=clangvec.pl $(RUN) -t 3600 sh ../compiler/gen/csemacheck.sh -r "$(CPRUN)" -t $(GTARGET) $(CPTOOLS)/csema $(BUILD)/csema @$(BUILD)/csema.units
 .PHONY: csema-check
