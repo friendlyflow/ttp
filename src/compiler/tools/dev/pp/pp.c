@@ -15,7 +15,12 @@
    and gcc's -E printer (c-ppoutput.cc) of line markers, newlines and
    columns. Also the .s of an object of asm, gcc -E -x assembler-with-cpp
    (a .S, or stdin, -, after -x): libcpp's CLK_ASM, its set of predefined
-   macros in --predef the one whose options begin with -x assembler-with-cpp. */
+   macros in --predef the one whose options begin with -x assembler-with-cpp.
+   And C++ (-x c++, or a .cc .cp .cxx .cpp .CPP .c++ .C), g++ -E's: libcpp's
+   GNUCXX17 and later, its set in --predef the one whose options begin with
+   -x c++ (lane A-cxx): the named operators (and, or, not ...), .* and ->*,
+   <:: as < and ::, a string's or character's user-defined suffix, u8'x',
+   digit separators, true and false in #if (g++ 16 has __has_c_attribute too). */
 
 /* the runtime: tools/rt.ff's alloc, tools/c.ff's cp_* (the C parser's runtime: c/shim.ff.txt) and the page's
    own pp_* (pp/shim.ff.txt; the dev build's shim.c): raw syscalls, each result the kernel's, a negative errno
@@ -131,6 +136,7 @@ struct hnode {
   long argidx;
   int stype; struct macro *smacro; long sargidx;   /* while it names a parameter */
   int is_op;
+  int namedop;          /* C++'s named operator: its token type + 1 */
 };
 struct pragma { struct hnode *name; char *space, *pname; int nspace, deferred, expand, kind, id; struct pragma *sub, *next; };
 enum { PK_NONE, PK_ONCE, PK_PUSH, PK_POP, PK_POISON, PK_SYSHDR, PK_DEPENDENCY, PK_WARNING, PK_ERROR, PK_TARGET, PK_OPTIMIZE, PK_PUSHOPT, PK_POPOPT, PK_RESETOPT };
@@ -230,6 +236,7 @@ struct pst {
   long errors;
   /* the target */
   int uchar, wchar_unsigned, wchar_bits;
+  int cplusplus;        /* -x c++ (CLK_GNUCXX17 on) */
   int lang_asm;         /* -x assembler-with-cpp (CLK_ASM): no $ or UTF-8 in names, no digraphs, only L'' and L"", an unknown
                            directive kept, # without a parameter kept, no #pragma or #ident printed, no line adjustments */
   struct has *has; int collect;
@@ -367,7 +374,7 @@ static int spell_kind (int type)   /* 0 operator, 1 identifier, 2 literal, 3 non
 }
 static long spell (struct tok *t, unsigned char *d)   /* cpp_spell_token (forstring) */
 {
-  int k = spell_kind (t->type);
+  int k = (t->flags & NAMED_OP) ? 1 : spell_kind (t->type);
   if (k == 0) {
     char *s = (t->flags & DIGRAPH) ? digraphs[t->type - T_HASH] : opname[t->type];
     long n = slen (s); mcopy (d, (unsigned char *) s, n); return n;
@@ -378,7 +385,7 @@ static long spell (struct tok *t, unsigned char *d)   /* cpp_spell_token (forstr
 }
 static long spell_len (struct tok *t)
 {
-  int k = spell_kind (t->type);
+  int k = (t->flags & NAMED_OP) ? 1 : spell_kind (t->type);
   if (k == 0) return 4;
   if (k == 1) return t->node->len;
   if (k == 2) return t->len;
@@ -386,7 +393,7 @@ static long spell_len (struct tok *t)
 }
 static void out_token (struct tok *t)   /* cpp_output_token */
 {
-  int k = spell_kind (t->type);
+  int k = (t->flags & NAMED_OP) ? 1 : spell_kind (t->type);
   if (k == 0) {
     if (t->flags & DIGRAPH) o_str (digraphs[t->type - T_HASH]); else o_str (opname[t->type]);
   } else if (k == 1) {
@@ -675,6 +682,8 @@ static void lex_identifier (struct tok *t, unsigned char *base)
   t->type = T_NAME;
   t->node = lookup (base, c - base);
   if ((t->node->flags & N_POISONED) && !pps->skipping) error2 ("attempt to use poisoned ", t->node->name, t->node->len);
+  /* C++'s named operators (mark_named_operators): the operator's type, spelled as the name */
+  if (t->node->namedop) { t->flags |= NAMED_OP; t->type = t->node->namedop - 1; }
 }
 static void lex_number (struct tok *t, unsigned char *base)
 {
@@ -682,13 +691,31 @@ static void lex_number (struct tok *t, unsigned char *base)
   unsigned char *c = b->cur;
   for (;;) {
     int k;
-    while (isidnum (*c) || *c == '.' || ((*c == '+' || *c == '-') && (c[-1] == 'e' || c[-1] == 'E' || c[-1] == 'p' || c[-1] == 'P'))) c++;
+    while (isidnum (*c) || (*c == '.' && !(pps->cplusplus && c[-1] == '\''))
+           || (pps->cplusplus && *c == '\'') || ((*c == '+' || *c == '-') && (c[-1] == 'e' || c[-1] == 'E' || c[-1] == 'p' || c[-1] == 'P'))) c++;
     k = ident_more (c);
     if (!k) break;
     c += k;
   }
+  /* (C++14's digit separators: a number never ends in one) */
+  while (pps->cplusplus && c > b->cur && c[-1] == '\'') c--;
   b->cur = c;
   t->type = T_NUMBER; t->text = base; t->len = c - base;
+}
+/* C++11's user-defined literal suffix after a string or a character (lex_string's
+   user_literals): an identifier right after it is part of the token, but a macro's
+   name that does not begin with one _ (inttypes.h's "%"PRIu64: is_macro_not_literal_suffix) */
+static unsigned char *ud_suffix (unsigned char *cur)
+{
+  unsigned char *e = cur;
+  struct hnode *n;
+  if (!pps->cplusplus || !(*cur == '_' || (*cur >= 'a' && *cur <= 'z') || (*cur >= 'A' && *cur <= 'Z'))) return cur;
+  while (isidnum (*e)) e++;
+  if (!(cur[0] == '_' && cur[1] != '_')) {
+    n = lookup (cur, e - cur);
+    if (n->type == NT_USER || n->type == NT_BUILTIN) return cur;
+  }
+  return e;
 }
 static void lex_raw_string (struct tok *t, unsigned char *base, unsigned char *cur)
 {
@@ -706,7 +733,7 @@ static void lex_raw_string (struct tok *t, unsigned char *base, unsigned char *c
     if (*p == '\n') pps->lno++;
     p++;
   }
-  b->cur = p;
+  b->cur = p = ud_suffix (p);
   t->type = type; t->text = base; t->len = p - base;
 }
 static void lex_string (struct tok *t, unsigned char *base)
@@ -731,6 +758,7 @@ static void lex_string (struct tok *t, unsigned char *base)
       break;
     }
   }
+  if (type != T_HEADER_NAME && type != T_OTHER) cur = ud_suffix (cur);
   b->cur = cur;
   t->type = type; t->text = base; t->len = cur - base;
 }
@@ -814,7 +842,7 @@ static struct tok *lex_direct_into (struct tok *result, int inrun)
       unsigned char *p = b->cur;
       if (pps->lang_asm) { if (c == 'L' && (*p == '\'' || *p == '"')) { lex_string (result, p - 1); break; } }
       else if ((*p == '\'' && c != 'R') || *p == '"' || (*p == 'R' && c != 'R' && p[1] == '"')
-          || (*p == '8' && c == 'u' && (p[1] == '"' || (p[1] == 'R' && p[2] == '"')))) {
+          || (*p == '8' && c == 'u' && (p[1] == '"' || (p[1] == 'R' && p[2] == '"') || (pps->cplusplus && p[1] == '\'')))) {
         lex_string (result, p - 1);
         break;
       }
@@ -840,7 +868,10 @@ static struct tok *lex_direct_into (struct tok *result, int inrun)
     result->type = T_LESS;
     if (*b->cur == '=') b->cur++, result->type = T_LESS_EQ;
     else if (*b->cur == '<') { b->cur++; result->type = T_LSHIFT; if (*b->cur == '=') b->cur++, result->type = T_LSHIFT_EQ; }
-    else if (*b->cur == ':' && !pps->lang_asm) { b->cur++; result->flags |= DIGRAPH; result->type = T_OPEN_SQUARE; }
+    else if (*b->cur == ':' && !pps->lang_asm) {
+      /* (C++11: <:: and then neither : nor > is < and ::) */
+      if (!(pps->cplusplus && b->cur[1] == ':' && b->cur[2] != ':' && b->cur[2] != '>')) { b->cur++; result->flags |= DIGRAPH; result->type = T_OPEN_SQUARE; }
+    }
     else if (*b->cur == '%' && !pps->lang_asm) { b->cur++; result->flags |= DIGRAPH; result->type = T_OPEN_BRACE; }
     break;
   case '>':
@@ -860,6 +891,7 @@ static struct tok *lex_direct_into (struct tok *result, int inrun)
     result->type = T_DOT;
     if (isdig (*b->cur)) lex_number (result, b->cur - 1);
     else if (*b->cur == '.' && b->cur[1] == '.') b->cur += 2, result->type = T_ELLIPSIS;
+    else if (*b->cur == '*' && pps->cplusplus) b->cur++, result->type = T_DOT_STAR;
     break;
   case '+':
     result->type = T_PLUS;
@@ -868,7 +900,7 @@ static struct tok *lex_direct_into (struct tok *result, int inrun)
     break;
   case '-':
     result->type = T_MINUS;
-    if (*b->cur == '>') b->cur++, result->type = T_DEREF;
+    if (*b->cur == '>') { b->cur++; result->type = T_DEREF; if (*b->cur == '*' && pps->cplusplus) b->cur++, result->type = T_DEREF_STAR; }
     else if (*b->cur == '-') b->cur++, result->type = T_MINUS_MINUS;
     else if (*b->cur == '=') b->cur++, result->type = T_MINUS_EQ;
     break;
@@ -2997,18 +3029,19 @@ static void key_add (struct opts *o, char *s)
   o->key = k; o->klen += n;
 }
 static int starts (char *s, char *p) { long i = 0; while (p[i]) { if (s[i] != p[i]) return 0; i++; } return 1; }
-static int lang_of (char *x)   /* -x: c or assembler-with-cpp, none (-1) */
+static int lang_of (char *x)   /* -x: c, assembler-with-cpp or c++ (2), none (-1) */
 {
   long n = slen (x);
   if (is ((unsigned char *) x, n, "c")) return 0;
   if (is ((unsigned char *) x, n, "assembler-with-cpp")) return 1;
+  if (is ((unsigned char *) x, n, "c++")) return 2;
   if (is ((unsigned char *) x, n, "none")) return -1;
-  fatal2 ("only -x c and -x assembler-with-cpp are supported: -x ", (unsigned char *) x, n);
+  fatal2 ("only -x c, -x c++ and -x assembler-with-cpp are supported: -x ", (unsigned char *) x, n);
   return 0;
 }
 static void parse_opts (struct opts *o, int argc, char **argv)
 {
-  int i = 1, x = -1;   /* the -x in force: -1 none (the file's suffix decides), 0 c, 1 assembler-with-cpp */
+  int i = 1, x = -1;   /* the -x in force: -1 none (the file's suffix decides), 0 c, 1 assembler-with-cpp, 2 c++ */
   o->incs = alloc (argc * sizeof (char *)); o->defs = alloc (argc * sizeof (char *)); o->defk = alloc (argc * sizeof (int));
   o->iq = alloc (argc * sizeof (char *)); o->ib = alloc (argc * sizeof (char *)); o->is = alloc (argc * sizeof (char *)); o->ia = alloc (argc * sizeof (char *));
   while (i < argc) {
@@ -3018,8 +3051,19 @@ static void parse_opts (struct opts *o, int argc, char **argv)
       long n = slen (a);
       if (o->in) fatal ("two input files");
       o->in = a; i++;
-      /* gcc's driver: .S and .sx are assembler-with-cpp; - (stdin) and the rest C, unless -x said */
-      pps->lang_asm = x >= 0 ? x : (n > 2 && is ((unsigned char *) a + n - 2, 2, ".S")) || (n > 3 && is ((unsigned char *) a + n - 3, 3, ".sx"));
+      /* gcc's driver: .S and .sx are assembler-with-cpp; .cc .cp .cxx .cpp .CPP .c++ .C C++; - (stdin) and the rest C, unless -x said */
+      if (x < 0) {
+        char *sf = a + n;
+        while (sf > a && sf[-1] != '.' && sf[-1] != '/') sf--;
+        if (sf > a && sf[-1] == '.') {
+          long m = slen (sf);
+          if (is ((unsigned char *) sf, m, "S") || is ((unsigned char *) sf, m, "sx")) x = 1;
+          else if (is ((unsigned char *) sf, m, "cc") || is ((unsigned char *) sf, m, "cp") || is ((unsigned char *) sf, m, "cxx") || is ((unsigned char *) sf, m, "cpp")
+                   || is ((unsigned char *) sf, m, "CPP") || is ((unsigned char *) sf, m, "c++") || is ((unsigned char *) sf, m, "C")) x = 2;
+        }
+        pps->lang_asm = x == 1; pps->cplusplus = x == 2;
+        x = -1;
+      } else { pps->lang_asm = x == 1; pps->cplusplus = x == 2; }
       continue;
     }
     if (starts (a, "--predef=")) { o->predef = a + 9; i++; continue; }
@@ -3066,8 +3110,8 @@ static void parse_opts (struct opts *o, int argc, char **argv)
     fatal2 ("unknown option ", (unsigned char *) a, slen (a));
   }
   if (!o->in) fatal ("no input file");
-  if (pps->lang_asm) {   /* the key of assembler's predefined macros: -x assembler-with-cpp first */
-    char *k = "-x assembler-with-cpp";
+  if (pps->lang_asm || pps->cplusplus) {   /* the key of assembler's predefined macros: -x assembler-with-cpp first; C++'s -x c++ */
+    char *k = pps->lang_asm ? "-x assembler-with-cpp" : "-x c++";
     long n = slen (k);
     unsigned char *y = alloc (n + o->klen + 2);
     mcopy (y, (unsigned char *) k, n);
@@ -3196,6 +3240,12 @@ static void builtins (void)
   }
   i = 1;
   while (dnames[i]) { lookup_s (dnames[i])->dir = (int) i; i++; }
+  if (pps->cplusplus) {   /* mark_named_operators */
+    char *ops[] = { "and", "and_eq", "bitand", "bitor", "compl", "not", "not_eq", "or", "or_eq", "xor", "xor_eq", 0 };
+    int tys[] = { T_AND_AND, T_AND_EQ, T_AND, T_OR, T_COMPL, T_NOT, T_NOT_EQ, T_OR_OR, T_OR_EQ, T_XOR, T_XOR_EQ };
+    i = 0;
+    while (ops[i]) { lookup_s (ops[i])->namedop = tys[i] + 1; i++; }
+  }
 }
 /* the include chains (incpath.cc): directories that are not there dropped, then the duplicates */
 static int dir_exists (char *name)
@@ -3343,7 +3393,7 @@ int cpp_main (int argc, char **argv)
   pps->n_defined = lookup_s ("defined");
   pps->n_true = lookup_s ("true");
   pps->n_false = lookup_s ("false");
-  pps->true_false = !o->notf && !pps->lang_asm;   /* (not in assembler: CLK_ASM's lang_defaults) */
+  pps->true_false = (!o->notf && !pps->lang_asm) || pps->cplusplus;   /* (not in assembler: CLK_ASM's lang_defaults; always in C++) */
   pps->n_va_args = lookup_s ("__VA_ARGS__");
   pps->n_va_opt = lookup_s ("__VA_OPT__");
   init_pragmas ();

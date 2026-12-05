@@ -19,7 +19,9 @@
 # OPTIONS is a command's options but its files, -I, -D, -U, -include and
 # their kin, -W, -M, -g, -nostdinc and -fno-builtin-* (cpp makes the same
 # key of them); an object of asm's (a .S, -x assembler-with-cpp) begins
-# with -x assembler-with-cpp, gcc's macros for assembler (__ASSEMBLER__). QUERIES is what cpp --collect wrote of the units (the names
+# with -x assembler-with-cpp, gcc's macros for assembler (__ASSEMBLER__); one
+# of C++ (src/cxx's) with -x c++, g++'s (GCC then g++: its include directories
+# and preinclude too when the first set is C++'s). QUERIES is what cpp --collect wrote of the units (the names
 # __has_builtin and its kin ask for, the states of the target pragmas):
 # make predef runs it until there are no more.
 #
@@ -74,7 +76,7 @@ push @keys, @extra;
 @keys = grep { !$seen{$_}++ } @keys;
 die "predef: no commands\n" unless @keys;
 
-sub defs { my ($key, $file) = @_; $file //= '/dev/null'; my $x = $key =~ /^-x assembler-with-cpp/ ? '' : ' -x c'; my @l = `$gcc -dM -E -nostdinc $key$x $file`; die "predef: gcc failed: $key\n" if $?; chomp @l; @l }
+sub defs { my ($key, $file) = @_; $file //= '/dev/null'; my $x = $key =~ /^-x (assembler-with-cpp|c\+\+)/ ? '' : ' -x c'; my @l = `$gcc -dM -E -nostdinc $key$x $file`; die "predef: gcc failed: $key\n" if $?; chomp @l; @l }
 sub name { $_[0] =~ /^#define (\S+?)(\(|\s|$)/ ? $1 : die "predef: not a #define: $_[0]\n" }
 sub delta { my ($b, $d) = @_; my $o = '';
     for my $n (sort keys %$d) { $o .= "+$d->{$n}\n" if !exists $b->{$n} || $b->{$n} ne $d->{$n} }
@@ -90,8 +92,10 @@ for my $key (@keys[1 .. $#keys]) {
 }
 
 # gcc's include directories, each one's kind from a line marker of a header first found there
+# (g++'s for a file of C++'s sets)
+my $lang = $keys[0] =~ /^-x c\+\+/ ? 'c++' : 'c';
 {
-    my @v = `$gcc -v -E -x c /dev/null -o /dev/null 2>&1`;
+    my @v = `$gcc -v -E -x $lang /dev/null -o /dev/null 2>&1`;
     my ($in, @dirs);
     for (@v) { chomp; if (/^#include <\.\.\.> search starts here:/) { $in = 1; next } if (/^End of search list/) { $in = 0 } push @dirs, $1 if $in && /^ (\S+)$/ }
     my %taken;
@@ -102,7 +106,7 @@ for my $key (@keys[1 .. $#keys]) {
         my $sysp;
         for my $h (@h) {
             open my $f, '>', "/tmp/predef.$$.c" or die; print $f "#include <$h>\n"; close $f;
-            my @o = `$gcc -E -x c /tmp/predef.$$.c 2>/dev/null`;
+            my @o = `$gcc -E -x $lang /tmp/predef.$$.c 2>/dev/null`;
             for (@o) { if (/^# 1 "\Q$d\E\/\Q$h\E" 1( 3( 4)?)?$/) { $sysp = $2 ? 2 : $1 ? 1 : 0; last } }
             last if defined $sysp;
         }
@@ -112,7 +116,7 @@ for my $key (@keys[1 .. $#keys]) {
         print "sysdir $sysp $d\n";
         opendir $dh, $d; $taken{$_} = 1 for grep { /\.h$/ } readdir $dh;
     }
-    my @e = `$gcc -E -x c /dev/null 2>/dev/null`;
+    my @e = `$gcc -E -x $lang /dev/null 2>/dev/null`;
     for (@e) { if (/^# 1 "\S*\/([^\/"]+)" 1/) { print "preinclude $1\n"; last } }
 }
 
@@ -137,7 +141,7 @@ if ($qf) {
         close $f;
         # (-dM shows none of it: gcc runs a pragma's handler as -E prints the
         # pragma; -dD prints each #define and #undef as it happens)
-        my @l = `$gcc -E -dD -nostdinc $key -x c /tmp/predef.$$.c`; die "predef: gcc failed: $key $state\n" if $?; unlink "/tmp/predef.$$.c";
+        my @l = `$gcc -E -dD -nostdinc $key @{[$key =~ /^-x c\+\+/ ? '' : '-x c']} /tmp/predef.$$.c`; die "predef: gcc failed: $key $state\n" if $?; unlink "/tmp/predef.$$.c";
         my %d = %kd; my $after = 0;
         for (@l) { chomp;
             if (/^#pragma GCC (target|optimize)/) { $after = 1; next }

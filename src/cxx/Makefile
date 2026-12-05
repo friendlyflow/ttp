@@ -15,12 +15,24 @@
 #   make expect T=mN/NAME   writes the test's expect from its g++ program
 #                      (when it is new: read it before committing)
 #   make all-ref-check ref-check on the four targets
+#   make cpp-check     cpp's C++ mode (-x c++, ../compiler/tools/dev/pp) on
+#                      every test and tests/pp/*.cc (the libstdc++ headers,
+#                      the lexer's C++): its .ii must be g++ -E's, byte for byte
+#   make lex-check     cparse -x c++ -t (the C parser's lexer in C++) on
+#                      tests/lex/*.ii: its tokens are tests/lex/NAME.expect
+#   make parse-check   cparse -x c++ -p on tests/parse/*.ii (M0's C-like C++:
+#                      extern "C", a tag as a type, a condition's declaration,
+#                      f (), noexcept): the C it prints is tests/parse/NAME.expect
+#   make predef        predef-GTARGET.txt again: g++'s predefined macros of
+#                      the set -x c++ CXXFLAGS, its include directories and
+#                      its answers to what cpp --collect of those units asks
+#                      (../glibc/predef.pl), until nothing is new
 #
 # gnu++17, not g++ 16's default gnu++20: gdb asks for C++17 only, and the
 # libstdc++ headers of gnu++17 have no concepts, requires or <=>.
-# The cross g++ is the one of glibc's gcc (GLIBC_CC*: the same gcc 16.2
-# derivations, which src/glibc's gcroots keep), so run it in `nix develop`
-# (arm's ld is only there); outside it, ~/.cache/ttp/gcroots' links.
+# The cross g++ is the flake's GXX* (nix develop): g++ of glibc's gcc 16.2
+# derivations (GLIBC_CC*), with libstdc++, which the top `make gcroots` keeps;
+# run it in `nix develop` (arm's ld is only there).
 # Heavy steps (g++, qemu) run through ../compiler/gen/slot.sh with -v and -t.
 
 GTARGET ?= riscv64
@@ -40,9 +52,9 @@ GCC = $(or $(GLIBC_CC$(SFX)),$(realpath $(ROOTS)/GLIBC_CC$(SFX))/bin/$(TRIPLE)-g
 KHEADERS = $(or $(GLIBC_HEADERS$(SFX)),$(realpath $(ROOTS)/GLIBC_HEADERS$(SFX))/include)
 TRIPLE_arm := armv7l-unknown-linux-gnueabihf
 TRIPLE := $(or $(TRIPLE_$(GTARGET)),$(GTARGET)-unknown-linux-gnu)
-GXX = $(dir $(GCC))$(TRIPLE)-g++
+GPP = $(or $(GXX$(SFX)),$(dir $(GCC))$(TRIPLE)-g++)
 # g++'s own include directories (libstdc++'s, gcc's), then the sysroot's and the kernel's
-GXXDIRS = $(shell $(GXX) -std=gnu++17 -x c++ -v -E /dev/null -o /dev/null 2>&1 | sed -n '/<\.\.\.> search starts/,/End of search/{/^ /p}' | grep -v sys-include)
+GXXDIRS = $(shell $(GPP) -std=gnu++17 -x c++ -v -E /dev/null -o /dev/null 2>&1 | sed -n '/<\.\.\.> search starts/,/End of search/{/^ /p}' | grep -v sys-include)
 CXXINC = -nostdinc $(GXXDIRS:%=-isystem %) -isystem $(SYSROOT)/usr/include -isystem $(KHEADERS)
 CXXFLAGS := -std=gnu++17 -O2
 
@@ -51,17 +63,37 @@ CAPKB_arm := 8000000
 CAPKB := $(or $(CAPKB_$(GTARGET)),4000000)
 RUN := $(SLOT) -v $(CAPKB)
 
-TESTS := $(patsubst tests/%.cc,%,$(sort $(wildcard tests/*/*.cc)))
+CPRUN := $(if $(filter x86_64,$(shell uname -m)),,qemu-riscv64)
+CPP ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/cpp
+CPARSE ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/cparse
+PREDEF := predef-$(GTARGET).txt
+PPUNITS = $(TESTS) $(patsubst tests/%.cc,%,$(sort $(wildcard tests/pp/*.cc)))
+
+TESTS := $(filter-out pp/%,$(patsubst tests/%.cc,%,$(sort $(wildcard tests/*/*.cc))))
 expect = $(firstword $(wildcard tests/$(1).$(GTARGET).expect) tests/$(1).expect)
 
 all: ref-check
 .NOTINTERMEDIATE: $(B)/%.ref $(B)/%.ref.out
-.PHONY: all ref-check all-ref-check expect
+.PHONY: all ref-check all-ref-check expect cpp-check predef lex-check parse-check
+
+parse-check:
+	@mkdir -p $(BUILD)/parse; bad=0; for f in tests/parse/*.ii; do n=$$(basename $$f .ii); \
+	    $(RUN) -t 60 $(CPRUN) $(CPARSE) -x c++ -p $$f > $(BUILD)/parse/$$n.c || bad=1; \
+	    if cmp -s $(BUILD)/parse/$$n.c tests/parse/$$n.expect; then echo "parse-check: $$n: as $$n.expect"; \
+	    else echo "parse-check: $$n: not its expect"; diff $(BUILD)/parse/$$n.c tests/parse/$$n.expect | head; bad=1; fi; \
+	done; exit $$bad
+
+lex-check:
+	@mkdir -p $(BUILD)/lex; bad=0; for f in tests/lex/*.ii; do n=$$(basename $$f .ii); \
+	    $(RUN) -t 60 $(CPRUN) $(CPARSE) -x c++ -t $$f > $(BUILD)/lex/$$n.tokens || bad=1; \
+	    if cmp -s $(BUILD)/lex/$$n.tokens tests/lex/$$n.expect; then echo "lex-check: $$n: its tokens as $$n.expect"; \
+	    else echo "lex-check: $$n: not its expect"; diff $(BUILD)/lex/$$n.tokens tests/lex/$$n.expect | head; bad=1; fi; \
+	done; exit $$bad
 
 $(B)/%.ref: tests/%.cc
 	@test -d "$(SYSROOT)/usr/include" || { echo "cxx: no sysroot $(SYSROOT): set GLIBC_FROM to a ports glibc build"; exit 1; }
 	@mkdir -p $(dir $@)
-	$(RUN) -t 300 $(GXX) $(CXXFLAGS) $(CXXINC) -static -B$(SYSLIB)/ -L$(SYSLIB) $< -o $@
+	$(RUN) -t 300 $(GPP) $(CXXFLAGS) $(CXXINC) -static -B$(SYSLIB)/ -L$(SYSLIB) $< -o $@
 
 # a test's g++ program run: its output and exit status (the last line, exit N)
 $(B)/%.ref.out: $(B)/%.ref
@@ -83,3 +115,28 @@ expect: $(B)/$(T).ref.out
 
 all-ref-check:
 	@for t in $(TARGETS); do $(MAKE) --no-print-directory GTARGET=$$t ref-check || exit 1; done
+
+# cpp against g++ -E, the same options (each unit from here: the same names in the line markers)
+cpp-check:
+	@test -e $(PREDEF) || { echo "cpp-check: no $(PREDEF): make predef"; exit 1; }
+	@mkdir -p $(B)/cpp; bad=0; for u in $(PPUNITS); do mkdir -p $(B)/cpp/$$(dirname $$u); \
+	    $(RUN) -t 120 $(GPP) $(CXXFLAGS) $(CXXINC) -E tests/$$u.cc -o $(B)/cpp/$$u.gxx.ii || exit 1; \
+	    $(RUN) -t 300 $(CPRUN) $(CPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E tests/$$u.cc -o $(B)/cpp/$$u.ii 2> $(B)/cpp/$$u.err; \
+	    if cmp -s $(B)/cpp/$$u.ii $(B)/cpp/$$u.gxx.ii; then echo "cpp-check: $$u ($(GTARGET)): g++ -E's"; \
+	    else echo "cpp-check: $$u ($(GTARGET)): not g++ -E's"; head -3 $(B)/cpp/$$u.err; diff $(B)/cpp/$$u.ii $(B)/cpp/$$u.gxx.ii | head -8; bad=1; fi; \
+	done; exit $$bad
+
+predef:
+	@set -e; d=$(B)/predef; rm -rf $$d; mkdir -p $$d; touch $$d/queries; \
+	if test -e $(PREDEF); then sed -n 's/^has //p' $(PREDEF) | sed 's/ [0-9]*$$//' | sort -u > $$d/queries; fi; \
+	for pass in 1 2 3 4 5; do \
+	    perl ../glibc/predef.pl $(GPP) --queries $$d/queries --key "-x c++ $(CXXFLAGS)" > $$d/predef.txt; \
+	    for u in $(PPUNITS); do $(RUN) -t 300 $(CPRUN) $(CPP) --collect --predef=$$d/predef.txt $(CXXFLAGS) $(CXXINC) -E tests/$$u.cc -o $$d/p.ii 2>&1 > /dev/null || true; done \
+	        | sed -n 's/^cpp: query //p' | sort -u > $$d/all; \
+	    comm -23 $$d/all $$d/queries > $$d/new; \
+	    if test ! -s $$d/new; then break; fi; \
+	    sort -u $$d/new $$d/queries > $$d/q; mv $$d/q $$d/queries; \
+	    echo "predef: pass $$pass, $$(wc -l < $$d/new) questions without g++'s answer"; \
+	done; \
+	test ! -s $$d/new || { echo "predef: still questions after 5 passes"; exit 1; }; \
+	cp $$d/predef.txt $(PREDEF); echo "predef: $(PREDEF)"
