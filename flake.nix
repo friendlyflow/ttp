@@ -159,6 +159,13 @@
           GLIBC_CC_x86_64 = "${(glibcGcc pkgs "gnu64").cc}/bin/x86_64-unknown-linux-gnu-gcc";
           GLIBC_HEADERS_arm = "${pkgs.pkgsCross.armv7l-hf-multiplatform.linuxHeaders}/include";
           GLIBC_CC_arm = "${(glibcGcc pkgs "armv7l-hf-multiplatform").cc}/bin/armv7l-unknown-linux-gnueabihf-gcc";
+          # For src/cxx (C++ in ff, lane A-cxx): g++ of those same gcc 16
+          # derivations, with libstdc++ (libstdc++.a, its headers): the
+          # outside reference of the C++ tests (`make gcroots` keeps them)
+          GXX = "${(glibcGcc pkgs "riscv64").cc}/bin/riscv64-unknown-linux-gnu-g++";
+          GXX_aarch64 = "${(glibcGcc pkgs "aarch64-multiplatform").cc}/bin/aarch64-unknown-linux-gnu-g++";
+          GXX_x86_64 = "${(glibcGcc pkgs "gnu64").cc}/bin/x86_64-unknown-linux-gnu-g++";
+          GXX_arm = "${(glibcGcc pkgs "armv7l-hf-multiplatform").cc}/bin/armv7l-unknown-linux-gnueabihf-g++";
           C2FF_CLANG = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
           # For src/libgcc (libgcc in ff): the C library's headers gcc's own
           # libgcc was built with (nixpkgs' glibc for the target, its
