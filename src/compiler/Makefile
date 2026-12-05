@@ -458,7 +458,7 @@ CSKIP_arm := cgnu
 CSKIP_x86_64 := cldlit cldneg chexinf ccomplex
 # C tests of one target only, beside the portable ones
 CONLY_aarch64 := ctlsa64 ci128 cf16
-CONLY_x86_64 := ci128 cf16 ctlsx64 cfsx64 cvecx64 cldlitx87 cldnegx87 chexinfx87 ccomplexx87
+CONLY_x86_64 := ci128 cf16 ctlsx64 cfsx64 cfsrun cvecx64 cldlitx87 cldnegx87 chexinfx87 ccomplexx87
 CONLY_arm := ctlsarm cwgate cctldarm cthumbitem
 
 # clazy includes the folder progs/clazylib (its index.ff and a file per
