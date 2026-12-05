@@ -17,14 +17,17 @@ enum {
   P_MULEQ, P_DIVEQ, P_MODEQ, P_ADDEQ, P_SUBEQ, P_ANDEQ, P_OREQ, P_XOREQ, P_HASHHASH,
   P_LBRACK, P_RBRACK, P_LPAR, P_RPAR, P_LBRACE, P_RBRACE, P_DOT, P_AMP, P_STAR, P_PLUS, P_MINUS,
   P_TILDE, P_NOT, P_DIV, P_MOD, P_LT, P_GT, P_XOR, P_OR, P_QUEST, P_COLON, P_SEMI, P_ASSIGN,
-  P_COMMA, P_HASH, P_AT, P_N
+  P_COMMA, P_HASH, P_AT, P_N,
+  /* C++'s, lexed only in C++ (c_lang): not among C's P_N */
+  P_SCOPE, P_DOTSTAR, P_ARROWSTAR
 };
 static char *ptext[] = {
   "...", "<<=", ">>=", "->", "++", "--", "<<", ">>", "<=", ">=", "==", "!=", "&&", "||",
   "*=", "/=", "%=", "+=", "-=", "&=", "|=", "^=", "##",
   "[", "]", "(", ")", "{", "}", ".", "&", "*", "+", "-",
   "~", "!", "/", "%", "<", ">", "^", "|", "?", ":", ";", "=",
-  ",", "#", "@"
+  ",", "#", "@", "",
+  "::", ".*", "->*"
 };
 
 /* keywords: a class each */
@@ -32,7 +35,8 @@ enum {
   K_NONE, K_STORAGE, K_QUAL, K_FUNC, K_TYPE, K_STRUCT, K_ENUM, K_TYPEOF, K_ALIGNAS, K_BITINT, K_ATOMIC,
   K_ATTR, K_EXT, K_ASM, K_SIZEOF, K_REAL, K_GENERIC, K_OFFSETOF, K_VAARG, K_TYPESCOMPAT, K_CONVERT,
   K_STATICASSERT, K_LABEL, K_IF, K_ELSE, K_WHILE, K_DO, K_FOR, K_SWITCH, K_CASE, K_DEFAULT, K_GOTO,
-  K_CONTINUE, K_BREAK, K_RETURN, K_TYPEDEF
+  K_CONTINUE, K_BREAK, K_RETURN, K_TYPEDEF,
+  K_CXX   /* a keyword of C++ alone (c_lang): its parser's */
 };
 static char *kwords[] = {
   "typedef", "extern", "static", "auto", "register", "__thread", "_Thread_local", "thread_local",
@@ -51,6 +55,24 @@ static char *kwords[] = {
   "__builtin_types_compatible_p", "__builtin_convertvector", "_Static_assert", "static_assert", "__label__",
   "if", "else", "while", "do", "for", "switch", "case", "default", "goto", "continue", "break", "return", 0
 };
+/* C++ (c_lang (1)): g++ -std=gnu++17's keywords that C has not, and C's that are
+   identifiers in g++ and not reserved names there (C's _Bool, _Generic ... are
+   identifiers in g++ too, but reserved ones that no program declares, and
+   libstdc++ declares none of them: they stay C's keywords, as csema's prelude
+   of builtins is C and says _Bool) */
+static char *cxxwords[] = {
+  "class", "namespace", "template", "typename", "this", "new", "delete", "virtual", "operator",
+  "public", "private", "protected", "friend", "mutable", "explicit", "using", "try", "catch", "throw",
+  "true", "false", "nullptr", "dynamic_cast", "static_cast", "const_cast", "reinterpret_cast", "typeid",
+  "decltype", "noexcept", "export", "wchar_t", "char16_t", "char32_t", 0
+};
+static char *conlywords[] = { "restrict", "typeof_unqual", 0 };
+/* C++'s alternative tokens: an operator, spelled as a word */
+static char *altwords[] = { "and", "and_eq", "bitand", "bitor", "compl", "not", "not_eq", "or", "or_eq", "xor", "xor_eq", 0 };
+static int altids[] = { P_ANDAND, P_ANDEQ, P_AMP, P_OR, P_TILDE, P_NOT, P_NE, P_OROR, P_OREQ, P_XOR, P_XOREQ };
+static int c_cxx;   /* the units parsed are C++ (lane A-cxx's M0: tokens and extern "C") */
+void c_lang (int cxx) { c_cxx = cxx; }
+int c_is_cxx (void) { return c_cxx; }
 static int kclass[] = {
   K_TYPEDEF, K_STORAGE, K_STORAGE, K_STORAGE, K_STORAGE, K_STORAGE, K_STORAGE, K_STORAGE,
   K_QUAL, K_QUAL, K_QUAL, K_QUAL, K_QUAL, K_QUAL, K_QUAL, K_QUAL, K_QUAL,
@@ -69,9 +91,11 @@ static int kclass[] = {
   K_IF, K_ELSE, K_WHILE, K_DO, K_FOR, K_SWITCH, K_CASE, K_DEFAULT, K_GOTO, K_CONTINUE, K_BREAK, K_RETURN
 };
 
-struct sym { unsigned char *p; long len; int kw; int istype; int level; };
+struct sym { unsigned char *p; long len; int kw; int istype; int level; int decl; struct tok *tag; };
+/* (istype 2: in C++, a struct's, union's or enum's tag, a type by its name alone (tag: its struct, union
+   or enum token); decl: the name has a binding now, an ordinary one if istype is 0) */
 struct tok { int kind; int id; long len; unsigned char *p; long ln; struct sym *sym; };
-struct binding { struct sym *s; int istype; int level; };
+struct binding { struct sym *s; int istype; int level; int decl; };
 
 /* what the tree does not show, by node: where a statement or a name begins, a parenthesized expression's parentheses */
 struct cmark { struct node *n; long off; long parens; };
@@ -331,9 +355,11 @@ static void bind_sym (struct sym *s, int ty)
   S->undo[S->nundo].s = s;
   S->undo[S->nundo].istype = s->istype;
   S->undo[S->nundo].level = s->level;
+  S->undo[S->nundo].decl = s->decl;
   S->nundo++;
   s->istype = ty;
   s->level = S->level;
+  s->decl = 1;
 }
 static long scope_in (void) { S->level++; return S->nundo; }
 static void scope_out (long mark)
@@ -341,6 +367,7 @@ static void scope_out (long mark)
   while (S->nundo > mark) {
     struct binding *b = &S->undo[--S->nundo];
     b->s->istype = b->istype;
+    b->s->decl = b->decl;
     b->s->level = b->level;
   }
   S->level--;
@@ -363,6 +390,7 @@ static void push_tok (int kind, int id, unsigned char *p, long n, long ln)
 }
 static int idch (unsigned char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$' || (c >= '0' && c <= '9') || c >= 128; }
 static int digit (unsigned char c) { return c >= '0' && c <= '9'; }
+static int raw_end (unsigned char *p, unsigned char *d, long dn) { long k = 0; while (k < dn) { if (p[k] != d[k]) return 0; k++; } return 1; }
 static void lex (unsigned char *s, long n)
 {
   long i = 0, ln = 1;
@@ -388,6 +416,29 @@ static void lex (unsigned char *s, long n)
     }
     bol = 0;
     j = i;
+    /* C++11's raw string: (u8|u|U|L)?R"d( ... )d", newlines and all, as g++ -E keeps it */
+    if (c_cxx && (c == 'R' || c == 'L' || c == 'U' || c == 'u')) {
+      long r = i;
+      if (c == 'u' && r + 1 < n && s[r + 1] == '8') r += 2; else if (c != 'R') r++;
+      if (r + 1 < n && s[r] == 'R' && s[r + 1] == '"') {
+        long d = r + 2, dn = 0, e, l0 = ln;
+        while (d + dn < n && s[d + dn] != '(') dn++;
+        e = d + dn + 1;
+        while (e < n && !(s[e] == ')' && e + dn + 1 < n && s[e + 1 + dn] == '"' && raw_end (s + e + 1, s + d, dn))) { if (s[e] == '\n') ln++; e++; }
+        if (e >= n) c_fail ("a raw string without its end");
+        e += dn + 2;
+        push_tok (T_STR, 0, s + i, e - i, l0);
+        i = e;
+        continue;
+      }
+    }
+    if (c_cxx && i + 1 < n) {
+      int id = -1;
+      if (c == ':' && s[i + 1] == ':') id = P_SCOPE;
+      else if (c == '.' && s[i + 1] == '*') id = P_DOTSTAR;
+      else if (c == '-' && s[i + 1] == '>' && i + 2 < n && s[i + 2] == '*') id = P_ARROWSTAR;
+      if (id >= 0) { push_tok (T_P, id, s + i, cstrlen (ptext[id]), ln); i += cstrlen (ptext[id]); continue; }
+    }
     if (c == 'L' || c == 'U' || c == 'u') {
       j = i + 1;
       if (c == 'u' && j < n && s[j] == '8') j++;
@@ -419,6 +470,11 @@ static void lex (unsigned char *s, long n)
     if (idch (c)) {
       j = i + 1;
       while (j < n && idch (s[j])) j++;
+      if (c_cxx) {
+        long a = 0;
+        while (altwords[a] && !(cstrlen (altwords[a]) == j - i && same (s + i, j - i, altwords[a]))) a++;
+        if (altwords[a]) { push_tok (T_P, altids[a], s + i, j - i, ln); i = j; continue; }
+      }
       push_tok (T_ID, 0, s + i, j - i, ln);
       i = j;
       continue;
@@ -683,6 +739,8 @@ static struct node *primary (void)
     return v;
   }
   if (t->kind == T_ID && k == K_NONE) return take ();
+  /* C++'s true, false, nullptr: the leaves C23's are (csema: bool's 1 and 0, void *'s 0) */
+  if (k == K_CXX && (same (t->p, t->len, "true") || same (t->p, t->len, "false") || same (t->p, t->len, "nullptr"))) return take ();
   perr ("expected an expression");
   return 0;
 }
@@ -831,12 +889,14 @@ static int starts_decl (long k)
 }
 #define F_TYPEDEF 1
 #define F_TYPE 2
+static void cxx_tag (struct tok *kwt, struct tok *name);
 static struct node *enum_spec (void)
 {
   struct node *n = nd_text (tk (0)->p, tk (0)->len);
+  struct tok *kwt = tk (0);
   next ();
   attributes (n);
-  if (tk (0)->kind == T_ID && kw (0) == K_NONE) nd_add (n, take ());
+  if (tk (0)->kind == T_ID && kw (0) == K_NONE) { struct tok *nm = tk (0); nd_add (n, take ()); cxx_tag (kwt, nm); }
   attributes (n);
   if (isp (0, P_COLON)) {
     int f = 0;
@@ -865,12 +925,24 @@ static struct node *enum_spec (void)
   }
   return n;
 }
+/* C++: a tag defined or declared alone (struct S { ... }, struct S;, enum E : T) is a type by its
+   name, S, in its scope; an ordinary name declared in that scope (a function, a variable) hides it */
+static void cxx_tag (struct tok *kwt, struct tok *name)
+{
+  struct sym *y = name->sym;
+  if (!c_cxx) return;
+  if (!(isp (0, P_LBRACE) || isp (0, P_SEMI) || isp (0, P_COLON))) return;
+  if (y->decl && y->istype == 0 && y->level == S->level) return;
+  bind_sym (y, 2);
+  y->tag = kwt;
+}
 static struct node *struct_spec (void)
 {
   struct node *n = nd_text (tk (0)->p, tk (0)->len);
+  struct tok *kwt = tk (0);
   next ();
   attributes (n);
-  if (tk (0)->kind == T_ID && kw (0) == K_NONE) nd_add (n, take ());
+  if (tk (0)->kind == T_ID && kw (0) == K_NONE) { struct tok *nm = tk (0); nd_add (n, take ()); cxx_tag (kwt, nm); }
   attributes (n);
   if (isp (0, P_LBRACE)) { nd_add (n, struct_body ()); mark_off (n, tk (0 - 1)->p); attributes (n); }
   return n;
@@ -907,6 +979,13 @@ static struct node *decl_specs (int *flags)
       nd_add (s, a);
       if (c != K_ALIGNAS) *flags |= F_TYPE;
     }
+    else if (c == K_NONE && t->kind == T_ID && t->sym->istype == 2 && !(*flags & F_TYPE)) {
+      /* (C++: a tag's name alone is struct S, as C's tree has it) */
+      struct node *g = tok_node (t->sym->tag);
+      *flags |= F_TYPE;
+      nd_add (g, take ());
+      nd_add (s, g);
+    }
     else if (c == K_NONE && t->kind == T_ID && t->sym->istype && !(*flags & F_TYPE)) { *flags |= F_TYPE; nd_add (s, take ()); }
     else return s;
   }
@@ -917,7 +996,10 @@ static void params (struct node *f, struct dinfo *dinf)
   long mark = scope_in ();
   struct sym *names[256];
   long nn = 0;
-  if (tk (0)->kind == T_ID && kw (0) == K_NONE && !tk (0)->sym->istype && (isp (1, P_COMMA) || isp (1, P_RPAR))) {
+  if (c_cxx && isp (0, P_RPAR)) {
+    /* C++'s f (): no parameters, C's f (void) */
+    nd_add (f, nd1 ("param", nd1 ("specs", nd ("void"))));
+  } else if (!c_cxx && tk (0)->kind == T_ID && kw (0) == K_NONE && !tk (0)->sym->istype && (isp (1, P_COMMA) || isp (1, P_RPAR))) {
     /* an identifier list (K&R) */
     for (;;) {
       if (nn < 256) names[nn++] = tk (0)->sym;
@@ -954,6 +1036,23 @@ static void params (struct node *f, struct dinfo *dinf)
   }
 }
 /* abstract: 0 a name, 1 none, 2 either */
+/* C++'s noexcept, noexcept (e) and throw (...) after a function's parameters (glibc's
+   __THROW): kept nowhere yet, as nothing throws before M4's exceptions */
+static void exception_spec (void)
+{
+  struct tok *t = tk (0);
+  if (kw (0) != K_CXX || !(same (t->p, t->len, "noexcept") || same (t->p, t->len, "throw"))) return;
+  next ();
+  if (isp (0, P_LPAR)) {
+    long depth = 0;
+    for (;;) {
+      if (tk (0)->kind == T_EOF) perr ("a noexcept without its )");
+      if (isp (0, P_LPAR)) depth++;
+      if (isp (0, P_RPAR)) { depth--; if (depth == 0) { next (); return; } }
+      next ();
+    }
+  }
+}
 static struct node *direct (struct dinfo *dinf, int abstract)
 {
   struct node *d = 0;
@@ -991,6 +1090,7 @@ static struct node *direct (struct dinfo *dinf, int abstract)
       next ();
       params (f, named ? dinf : 0);
       expect (P_RPAR);
+      if (c_cxx) exception_spec ();
       d = f;
       named = 0;
     } else return d;
@@ -1186,6 +1286,58 @@ static struct node *asm_stmt (void)
   return a;
 }
 static struct node *paren_expr (void) { struct node *e; expect (P_LPAR); e = expr (); expect (P_RPAR); return e; }
+/* C++: a declaration as an if's, a switch's or a while's condition, T x = e: its
+   value is x's. In C's tree: { T x = e; if (x) ... else ... } and the switch's so; a
+   while's for (;;) { T x = e; if (!x) break; body }, x made again each round (a
+   continue goes there too) */
+static struct node *cxx_cond_stmt (int k)
+{
+  int f = 0;
+  struct dinfo d;
+  struct node *s, *dcl, *id, *nm, *b, *n;
+  unsigned char *at;
+  long mark = scope_in ();
+  next ();
+  expect (P_LPAR);
+  at = tk (0)->p;
+  s = decl_specs (&f);
+  mark_off (s, at);
+  dcl = nd1 ("decl", s);
+  id = nd ("init decl");
+  d.name = 0; d.params = 0; d.nparams = 0; d.func = 0;
+  nd_add (id, declarator (&d, 0));
+  attributes (id);
+  if (!d.name) perr ("a condition's declaration without its name");
+  bind_sym (d.name, 0);
+  if (isp (0, P_ASSIGN)) next (); else if (!isp (0, P_LBRACE)) perr ("a condition's declaration without its value");
+  nd_add (id, nd1 ("=", initializer ()));
+  mark_off (id, tk (0 - 1)->p);
+  nd_add (dcl, id);
+  mark_off (dcl, at);
+  expect (P_RPAR);
+  nm = nd_text (d.name->p, d.name->len);
+  b = nd1 ("block", dcl);
+  if (k == K_WHILE) {
+    struct node *body = nd ("block"), *brk = nd ("if");
+    n = nd ("for");
+    nd_add (n, nd (";")); nd_add (n, nd (";")); nd_add (n, nd (";"));
+    nd_add (brk, nd1 ("!", nm));
+    nd_add (brk, nd ("break"));
+    nd_add (body, dcl);
+    nd_add (body, brk);
+    nd_add (body, statement ());
+    nd_add (n, body);
+    scope_out (mark);
+    return n;
+  }
+  n = nd (k == K_IF ? "if" : "switch");
+  nd_add (n, nm);
+  nd_add (n, statement ());
+  if (k == K_IF && kw (0) == K_ELSE) { next (); nd_add (n, statement ()); }
+  nd_add (b, n);
+  scope_out (mark);
+  return b;
+}
 static struct node *statement1 (void)
 {
   struct tok *t = tk (0);
@@ -1216,14 +1368,19 @@ static struct node *statement1 (void)
     if (isp (0, P_RBRACE)) return nd1 ("default", nd (";"));
     return nd1 ("default", block_item ());
   case K_IF:
+    if (c_cxx && isp (1, P_LPAR) && starts_decl (2)) return cxx_cond_stmt (K_IF);
     n = nd ("if");
     next ();
     nd_add (n, paren_expr ());
     nd_add (n, statement ());
     if (kw (0) == K_ELSE) { next (); nd_add (n, statement ()); }
     return n;
-  case K_SWITCH: n = nd ("switch"); next (); nd_add (n, paren_expr ()); nd_add (n, statement ()); return n;
-  case K_WHILE: n = nd ("while"); next (); nd_add (n, paren_expr ()); nd_add (n, statement ()); return n;
+  case K_SWITCH:
+    if (c_cxx && isp (1, P_LPAR) && starts_decl (2)) return cxx_cond_stmt (K_SWITCH);
+    n = nd ("switch"); next (); nd_add (n, paren_expr ()); nd_add (n, statement ()); return n;
+  case K_WHILE:
+    if (c_cxx && isp (1, P_LPAR) && starts_decl (2)) return cxx_cond_stmt (K_WHILE);
+    n = nd ("while"); next (); nd_add (n, paren_expr ()); nd_add (n, statement ()); return n;
   case K_DO:
     n = nd ("do");
     next ();
@@ -1320,6 +1477,19 @@ static struct node *block (void)
 }
 
 /* ---- the unit ---- */
+/* C++'s extern "C" (and "C++"): a linkage specification. extern "L" { ... }: its
+   declarations are the unit's own (c_parse skips the braces); extern "L" decl:
+   decl with extern (none before a typedef or static). C's names, C++'s the same
+   while C++ has no overloading here (M0) */
+static int linkage_spec (void)
+{
+  if (!(c_cxx && same (tk (0)->p, tk (0)->len, "extern") && tk (1)->kind == T_STR)) return 0;
+  if (isp (2, P_LBRACE)) { S->at += 3; return 1; }
+  if (kw (2) == K_TYPEDEF || same (tk (2)->p, tk (2)->len, "static")) { S->at += 2; return 0; }
+  S->toks[S->at + 1] = S->toks[S->at];
+  S->at++;
+  return 0;
+}
 static struct node *external (void)
 {
   int k = kw (0);
@@ -1342,11 +1512,35 @@ static void keywords (void)
   char *tn[] = { "__builtin_va_list", "__int128_t", "__uint128_t", 0 };
   while (kwords[i]) {
     struct sym *s = intern ((unsigned char *) kwords[i], cstrlen (kwords[i]));
-    s->kw = kclass[i];
+    long c = 0;
+    if (c_cxx) while (conlywords[c] && !same ((unsigned char *) kwords[i], cstrlen (kwords[i]), conlywords[c])) c++;
+    s->kw = c_cxx && conlywords[c] ? K_NONE : kclass[i];
     i++;
   }
   i = 0;
+  while (c_cxx && cxxwords[i]) { intern ((unsigned char *) cxxwords[i], cstrlen (cxxwords[i]))->kw = K_CXX; i++; }
+  i = 0;
   while (tn[i]) { intern ((unsigned char *) tn[i], cstrlen (tn[i]))->istype = 1; i++; }
+}
+/* the tokens of a unit, one a line (cparse -t): kind, a tab, the token; an operator's
+   own spelling after its word (C++'s and as &&); a keyword's class */
+void c_tokens (unsigned char *src, long n, char *name)
+{
+  long i = 0;
+  st_init ();
+  S->name = name;
+  S->src = src;
+  keywords ();
+  lex (src, n);
+  while (i < S->ntok) {
+    struct tok *t = &S->toks[i];
+    char *k = t->kind == T_ID ? (t->sym->kw == K_CXX ? "c++ kw" : t->sym->kw != K_NONE ? "kw" : "id") : t->kind == T_NUM ? "num" : t->kind == T_CHR ? "chr"
+      : t->kind == T_STR ? "str" : t->kind == T_P ? "p" : t->kind == T_DIR ? "dir" : "eof";
+    out_num (t->ln); out_str (" "); out_str (k); out_str ("\t"); out_bytes (t->p, t->len);
+    if (t->kind == T_P && !same (t->p, t->len, ptext[t->id])) { out_str (" "); out_str (ptext[t->id]); }
+    out_str ("\n");
+    i++;
+  }
 }
 struct node *c_parse (unsigned char *src, long n, char *name)
 {
@@ -1357,7 +1551,15 @@ struct node *c_parse (unsigned char *src, long n, char *name)
   keywords ();
   lex (src, n);
   S->at = 0;
-  while (tk (0)->kind != T_EOF) nd_add (root, external ());
+  {
+    long open = 0;
+    while (tk (0)->kind != T_EOF) {
+      if (linkage_spec ()) { open++; continue; }
+      if (open && isp (0, P_RBRACE)) { next (); open--; continue; }
+      nd_add (root, external ());
+    }
+    if (open) perr ("an extern \"C\" { without its }");
+  }
   return root;
 }
 #include "cpr.c"

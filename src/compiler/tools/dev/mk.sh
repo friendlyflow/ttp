@@ -88,7 +88,7 @@ for w in ${*:-c cs pp mki s2ff hd f2c rtr tst}; do
         cd "$OUT/c"
         units c cparse_main cprint_main
         perl "$C/gen/c2ff.pl" --page cparse --target riscv64 c.json=c.i cparse_main.json=cparse_main.i cprint_main.json=cprint_main.i -- \
-            cparse_main cprint_main c_off_of c_state_new c_state_get c_state_set c_parens_of nd_emit > all.ff.txt 2> c2ff.err
+            cparse_main cprint_main c_off_of c_state_new c_state_get c_state_set c_parens_of nd_emit c_is_cxx > all.ff.txt 2> c2ff.err
         python3 mkpages.py
         pages c cparse cprint || bad=1
         if test -n "$native"; then gcc -O1 -w -o cparse shim.c c.c cparse_main.c cprint_main.c; fi

@@ -15,6 +15,8 @@
 #   make expect T=mN/NAME   writes the test's expect from its g++ program
 #                      (when it is new: read it before committing)
 #   make all-ref-check ref-check on the four targets
+#   make ff-check      every test through ff: cpp, csema -l, ttpc (with glibc in
+#                      ff, GLIBC_FROM's), qemu: as its expect (all-ff-check: 4)
 #   make cpp-check     cpp's C++ mode (-x c++, ../compiler/tools/dev/pp) on
 #                      every test and tests/pp/*.cc (the libstdc++ headers,
 #                      the lexer's C++): its .ii must be g++ -E's, byte for byte
@@ -64,7 +66,7 @@ CAPKB := $(or $(CAPKB_$(GTARGET)),4000000)
 RUN := $(SLOT) -v $(CAPKB)
 
 CPRUN := $(if $(filter x86_64,$(shell uname -m)),,qemu-riscv64)
-CPP ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/cpp
+FFCPP ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/cpp
 CPARSE ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/cparse
 PREDEF := predef-$(GTARGET).txt
 PPUNITS = $(TESTS) $(patsubst tests/%.cc,%,$(sort $(wildcard tests/pp/*.cc)))
@@ -72,9 +74,41 @@ PPUNITS = $(TESTS) $(patsubst tests/%.cc,%,$(sort $(wildcard tests/pp/*.cc)))
 TESTS := $(filter-out pp/%,$(patsubst tests/%.cc,%,$(sort $(wildcard tests/*/*.cc))))
 expect = $(firstword $(wildcard tests/$(1).$(GTARGET).expect) tests/$(1).expect)
 
+CSEMA ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/csema
+# ttpc: boot's stage2 (riscv64's, under qemu on another machine), as tools are built
+TTPC ?= $(TOP)/build/compiler/boot/stage2
+TTPCJ ?= 4
+TTPC_RUN = $(if $(filter riscv64,$(shell uname -m)),,qemu-riscv64) $(TTPC) -j$(TTPCJ) --target $(GTARGET)
+SHARED := $(TOP)/src/compiler/shared.ff $(if $(filter x86_64,$(GTARGET)),$(TOP)/src/compiler/x86_64gnu.ff)
+
 all: ref-check
-.NOTINTERMEDIATE: $(B)/%.ref $(B)/%.ref.out
-.PHONY: all ref-check all-ref-check expect cpp-check predef lex-check parse-check
+.NOTINTERMEDIATE: $(B)/%.ref $(B)/%.ref.out $(B)/%.ii $(B)/%.ff $(B)/%.prog $(B)/%.prog.out
+.PHONY: all ref-check all-ref-check expect cpp-check predef lex-check parse-check ff-check all-ff-check
+
+# the route: cpp's .ii, csema -l (a .ii is C++) with glibc in ff (GLIBC_FROM's, only read: its
+# folder linked as glibc beside the tree), ttpc, qemu: as its expect, as g++'s program is
+$(B)/%.ii: tests/%.cc $(PREDEF)
+	@mkdir -p $(dir $@)
+	$(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E $< -o $@
+$(B)/%.ff: $(B)/%.ii
+	@test -n "$(GLIBC_SRC)" || { echo "ff-check: GLIBC_SRC is not set: run it in nix develop"; exit 1; }
+	ln -sfn $(GBF)/ff/glibc $(dir $@)glibc
+	$(RUN) -v 9000000 -t 600 $(CPRUN) $(CSEMA) -l -t $(GTARGET) -s "$(GLIBC_SRC)" -S $(TOP)/src/compiler/shared.ff -P glibc \
+	    -I $(GBF)/ff/glibc/index.ff -J $(GBF)/ff/glibc.statics $<=$(notdir $<) -- main > $@.txt 2> $@.err || { tail -5 $@.err; exit 1; }
+	perl $(TOP)/src/compiler/gen/fftext.pl ff $@.txt > $@
+$(B)/%.prog: $(B)/%.ff
+	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
+$(B)/%.prog.out: $(B)/%.prog
+	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
+ff-check: $(TESTS:%=$(B)/%.prog.out)
+	@bad=0; for t in $(TESTS); do \
+	    e=$$(ls tests/$$t.$(GTARGET).expect 2> /dev/null || echo tests/$$t.expect); \
+	    { tail -n 1 $(B)/$$t.prog.out; sed '$$d' $(B)/$$t.prog.out; } > $(B)/$$t.prog.got; \
+	    if cmp -s $(B)/$$t.prog.got $$e; then echo "ff-check: $$t ($(GTARGET)): ttpc's program as g++'s, $$e"; \
+	    else echo "ff-check: $$t ($(GTARGET)): ttpc's program is not $$e"; diff $(B)/$$t.prog.got $$e | head; bad=1; fi; \
+	done; exit $$bad
+all-ff-check:
+	@for t in $(TARGETS); do $(MAKE) --no-print-directory GTARGET=$$t ff-check || exit 1; done
 
 parse-check:
 	@mkdir -p $(BUILD)/parse; bad=0; for f in tests/parse/*.ii; do n=$$(basename $$f .ii); \
@@ -121,7 +155,7 @@ cpp-check:
 	@test -e $(PREDEF) || { echo "cpp-check: no $(PREDEF): make predef"; exit 1; }
 	@mkdir -p $(B)/cpp; bad=0; for u in $(PPUNITS); do mkdir -p $(B)/cpp/$$(dirname $$u); \
 	    $(RUN) -t 120 $(GPP) $(CXXFLAGS) $(CXXINC) -E tests/$$u.cc -o $(B)/cpp/$$u.gxx.ii || exit 1; \
-	    $(RUN) -t 300 $(CPRUN) $(CPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E tests/$$u.cc -o $(B)/cpp/$$u.ii 2> $(B)/cpp/$$u.err; \
+	    $(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E tests/$$u.cc -o $(B)/cpp/$$u.ii.new 2> $(B)/cpp/$$u.err && mv $(B)/cpp/$$u.ii.new $(B)/cpp/$$u.ii || { echo "cpp-check: $$u: cpp stops"; head -3 $(B)/cpp/$$u.err; exit 1; }; \
 	    if cmp -s $(B)/cpp/$$u.ii $(B)/cpp/$$u.gxx.ii; then echo "cpp-check: $$u ($(GTARGET)): g++ -E's"; \
 	    else echo "cpp-check: $$u ($(GTARGET)): not g++ -E's"; head -3 $(B)/cpp/$$u.err; diff $(B)/cpp/$$u.ii $(B)/cpp/$$u.gxx.ii | head -8; bad=1; fi; \
 	done; exit $$bad
@@ -131,7 +165,7 @@ predef:
 	if test -e $(PREDEF); then sed -n 's/^has //p' $(PREDEF) | sed 's/ [0-9]*$$//' | sort -u > $$d/queries; fi; \
 	for pass in 1 2 3 4 5; do \
 	    perl ../glibc/predef.pl $(GPP) --queries $$d/queries --key "-x c++ $(CXXFLAGS)" > $$d/predef.txt; \
-	    for u in $(PPUNITS); do $(RUN) -t 300 $(CPRUN) $(CPP) --collect --predef=$$d/predef.txt $(CXXFLAGS) $(CXXINC) -E tests/$$u.cc -o $$d/p.ii 2>&1 > /dev/null || true; done \
+	    for u in $(PPUNITS); do $(RUN) -t 300 $(CPRUN) $(FFCPP) --collect --predef=$$d/predef.txt $(CXXFLAGS) $(CXXINC) -E tests/$$u.cc -o $$d/p.ii 2>&1 > /dev/null || true; done \
 	        | sed -n 's/^cpp: query //p' | sort -u > $$d/all; \
 	    comm -23 $$d/all $$d/queries > $$d/new; \
 	    if test ! -s $$d/new; then break; fi; \

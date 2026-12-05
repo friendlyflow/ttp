@@ -1,0 +1,204 @@
+2 c++ kw	namespace
+2 id	gdb
+2 p	{
+2 c++ kw	template
+2 p	<
+2 c++ kw	typename
+2 id	T
+2 p	>
+2 c++ kw	class
+2 id	array_view
+2 p	;
+2 p	}
+3 kw	struct
+3 id	S
+3 p	{
+3 kw	int
+3 id	m
+3 p	;
+3 kw	int
+3 id	f
+3 p	(
+3 p	)
+3 kw	const
+3 c++ kw	noexcept
+3 p	;
+3 c++ kw	virtual
+3 p	~
+3 id	S
+3 p	(
+3 p	)
+3 p	;
+3 p	}
+3 p	;
+4 kw	int
+4 id	S
+4 p	::
+4 p	*
+4 id	pm
+4 p	=
+4 p	&
+4 id	S
+4 p	::
+4 id	m
+4 p	;
+5 kw	int
+5 p	(
+5 id	S
+5 p	::
+5 p	*
+5 id	pf
+5 p	)
+5 p	(
+5 p	)
+5 kw	const
+5 c++ kw	noexcept
+5 p	=
+5 p	&
+5 id	S
+5 p	::
+5 id	f
+5 p	;
+6 kw	int
+6 id	g
+6 p	(
+6 id	S
+6 p	*
+6 id	p
+6 p	,
+6 id	S
+6 p	&
+6 id	r
+6 p	)
+6 p	{
+6 kw	return
+6 id	p
+6 p	->*
+6 id	pm
+6 p	+
+6 id	r
+6 p	.*
+6 id	pm
+6 p	+
+6 p	(
+6 id	p
+6 p	->*
+6 id	pf
+6 p	)
+6 p	(
+6 p	)
+6 p	+
+6 p	(
+6 id	r
+6 p	.*
+6 id	pf
+6 p	)
+6 p	(
+6 p	)
+6 p	;
+6 p	}
+7 kw	bool
+7 id	b
+7 p	=
+7 c++ kw	true
+7 p	and &&
+7 p	not !
+7 c++ kw	false
+7 p	or ||
+7 id	x
+7 p	bitand &
+7 id	y
+7 p	bitor |
+7 p	compl ~
+7 id	z
+7 p	xor ^
+7 id	w
+7 p	;
+8 kw	int
+8 id	a
+8 p	and_eq &=
+8 num	1
+8 p	,
+8 id	c
+8 p	or_eq |=
+8 num	2
+8 p	,
+8 id	d
+8 p	xor_eq ^=
+8 num	3
+8 p	,
+8 id	e
+8 p	not_eq !=
+8 num	4
+8 p	;
+9 kw	const
+9 kw	char
+9 p	*
+9 id	s
+9 p	=
+9 str	R"d(raw "text"
+ on two lines)d"
+10 p	,
+10 p	*
+10 id	t
+10 p	=
+10 str	u8R"(x)"
+10 p	,
+10 p	*
+10 id	u
+10 p	=
+10 str	LR"(y)"
+10 p	;
+11 kw	int
+11 id	restrict
+11 p	,
+11 id	typeof_unqual
+11 p	,
+11 kw	_Bool
+11 p	;
+12 kw	auto
+12 id	q
+12 p	=
+12 p	::
+12 c++ kw	operator
+12 c++ kw	new
+12 p	(
+12 num	8
+12 p	)
+12 p	;
+12 c++ kw	decltype
+12 p	(
+12 id	q
+12 p	)
+12 id	r
+12 p	=
+12 c++ kw	nullptr
+12 p	;
+12 kw	static_assert
+12 p	(
+12 kw	sizeof
+12 p	(
+12 id	S
+12 p	)
+12 p	>
+12 num	0
+12 p	,
+12 str	""
+12 p	)
+12 p	;
+13 kw	long
+13 id	n
+13 p	=
+13 num	1'000'000
+13 p	;
+14 kw	extern
+14 str	"C"
+14 p	{
+14 kw	int
+14 id	f
+14 p	(
+14 kw	void
+14 p	)
+14 p	;
+14 p	}
+15 eof	
