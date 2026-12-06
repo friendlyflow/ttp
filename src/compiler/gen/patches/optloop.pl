@@ -30,7 +30,8 @@ sub xtab_add {
     $t =~ /^  optx_tab:\n((?:    ascii\n      .*\n)+)/m or die "no optx_tab (optidx.pl first)\n";
     my ($end, $body) = ($+[1], $1);
     my $off = 0;
-    for my $l ($body =~ /^      (.*)$/mg) { (my $b = $l) =~ s/\\x[0-9a-f]{2}/X/g; $off += length $b }
+    # (a byte each escape of FF.pm's: \\ \n \xNN; \e is none)
+    for my $l ($body =~ /^      (.*)$/mg) { next if $l eq '\e'; (my $b = $l) =~ s/\\(?:\\|n|x[0-9a-fA-F]{2})/X/g; $off += length $b }
     substr($t, $end, 0) = $asc;
     $off;
 }
