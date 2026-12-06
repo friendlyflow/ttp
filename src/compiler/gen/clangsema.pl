@@ -22,6 +22,8 @@ use strict;
 use warnings;
 # (the function walk is in, and a __PRETTY_FUNCTION__'s string type, gcc's)
 our ($curfn, $strty);
+# (a __PRETTY_FUNCTION__ under parentheses)
+sub pretty_in { my ($n) = @_; $n = ($n->{inner} || [])->[0] while $n && ($n->{kind} // '') =~ /^(?:UnaryOperator|ParenExpr)$/; $n && ($n->{kind} // '') eq 'PredefinedExpr' && ($n->{name} // '') eq '__PRETTY_FUNCTION__' }
 my $json_parser = eval { require JSON::XS; JSON::XS->new } || do { require JSON::PP; JSON::PP->new };
 
 my $text = do { local $/; <STDIN> };
@@ -389,6 +391,11 @@ sub walk {
     elsif ($k eq 'FloatingLiteral') { line('FLT', ty($n)) }
     elsif ($k eq 'FixedPointLiteral') { line('FIX', $n->{value}, ty($n)) }
     elsif ($k eq 'StringLiteral') { line('STR', $strty // ty($n), $vc) }
+    # (__extension__ __PRETTY_FUNCTION__, assert's: its type gcc's too)
+    elsif ($k eq 'UnaryOperator' && $n->{opcode} eq '__extension__' && defined $curfn && pretty_in($n)) {
+        (my $t = ty($n)) =~ s/\[\d+\]$/'[' . (length($curfn) + 1) . ']'/e;
+        line('UN', $n->{opcode}, $t, $vc);
+    }
     elsif ($k eq 'UnaryOperator') { line('UN', ($n->{isPostfix} ? 'post' : '') . $n->{opcode}, ty($n), $vc) }
     elsif ($k eq 'BinaryOperator') { line('BIN', $n->{opcode}, ty($n), $vc) }
     elsif ($k eq 'CompoundAssignOperator') { line('CASS', $n->{opcode}, ty($n), $vc, qt($n->{computeLHSType}), qt($n->{computeResultType})) }
