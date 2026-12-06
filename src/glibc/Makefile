@@ -2509,7 +2509,8 @@ ALLPROG_asmmulti := asmmulti
 ALLPROG_asmnamed := asmnamed
 ALLPROG_arrfield := arrfield
 ALLPROG_tlsalign := tlsalign
-ALLPROG_withalias := withalias svmlentry
+ALLPROG_withalias := withalias
+ALLPROG_svmlentry := svmlentry
 # (gcc's runs the cleanup local in the forced unwind with -fexceptions, as glibc's libio is built)
 ALLPROGCFLAGS_cancelsig := -fexceptions
 ALLPROG_ifuncglob := ifuncglob
