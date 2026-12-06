@@ -319,9 +319,10 @@ static char *cl_tag (struct cs_rec *r)
         return f;
       }
     }
-    /* (a unit's own definition of the tag, reg_rec) */
+    /* (a unit's own definition of the tag, reg_rec; not the typedef's record whose name the own tag has) */
     if (C->cu) {
       char *ownk = cl_get (&C->ownrec, key);
+      if (ownk && !r->tag && r->td && cl_get (&C->rec, ownk) != r) ownk = 0;
       if (ownk) {
         cl_set (&C->wanttag, ownk);
         f = cl_get (&C->tagname, ownk);
@@ -1031,6 +1032,13 @@ static void cl_pass_one (struct cs_top *t)
           cl_anon_fields (r, name);
           return;
         }
+      }
+      /* (a tag that a typedef of an anonymous record names too, of other fields: in C two names, here both struct X
+         (the typedef's record is its tag): the tag the unit's own, named with it; nptl's tst-guard1's struct stack_t
+         beside signal.h's typedef struct { ... } stack_t) */
+      {
+        struct cs_rec *o = cl_get (&C->rec, key);
+        if (o && o != r && !o->tag && o->td && !cl_same_def (r, o)) { cl_rec_own (key, r); cl_anon_fields (r, name); return; }
       }
       if (cl_reg_rec (key, r)) cl_anon_fields (r, name);
     }
