@@ -322,7 +322,7 @@ static char *cl_tag (struct cs_rec *r)
     /* (a unit's own definition of the tag, reg_rec; not the typedef's record whose name the own tag has) */
     if (C->cu) {
       char *ownk = cl_get (&C->ownrec, key);
-      if (ownk && !r->tag && r->td && cl_get (&C->rec, ownk) != r) ownk = 0;
+      if (ownk && !r->tag) { struct cs_rec *ow = cl_get (&C->rec, ownk); if (ow && ow->tag) ownk = 0; }
       if (ownk) {
         cl_set (&C->wanttag, ownk);
         f = cl_get (&C->tagname, ownk);
