@@ -1540,6 +1540,7 @@ void cs_run (struct node *root, unsigned char *src, long n, long skip, int targe
   T->builtins = 1;
   T->tree = mode == 0;
   T->keep = 1;
+  T->cxx = c_is_cxx ();
   if (mode == 2) cl_begin ();
   cs_markers ();
   d = alloc (sizeof (struct cs_decl));

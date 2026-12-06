@@ -135,6 +135,8 @@ static void one_unit (char *file, char *name, int target, int mode)
   struct node *root;
   src = cp_file (file, &bytes);
   buf = alloc (bytes + 65536);
+  /* a .ii is C++ (gcc's driver), its unit parsed as C++ (lane A-cxx) */
+  { long fl = cstrlen (file); c_lang (fl > 3 && same ((unsigned char *) file + fl - 3, 3, ".ii")); }
   /* the target's va_list (clang's __builtin_va_list): AAPCS64's and AAPCS's records, the SysV x86_64 one's array */
   if (target == 1) put (buf, &n, "struct __va_list_tag { unsigned int gp_offset; unsigned int fp_offset; void *overflow_arg_area; void *reg_save_area; };\ntypedef struct __va_list_tag __builtin_va_list[1];\n", 0);
   if (target == 2) put (buf, &n, "typedef float __Float32x4_t __attribute__ ((__vector_size__ (16)));\ntypedef double __Float64x2_t __attribute__ ((__vector_size__ (16)));\ntypedef int __SVFloat32_t;\ntypedef int __SVFloat64_t;\ntypedef int __SVBool_t;\ntypedef int __SVInt32_t;\ntypedef int __SVInt64_t;\ntypedef int __SVUint32_t;\ntypedef int __SVUint64_t;\n", 0);

@@ -60,6 +60,7 @@ struct cs_lab { unsigned char *p; long n; long k; struct cs_lab *up; };   /* a _
 struct cs_cst {
   struct cs_lab *labels, *labcount;
   int target;
+  int cxx;              /* the unit is C++ (c_is_cxx: a .ii; lane A-cxx) */
   int char_signed, lbytes, pbytes, ldbl, llalign, dalign, wchar_k, size_k, ptrdiff_k;
   long long maxalign;
   struct cs_ty *basic[TY_N];

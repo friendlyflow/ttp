@@ -281,7 +281,8 @@ static struct cs_ex *cs_char_lit (struct node *n)
   if (pre == 0) {
     if (count == 1) { v &= 0xff; if (T->char_signed && v >= 128) v -= 256; }
     v = (long long) ((unsigned long long) v & 0xffffffff);
-    x = cs_mk (E_CHR, cs_basic (TY_INT), 0);
+    /* (C++: a one-char literal is a char, sizeof 'a' 1; a multi-char one an int) */
+    x = cs_mk (E_CHR, cs_basic (T->cxx && count == 1 ? TY_CHAR : TY_INT), 0);
   } else if (pre == 1) {
     x = cs_mk (E_CHR, cs_basic (TY_UCHAR), 0);
   } else x = cs_mk (E_CHR, cs_char_kind_type (pre), 0);

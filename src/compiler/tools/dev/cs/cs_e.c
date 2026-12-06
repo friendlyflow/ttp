@@ -87,6 +87,10 @@ static int cs_eval (struct cs_ex *e, long long *v)
   long long a, b;
   struct cs_ty *t = e->t;
   if (e->isval) { *v = e->val; return 1; }
+  /* C++: a const variable of an integral or enum type with a constant initializer is a
+     constant (int table[N * 2] at file scope, a case label) */
+  if (T->cxx && e->k == E_REF && e->d && e->d->k == DK_VAR && e->d->init && (e->t->q & Q_CONST) && cs_is_int (e->t)
+      && !(e->t->q & Q_VOLATILE)) return cs_eval (e->d->init, v) ? (*v = cs_wrap (*v, e->t), 1) : 0;
   if (e->k == E_ICE || e->k == E_CAST) {
     if (e->op == CK_TOVOID) return 0;
     if (!cs_eval (e->kid[0], &a)) return 0;
