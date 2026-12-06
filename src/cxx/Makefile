@@ -18,7 +18,8 @@
 #   make tree-check    csema -l's tree of each test that has a tests/mN/NAME.tree
 #                      (riscv64): the C++ forms as the user chose them
 #   make ff-check      every test through ff: cpp, csema -l, ttpc (with glibc in
-#                      ff, GLIBC_FROM's), qemu: as its expect (all-ff-check: 4)
+#                      ff, GLIBC_FROM's), qemu: as its expect (all-ff-check: 4);
+#                      O=1 the same with ttpc -O (NAME.oprog)
 #   make cpp-check     cpp's C++ mode (-x c++, ../compiler/tools/dev/pp) on
 #                      every test and tests/pp/*.cc (the libstdc++ headers,
 #                      the lexer's C++): its .ii must be g++ -E's, byte for byte
@@ -84,7 +85,7 @@ TTPC_RUN = $(if $(filter riscv64,$(shell uname -m)),,qemu-riscv64) $(TTPC) -j$(T
 SHARED := $(TOP)/src/compiler/shared.ff $(if $(filter x86_64,$(GTARGET)),$(TOP)/src/compiler/x86_64gnu.ff)
 
 all: ref-check
-.NOTINTERMEDIATE: $(B)/%.ref $(B)/%.ref.out $(B)/%.ii $(B)/%.ff $(B)/%.prog $(B)/%.prog.out
+.NOTINTERMEDIATE: $(B)/%.ref $(B)/%.ref.out $(B)/%.ii $(B)/%.ff $(B)/%.prog $(B)/%.prog.out $(B)/%.oprog $(B)/%.oprog.out
 .PHONY: all ref-check all-ref-check expect cpp-check predef lex-check parse-check ff-check all-ff-check tree-check
 
 # the route: cpp's .ii, csema -l (a .ii is C++) with glibc in ff (GLIBC_FROM's, only read: its
@@ -100,16 +101,22 @@ $(B)/%.ff: $(B)/%.ii
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $@.txt > $@
 $(B)/%.prog: $(B)/%.ff
 	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
+$(B)/%.oprog: $(B)/%.ff
+	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) -O $(SHARED) $< $@ > $@.lst
 $(B)/%.prog.out: $(B)/%.prog
 	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
-# (the tests ttpc compiles so far: M1's need its C++ patches)
-FFTESTS := $(filter m0/%,$(TESTS))
-ff-check: $(FFTESTS:%=$(B)/%.prog.out)
+$(B)/%.oprog.out: $(B)/%.oprog
+	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
+# (the tests ttpc compiles so far: M0's, M1's methods; M1's ctors and dtors need their patches)
+FFTESTS := $(filter m0/%,$(TESTS)) m1/methods
+# O=1: ttpc -O's programs
+PS := $(if $(O),oprog,prog)
+ff-check: $(FFTESTS:%=$(B)/%.$(PS).out)
 	@bad=0; for t in $(FFTESTS); do \
 	    e=$$(ls tests/$$t.$(GTARGET).expect 2> /dev/null || echo tests/$$t.expect); \
-	    { tail -n 1 $(B)/$$t.prog.out; sed '$$d' $(B)/$$t.prog.out; } > $(B)/$$t.prog.got; \
-	    if cmp -s $(B)/$$t.prog.got $$e; then echo "ff-check: $$t ($(GTARGET)): ttpc's program as g++'s, $$e"; \
-	    else echo "ff-check: $$t ($(GTARGET)): ttpc's program is not $$e"; diff $(B)/$$t.prog.got $$e | head; bad=1; fi; \
+	    { tail -n 1 $(B)/$$t.$(PS).out; sed '$$d' $(B)/$$t.$(PS).out; } > $(B)/$$t.$(PS).got; \
+	    if cmp -s $(B)/$$t.$(PS).got $$e; then echo "ff-check: $$t ($(GTARGET)$(if $(O), -O)): ttpc's program as g++'s, $$e"; \
+	    else echo "ff-check: $$t ($(GTARGET)$(if $(O), -O)): ttpc's program is not $$e"; diff $(B)/$$t.$(PS).got $$e | head; bad=1; fi; \
 	done; exit $$bad
 # csema's tree of a test (tests/mN/NAME.tree, riscv64's): the C++ forms the user chose, as csema writes them
 TREES := $(patsubst tests/%.tree,%,$(sort $(wildcard tests/*/*.tree)))

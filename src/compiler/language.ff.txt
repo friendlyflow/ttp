@@ -619,6 +619,74 @@ ff, the language ttpc compiles
       a : that holds a declaration is a statement expression (GNU C's ({ ... })), never braces; its value, one of its locals of a type in memory, is copied out before its room goes
       the address of a function is a function pointer, called where it stands, its result of the type its definition says: C's ((void) x, &f) (a, b) is : / (: / (cast / void) / x / f / & address) / . / a / b
       x / & address is C's &x, p / * pointer C's *p, read, or written on the left of =
+    methods (C++, the user's choices of 2026-12-05: Q1 a, a, a, const kept; fields first)
+      a struct's children are its fields, then its methods (fields first); the fields alone make its layout, as a C struct's (a method adds nothing to an object)
+      a method is name:, its return type run, its parameters (name: and a type run), its statements: a function's shape, under its struct
+      a child (a definition) is a method where a function on the page is one: const first, a void type run alone, or a child with children that is no data (array, vector, :, sizeof, alignof, cast, align); else a field
+        so a method has at least one statement: an empty body is an empty : (the user's choice), reset: / void / :
+      const, first under a method's name and before its return type, is C++'s const after the parameters: the method does not change its object; it makes no code
+      a method runs on one object of its struct: this, a word inside a method, is that object's address, a struct / * pointer (its first parameter)
+      a name inside a method is looked up in the method's locals and parameters, then its struct's fields and methods, then outside, as a function's names are
+        a field's name alone is this object's field, read or written (this / n); a method's name alone calls it on this object, its arguments its children (a leaf without them)
+      a method is called as a path, the shape of a call through a field that holds a function: s / bump / 1 is C++'s s.bump (1), p / bump / 2 is p->bump (2) through an address, s / get / . has no arguments
+        the step names a method where it names no field of the struct; the rest of the path is the arguments; a path that ends in its . is the value before it
+        a method's result goes on as a path's after a . as any call's does: a / me / . / n is C++'s a.me ()->n
+      the call passes the object's address first, then the arguments, as C++ compilers do (the Itanium ABI: riscv64 a0, x86_64 rdi, aarch64 x0, arm r0), then as a function's call
+      each method is one function of the program, named by its struct and its own name (S::get, its label and its name in -g): two structs' methods of one name are two functions
+        ttpc moves it out of the struct to the page, right after the struct, first in compiling, with this: first; a page or layer that would then hold more than 255 children stops ttpc
+      csema writes every method under its struct, also one C++ defines outside its class (void S::add (int k) { ... }, gdb's own way): one struct for the program, its methods' bodies from the units that define them
+      example
+        S:
+          struct
+          n:
+            int
+          get:
+            const
+            int
+            return
+              n
+          bump:
+            void
+            k:
+              int
+            n
+            +=
+            k
+          twice:
+            int
+            return
+              get
+              *
+              2
+          me:
+            S
+            * pointer
+            return
+              this
+          reset:
+            void
+            :
+        use:
+          int
+          s:
+            S
+          p:
+            S
+            * pointer
+          s
+            bump
+            1
+          p
+            bump
+            2
+          return
+            s
+              get
+              .
+            +
+            p
+              twice
+              .
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)
