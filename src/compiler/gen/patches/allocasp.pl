@@ -127,17 +127,15 @@ edit(\$t, 'cc/call',
     mv s4 a0
     mv s5 a1
     call alcallq
-    bnez CAX a0
+    beqz CAN a0
+    leave8
+CAN:
 "),
     "        LN9:\n          mv\n            s6\n            a0\n          call\n            setty\n          leave8\n" =>
     "        LN9:\n" . asm(10, "
     mv s4 a0
     call alrj
 ") . "          mv\n            s6\n            a0\n          call\n            setty\n          leave8\n");
-{
-    my ($from, $to) = find(\$t, 'cc/call');
-    substr($t, $to, 0) = "        CAX:\n          leave8\n";
-}
 
 # --- what was pushed at depth D is at F - D in a function with F, not FP - D:
 # the switch's value (case, casehi) and a return's value kept over the exit
@@ -169,7 +167,7 @@ edit(\$t, 'cc/addr',
     mv a0 s4
     la al_sp t0
     ld 0 t0 t1
-    li 4096 t2
+    li32 4096 t2
     bgeu rel:AS8 t2 t1
     la al_stk t2
     add t1 t2 t2

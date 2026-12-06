@@ -44,7 +44,7 @@ edit(\$t, 'cc/argcheck',
     li SYS_write a7
     ecall
     addi -16 sp sp
-    li 1852385312 t1
+    li32 1852385312 t1
     sd 0 t1 sp
     li 32 t1
     sb 4 t1 sp
@@ -65,7 +65,7 @@ edit(\$t, 'cc/argcheck',
     li STDERR a0
     li SYS_write a7
     ecall
-    li 2601 t1
+    li32 2601 t1
     sd 0 t1 sp
     li STDERR a0
     mv sp a1

@@ -15,12 +15,15 @@ edit(\$t, 'cc',
     "    L21:\n    enter2\n    mv\n      a0\n      s4\n" =>
     "    L21:\n    enter2\n    mv\n      a0\n      s4\n" . asm(4, "
     call weakfnq
-    bnez WFX a0
+    beqz WFN a0
+    li 1 a0
+    leave2
+WFN:
     mv s4 a0
 "));
 {
     my ($from, $to) = find(\$t, 'cc');
-    substr($t, $to, 0) = "    WFX:\n      li\n        1\n        a0\n      leave2\n" . fn('weakfnq', "
+    substr($t, $to, 0) = fn('weakfnq', "
     # 1 if the definition a0 is a weak function's declaration (weak /
     # function / type), else 0
     enter1
