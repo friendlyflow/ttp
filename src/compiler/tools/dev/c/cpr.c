@@ -128,7 +128,16 @@ static void p_decl (struct node *d)
     out_str ("]");
     return;
   }
-  if (nd_is (d, "()")) {
+  if (nd_is (d, "::") && d->count == 2) {
+    /* C++: S::name, S::~F */
+    p_leaf (d->kids[0]);
+    out_str ("::");
+    p_decl (d->kids[1]);
+    return;
+  }
+  if (nd_is (d, "~") && d->count == 1) { out_str ("~"); p_leaf (d->kids[0]); return; }
+  if (nd_is (d, "()") || nd_is (d, "() const")) {
+    int cst = nd_is (d, "() const");
     p_inner (d->kids[0]);
     out_str (" (");
     while (i < d->count) {
@@ -145,7 +154,7 @@ static void p_decl (struct node *d)
       }
       i++;
     }
-    out_str (")");
+    out_str (cst ? ") const" : ")");
     return;
   }
   c_fail ("cprint: not a declarator");
@@ -187,6 +196,7 @@ static void p_expr (struct node *e)
   if (n == 1 && is_kw (e, "!", "++", "--", "&&", 0)) { out_str ("("); p_leaf (e); p_expr (e->kids[0]); out_str (")"); return; }
   if (nd_is (e, "post ++") || nd_is (e, "post --")) { out_str ("("); p_expr (e->kids[0]); out_str (nd_is (e, "post ++") ? "++)" : "--)"); return; }
   if (nd_is (e, "()")) { p_expr (e->kids[0]); out_str (" ("); p_args (e, 1); out_str (")"); return; }
+  if (nd_is (e, "construct")) { p_type (e->kids[0]); out_str (" ("); p_args (e->kids[1], 0); out_str (")"); return; }
   if (nd_is (e, "[]")) { p_expr (e->kids[0]); out_str ("["); p_expr (e->kids[1]); out_str ("]"); return; }
   if (nd_is (e, ".") || nd_is (e, "->")) { p_expr (e->kids[0]); p_leaf (e); p_leaf (e->kids[1]); return; }
   if (nd_is (e, "cast")) { out_str ("(("); p_type (e->kids[0]); out_str (") "); p_expr (e->kids[1]); out_str (")"); return; }
@@ -274,6 +284,7 @@ static void p_idecl (struct node *id)
     if (nd_is (k, ":")) { out_str (" : "); p_expr (k->kids[0]); }
     else if (nd_is (k, "asm")) { out_str (" __asm__ ("); p_str (k->kids[0]); out_str (")"); }
     else if (nd_is (k, "=")) { out_str (" = "); p_init (k->kids[0]); }
+    else if (nd_is (k, "args")) { out_str (" ("); p_args (k, 0); out_str (")"); }
     else p_attr (k);
     i++;
   }
@@ -337,6 +348,32 @@ static void p_item (struct node *n)
       else p_item (k);
       i++;
     }
+    return;
+  }
+  if (nd_is (n, "ctor") || nd_is (n, "dtor")) {
+    /* C++: a constructor (its name, (), inits, block or ;) or a destructor */
+    long i = 2;
+    p_decl (n->kids[0]);
+    out_str (" (");
+    { long j = 0; struct node *f = n->kids[1];
+      while (j < f->count) { struct node *p = f->kids[j]; long q = 1; if (j) out_str (", "); if (nd_leaf (p)) p_leaf (p); else { p_specs (p->kids[0]); while (q < p->count) { p_decl (p->kids[q]); q++; } } j++; } }
+    out_str (")");
+    if (i < c && nd_is (n->kids[i], "inits")) {
+      long j = 0;
+      struct node *in = n->kids[i];
+      if (in->count) out_str (" : ");
+      while (j < in->count) {
+        struct node *x = in->kids[j];
+        if (j) out_str (", ");
+        p_leaf (x->kids[0]);
+        if (nd_is (x->kids[1], "=")) { out_str (" "); p_init (x->kids[1]->kids[0]); }
+        else { out_str (" ("); p_args (x->kids[1], 0); out_str (")"); }
+        j++;
+      }
+      i++;
+    }
+    out_str ("\n");
+    if (i < c) p_item (n->kids[i]);
     return;
   }
   if (nd_is (n, "directive")) { out_str ("\n"); p_leaf (n->kids[0]); out_str ("\n"); return; }

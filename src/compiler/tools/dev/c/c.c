@@ -671,6 +671,7 @@ static struct node *postfix (struct node *e)
     else return e;
   }
 }
+static struct node *call_args (char *kind);
 static struct node *primary (void)
 {
   struct tok *t = tk (0);
@@ -739,6 +740,19 @@ static struct node *primary (void)
     return v;
   }
   if (t->kind == T_ID && k == K_NONE) return take ();
+  /* C++'s this: a leaf */
+  if (k == K_CXX && same (t->p, t->len, "this")) return take ();
+  /* C++: T (args), a value of type T built from its arguments (a functional cast, a temporary of a
+     class): the node construct holding the type and the args */
+  if (c_cxx && t->kind == T_ID && k == K_NONE && t->sym->istype && isp (1, P_LPAR)) {
+    struct node *c = nd ("construct"), *ty = nd ("type"), *sp = nd ("specs");
+    if (t->sym->istype == 2) { struct node *g = tok_node (t->sym->tag); nd_add (g, take ()); nd_add (sp, g); }
+    else nd_add (sp, take ());
+    nd_add (ty, sp);
+    nd_add (c, ty);
+    nd_add (c, call_args ("args"));
+    return c;
+  }
   /* C++'s true, false, nullptr: the leaves C23's are (csema: bool's 1 and 0, void *'s 0) */
   if (k == K_CXX && (same (t->p, t->len, "true") || same (t->p, t->len, "false") || same (t->p, t->len, "nullptr"))) return take ();
   perr ("expected an expression");
@@ -890,6 +904,7 @@ static int starts_decl (long k)
 #define F_TYPEDEF 1
 #define F_TYPE 2
 static void cxx_tag (struct tok *kwt, struct tok *name);
+static struct tok *cxx_class;   /* C++: the class whose body is being parsed (its tag's token) */
 static struct node *enum_spec (void)
 {
   struct node *n = nd_text (tk (0)->p, tk (0)->len);
@@ -942,9 +957,17 @@ static struct node *struct_spec (void)
   struct tok *kwt = tk (0);
   next ();
   attributes (n);
-  if (tk (0)->kind == T_ID && kw (0) == K_NONE) { struct tok *nm = tk (0); nd_add (n, take ()); cxx_tag (kwt, nm); }
+  struct tok *nm = 0;
+  if (tk (0)->kind == T_ID && kw (0) == K_NONE) { nm = tk (0); nd_add (n, take ()); cxx_tag (kwt, nm); }
   attributes (n);
-  if (isp (0, P_LBRACE)) { nd_add (n, struct_body ()); mark_off (n, tk (0 - 1)->p); attributes (n); }
+  if (isp (0, P_LBRACE)) {
+    struct tok *outer = cxx_class;
+    cxx_class = nm;
+    nd_add (n, struct_body ());
+    cxx_class = outer;
+    mark_off (n, tk (0 - 1)->p);
+    attributes (n);
+  }
   return n;
 }
 static struct node *decl_specs (int *flags)
@@ -1057,7 +1080,16 @@ static struct node *direct (struct dinfo *dinf, int abstract)
 {
   struct node *d = 0;
   int named = 0;
-  if (tk (0)->kind == T_ID && kw (0) == K_NONE && abstract != 1) {
+  if (c_cxx && tk (0)->kind == T_ID && isp (1, P_SCOPE) && tk (2)->kind == T_ID && abstract != 1) {
+    /* C++: S::name, a member defined outside its class (the node :: holding S and name) */
+    unsigned char *at = tk (0)->p;
+    struct node *c = take ();
+    next ();
+    dinf->name = tk (0)->sym;
+    d = nd2 ("::", c, take ());
+    mark_off (d, at);
+    named = 1;
+  } else if (tk (0)->kind == T_ID && kw (0) == K_NONE && abstract != 1) {
     unsigned char *at = tk (0)->p;
     dinf->name = tk (0)->sym;
     d = take ();
@@ -1077,6 +1109,8 @@ static struct node *direct (struct dinfo *dinf, int abstract)
     d = nd ("?");
   }
   for (;;) {
+    /* C++: T x (3) is x with its constructor's arguments, not a function (decl_rest takes them) */
+    if (c_cxx && named && abstract == 0 && isp (0, P_LPAR) && !isp (1, P_RPAR) && !isp (1, P_ELL) && !starts_decl (1)) return d;
     if (isp (0, P_LBRACK)) {
       struct node *a = nd1 ("[]", d);
       next ();
@@ -1090,6 +1124,13 @@ static struct node *direct (struct dinfo *dinf, int abstract)
       next ();
       params (f, named ? dinf : 0);
       expect (P_RPAR);
+      /* C++: a method's const after its parameters: the node () const */
+      while (c_cxx && kw (0) == K_QUAL) {
+        if (same (tk (0)->p, tk (0)->len, "const")) { f->text = (unsigned char *) "() const"; f->len = 8; }
+        else perr ("not yet: a volatile method");
+        next ();
+      }
+      if (c_cxx && (isp (0, P_AMP) || isp (0, P_ANDAND))) perr ("not yet: a method's & or && (question 4)");
       if (c_cxx) exception_spec ();
       d = f;
       named = 0;
@@ -1189,7 +1230,7 @@ static struct node *decl_rest (struct node *specs, int flags, int where)
     if (kw (0) == K_ASM) nd_add (id, asm_label ());
     attributes (id);
     if (dinf.name && where != 2) bind_sym (dinf.name, (flags & F_TYPEDEF) ? 1 : 0);
-    if (first && where != 2 && dinf.func && (isp (0, P_LBRACE) || (starts_decl (0) && !(flags & F_TYPEDEF)))) {
+    if (first && (where != 2 || c_cxx) && dinf.func && (isp (0, P_LBRACE) || (where != 2 && starts_decl (0) && !(flags & F_TYPEDEF)))) {
       /* a function definition: its K&R declarations, its body in the scope
          of its parameters */
       struct node *f = nd1 ("fun def", specs);
@@ -1207,7 +1248,10 @@ static struct node *decl_rest (struct node *specs, int flags, int where)
       scope_out (mark);
       return f;
     }
-    if (isp (0, P_ASSIGN)) { next (); nd_add (id, nd1 ("=", initializer ())); }
+    if (isp (0, P_ASSIGN) && (where != 2 || c_cxx)) { next (); nd_add (id, nd1 ("=", initializer ())); }
+    /* C++: T x (args); a constructor's arguments (direct initialization): the node args */
+    else if (c_cxx && isp (0, P_LPAR) && where != 2) nd_add (id, call_args ("args"));
+    else if (c_cxx && isp (0, P_LBRACE) && !dinf.func) nd_add (id, nd1 ("=", initializer ()));
     mark_off (id, tk (0 - 1)->p);
     nd_add (d, id);
     first = 0;
@@ -1217,7 +1261,64 @@ static struct node *decl_rest (struct node *specs, int flags, int where)
   expect (P_SEMI);
   return d;
 }
+/* ( a, b, ... ): a node kind holding the arguments */
+static struct node *call_args (char *kind)
+{
+  struct node *c = nd (kind);
+  expect (P_LPAR);
+  if (!isp (0, P_RPAR)) { nd_add (c, assign ()); while (isp (0, P_COMMA)) { next (); nd_add (c, assign ()); } }
+  expect (P_RPAR);
+  return c;
+}
+/* C++: a constructor or a destructor, in its class (the name F) or outside it (F::F, F::~F): the node
+   ctor or dtor holding its name (a leaf, or :: with the class and the name), its () (the parameters),
+   for a constructor its inits (each init: a field's name and its args), and its block or ; */
+static struct node *cxx_structor (struct node *name, int dtor)
+{
+  struct node *n = nd (dtor ? "dtor" : "ctor"), *f = nd ("()"), *in = nd ("inits");
+  long mark = scope_in ();
+  nd_add (n, name);
+  expect (P_LPAR);
+  params (f, 0);
+  expect (P_RPAR);
+  exception_spec ();
+  nd_add (n, f);
+  if (!dtor && isp (0, P_COLON)) {
+    next ();
+    for (;;) {
+      struct node *i = nd ("init");
+      if (tk (0)->kind != T_ID) perr ("expected a field's name in a constructor's list");
+      nd_add (i, take ());
+      if (isp (0, P_LBRACE)) { nd_add (i, nd1 ("=", initializer ())); }
+      else nd_add (i, call_args ("args"));
+      nd_add (in, i);
+      if (!isp (0, P_COMMA)) break;
+      next ();
+    }
+  }
+  if (!dtor) nd_add (n, in);
+  if (isp (0, P_ASSIGN)) perr ("not yet: = default, = delete (question 8)");
+  if (isp (0, P_SEMI)) nd_add (n, take ()); else nd_add (n, block ());
+  scope_out (mark);
+  return n;
+}
+static struct node *member_c (void);
 static struct node *member (void)
+{
+  if (c_cxx && cxx_class && tk (0)->kind == T_ID && isp (1, P_LPAR) && tk (0)->sym == cxx_class->sym) {
+    struct node *nm = take ();
+    return cxx_structor (nm, 0);
+  }
+  if (c_cxx && cxx_class && isp (0, P_TILDE) && tk (1)->kind == T_ID && tk (1)->sym == cxx_class->sym) {
+    struct node *nm;
+    next ();
+    nm = take ();
+    return cxx_structor (nd1 ("~", nm), 1);
+  }
+  if (c_cxx && kw (0) == K_CXX) perr ("not yet in a class: this C++ (access, friend, using, a nested template: questions 15, 16)");
+  return member_c ();
+}
+static struct node *member_c (void)
 {
   int f = 0;
   struct node *s;
@@ -1490,9 +1591,25 @@ static int linkage_spec (void)
   S->at++;
   return 0;
 }
+static struct node *cxx_structor (struct node *name, int dtor);
 static struct node *external (void)
 {
   int k = kw (0);
+  if (c_cxx && tk (0)->kind == T_ID && isp (1, P_SCOPE)) {
+    /* C++: F::F (...) and F::~F () outside the class */
+    if (tk (2)->kind == T_ID && tk (2)->sym == tk (0)->sym && isp (3, P_LPAR)) {
+      struct node *c = take (), *f;
+      next ();
+      f = take ();
+      return cxx_structor (nd2 ("::", c, f), 0);
+    }
+    if (isp (2, P_TILDE) && tk (3)->kind == T_ID && tk (3)->sym == tk (0)->sym) {
+      struct node *c = take (), *f;
+      next (); next ();
+      f = take ();
+      return cxx_structor (nd2 ("::", c, nd1 ("~", f)), 1);
+    }
+  }
   if (tk (0)->kind == T_DIR) return nd1 ("directive", take ());
   if (isp (0, P_SEMI)) return take ();
   if (k == K_STATICASSERT) return static_assert_decl ();

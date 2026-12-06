@@ -1,0 +1,41 @@
+struct S {
+int n;
+int m = 3;
+int get (void ) const
+{
+return (n + this->m);
+}
+void add (int k);
+S (int k) : n (k), m {4}
+{
+}
+~S (void )
+{
+}
+} ;
+void S::add (int k)
+{
+(n += k);
+}
+S::S (int k, int j) : n (k)
+{
+(m = j);
+}
+S::~S (void )
+{
+(n = 0);
+}
+struct S make (int k)
+{
+return S (k);
+}
+int use (struct S *p)
+{
+struct S s (1);
+struct S t = 2;
+struct S u = {3};
+int v (4);
+s.add (1);
+p->add (2);
+return (((s.get () + p->get ()) + make (5).get ()) + v);
+}
