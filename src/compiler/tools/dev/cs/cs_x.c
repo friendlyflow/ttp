@@ -385,7 +385,9 @@ static struct cs_ex *cs_predef (struct node *n)
 }
 static struct cs_ex *cs_ident (struct node *n)
 {
-  struct cs_decl *d = cs_lookup (n->text, n->len, 0);
+  struct cs_decl *d;
+  if (T->cxx && T->cls) { struct cs_ex *me = cx_member_named (n); if (me) return me; }
+  d = cs_lookup (n->text, n->len, 0);
   if (!d || d->k == DK_TYPEDEF) {
     if (same (n->text, n->len, "__func__") || same (n->text, n->len, "__FUNCTION__") || same (n->text, n->len, "__PRETTY_FUNCTION__")) return cs_predef (n);
     /* (C23's, gnu23's libgcc: a literal; nullptr in a typeof) */
@@ -646,10 +648,10 @@ static struct cs_field *cs_find_field (struct cs_rec *r, unsigned char *p, long 
   }
   return 0;
 }
-static struct cs_ex *cs_member (struct node *n, int arrow)
+static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm);
+static struct cs_ex *cs_member (struct node *n, int arrow) { return cs_member_of (cs_ex_of (n->kids[0]), arrow, n->kids[1]); }
+static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm)
 {
-  struct cs_ex *b = cs_ex_of (n->kids[0]);
-  struct node *nm = n->kids[1];
   struct cs_ty *rty;
   struct cs_field *path[17], *f;
   long np = 0, i = 0;
@@ -659,6 +661,7 @@ static struct cs_ex *cs_member (struct node *n, int arrow)
   if (rty->k != TY_STRUCT && rty->k != TY_UNION) cs_fail ("a member of what is not a struct", nm);
   q = cs_quals (rty);
   f = cs_find_field (rty->rec, nm->text, nm->len, path, &np);
+  if (!f && T->cxx) { struct cs_ex *me = cx_method_ref (b, arrow, rty->rec, nm); if (me) return me; }
   if (!f) cs_fail ("no such member", nm);
   path[np] = f;
   while (i <= np) {

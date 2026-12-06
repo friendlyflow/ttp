@@ -179,6 +179,8 @@ static void cl_reach (void)
       }
       f = cl_function (name, d);
       C->jb = 0;
+      /* (C++: a method goes under its struct, cl_record_node) */
+      if (d->cls) { d->mnode = f; continue; }
       cl_with_first (f, d->unit, name);
       cl_out (f);
       continue;
@@ -322,6 +324,9 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
     cl_push (x, cl_nl (fnm, y));
     i++;
   }
+  /* (C++: its methods that something reached, after its fields, in their order) */
+  i = 0;
+  while (d && i < d->nmeth) { if (d->meth[i]->mnode) cl_push (x, d->meth[i]->mnode); i++; }
   cl_unshift1 (&C->types, cl_nl (cl_cat (name, ":"), x));
 }
 static void cl_enum_node (char *tag, struct cs_rec *d)

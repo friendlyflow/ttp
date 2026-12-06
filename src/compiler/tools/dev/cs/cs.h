@@ -33,6 +33,7 @@ struct cs_field {
   struct cs_field *nxt;
   long long alnmax; int hasaln;   /* its aligned attribute's largest */
   int anon;             /* C11's anonymous member */
+  struct node *dmi;     /* C++: its default member initializer (the = or { } of the class) */
 };
 /* a record's members and the records and enums defined in it, in their order (T3c) */
 struct cs_inner { struct cs_rec *r; struct cs_field *f; struct cs_inner *nxt; };
@@ -53,6 +54,8 @@ struct cs_rec {
   unsigned char *dtext; long dlen;   /* its definition's text */
   struct cs_decl *infn;    /* the function it is defined in */
   long nfn;
+  /* C++ (lane A-cxx): its methods, constructors and destructor, in their order */
+  struct cs_decl **meth; long nmeth, roommeth;
 };
 struct cs_decl {
   int k;                /* DK_ */
@@ -76,6 +79,9 @@ struct cs_decl {
   struct cs_rec **tags; long ntags, roomtags;   /* the records and enums its body defines */
   struct cl_unit *unit;    /* the unit it is reached from */
   unsigned char *dtext; long dlen;   /* its definition's text, as clang's range (c2ff's def_text): from its specifiers to its last token */
+  /* C++ (lane A-cxx): a method's class, kind (1 a method, 2 a constructor, 3 the destructor), const,
+     its definition's node, its this; its key among the C layer's functions (S::get); its tree node, written */
+  struct cs_rec *cls; int mkind, mconst; struct node *mdef; struct cs_decl *thisd; char *mkey; void *mnode;
 };
 struct cs_ex {
   int k;                /* E_ */
@@ -94,6 +100,7 @@ struct cs_ex {
   int paren;            /* the parentheses around it */
   struct cs_st *st;     /* a statement expression's block */
   long lk;              /* && of a label: as cs_st's */
+  int bare;             /* C++: a member named alone in a method (n for this->n) */
   struct cs_ty **tys;   /* _Generic: each association's type, 0 for its default; val the one selected, its kids x and then their values */
 };
 /* a statement (T3c) */

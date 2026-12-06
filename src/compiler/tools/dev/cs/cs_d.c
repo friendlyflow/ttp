@@ -570,6 +570,7 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
       T->currec = outer;
     }
     r->complete = 1;
+    if (T->cxx) cx_class_done (r);
     r->alnmax = ratt.alnmax;
     r->hasaln = ratt.hasaln;
     if (ratt.algn) r->algn = ratt.algn;
@@ -601,6 +602,7 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
   struct cs_spec spc;
   long i = 1;
   if (cs_is (m, "__extension__")) { cs_member_decl (m->kids[0], r); return; }
+  if (T->cxx && cx_member (m, r)) return;
   if (cs_is (m, "_Static_assert") || cs_is (m, "directive") || cs_is (m, ";")) {
     if (cs_is (m, "_Static_assert")) { struct cs_ex *c = cs_rv (cs_ex_of (m->kids[0])); int k = cs_scalar_kind (&c, cs_basic (TY_BOOL)); c = cs_ice (c, cs_basic (TY_BOOL), k); if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("static_assert"); cs_o_str ("\n"); cs_dump_in (c); } }
     return;
@@ -806,6 +808,8 @@ static struct cs_ty *cs_param_type (struct node *p, struct cs_pdecl *pd)
 static struct cs_ty *cs_declarator (struct node *d, struct cs_ty *t, struct cs_dinfo *dinf, struct cs_spec *spc)
 {
   for (;;) {
+    /* C++: S::name (T->dqual the class's name), a method's const (T->dconst) */
+    if (cs_is (d, "::") && d->count == 2) { T->dqual = d->kids[0]; d = d->kids[1]; continue; }
     if (d->count == 0) {
       if (!cs_is (d, "?")) { dinf->name = d->text; dinf->nlen = d->len; dinf->where = d; }
       return t;
@@ -863,8 +867,9 @@ static struct cs_ty *cs_declarator (struct node *d, struct cs_ty *t, struct cs_d
       d = d->kids[0];
       continue;
     }
-    if (cs_is (d, "()")) {
+    if (cs_is (d, "()") || cs_is (d, "() const")) {
       struct cs_ty *f = cs_ty_new (TY_FUNC);
+      if (cs_is (d, "() const")) T->dconst = 1;
       struct node *in = d->kids[0];
       long i = 1, np = 0;
       struct cs_pdecl *ps = alloc ((d->count + 1) * sizeof (struct cs_pdecl));
@@ -899,7 +904,7 @@ static struct cs_ty *cs_declarator (struct node *d, struct cs_ty *t, struct cs_d
         while (i < np) { f->ps[i] = ps[i].t; i++; }
       }
       while (cs_is (in, "( )") && in->count && in->kids[in->count - 1]->count) in = in->kids[in->count - 1];
-      if (in->count == 0 && !dinf->fn) { dinf->fn = 1; dinf->ps = ps; dinf->np = np; dinf->kr = kr; }
+      if ((in->count == 0 || (cs_is (in, "::") && in->count == 2)) && !dinf->fn) { dinf->fn = 1; dinf->ps = ps; dinf->np = np; dinf->kr = kr; }
       t = f;
       d = d->kids[0];
       continue;
@@ -1428,6 +1433,7 @@ static void cs_fundef (struct node *n)
   struct cs_decl *d;
   struct node *body = n->kids[n->count - 1];
   long i = 2, m;
+  if (T->cxx && cx_outside_def (n)) return;
   cs_type_of_specs (n->kids[0], &spc);
   dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0;
   da = spc;
@@ -1509,6 +1515,7 @@ static void cs_external (struct node *n)
     return;
   }
   if (cs_is (n, "fun def")) { cs_fundef (n); return; }
+  if (cs_is (n, "ctor") || cs_is (n, "dtor")) cs_fail ("not yet: constructors and destructors in csema (M1, next)", n);
   if (cs_is (n, "__extension__")) { cs_external (n->kids[0]); return; }
   if (cs_is (n, "_Static_assert")) { cs_item (n); return; }
   if (cs_is (n, "asm")) { cs_top_add (TOP_ASM, 0, 0, n, 0); return; }

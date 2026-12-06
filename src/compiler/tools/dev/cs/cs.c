@@ -88,6 +88,8 @@ struct cs_cst {
   struct cs_bind *weakpending;
   void *cl;
   struct node *cur_specs;
+  /* C++ (lane A-cxx): the class of the method being read, the class a declarator named (S::), its const */
+  struct cs_rec *cls; struct node *dqual; int dconst;
 };
 static struct cs_cst *T;
 /* one of two texts (a conditional of texts is not one ttpc takes) */
@@ -626,9 +628,16 @@ static void cs_p_type (struct cs_buf *o, struct cs_ty *t, struct cs_buf *in, int
   if (in->n) { if (in->p[0] != '[') cs_b_byte (o, ' '); cs_b_buf (o, in); }
 }
 #include "cs_l.c"
+/* C++'s classes (cx_c.c) */
+static int cx_member (struct node *m, struct cs_rec *r);
+static void cx_class_done (struct cs_rec *r);
+static int cx_outside_def (struct node *n);
+static struct cs_ex *cx_member_named (struct node *n);
+static struct cs_ex *cx_method_ref (struct cs_ex *b, int arrow, struct cs_rec *r, struct node *nm);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"
+#include "cx_c.c"
 #include "cl_u.c"
 #include "cl_t.c"
 #include "cl_x.c"

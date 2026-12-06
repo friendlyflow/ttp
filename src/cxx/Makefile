@@ -15,6 +15,8 @@
 #   make expect T=mN/NAME   writes the test's expect from its g++ program
 #                      (when it is new: read it before committing)
 #   make all-ref-check ref-check on the four targets
+#   make tree-check    csema -l's tree of each test that has a tests/mN/NAME.tree
+#                      (riscv64): the C++ forms as the user chose them
 #   make ff-check      every test through ff: cpp, csema -l, ttpc (with glibc in
 #                      ff, GLIBC_FROM's), qemu: as its expect (all-ff-check: 4)
 #   make cpp-check     cpp's C++ mode (-x c++, ../compiler/tools/dev/pp) on
@@ -83,7 +85,7 @@ SHARED := $(TOP)/src/compiler/shared.ff $(if $(filter x86_64,$(GTARGET)),$(TOP)/
 
 all: ref-check
 .NOTINTERMEDIATE: $(B)/%.ref $(B)/%.ref.out $(B)/%.ii $(B)/%.ff $(B)/%.prog $(B)/%.prog.out
-.PHONY: all ref-check all-ref-check expect cpp-check predef lex-check parse-check ff-check all-ff-check
+.PHONY: all ref-check all-ref-check expect cpp-check predef lex-check parse-check ff-check all-ff-check tree-check
 
 # the route: cpp's .ii, csema -l (a .ii is C++) with glibc in ff (GLIBC_FROM's, only read: its
 # folder linked as glibc beside the tree), ttpc, qemu: as its expect, as g++'s program is
@@ -100,12 +102,21 @@ $(B)/%.prog: $(B)/%.ff
 	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
 $(B)/%.prog.out: $(B)/%.prog
 	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
-ff-check: $(TESTS:%=$(B)/%.prog.out)
-	@bad=0; for t in $(TESTS); do \
+# (the tests ttpc compiles so far: M1's need its C++ patches)
+FFTESTS := $(filter m0/%,$(TESTS))
+ff-check: $(FFTESTS:%=$(B)/%.prog.out)
+	@bad=0; for t in $(FFTESTS); do \
 	    e=$$(ls tests/$$t.$(GTARGET).expect 2> /dev/null || echo tests/$$t.expect); \
 	    { tail -n 1 $(B)/$$t.prog.out; sed '$$d' $(B)/$$t.prog.out; } > $(B)/$$t.prog.got; \
 	    if cmp -s $(B)/$$t.prog.got $$e; then echo "ff-check: $$t ($(GTARGET)): ttpc's program as g++'s, $$e"; \
 	    else echo "ff-check: $$t ($(GTARGET)): ttpc's program is not $$e"; diff $(B)/$$t.prog.got $$e | head; bad=1; fi; \
+	done; exit $$bad
+# csema's tree of a test (tests/mN/NAME.tree, riscv64's): the C++ forms the user chose, as csema writes them
+TREES := $(patsubst tests/%.tree,%,$(sort $(wildcard tests/*/*.tree)))
+tree-check: $(TREES:%=$(B)/%.ff)
+	@bad=0; for t in $(TREES); do \
+	    if cmp -s $(B)/$$t.ff.txt tests/$$t.tree; then echo "tree-check: $$t: csema's tree as tests/$$t.tree"; \
+	    else echo "tree-check: $$t: csema's tree is not tests/$$t.tree"; diff $(B)/$$t.ff.txt tests/$$t.tree | head; bad=1; fi; \
 	done; exit $$bad
 all-ff-check:
 	@for t in $(TARGETS); do $(MAKE) --no-print-directory GTARGET=$$t ff-check || exit 1; done

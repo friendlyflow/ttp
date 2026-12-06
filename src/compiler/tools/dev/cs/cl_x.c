@@ -1448,7 +1448,11 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   }
   if (c->k == E_MEM || c->k == E_IDX) {
     struct cl_list *p = cl_ex (c);
-    if (p->n != 1 || !p->v[0]->count) cl_fail ("a call through a path that is not one node", 0);
+    int barem = c->k == E_MEM && c->bare && c->d && c->d->cls;
+    if (p->n != 1 || (!p->v[0]->count && !barem)) cl_fail ("a call through a path that is not one node", 0);
+    /* (C++: a method of this object named alone: its arguments its children, without them the leaf, as a
+       function without parameters) */
+    if (barem) { if (na) cl_add_all (p->v[0], cl_args (n, 1)); cl_append (o, p); return; }
     if (na) cl_add_all (p->v[0], cl_args (n, 1)); else nd_add (p->v[0], cl_n ("."));
     cl_append (o, p);
     return;
@@ -2626,10 +2630,15 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
   if (k == E_IDX || k == E_MEM) {
     struct cl_list *path = cl_l ();
     struct cs_ex *base = n;
+    int bare = 0;
     for (;;) {
       if (base->k == E_MEM) {
         struct cs_ex *from = cl_strip (cl_k (base, 0));
         if (base->nlen) { struct cl_list *one = cl_l (); cl_push (one, cl_n (cl_ffname (cl_name_of (base)))); cl_unshift (path, one); }
+        /* (C++: a method named on an object is written by its name, the method itself wanted; a member named
+           alone in a method is written alone, the path from it as its children: n, a / x) */
+        if (base->d && base->d->cls) cl_want (base->d->mkey);
+        if (base->bare) { bare = 1; break; }
         /* (-> on an array is its first element's field, arr->f: written arr / 0 / f, as a leaf after an
            array could be an index, a local of that name: fault 41's other side) */
         if (base->arrow && from->t && cs_canon (from->t)->k == TY_ARRAY) { struct cl_list *z = cl_l (); cl_push (z, cl_n ("0")); cl_unshift (path, z); }
@@ -2656,6 +2665,13 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
         }
       }
       break;
+    }
+    if (bare) {
+      struct node *h = path->v[0];
+      long q = 1;
+      while (q < path->n) { nd_add (h, path->v[q]); q++; }
+      cl_push (o, h);
+      return;
     }
     while (base->k == E_PAREN) base = cl_strip (cl_k (base, 0));
     if (base->k == E_REF && path->n) {
@@ -4203,7 +4219,10 @@ static struct node *cl_function (char *name, struct cs_decl *d)
     }
   }
   C->cur_fn = saved_fn;
+  /* (C++: a method under its struct by its own name, const first) */
+  if (d->cls && d->mconst) cl_push (ps, cl_n ("const"));
   cl_append (ps, head);
   cl_append (ps, st);
+  if (d->cls) return cl_nl (cl_cat (cl_ffname (cl_copy (d->name, d->nlen)), ":"), ps);
   return cl_nl (cl_cat (cl_ffname (name), ":"), ps);
 }

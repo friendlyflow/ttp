@@ -38,7 +38,7 @@ static char *cl_ffname (char *n)
   if (!cl_val (&C->reserved, n)) return n;
   return cl_cat (n, "'");
 }
-static char *cl_dn (struct cs_decl *d) { return cl_copy (d->name, d->nlen); }
+static char *cl_dn (struct cs_decl *d) { if (d->mkey) return d->mkey; return cl_copy (d->name, d->nlen); }
 /* (inside an always_inline wrapper, its own name is the external's, as gnu_inline has it: open's calls __open_alias,
    but a wrapper that calls its name calls the tree's) */
 static char *cl_own (char *n) { char *o = cl_get (&C->own, n); if (o && C->cur_fn && cl_eq (C->cur_fn, o) && cl_get (&C->ainlown, o)) return n; if (o) return o; o = cl_get (&C->extown, n); if (o) return o; return n; }
@@ -582,6 +582,7 @@ static char *cl_q128 (void) { if (C->target == 1) return "float128"; return "lon
 static void cl_ps_names (struct cs_decl *d)
 {
   long i = 0;
+  if (d->thisd) cl_local_name (d->thisd->name, d->thisd->nlen);
   while (i < d->np) { cl_local_name (d->ps[i].name, d->ps[i].nlen); i++; }
 }
 static int cl_section_name_ok (char *s)
