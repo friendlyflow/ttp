@@ -392,6 +392,78 @@ static int cl_str_empty (struct cs_ex *s)
   cl_str_walk (s, &b, &el, &ne);
   return b.n == 0 && ne == 0;
 }
+static int cl_int_const (struct cs_ex *n, long long *v);
+static void cl_arg (struct cs_ex *a, struct cl_list *o);
+/* __builtin_cpu_supports ("name") on x86_64: the number of gcc's feature
+   name (i386-isas.h's names, i386-cpuinfo.h's processor_features, gcc
+   16.2), which builtins-x86_64.ff.txt's __builtin_cpu_supports tests in
+   libgcc's __cpu_model (below 32) or __cpu_features2; -1 for another */
+static int cl_cpu_feature (struct cs_ex *a)
+{
+  static struct { char *n; int f; } t[] = {
+  { "cmov", 0 }, { "mmx", 1 }, { "popcnt", 2 }, { "sse", 3 }, { "sse2", 4 }, { "sse3", 5 }, { "ssse3", 6 }, { "sse4.1", 7 }, { "sse4.2", 8 },
+  { "avx", 9 }, { "avx2", 10 }, { "sse4a", 11 }, { "fma4", 12 }, { "xop", 13 }, { "fma", 14 }, { "avx512f", 15 }, { "bmi", 16 }, { "bmi2", 17 },
+  { "aes", 18 }, { "pclmul", 19 }, { "avx512vl", 20 }, { "avx512bw", 21 }, { "avx512dq", 22 }, { "avx512cd", 23 }, { "avx512vbmi", 26 },
+  { "avx512ifma", 27 }, { "avx512vpopcntdq", 30 }, { "avx512vbmi2", 31 }, { "gfni", 32 }, { "vpclmulqdq", 33 }, { "avx512vnni", 34 },
+  { "avx512bitalg", 35 }, { "avx512bf16", 36 }, { "avx512vp2intersect", 37 }, { "3dnow", 38 }, { "3dnowp", 39 }, { "adx", 40 }, { "abm", 41 },
+  { "cldemote", 42 }, { "clflushopt", 43 }, { "clwb", 44 }, { "clzero", 45 }, { "cmpxchg16b", 46 }, { "cmpxchg8b", 47 }, { "enqcmd", 48 },
+  { "f16c", 49 }, { "fsgsbase", 50 }, { "fxsave", 51 }, { "hle", 52 }, { "ibt", 53 }, { "lahf_lm", 54 }, { "lm", 55 }, { "lwp", 56 },
+  { "lzcnt", 57 }, { "movbe", 58 }, { "movdir64b", 59 }, { "movdiri", 60 }, { "mwaitx", 61 }, { "osxsave", 62 }, { "pconfig", 63 }, { "pku", 64 },
+  { "prfchw", 66 }, { "ptwrite", 67 }, { "rdpid", 68 }, { "rdrnd", 69 }, { "rdseed", 70 }, { "rtm", 71 }, { "serialize", 72 }, { "sgx", 73 },
+  { "sha", 74 }, { "shstk", 75 }, { "tbm", 76 }, { "tsxldtrk", 77 }, { "vaes", 78 }, { "waitpkg", 79 }, { "wbnoinvd", 80 }, { "xsave", 81 },
+  { "xsavec", 82 }, { "xsaveopt", 83 }, { "xsaves", 84 }, { "amx-tile", 85 }, { "amx-int8", 86 }, { "amx-bf16", 87 }, { "uintr", 88 },
+  { "hreset", 89 }, { "kl", 90 }, { "aeskle", 91 }, { "widekl", 92 }, { "avxvnni", 93 }, { "avx512fp16", 94 }, { "x86-64", 95 }, { "x86-64-v2", 96 },
+  { "x86-64-v3", 97 }, { "x86-64-v4", 98 }, { "avxifma", 99 }, { "avxvnniint8", 100 }, { "avxneconvert", 101 }, { "cmpccxadd", 102 },
+  { "amx-fp16", 103 }, { "prefetchi", 104 }, { "raoint", 105 }, { "amx-complex", 106 }, { "avxvnniint16", 107 }, { "sm3", 108 }, { "sha512", 109 },
+  { "sm4", 110 }, { "apxf", 111 }, { "usermsr", 112 }, { "avx10.1", 114 }, { "avx10.2", 116 }, { "amx-avx512", 117 }, { "amx-tf32", 118 },
+  { "amx-fp8", 120 }, { "movrs", 121 }, { "amx-movrs", 122 }, { "avx512bmm", 123 }, { 0, 0 }
+  };
+  struct cl_bytes b;
+  long long *el;
+  long ne, i = 0;
+  struct cs_ex *s = cl_strip (a);
+  while (s->k == E_ICE || s->k == E_PAREN) s = cl_strip (cl_k (s, 0));
+  if (s->k != E_STR) return -1;
+  cl_str_walk (s, &b, &el, &ne);
+  if (ne) return -1;
+  while (t[i].n) {
+    if (cl_eq (t[i].n, cl_copy (b.p, b.n))) return t[i].f;
+    i++;
+  }
+  return -1;
+}
+/* the 128-bit intrinsics of pclmul and SSE4.1 whose last argument is an
+   immediate (xz's, gnulib's and coreutils' CRCs): a call of the builtin
+   gcc's header has there, named with the constant (as _mm_cmpistri's):
+   __builtin_ia32_pclmulqdq128 0x10 x y; 1 if it was one */
+static int cl_simd_imm (char *name, struct cs_ex *n, long na, struct cl_list *o)
+{
+  static struct { char *mm, *b; int nargs, mul; } t[] = {
+    { "_mm_clmulepi64_si128", "__builtin_ia32_pclmulqdq128", 3, 1 }, { "_mm_srli_si128", "__builtin_ia32_psrldqi128", 2, 8 },
+    { "_mm_slli_si128", "__builtin_ia32_pslldqi128", 2, 8 }, { "_mm_extract_epi32", "__builtin_ia32_vec_ext_v4si", 2, 1 },
+    { "_mm_extract_epi64", "__builtin_ia32_vec_ext_v2di", 2, 1 }, { "_mm_insert_epi32", "__builtin_ia32_vec_set_v4si", 3, 1 },
+    { "_mm_insert_epi64", "__builtin_ia32_vec_set_v2di", 3, 1 }, { "_mm_cvtsi128_si32", "__builtin_ia32_vec_ext_v4si", 1, 0 }, { 0, 0, 0, 0 }
+  };
+  long i = 0, a;
+  long long imm = 0;
+  struct cs_buf b;
+  struct cl_list *x;
+  while (t[i].mm && !cl_eq (name, t[i].mm)) i++;
+  if (!t[i].mm || na != t[i].nargs) return 0;
+  if (t[i].mul && !cl_int_const (cl_k (n, na), &imm)) cl_fail ("an immediate that is no constant of", name);
+  imm = imm * t[i].mul;
+  if (imm < 0 || imm > 255) cl_fail ("an immediate out of range of", name);
+  cs_b_init (&b);
+  cs_b_str (&b, t[i].b);
+  cs_b_str (&b, " 0x");
+  if (imm >= 16) cs_b_byte (&b, "0123456789abcdef"[imm >> 4]);
+  cs_b_byte (&b, "0123456789abcdef"[imm & 15]);
+  x = cl_l ();
+  a = 1;
+  while (a < (t[i].mul ? na : na + 1)) { cl_arg (cl_k (n, a), x); a++; }
+  cl_push (o, cl_nl (cl_copy (b.p, b.n), x));
+  return 1;
+}
 /* gcc's __builtin_nans* (a signaling NaN) and __builtin_nan* with a payload ("0x1", the libm tests'): the NaN's bits
    as a literal one exponent past its type's range, its fraction the quiet bit (nan) and the payload, as gcc's real_nan:
    a signaling one of no payload has the bit below the quiet one. 0 for another call (nan (""), glibc's, stays a call)
@@ -1685,6 +1757,15 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     cl_push (o, cl_nl (cl_copy (b.p, b.n), x));
     return;
   }
+  if (C->target == 1 && cl_eq (name, "__builtin_cpu_init") && !na) { cl_push (o, cl_n ("__cpu_indicator_init")); return; }
+  if (C->target == 1 && cl_eq (name, "__builtin_cpu_supports") && na == 1) {
+    int f = cl_cpu_feature (cl_k (n, 1));
+    if (f < 0) cl_fail ("a feature it does not know in", name);
+    cl_push (o, cl_n1 (name, cl_n (cl_num (f))));
+    return;
+  }
+  if (C->target == 1 && cl_eq (name, "__builtin_ia32_pblendvb128")) { cl_push (o, cl_call_node (name, n)); return; }
+  if (C->target == 1 && cl_simd_imm (name, n, na, o)) return;
   if (cl_starts (name, "__builtin_")) cl_fail ("the builtin", name);
   /* (after the builtins: fabs, copysign ... are gcc's) */
   if (cl_asm_value_callee (c->d, cl_dn (c->d))) {

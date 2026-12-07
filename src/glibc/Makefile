@@ -1915,7 +1915,13 @@ LIBGCC_CX_x86_64 := _mulsc3 _muldc3 _mulxc3 _multc3 _divsc3 _divdc3 _divxc3 _div
 LIBGCC_CX_arm := _mulsc3 _muldc3 _divsc3 _divdc3
 LIBGCC_CX := $(LIBGCC_CX_$(GTARGET))
 CXROOTS = $(patsubst _%,__%,$(LIBGCC_CX))
-LIBGCC_glibc := $(if $(filter $(LIBGCC_TARGETS),$(GTARGET)),$(LIBGCC_EH) $(LIBGCC_HF) $(LIBGCC_HFEXC_$(GTARGET)) $(LIBGCC_CX))
+# and on x86_64 libgcc's cpuinfo (__cpu_model, __cpu_features2,
+# __cpu_indicator_init), which builtins-x86_64.ff.txt's __builtin_cpu_supports
+# reads, as gcc's does (csema's of xz's, gnulib's and coreutils' CRCs): roots
+# of their own, as the complex ones
+LIBGCC_CPU_x86_64 := cpuinfo
+CPUROOTS_x86_64 := __cpu_model __cpu_features2 __cpu_indicator_init
+LIBGCC_glibc := $(if $(filter $(LIBGCC_TARGETS),$(GTARGET)),$(LIBGCC_EH) $(LIBGCC_HF) $(LIBGCC_HFEXC_$(GTARGET)) $(LIBGCC_CX) $(LIBGCC_CPU_$(GTARGET)))
 WEAKS_glibc := $(WEAKS_stdio) $(WEAKS_start) $(UNWIND_glibc) $(WEAKS_unwind_$(GTARGET))
 WITH_glibc := $(if $(LIBGCC_glibc),$(WITH_unwind_$(GTARGET)))
 # (glibc's asm that s2ff takes: all of it; but on riscv64, crtn is the end
@@ -1926,7 +1932,7 @@ $(FF)/glibc.roots: $(call csdeps,$(ALL_C)) $(GLIBC_ASM:%=$(I)/%.dump) $(GLIBC_TH
 	mkdir -p $(FF)
 	{ for o in $(ALL_C); do $(XPRE)nm --defined-only -g $(OBJ)/$$o.o | awk 'NF == 3 { print $$3 }'; done; \
 	  for a in $(GLIBC_ASM); do $(XPRE)objdump -t $(I)/$$a.ref.o | awk '/\*UND\*/ { print $$NF }'; done; \
-	  for r in $(if $(filter arm,$(GTARGET)),,$(ROOTS_ldouble)) $(ROOTS_hf) $(if $(LIBGCC_glibc),_Unwind_Resume __gcc_personality_v0 $(CXROOTS)); do echo $$r; done; } | sort -u > $@
+	  for r in $(if $(filter arm,$(GTARGET)),,$(ROOTS_ldouble)) $(ROOTS_hf) $(if $(LIBGCC_glibc),_Unwind_Resume __gcc_personality_v0 $(CXROOTS) $(CPUROOTS_$(GTARGET))); do echo $$r; done; } | sort -u > $@
 	for o in $(filter $(ALL_CRT),$(ALL_C)) $(filter-out $(ALL_CRT),$(ALL_C)); do echo "$(I)/$$o.json=$(I)/$$o.i"; done > $(FF)/glibc.units
 	for o in $(LIBGCC_glibc); do echo "$(I)/libgcc/$$o.json=$(I)/libgcc/$$o.i"; done >> $(FF)/glibc.units
 
@@ -2563,8 +2569,12 @@ tests-crosscheck: | $(TESTST)
 #           (coreutils' error (): fprintf (stderr, "%s: ", getprogname ())
 #           printed "getprogname: "): its item in a :, not text
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check tlsalign-check ownenum-check tdenum-check prefetch-check bodyroom-check progenum-check callmem-check unioninit-check vecinl-check fieldenum-check withalias-check svmlentry-check athreads-check alongjmp-check allocadepth-check atomshr-check atomneg-check typelocal-check vecinit-check iatext-check
-ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield tlsalign ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum withalias svmlentry athreads alongjmp allocadepth atomshr atomneg typelocal vecinit iatext
+#   simdpcl SIMD step 1: x86_64's 128-bit intrinsics of the pclmul CRCs
+#           (builtins-x86_64.ff.txt) each once and __builtin_cpu_supports
+#           (libgcc's cpuinfo); another target prints only its line
+#
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check tlsalign-check ownenum-check tdenum-check prefetch-check bodyroom-check progenum-check callmem-check unioninit-check vecinl-check fieldenum-check withalias-check svmlentry-check athreads-check alongjmp-check allocadepth-check atomshr-check atomneg-check typelocal-check vecinit-check iatext-check simdpcl-check
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield tlsalign ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum withalias svmlentry athreads alongjmp allocadepth atomshr atomneg typelocal vecinit iatext simdpcl
 ALLPROG_prefetch := prefetch
 ALLPROG_callmem := callmem
 ALLPROG_unioninit := unioninit
@@ -2588,6 +2598,7 @@ ALLPROG_atomneg := atomneg
 ALLPROG_typelocal := typelocal
 ALLPROG_vecinit := vecinit
 ALLPROG_iatext := iatext
+ALLPROG_simdpcl := simdpcl
 # (gcc's runs the cleanup local in the forced unwind with -fexceptions, as glibc's libio is built)
 ALLPROGCFLAGS_cancelsig := -fexceptions
 ALLPROG_ifuncglob := ifuncglob

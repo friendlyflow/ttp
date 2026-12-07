@@ -1116,3 +1116,1792 @@
       r11
     jmp.r
       r11
+  comment
+    gcc's builtins of the 128-bit pclmul and SSE4.1 intrinsics that xz's, gnulib's and coreutils' CRCs use (<wmmintrin.h>, <smmintrin.h>, <emmintrin.h>): csema writes a call of a constant immediate as the builtin's name and that immediate,
+    as __builtin_ia32_pcmpistri128 0x2 above; each a C function of vectors that gives their addresses (and a word) to an asm function of its own. pclmulqdq128 i x y: x's and y's quadwords picked by i, carry-less multiplied (pclmulqdq).
+    psrldqi128 n x, pslldqi128 n x: x shifted right, left by n bits (gcc's n; psrldq, pslldq). vec_ext_v4si i x, vec_ext_v2di i x: x's dword, qword i (pextrd, pextrq); vec_set_v4si i x s, vec_set_v2di i x s: x with s at i (pinsrd, pinsrq); x an __m128i.
+    pblendvb128 x y m: each byte y's where m's has its top bit, else x's (pblendvb, its mask in xmm0).
+    __builtin_cpu_supports f: gcc's feature f (its number, csema's of the name, as i386-cpuinfo.h has them) of libgcc's __cpu_model or __cpu_features2, after __cpu_indicator_init (once).
+  __ff_pclmul_0x0:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    movdqu.m
+      0
+      rsi
+      xmm1
+    pclmulqdq.n.i
+      0x0
+      xmm1
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rdx
+    ret
+  __builtin_ia32_pclmulqdq128 0x0:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    y:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pclmul_0x0
+      :
+        x
+        & address
+      :
+        y
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pclmul_0x1:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    movdqu.m
+      0
+      rsi
+      xmm1
+    pclmulqdq.n.i
+      0x1
+      xmm1
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rdx
+    ret
+  __builtin_ia32_pclmulqdq128 0x1:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    y:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pclmul_0x1
+      :
+        x
+        & address
+      :
+        y
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pclmul_0x10:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    movdqu.m
+      0
+      rsi
+      xmm1
+    pclmulqdq.n.i
+      0x10
+      xmm1
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rdx
+    ret
+  __builtin_ia32_pclmulqdq128 0x10:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    y:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pclmul_0x10
+      :
+        x
+        & address
+      :
+        y
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pclmul_0x11:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    movdqu.m
+      0
+      rsi
+      xmm1
+    pclmulqdq.n.i
+      0x11
+      xmm1
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rdx
+    ret
+  __builtin_ia32_pclmulqdq128 0x11:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    y:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pclmul_0x11
+      :
+        x
+        & address
+      :
+        y
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_1:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      1
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x8:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_1
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_2:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      2
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x10:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_2
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_3:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      3
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x18:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_3
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_4:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      4
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x20:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_4
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_5:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      5
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x28:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_5
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_6:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      6
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x30:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_6
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_7:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      7
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x38:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_7
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_8:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      8
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x40:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_8
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_9:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      9
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x48:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_9
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_10:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      10
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x50:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_10
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_11:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      11
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x58:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_11
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_12:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      12
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x60:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_12
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_13:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      13
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x68:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_13
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_14:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      14
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x70:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_14
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_psrldq_15:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    psrldq.n.i
+      15
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_psrldqi128 0x78:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_psrldq_15
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_1:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      1
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x8:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_1
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_2:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      2
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x10:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_2
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_3:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      3
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x18:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_3
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_4:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      4
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x20:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_4
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_5:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      5
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x28:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_5
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_6:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      6
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x30:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_6
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_7:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      7
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x38:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_7
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_8:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      8
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x40:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_8
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_9:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      9
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x48:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_9
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_10:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      10
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x50:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_10
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_11:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      11
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x58:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_11
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_12:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      12
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x60:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_12
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_13:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      13
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x68:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_13
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_14:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      14
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x70:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_14
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pslldq_15:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pslldq.n.i
+      15
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rsi
+    ret
+  __builtin_ia32_pslldqi128 0x78:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pslldq_15
+      :
+        x
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __ff_pextrd_0:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pextrd.n.i
+      0
+      xmm0
+      eax
+    ret
+  __builtin_ia32_vec_ext_v4si 0x0:
+    int
+    x:
+      vector
+        i64
+        2
+    return
+      __ff_pextrd_0
+        :
+          x
+          & address
+  __ff_pextrd_1:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pextrd.n.i
+      1
+      xmm0
+      eax
+    ret
+  __builtin_ia32_vec_ext_v4si 0x1:
+    int
+    x:
+      vector
+        i64
+        2
+    return
+      __ff_pextrd_1
+        :
+          x
+          & address
+  __ff_pextrd_2:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pextrd.n.i
+      2
+      xmm0
+      eax
+    ret
+  __builtin_ia32_vec_ext_v4si 0x2:
+    int
+    x:
+      vector
+        i64
+        2
+    return
+      __ff_pextrd_2
+        :
+          x
+          & address
+  __ff_pextrd_3:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pextrd.n.i
+      3
+      xmm0
+      eax
+    ret
+  __builtin_ia32_vec_ext_v4si 0x3:
+    int
+    x:
+      vector
+        i64
+        2
+    return
+      __ff_pextrd_3
+        :
+          x
+          & address
+  __ff_pextrq_0:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pextrq.i
+      0
+      xmm0
+      rax
+    ret
+  __builtin_ia32_vec_ext_v2di 0x0:
+    i64
+    x:
+      vector
+        i64
+        2
+    return
+      __ff_pextrq_0
+        :
+          x
+          & address
+  __ff_pextrq_1:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pextrq.i
+      1
+      xmm0
+      rax
+    ret
+  __builtin_ia32_vec_ext_v2di 0x1:
+    i64
+    x:
+      vector
+        i64
+        2
+    return
+      __ff_pextrq_1
+        :
+          x
+          & address
+  __ff_pinsrd_0:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pinsrd.n.i
+      0
+      esi
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rdx
+    ret
+  __builtin_ia32_vec_set_v4si 0x0:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    s:
+      int
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pinsrd_0
+      :
+        x
+        & address
+      s
+      :
+        r
+        & address
+    return
+      r
+  __ff_pinsrd_1:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pinsrd.n.i
+      1
+      esi
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rdx
+    ret
+  __builtin_ia32_vec_set_v4si 0x1:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    s:
+      int
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pinsrd_1
+      :
+        x
+        & address
+      s
+      :
+        r
+        & address
+    return
+      r
+  __ff_pinsrd_2:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pinsrd.n.i
+      2
+      esi
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rdx
+    ret
+  __builtin_ia32_vec_set_v4si 0x2:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    s:
+      int
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pinsrd_2
+      :
+        x
+        & address
+      s
+      :
+        r
+        & address
+    return
+      r
+  __ff_pinsrd_3:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pinsrd.n.i
+      3
+      esi
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rdx
+    ret
+  __builtin_ia32_vec_set_v4si 0x3:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    s:
+      int
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pinsrd_3
+      :
+        x
+        & address
+      s
+      :
+        r
+        & address
+    return
+      r
+  __ff_pinsrq_0:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pinsrq.i
+      0
+      rsi
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rdx
+    ret
+  __builtin_ia32_vec_set_v2di 0x0:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    s:
+      i64
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pinsrq_0
+      :
+        x
+        & address
+      s
+      :
+        r
+        & address
+    return
+      r
+  __ff_pinsrq_1:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm0
+    pinsrq.i
+      1
+      rsi
+      xmm0
+    movdqu.mr
+      xmm0
+      0
+      rdx
+    ret
+  __builtin_ia32_vec_set_v2di 0x1:
+    vector
+      i64
+      2
+    x:
+      vector
+        i64
+        2
+    s:
+      i64
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        i64
+        2
+    __ff_pinsrq_1
+      :
+        x
+        & address
+      s
+      :
+        r
+        & address
+    return
+      r
+  __ff_pblendvb:
+    asm
+    movdqu.m
+      0
+      rdi
+      xmm1
+    movdqu.m
+      0
+      rsi
+      xmm2
+    movdqu.m
+      0
+      rdx
+      xmm0
+    pblendvb.n
+      xmm2
+      xmm1
+    movdqu.mr
+      xmm1
+      0
+      rcx
+    ret
+  __builtin_ia32_pblendvb128:
+    vector
+      char
+      16
+    x:
+      vector
+        char
+        16
+    y:
+      vector
+        char
+        16
+    m:
+      vector
+        char
+        16
+    comment
+      r is a local, after a comment (as pshufb's): first in a body with only its type it would be one more parameter
+    r:
+      vector
+        char
+        16
+    __ff_pblendvb
+      :
+        x
+        & address
+      :
+        y
+        & address
+      :
+        m
+        & address
+      :
+        r
+        & address
+    return
+      r
+  __builtin_cpu_supports:
+    int
+    f:
+      int
+    __cpu_indicator_init
+    if
+      f
+      <
+      32
+      return
+        cast
+          int
+        :
+          :
+            __cpu_model
+              __cpu_features
+              0
+            >>
+            f
+          &
+          1
+    return
+      cast
+        int
+      :
+        :
+          __cpu_features2
+            :
+              f
+              /
+              32
+              -
+              1
+          >>
+          :
+            f
+            %
+            32
+        &
+        1
