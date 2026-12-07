@@ -1530,6 +1530,14 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     cl_push (o, cl_cast_node (cl_ct (n->t), v));
     return;
   }
+  /* (__builtin_prefetch (p [, rw [, locality]]): a hint, nothing done; p's effects kept, as a (void) p (OpenSSL's hashtable.c
+     ossl_ht_get; rw and locality are constants) */
+  if (cl_eq (name, "__builtin_prefetch") && na >= 1) {
+    struct cl_list *v = cl_l ();
+    cl_itemx (cl_k (n, 1), v);
+    cl_push (o, cl_cast_w ("void", v));
+    return;
+  }
   if (cl_eq (name, "__builtin_expect")) {
     struct cl_list *v = cl_l ();
     cl_itemx (cl_k (n, 1), v);
@@ -2736,6 +2744,16 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
       struct node *h;
       if (b->n > 1) { struct node *w = cl_nl (":", b); b = cl_l (); cl_push (b, w); }
       h = b->v[0];
+      /* (a call without arguments through a pointer, x / . (OpenSSL's pmeth_func_cmp, ((**b) ())->pkey_id: b / * pointer / .):
+         the call one node in a :, then the path, : / (x / .) / . / f; its own . and the path's side by side were the
+         variable's path, ttpc "unknown name: pkey_id") */
+      if (h->count && cl_leaf (h->kids[h->count - 1]) && cl_is (h->kids[h->count - 1], ".")) {
+        struct cl_list *w = cl_l ();
+        cl_push (w, h);
+        h = cl_nl (":", w);
+        b = cl_l ();
+        cl_push (b, h);
+      }
       nd_add (h, cl_n ("."));
       cl_add_all (h, path);
       cl_append (o, b);
@@ -3399,11 +3417,26 @@ static int cl_cx_group (struct cs_ex *e)
    arithmetic (cl_cx_group), is assigned after the declaration instead; parentheses around another one are
    dropped, a copy either way: glibc's math_check_force_underflow_complex, __typeof (x) tmp = (x), read the
    copy's first part from x) */
+/* (a call csema writes as the body of an always_inline wrapper, a : of its value: emmintrin.h's _mm_loadu_si128) */
+static int cl_inlined_call (struct cs_ex *e)
+{
+  struct cs_ex *c;
+  struct cs_decl *fd;
+  while ((e->k == E_PAREN || e->k == E_ICE) && e->nk) e = e->kid[0];
+  if (e->k != E_CALL || !e->nk) return 0;
+  c = cl_strip (e->kid[0]);
+  if (c->k != E_REF || !c->d || c->d->k != DK_FUNC || !cl_get (&C->ainlown, cl_own (cl_dn (c->d)))) return 0;
+  fd = cl_get (&C->fn, cl_own (cl_dn (c->d)));
+  return fd && cl_only_return (fd) != 0;
+}
 static int cl_agg_split (struct cs_decl *d)
 {
   struct cs_ex *e, *x;
   int k = cs_kind (d->t);
-  if (k != TY_STRUCT && k != TY_UNION && k != TY_COMPLEX) return 0;
+  /* (a vector's too: xz's dict_repeat on x86_64, const __m128i x0 = _mm_loadu_si128 (p), its value a lone : that
+     ttpc took as x0's items: the copy's bytes the address's) */
+  if (k != TY_STRUCT && k != TY_UNION && k != TY_COMPLEX && k != TY_VECTOR) return 0;
+  if (cl_inlined_call (d->init)) return 1;
   /* (the value under its conversions and parentheses: the kids as they are, a paren count or an E_PAREN; cl_k
      would make a count an E_PAREN) */
   e = d->init;

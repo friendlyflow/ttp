@@ -21,4 +21,7 @@ PKG_CONFIGURE := --disable-nls --disable-load --without-guile
 PKG_CHECKTARGET := check-regression
 PKG_CHECKFILES := -name test-suite.log
 PKG_RESULTS := $(CURDIR)/results.sh
+# (under qemu make's argv[0] the path it was called by: it re-executes itself
+# by it, ../qwrap.sh)
+PKG_QWRAPARGV0 := path
 include ../port.mk

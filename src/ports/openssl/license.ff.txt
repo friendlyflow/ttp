@@ -1,0 +1,5 @@
+license
+  Apache-2.0 AND GPL-3.0-only
+  openssl-3.5.8 in ff: OpenSSL's own C (libcrypto, libssl and the openssl program), translated by ttp (csema -l). It is Apache-2.0, OpenSSL's LICENSE.txt.
+  Each page holds the license header of each source file it is made of, as the file has it.
+  What ttp writes for it is GPL-3.0-only, Copyright (C) 2026 Nico Verrijdt: see ttp's LICENSE.
