@@ -45,7 +45,9 @@ for fmt in gnu oldgnu ustar posix posix1 v7; do
     run "$G" -cf a.g $c $sp -C in t 2> e.g; eg=$?
     run "$F" -cf a.f $c $sp -C in t 2> e.f; ef=$?
     test $eg = $ef || why="$why,exit$eg/$ef"
-    cmp -s e.g e.f || why="$why,stderr"
+    # (the messages less the program's own name, the two programs' paths)
+    sed "s|^$G:|tar:|" e.g > e.g.n; sed "s|^$F:|tar:|" e.f > e.f.n
+    cmp -s e.g.n e.f.n || why="$why,stderr"
     test $fmt = posix1 || cmp -s a.g a.f || why="$why,bytes"
     run "$G" -tvf a.f --numeric-owner > t.g 2>&1; run "$F" -tvf a.g --numeric-owner > t.f 2>&1
     cmp -s t.g t.f || why="$why,list"

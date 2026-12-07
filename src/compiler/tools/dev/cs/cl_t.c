@@ -137,7 +137,12 @@ static void cl_anon_fields (struct cs_rec *r, char *rname)
       last = k;
       if (k->tag) {
         char *nm = cl_copy (k->tag, k->tlen);
-        if (k->k == TY_ENUM) cl_set_enumd (cl_cat ("enum ", nm), k);
+        /* (a program's tagged enum declared in a record's field is indexed as one at the top: its constants
+           named with its unit where another unit has one of them of another value; xz's lzma2_decoder.c
+           enum sequence { ..., SEQ_COPY } (7) beside lzma_decoder.c's field enum's SEQ_COPY (22): lzma_decode
+           stored 7, every resume in a match corrupt) */
+        if (k->k == TY_ENUM && C->cu && C->treedefs.count) cl_index_enum (k);
+        else if (k->k == TY_ENUM) cl_set_enumd (cl_cat ("enum ", nm), k);
         else { cl_put_new (&C->rec, cl_cat3 (cl_rec_kind (k), " ", nm), k); cl_anon_fields (k, nm); }
       }
     } else if (i->f->anon && last && !last->tag && last->k != TY_ENUM) {
@@ -202,11 +207,19 @@ static void cl_index_enum (struct cs_rec *d)
   if (d->tag && C->cu && cl_get (&C->ownrec, cl_cat ("enum ", cl_copy (d->tag, d->tlen)))) {
     tag = cl_get (&C->ownrec, cl_cat ("enum ", cl_copy (d->tag, d->tlen)));
     i = d->nenums;
-  } else
-  while (i < d->nenums) {
-    char *c = cl_dn (d->enums[i]);
-    if (cl_has (&C->enumval, c) && cl_find (&C->enumval, c)->num != d->enums[i]->val) break;
-    i++;
+  } else {
+    /* (a named enum of a program that another unit of it has with other constants, each of them of no other
+       value than another unit's: OpenSSL's apps, each with its own enum OPTION_choice { OPT_COMMON, OPT_V ... },
+       ciphers.c's OPT_V a name asn1parse.c's has not: this unit's own too, as one of a constant of another value;
+       not one that has every constant of the other's and more, or fewer: cl_enum_more's) */
+    struct cs_rec *oe = d->tag && C->cu && C->treedefs.count ? cl_get (&C->progenum, cl_cat ("enum ", cl_copy (d->tag, d->tlen))) : 0;
+    if (oe && oe != d && !cl_same_enum (oe, d) && !cl_enum_more (oe, d) && !cl_enum_more (d, oe)) i = 0;
+    else
+    while (i < d->nenums) {
+      char *c = cl_dn (d->enums[i]);
+      if (cl_has (&C->enumval, c) && cl_find (&C->enumval, c)->num != d->enums[i]->val) break;
+      i++;
+    }
   }
   if (tag) ;
   /* (a typedef's anonymous enum too: liblzma's stream_encoder_mt.c and stream_decoder_mt.c each have
@@ -256,6 +269,7 @@ static void cl_index_enum (struct cs_rec *d)
   else if (d->tag) tag = cl_cat ("enum ", cl_copy (d->tag, d->tlen));
   else if (d->nenums) tag = cl_cat3 ("enum ", cl_dn (d->enums[0]), " enum");
   if (!tag) return;
+  if (d->tag && C->cu && C->treedefs.count && cl_eq (tag, cl_cat ("enum ", cl_copy (d->tag, d->tlen)))) cl_put_new (&C->progenum, tag, d);
   cl_set_enumd (tag, d);
   if (!d->tag && d->nenums) cl_put_new (&C->tagname, tag, cl_cat (cl_dn (d->enums[0]), " enum"));
   while (i < d->nenums) {
@@ -852,6 +866,7 @@ static void cl_rec_own (char *key, struct cs_rec *d)
   cl_put_new (&C->recunit, ownk, C->cu);
   cl_put (&C->ownrec, key, ownk);
 }
+static void cl_own_anon_fields (struct cs_rec *r, char *rname);
 /* a record tag's definition: the first is everyone's; a unit that defines it otherwise has its own, named with the unit (reg_rec): 1 where it is the first */
 static int cl_reg_rec (char *key, struct cs_rec *d)
 {
@@ -866,6 +881,9 @@ static int cl_reg_rec (char *key, struct cs_rec *d)
     return 0;
   }
   cl_rec_own (key, d);
+  /* (its fields' anonymous records and enums its own too, as own_by_names's: liblzma's stream_decoder_mt.c,
+     struct lzma_stream_coder { enum { ... SEQ_ERROR } sequence; ... }, a tag another unit has otherwise) */
+  { char *kn = key; while (*kn != ' ') kn++; cl_own_anon_fields (d, cl_cat3 (kn + 1, " ", cl_unit_name ())); }
   return 0;
 }
 /* the anonymous records of the fields of a unit's own by names are that unit's too (own_anon_fields) */
@@ -875,7 +893,23 @@ static void cl_own_anon_fields (struct cs_rec *r, char *rname)
   struct cs_rec *last = 0;
   while (i) {
     if (i->r) last = i->r;
-    else if (i->f->name && i->f->nlen && last && !last->tag && last->k != TY_ENUM) {
+    else if (i->f->name && i->f->nlen && last && !last->tag && last->k == TY_ENUM && C->cu) {
+      /* (the own record's anonymous enum of a field, its own too: liblzma's stream_decoder_mt.c, typedef struct
+         { enum { ... SEQ_ERROR } sequence; ... } lzma_stream_coder, of the unit's name: the field was an int and its
+         constants nowhere, ttpc unknown name: SEQ_ERROR) */
+      struct cs_rec *in = cl_anon_in (i->f->t);
+      if (in) {
+        char *key = cl_anon_key (in), *name = cl_cat3 (rname, " ", cl_copy (i->f->name, i->f->nlen));
+        char *tag = cl_cat ("enum ", name);
+        long q = 0;
+        cl_put (&C->ownanon, key, tag);
+        cl_put_new (&C->enumd, tag, last);
+        cl_put_new (&C->tagname, tag, name);
+        cl_index_enum (last);
+        while (q < last->nenums) { cl_put (&C->enumof, cl_dn (last->enums[q]), tag); q++; }
+        last = 0;
+      }
+    } else if (i->f->name && i->f->nlen && last && !last->tag && last->k != TY_ENUM) {
       struct cs_rec *in = cl_anon_in (i->f->t);
       if (in) {
         char *key = cl_anon_key (in), *kind = cl_rec_kind (last);
@@ -950,6 +984,18 @@ static void cl_pass_typedef (struct cs_decl *d, char *name)
       /* a typedef of an anonymous enum: the enum takes its name */
       long i = 0;
       char *tag = cl_cat ("enum ", name);
+      struct cs_rec *o = cl_get (&C->enumd, tag);
+      /* (another unit's of that name otherwise, neither one's constants all the other's: this unit's own, named with
+         it: liblzma's stream_encoder_mt.c's and stream_decoder_mt.c's worker_state, THR_EXIT 4 and 2: decoder_mt's
+         constants named with it were written nowhere, ttpc unknown name: THR_RUN) */
+      if (o && o != c->rec && C->cu && !cl_same_enum (o, c->rec) && !cl_enum_more (o, c->rec)) {
+        char *ownk = cl_cat3 (tag, " ", cl_unit_name ());
+        cl_put (&C->ownrec, tag, ownk);
+        cl_put_new (&C->enumd, ownk, c->rec);
+        cl_put_new (&C->tagname, ownk, cl_cat3 (cl_ffname (name), " ", cl_unit_name ()));
+        while (i < c->rec->nenums) { cl_put (&C->enumof, cl_dn (c->rec->enums[i]), ownk); i++; }
+        return;
+      }
       cl_set_enumd (tag, c->rec);
       cl_put_new (&C->tagname, tag, cl_ffname (name));
       if (!was) { cl_put (&C->typedef_k, name, tag); cl_put (&C->typedef_t, name, d->t); }

@@ -1446,9 +1446,15 @@ MSUNITS = $(sort $(foreach m,$(CHECK_MS),$(OBJS_all_$(m))))
 # (and their asm objects: cpp-check's and mki-crosscheck's .s)
 MSASMS = $(sort $(foreach m,$(CHECK_MS),$(ASMS_all_$(m))))
 SCOPEI = $(if $(ALLUNITS),$(wildcard $(I)/*/*.i),$(wildcard $(MSUNITS:%=$(I)/%.i)))
-cparse-check:
-	@echo "cparse-check: $(words $(sort $(SCOPEI) $(wildcard $(FF)/*-prog.i))) units of $(BUILD)"
-	@$(call unitsfile,$(BUILD)/cparse.units,$(sort $(SCOPEI) $(wildcard $(FF)/*-prog.i)))$(RUN) -t 3600 sh ../compiler/gen/cparsecheck.sh -r "$(CPRUN)" $(CPTOOLS)/cparse $(CPTOOLS)/cprint $(GLIBC_CC) $(BUILD)/cparse \
+# (the programs' .i the BUILD has (an ALLPROG check made them), each of a
+# progs/*.c there is: prerequisites of the checks that read them, so a test
+# changed since is made again first, and one whose source went is left out;
+# a stale unioninit-prog.i, of a test that included <stddef.h> no more,
+# failed ports-check's csema-check on 2026-12-04)
+PROGI = $(filter $(patsubst progs/%.c,$(FF)/%-prog.i,$(wildcard progs/*.c)),$(wildcard $(FF)/*-prog.i))
+cparse-check: $(PROGI)
+	@echo "cparse-check: $(words $(sort $(SCOPEI) $(PROGI))) units of $(BUILD)"
+	@$(call unitsfile,$(BUILD)/cparse.units,$(sort $(SCOPEI) $(PROGI)))$(RUN) -t 3600 sh ../compiler/gen/cparsecheck.sh -r "$(CPRUN)" $(CPTOOLS)/cparse $(CPTOOLS)/cprint $(GLIBC_CC) $(BUILD)/cparse \
 	    @$(BUILD)/cparse.units
 .PHONY: cparse-check
 
@@ -1458,10 +1464,10 @@ cparse-check:
 # build (I, but libgcc's, which clang reads through clangfix.pl) and each
 # milestone program's .i, csema's lines (types, value categories, implicit
 # casts, folded constants, layouts) clang's (clangsema.pl), unit by unit.
-CSUNITS = $(sort $(filter-out $(I)/libgcc/% %.clang.i,$(SCOPEI)) $(wildcard $(FF)/*-prog.i))
+CSUNITS = $(sort $(filter-out $(I)/libgcc/% %.clang.i,$(SCOPEI)) $(PROGI))
 CSCLANG = $(C2FF_CLANG) -x c -include clang-prelude.h -Xclang -ast-dump=json -Xclang -fdump-record-layouts -fsyntax-only \
 	--target=$(CTARGET) $(PROGFLAGS) $(PROGCLANG_$(GTARGET)) -std=gnu11 -fgnu89-inline -w
-csema-check:
+csema-check: $(PROGI)
 	@echo "csema-check: $(words $(CSUNITS)) units of $(BUILD)"
 	@$(call unitsfile,$(BUILD)/csema.units,$(CSUNITS))CLANG="$(CSCLANG)" CLANGFIX='$(subst ','\'',$(CLANGFIX))' CLANGVEC="$(CLANGVEC)" CLANGVECPL=clangvec.pl $(RUN) -t 3600 sh ../compiler/gen/csemacheck.sh -r "$(CPRUN)" -t $(GTARGET) $(CPTOOLS)/csema $(BUILD)/csema @$(BUILD)/csema.units
 .PHONY: csema-check
@@ -2445,6 +2451,13 @@ tests-crosscheck: | $(TESTST)
 #   tentdef a static const struct declared before its definition (tar's
 #           sparse.c optabs): the definition's value
 #
+#   ownenum a unit's own record (a tag another unit has as a typedef's name)
+#           with an anonymous enum in a field (liblzma's stream_decoder_mt.c):
+#           the enum its own too, its constants there
+#
+#   tdenum  two units' typedefs of an anonymous enum of one name, of other
+#           constants (liblzma's worker_state): the second unit's its own
+#
 #   agginit a struct's, union's or complex local's value written as a lone :
 #           or several items, (x), ?:, ({ ... }), (a, b): assigned after its
 #           declaration (glibc's math_check_force_underflow_complex)
@@ -2496,8 +2509,41 @@ tests-crosscheck: | $(TESTST)
 #           glibc's __sprintf_chk, __builtin_object_size where csema sees the
 #           object (libio's tst-sprintf-chk-ub)
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check tlsalign-check
-ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield tlsalign
+#   prefetch __builtin_prefetch, a hint: nothing but its address's effects
+#           (OpenSSL's hashtable.c)
+#
+#   bodyroom functions whose bodies of 246 to 254 statements fit a node, but
+#           not beside the type, parameters and comment (OpenSSL's
+#           curve25519.c fe51_tobytes): the body in one layer, 0:
+#
+#   progenum two units' named enums of one tag and other constants, none of
+#           another value than the other's (OpenSSL's apps' enum
+#           OPTION_choice): the second unit's its own, named with it
+#
+#   callmem  a field of what a call without arguments through a pointer
+#           returns, b ()->id, ((**b) ())->id (OpenSSL's pmeth_func_cmp):
+#           the call one node in a :, then the path
+#
+#   unioninit a union in a global's item set by two designators into one of
+#           its members (xz's option_map .u.range.min, .u.range.max): both kept
+#
+#   vecinl  a vector local set from an always_inline wrapper's call (xz's
+#           dict_repeat, x86_64's _mm_loadu_si128): assigned after its
+#           declaration, not taken as its items
+#
+#   fieldenum two units' enums with a constant of one name, other values: an
+#           anonymous one of a field and a tagged one declared in a field
+#           (xz's SEQ_COPY of lzma_decoder.c and lzma2_decoder.c): each its own
+#
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check tlsalign-check ownenum-check tdenum-check prefetch-check bodyroom-check progenum-check callmem-check unioninit-check vecinl-check fieldenum-check
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield tlsalign ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum
+ALLPROG_prefetch := prefetch
+ALLPROG_callmem := callmem
+ALLPROG_unioninit := unioninit
+ALLPROG_vecinl := vecinl
+ALLPROG_fieldenum := fieldenum-a fieldenum-b
+ALLPROG_progenum := progenum-a progenum-b
+ALLPROG_bodyroom := bodyroom
 ALLPROG_regnames := regnames
 ALLPROG_cancelsig := cancelsig
 ALLPROG_asmmulti := asmmulti
@@ -2522,6 +2568,8 @@ ALLPROGAR_extmember := extmember-b extmember-c
 ALLPROG_fnptrptr := fnptrptr
 ALLPROG_fnparen := fnparen
 ALLPROG_tentdef := tentdef
+ALLPROG_ownenum := ownenum-a ownenum-b
+ALLPROG_tdenum := tdenum-a tdenum-b
 ALLPROG_ptrsum := ptrsum
 ALLPROG_fltinc := fltinc
 ALLPROG_weakref := weakref

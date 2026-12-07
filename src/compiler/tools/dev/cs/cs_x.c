@@ -1171,6 +1171,19 @@ static void cs_fill (struct cs_ty *t, struct cs_ex *il, struct cs_ex **slots0, l
     long room = maxn + 16;
     i = 0;
     while (i < il->nk) { slots[i] = il->kid[i]; i++; }
+    /* (a union's list met again, a later designator into it: its one member back in that member's slot, not the
+       first's: xz's .u.range.min = 1, .u.range.max = 4 kept only max, in map's place, min and max of range 0) */
+    if (un && il->nk == 1 && il->fd) {
+      long j = 0;
+      while (j < n && flds[j] != il->fd) j++;
+      if (j < n && j > 0) {
+        while (j + 1 >= room) { struct cs_ex **m = alloc (room * 2 * sizeof (struct cs_ex *)); long q = 0; while (q < room) { m[q] = slots[q]; q++; } slots = m; room *= 2; }
+        i = 0;
+        while (i < j) slots[i++] = 0;
+        slots[j] = il->kid[0];
+        maxn = j + 1;
+      }
+    }
     if (isrec) idx = 0;
     while (cs_item_of (c)) {
       struct node *it = cs_item_of (c);
@@ -1230,6 +1243,8 @@ static void cs_fill (struct cs_ty *t, struct cs_ex *il, struct cs_ex **slots0, l
       while (maxn < idx) slots[maxn++] = 0;
       if (idx == maxn) slots[maxn++] = 0;
       slots[idx] = cs_elem (et, slots[idx], c);
+      /* (a union holds the member designated last) */
+      if (un) { long q = 0; while (q < maxn) { if (q != idx) slots[q] = 0; q++; } }
       idx++;
       if (un) { if (mode != 1) break; idx = cap; }
       if (mode == 2) break;

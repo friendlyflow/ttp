@@ -69,6 +69,7 @@ struct cl_state {
   struct cl_unit *cu;          /* (c2ff.pl's $cur_unit, 0 for none) */
   struct cl_unit **units; long nunits, roomunits;
   struct cl_map recunit, typedef_t, typedef_k, enumunit, aliasunit;
+  struct cl_map progenum;      /* a program's named enum, "enum TAG": the first unit's (cl_index_enum) */
   struct cl_map owntd, ownrec, ownanon;
   struct cl_map plainstatic;   /* the units sharing the first's static of a name, the same text */
   struct cl_map treestatic;    /* -J file: those of the tree's names that are a static of a unit there */
