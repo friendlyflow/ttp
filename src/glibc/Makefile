@@ -2547,8 +2547,24 @@ tests-crosscheck: | $(TESTST)
 #   allocadepth tst-pthread-getattr's alloca (mem - target) from a local's
 #           address ends near target
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check tlsalign-check ownenum-check tdenum-check prefetch-check bodyroom-check progenum-check callmem-check unioninit-check vecinl-check fieldenum-check withalias-check svmlentry-check athreads-check alongjmp-check allocadepth-check
-ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield tlsalign ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum withalias svmlentry athreads alongjmp allocadepth
+#   atomshr an atomic load and exchange of an unsigned type as wide as the
+#           word, shifted right: a logical shift (fault 52: csema casts it,
+#           an asm function's value being a signed word)
+#   atomneg an unsigned atomic's value compared with a negative int (fault 56:
+#           csema casts every atomic's value to its type; glibc's start_thread
+#           missed a futex_wake, setgroups with a second thread hung)
+#   typelocal locals and a parameter named as their types (gnulib's
+#           fdutimens: struct timeval timeval[2]; struct timeval *t): csema's
+#           local timeval', so t: timeval * pointer stays a declaration
+#   vecinit an array of vectors initialized by brace elision (gzip's __m128i
+#           in256[4] = {0}): the items fill one vector's lanes after the other
+#   iatext  an always_inline wrapper's argument with effects (a call without
+#           arguments, *pp++), kept in a temporary of char * pointer
+#           (coreutils' error (): fprintf (stderr, "%s: ", getprogname ())
+#           printed "getprogname: "): its item in a :, not text
+#
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check tlsalign-check ownenum-check tdenum-check prefetch-check bodyroom-check progenum-check callmem-check unioninit-check vecinl-check fieldenum-check withalias-check svmlentry-check athreads-check alongjmp-check allocadepth-check atomshr-check atomneg-check typelocal-check vecinit-check iatext-check
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield tlsalign ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum withalias svmlentry athreads alongjmp allocadepth atomshr atomneg typelocal vecinit iatext
 ALLPROG_prefetch := prefetch
 ALLPROG_callmem := callmem
 ALLPROG_unioninit := unioninit
@@ -2567,6 +2583,11 @@ ALLPROG_svmlentry := svmlentry
 ALLPROG_athreads := athreads
 ALLPROG_alongjmp := alongjmp
 ALLPROG_allocadepth := allocadepth
+ALLPROG_atomshr := atomshr
+ALLPROG_atomneg := atomneg
+ALLPROG_typelocal := typelocal
+ALLPROG_vecinit := vecinit
+ALLPROG_iatext := iatext
 # (gcc's runs the cleanup local in the forced unwind with -fexceptions, as glibc's libio is built)
 ALLPROGCFLAGS_cancelsig := -fexceptions
 ALLPROG_ifuncglob := ifuncglob
