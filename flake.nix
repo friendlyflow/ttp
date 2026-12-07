@@ -48,6 +48,11 @@
       url = "file+https://github.com/openssl/openssl/releases/download/openssl-3.5.8/openssl-3.5.8.tar.gz";
       flake = false;
     };
+    # (wave C2) GMP, the base of nettle and GnuTLS
+    gmp-src = {
+      url = "file+https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.bz2";
+      flake = false;
+    };
     # NIST's SHA test vectors (CAVP, byte-oriented: SHA-1 and SHA-2's short
     # and long messages), which src/ports/openssl's check runs openssl dgst
     # of gcc's and ttpc's on (the zip unpacked: its .rsp files)
@@ -57,7 +62,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, raddebugger, glibc-src, diffutils-src, gzip-src, tar-src, xz-src, make-src, zlib-src, openssl-src, nist-shavs }:
+  outputs = { self, nixpkgs, raddebugger, glibc-src, diffutils-src, gzip-src, tar-src, xz-src, make-src, zlib-src, openssl-src, nist-shavs, gmp-src }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f {
@@ -201,6 +206,7 @@
           ZLIB_SRC = "${zlib-src}";
           OPENSSL_SRC = "${openssl-src}";
           NIST_SHAVS = "${nist-shavs}";
+          GMP_SRC = "${gmp-src}";
           # the locales a package's tests ask for, made by a localedef of
           # glibc 2.44 (the reference's version; its own localedef is a
           # dynamic program of that build's, not runnable here)

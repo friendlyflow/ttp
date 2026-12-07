@@ -25,6 +25,18 @@
         "url": "https://ftp.gnu.org/gnu/glibc/glibc-2.44.tar.xz"
       }
     },
+    "gmp-src": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-XOjM82xA+LUz/WSXb7hv0vdpNsFopWzeVY9UjDJYT4Y=",
+        "type": "file",
+        "url": "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.bz2"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.bz2"
+      }
+    },
     "gzip-src": {
       "flake": false,
       "locked": {
@@ -110,6 +122,7 @@
       "inputs": {
         "diffutils-src": "diffutils-src",
         "glibc-src": "glibc-src",
+        "gmp-src": "gmp-src",
         "gzip-src": "gzip-src",
         "make-src": "make-src",
         "nist-shavs": "nist-shavs",

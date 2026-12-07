@@ -40,14 +40,26 @@ for l in $libs; do
 done
 rel () { case $1 in /*) p=$1 ;; *) p=$cwd/$1 ;; esac; p=$(realpath -m "$p"); echo "${p#"$(realpath -m "$root")"/}"; }
 for o in $objs; do r=$(rel "$o"); echo "-O ${r%.o}"; done
+seen=
 for a in $arcs; do
+    # (an archive named twice in the link, GMP's tests: by its path and as ../.libs/libgmp.a: its members once)
+    case " $seen " in *" $(rel "$a") "*) continue ;; esac
+    seen="$seen $(rel "$a")"
     d=$(dirname "$(rel "$a")")
     # (libtool's archive, .libs/liblzma.a: its members are of the folder above)
     case $d in */.libs) d=${d%/.libs} ;; .libs) d=. ;; esac
     case $a in /*) p=$a ;; *) p=$cwd/$a ;; esac
     # (a member by its name alone: its object in the archive's folder or one below, lib/malloc/...)
     for m in $(ar t "$p"); do
-        f=$(cd "$rec/u" && find "$d" -name "${m%.o}.cmd")
+        # (libtool's archive of objects of one name in several folders names the later ones ltN-name.o: GMP's
+        # mpz/init.o, mpq/init.o; the member is then the object of those whose bytes it has)
+        b=$(echo "${m%.o}" | sed 's/^lt[0-9][0-9]*-//')
+        f=$(cd "$rec/u" && find "$d" -name "$b.cmd")
+        if test $(echo "$f" | grep -c .) -gt 1; then
+            t=$(mktemp); ar p "$p" "$m" > "$t"; g=
+            for c in $f; do c=${c#./}; cmp -s "$t" "$root/${c%.cmd}.o" && g="$g $c"; done
+            rm -f "$t"; f=$(echo $g | tr ' ' '\n')
+        fi
         test $(echo "$f" | grep -c .) = 1 || { echo "units.sh: $m of $a: not one object of ffcc's: $f" >&2; exit 1; }
         f=${f#./}; echo "${f%.cmd}"
     done

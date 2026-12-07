@@ -56,10 +56,15 @@ GLIBC_FROM ?=
 GBF := $(if $(GLIBC_FROM),$(GLIBC_FROM)$(if $(filter-out riscv64,$(GTARGET)),/$(GTARGET)),$(GB))
 SYSROOT := $(GBF)/sysroot
 PKG_PROGRAMS ?= $(PKG_PROGRAM)
-NAMES := $(notdir $(PKG_PROGRAMS))
+# (a program's NAME: the last part of its path; PKG_NAMEDROP=prefix: its path
+# less that prefix, each / a -, for a package of programs of one name in
+# several folders: GMP's tests/mpz/t-cmp, tests/mpq/t-cmp are mpz-t-cmp, mpq-t-cmp)
+PKG_NAMEDROP ?=
+nameof = $(if $(PKG_NAMEDROP),$(subst /,-,$(patsubst $(PKG_NAMEDROP)%,%,$(1))),$(notdir $(1)))
+NAMES := $(foreach p,$(PKG_PROGRAMS),$(call nameof,$(p)))
 PKG_FIRST := $(firstword $(PKG_PROGRAMS))
 # (a name's program: $(call progof,NAME))
-progof = $(filter %/$(1) $(1),$(PKG_PROGRAMS))
+progof = $(firstword $(foreach p,$(PKG_PROGRAMS),$(if $(filter $(1),$(call nameof,$(p))),$(p))))
 REC := $(PB)/rec
 PFF := $(PB)/ff
 SRCDIR := $(PB)/src
@@ -85,6 +90,10 @@ PKG_LDFLAGS = -static -B$(SYSLIB)/ -L$(SYSLIB)
 FFCC := $(abspath ../ffcc)
 export FFCC_GCC = $(GCC)
 export FFCC_ROOT = $(REFDIR)
+# (PKG_FFCC_LINKFLAGS: ffcc adds them to each link, FFCC_LINKFLAGS: GMP's
+# configure links its compiler tests with CFLAGS alone, not LDFLAGS)
+PKG_FFCC_LINKFLAGS ?=
+export FFCC_LINKFLAGS = $(PKG_FFCC_LINKFLAGS)
 
 ifeq ($(shell uname -m),x86_64)
 TTPC ?= $(TOP)/build/compiler/x86_64/stage2
@@ -249,7 +258,7 @@ $(PFF)/%.ff: $(PFF)/units.same $(PFF)/%.units $(GBF)/ff/glibc/index.ff $(CSEMA) 
 	ln -sfn $(GBF)/ff/glibc $(PFF)/glibc
 	cp $(CURDIR)/license.ff.txt $(PFF)/$*.ff.txt
 	sed 's|^\(-O \)\?\(.*\)$$|\1$(PFF)/i/\2.i=\2.i|' $(PFF)/$*.units | tr ' ' '\n' > $(PFF)/$*.csunits
-	$(RUN) -v $(CSCAPKB) -t 3600 $(CPRUN) $(CSEMA) -l $(CSFLAGS) $(if $(PKG_CSHEAP),-M $(PFF)/$*.heap $(PKG_CSHEAP)) -p $* -N $(PKG)-$(PKG_VERSION) $(PKG_LICENSE) $(PKG_COPYING) -B $(REFDIR) \
+	$(RUN) -v $(CSCAPKB) -t 3600 $(CPRUN) $(CSEMA) -l $(CSFLAGS) $(if $(PKG_CSHEAP),-M $(PFF)/$*.heap $(PKG_CSHEAP)) -p $* -N $(PKG)-$(PKG_VERSION) '$(PKG_LICENSE)' $(PKG_COPYING) -B $(REFDIR) \
 	    -P glibc -I $(GBF)/ff/glibc/index.ff -J $(GBF)/ff/glibc.statics @$(PFF)/$*.csunits -- main >> $(PFF)/$*.ff.txt 2> $(PFF)/$*.csema.err \
 	    || { tail -5 $(PFF)/$*.csema.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $(PFF)/$*.ff.txt > $@
@@ -290,9 +299,7 @@ QWRAP = $(if $(QEMU),QWRAP_ARGV0=$(PKG_QWRAPARGV0) sh ../qwrap.sh $(1) $(REFDIR)
 check: $(PB)/check.table
 $(PB)/check-%.done: $(REFDIR)/$(PKG_FIRST) $(if $(PKG_LOCALES),$(LOCALES)/.made-$(PKG))
 	@echo "check: make check with $*'s $(NAMES)"
-	for p in $(PKG_PROGRAMS); do \
-	    cp $(if $(filter ff,$*),$(PFF)/$$(basename $$p),$(REFDIR)/$$p.gcc) $(REFDIR)/$$p && touch $(REFDIR)/$$p || exit 1; \
-	done
+	$(foreach p,$(PKG_PROGRAMS),cp $(if $(filter ff,$*),$(PFF)/$(call nameof,$(p)),$(REFDIR)/$(p).gcc) $(REFDIR)/$(p) && touch $(REFDIR)/$(p) &&) true
 	rm -rf $(PB)/check-$*; mkdir -p $(PB)/check-$*
 	cd $(REFDIR) && $(RUN) -t 1800 $(SUBMAKE) -j$(JOBS) $(PKG_BUILDFLAGS) $(PKG_CHECKPROGS) > $(PB)/check-$*/build.log 2>&1
 	$(call QWRAP,wrap)
@@ -315,9 +322,9 @@ $(PB)/check.table: $(PB)/check-gcc.done $(PB)/check-ff.done ../checktable.sh $(P
 # of check
 PKG_ROUNDTRIP ?=
 roundtrip: $(if $(PKG_ROUNDTRIP),$(PB)/roundtrip.table)
-$(PB)/roundtrip.table: $(PFF)/$(notdir $(PKG_FIRST)) $(REFDIR)/$(PKG_FIRST) $(PKG_ROUNDTRIP) ../rttable.sh
+$(PB)/roundtrip.table: $(PFF)/$(call nameof,$(PKG_FIRST)) $(REFDIR)/$(PKG_FIRST) $(PKG_ROUNDTRIP) ../rttable.sh
 	rm -rf $(PB)/roundtrip; mkdir -p $(PB)/roundtrip
-	ulimit -f $(PKG_CHECKFSIZE) && $(RUN) -t 3600 sh $(PKG_ROUNDTRIP) $(REFDIR)/$(PKG_FIRST).gcc $(PFF)/$(notdir $(PKG_FIRST)) "$(QEMU)" $(PB)/roundtrip $(SRCDIR) > $(PB)/roundtrip.results 2> $(PB)/roundtrip.err \
+	ulimit -f $(PKG_CHECKFSIZE) && $(RUN) -t 3600 sh $(PKG_ROUNDTRIP) $(REFDIR)/$(PKG_FIRST).gcc $(PFF)/$(call nameof,$(PKG_FIRST)) "$(QEMU)" $(PB)/roundtrip $(SRCDIR) > $(PB)/roundtrip.results 2> $(PB)/roundtrip.err \
 	    || { tail -5 $(PB)/roundtrip.err; exit 1; }
 	sh ../rttable.sh $(PB)/roundtrip.results > $@
 	head -1 $@

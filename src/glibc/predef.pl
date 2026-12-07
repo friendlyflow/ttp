@@ -45,7 +45,7 @@ sub key_of {   # (as cpp's parse_opts)
     for (my $i = 0; $i < @a; $i++) {
         my $x = $a[$i];
         if ($x =~ /^-(o|I|D|U|isystem|iquote|idirafter|include|imacros|MF|MT|MQ|x)$/) { $i++; next }
-        next if $x !~ /^-/ || $x eq '-' || $x =~ /^-(I|D|U|W|w|M|x|g|fno-builtin-)/ || $x =~ /^-(pipe|c|E|S|v|nostdinc)$/;
+        next if $x !~ /^-/ || $x eq '-' || $x =~ /^-(I|D|U|W|w|M|x|g|fno-builtin-)/ || $x =~ /^-(pipe|c|E|S|v|nostdinc|pedantic|pedantic-errors)$/;
         return undef if $x =~ /^-[Bf]?(plugin|specs)/;
         if ($x =~ /^-(f|m|O|std=|ansi)/) { push @key, $x; next }
         die "predef: an option cpp does not know: $x\n";
