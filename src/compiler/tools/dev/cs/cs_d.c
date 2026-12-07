@@ -646,6 +646,8 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
     j = 1;
     while (j < id->count) {
       if (cs_is (id->kids[j], ":")) { long long v = 0; w = cs_constant (cs_lval_conv (cs_ex_of (id->kids[j]->kids[0]))); cs_eval (w, &v); f->width = v; }
+      /* (C++: a default member initializer, read in each constructor that does not init the field) */
+      if (cs_is (id->kids[j], "=") && T->cxx) f->dmi = id->kids[j]->kids[0];
       j++;
     }
     if (r->last) r->last->nxt = f; else r->first = f;
@@ -1003,7 +1005,7 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
   struct cs_dinfo dinf;
   struct cs_spec da;
   struct cs_ty *t;
-  struct node *init = 0;
+  struct node *init = 0, *cargs = 0;
   long j = 1;
   dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0;
   da = *spc;
@@ -1012,6 +1014,7 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
     if (cs_is (k, "__attribute__")) cs_attrs (k, &da);
     else if (cs_is (k, "asm")) da.asmlabel = cs_attr_text (k, 0, k->count);
     else if (cs_is (k, "=")) init = k->kids[0];
+    else if (cs_is (k, "args")) cargs = k;
     j++;
   }
   t = cs_declarator (id->kids[0], spc->t, &dinf, &da);
@@ -1085,6 +1088,13 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
     if (where == 0) cs_top_add (TOP_VAR, d, 0, id, 0);
     else { d->local = 1; cs_dl_add (d, 0); if (spc->sc == SC_EXTERN) cs_top_add (TOP_VAR, d, 0, id, 1); cs_fn_local (d); }
     cs_bind (dinf.name, dinf.nlen, 0, d);
+    /* (C++: a variable of a class with a constructor or destructor runs its constructor, F f (3), G g, F h = 4;
+       T x (v) of another type is T x = v) */
+    if (T->cxx && cx_class_with (t, 0)) { cx_decl_ctor (d, init, cargs, id, where); init = 0; cargs = 0; }
+    if (cargs) {
+      if (cargs->count != 1) cs_fail ("not yet: T x (args) of a type that is no class with a constructor", id);
+      init = cargs->kids[0];
+    }
     {
       long mark = T->out.n, k = 0, nl;
       unsigned char *later = 0;
@@ -1515,7 +1525,7 @@ static void cs_external (struct node *n)
     return;
   }
   if (cs_is (n, "fun def")) { cs_fundef (n); return; }
-  if (cs_is (n, "ctor") || cs_is (n, "dtor")) cs_fail ("not yet: constructors and destructors in csema (M1, next)", n);
+  if (cs_is (n, "ctor") || cs_is (n, "dtor")) { cx_outside_structor (n); return; }
   if (cs_is (n, "__extension__")) { cs_external (n->kids[0]); return; }
   if (cs_is (n, "_Static_assert")) { cs_item (n); return; }
   if (cs_is (n, "asm")) { cs_top_add (TOP_ASM, 0, 0, n, 0); return; }

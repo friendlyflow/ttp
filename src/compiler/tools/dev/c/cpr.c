@@ -196,7 +196,14 @@ static void p_expr (struct node *e)
   if (n == 1 && is_kw (e, "!", "++", "--", "&&", 0)) { out_str ("("); p_leaf (e); p_expr (e->kids[0]); out_str (")"); return; }
   if (nd_is (e, "post ++") || nd_is (e, "post --")) { out_str ("("); p_expr (e->kids[0]); out_str (nd_is (e, "post ++") ? "++)" : "--)"); return; }
   if (nd_is (e, "()")) { p_expr (e->kids[0]); out_str (" ("); p_args (e, 1); out_str (")"); return; }
-  if (nd_is (e, "construct")) { p_type (e->kids[0]); out_str (" ("); p_args (e->kids[1], 0); out_str (")"); return; }
+  if (nd_is (e, "construct")) {
+    /* (C++: a class's tag named as a type prints as its name, S (k)) */
+    struct node *sp = e->kids[0]->count == 1 ? e->kids[0]->kids[0] : 0;
+    struct node *g = sp && sp->count == 1 ? sp->kids[0] : 0;
+    if (g && g->count == 1 && (nd_is (g, "struct") || nd_is (g, "union") || nd_is (g, "enum")) && nd_leaf (g->kids[0])) p_leaf (g->kids[0]);
+    else p_type (e->kids[0]);
+    out_str (" ("); p_args (e->kids[1], 0); out_str (")"); return;
+  }
   if (nd_is (e, "[]")) { p_expr (e->kids[0]); out_str ("["); p_expr (e->kids[1]); out_str ("]"); return; }
   if (nd_is (e, ".") || nd_is (e, "->")) { p_expr (e->kids[0]); p_leaf (e); p_leaf (e->kids[1]); return; }
   if (nd_is (e, "cast")) { out_str ("(("); p_type (e->kids[0]); out_str (") "); p_expr (e->kids[1]); out_str (")"); return; }

@@ -67,6 +67,249 @@ static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, stru
   if (defn) { d->mdef = defn; d->ps = dinf->ps; d->np = dinf->np; d->off = c_off_of (dinf->where); d->inl = spc->inl; }
   return d;
 }
+static void cx_method_body (struct cs_decl *d);
+static long cx_off_in (struct node *n);
+/* the constructor (kind 2) or the destructor (kind 3) of r, or 0 */
+static struct cs_decl *cx_structor_of (struct cs_rec *r, int kind) { return r ? cx_find_meth (r, 0, 0, kind) : 0; }
+/* the record of a class type with a constructor or a destructor (kind 0 either), or 0 */
+static struct cs_rec *cx_class_with (struct cs_ty *t, int kind)
+{
+  struct cs_ty *c = cs_canon (t);
+  if (!T->cxx || (c->k != TY_STRUCT && c->k != TY_UNION) || !c->rec) return 0;
+  if (kind) return cx_structor_of (c->rec, kind) ? c->rec : 0;
+  return cx_structor_of (c->rec, 2) || cx_structor_of (c->rec, 3) ? c->rec : 0;
+}
+/* a constructor (ctor) or the destructor (dtor) of r, in its class or outside it (F::F, F::~F): a function of
+   no type of its own (void), named as the class (~ and the class for the destructor), its parameters, its body
+   read when the class is complete (cx_class_done) or where it is defined outside it (Q2, 2026-12-05) */
+static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n)
+{
+  int kind = cs_is (n, "ctor") ? 2 : 3;
+  struct node *pl = n->kids[1], *fn = nd ("()"), *last = n->kids[n->count - 1], *sp = nd ("specs");
+  struct cs_dinfo dinf;
+  struct cs_spec spc;
+  struct cs_ty *t;
+  struct cs_decl *d = cx_structor_of (r, kind);
+  int hasbody = cs_is (last, "block");
+  long i = 0;
+  if (!r->tag) cs_fail ("not yet: a constructor or destructor of a class without a name", n);
+  nd_add (fn, nd_text (r->tag, r->tlen));
+  while (i < pl->count) { nd_add (fn, pl->kids[i]); i++; }
+  nd_add (sp, nd ("void"));
+  cs_type_of_specs (sp, &spc);
+  dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0; dinf.where = 0;
+  T->dqual = 0; T->dconst = 0;
+  t = cs_declarator (fn, spc.t, &dinf, &spc);
+  if (d) {
+    if (!cs_compatible (d->t, t)) cs_fail ("not yet: two constructors of one class (overloading, question 5)", n);
+    if (hasbody && d->mdef) cs_fail ("a constructor or destructor defined twice", n);
+  } else {
+    d = alloc (sizeof (struct cs_decl));
+    d->k = DK_FUNC;
+    d->t = t;
+    d->cls = r;
+    d->mkind = kind;
+    if (kind == 2) { d->name = r->tag; d->nlen = r->tlen; }
+    else {
+      unsigned char *w = alloc (r->tlen + 1);
+      long j = 0;
+      w[0] = '~';
+      while (j < r->tlen) { w[j + 1] = r->tag[j]; j++; }
+      d->name = w;
+      d->nlen = r->tlen + 1;
+    }
+    d->mkey = cx_key (r, d->name, d->nlen);
+    d->sp = alloc (sizeof (struct cs_spec));
+    *d->sp = spc;
+    cx_add_meth (r, d);
+  }
+  if (kind == 3 && dinf.np) cs_fail ("a destructor with parameters", n);
+  if (hasbody) { d->mdef = n; d->ps = dinf.ps; d->np = dinf.np; d->off = cx_off_in (n->kids[0]); }
+  return d;
+}
+/* a constructor or destructor defined outside its class (F::F (int fd) : ... { }, F::~F () { }) */
+static void cx_outside_structor (struct node *n)
+{
+  struct node *q = n->kids[0];
+  struct cs_rec *r;
+  struct cs_decl *d;
+  if (!cs_is (q, "::")) cs_fail ("a constructor outside its class without its class's name", n);
+  r = cs_lookup (q->kids[0]->text, q->kids[0]->len, 1);
+  if (!r || !r->complete) cs_fail ("a constructor of no class", q->kids[0]);
+  if (!cx_structor_of (r, cs_is (n, "ctor") ? 2 : 3)) cs_fail ("a constructor or destructor its class does not declare", q);
+  d = cx_structor (r, n);
+  cx_method_body (d);
+}
+/* the call of method d on the object o (an lvalue of its class, this one's member or a variable), the argument
+   nodes a (na of them), converted to its parameters' types: o / F / 1 (a constructor), b / ~F / . */
+static struct cs_ex *cx_call_on (struct cs_ex *o, struct cs_decl *d, struct node **a, long na, struct node *where)
+{
+  struct cs_ex *m = cs_mk1 (E_MEM, d->t, 0, o), *e;
+  struct cs_ty *ft = cs_canon (d->t);
+  long i = 0;
+  m->name = d->name;
+  m->nlen = d->nlen;
+  m->d = d;
+  if (na != ft->np) cs_fail ("not yet: a constructor's arguments not one for each parameter (default arguments, question 12)", where);
+  e = cs_mk (E_CALL, cs_unqual (ft->to), 0);
+  cs_add (e, cs_rv (m));
+  while (i < na) { cs_add (e, cs_param_conv (ft->ps[i], cs_ex_of (a[i]))); i++; }
+  return e;
+}
+/* this object's field named by nm, written alone (bare) unless a local or parameter has its name (this / fd) */
+static struct cs_ex *cx_this_field (struct node *nm)
+{
+  struct cs_bind *b = cs_lookup_b (nm->text, nm->len, 0);
+  struct cs_ex *th = cs_rv (cs_ref (T->fn->thisd)), *e = cs_member_of (th, 1, nm), *x = e;
+  if (b && b->level > 0) return e;
+  while (x->k == E_MEM && x->nk && x->kid[0] != th) x = x->kid[0];
+  x->bare = 1;
+  return e;
+}
+/* the place of the first leaf under n, by its text in the unit's source (a leaf has no mark of its own) */
+static long cx_off_in (struct node *n)
+{
+  while (n && n->count) n = n->kids[0];
+  if (n && n->text >= T->src && n->text < T->src + T->srcn) return n->text - T->src + 1;
+  return 0;
+}
+/* an expression statement of e, at the place off (its line's) */
+static struct cs_st *cx_st_of (struct cs_ex *e, struct node *n, long off)
+{
+  struct cs_st *s = cs_st_new (S_EXPR, n);
+  s->e = cs_ignored (e);
+  if (off) s->off = off;
+  return s;
+}
+/* a constructor's first statements: each field built once, in the class's order (Q2): by the constructor's init
+   of it, else its default member initializer, else (a class with a constructor) by that constructor without
+   arguments; a class field by its constructor called on it (a / F / 1), any other by an assignment (m_fd = fd) */
+static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
+{
+  struct node *ins = d->mdef->kids[2];
+  struct cs_field *f = d->cls->first;
+  long i = 0;
+  while (i < ins->count) {
+    struct node *x = ins->kids[i];
+    struct cs_field *g = d->cls->first;
+    while (g && !(g->name && cs_eqb (g->name, g->nlen, x->kids[0]->text, x->kids[0]->len))) g = g->nxt;
+    if (!g) cs_fail ("not yet: a constructor's init of what is no field of its class (a base class, question 16)", x->kids[0]);
+    i++;
+  }
+  while (f) {
+    struct node *in = 0, *nm, *v = 0, **a = 0;
+    struct cs_rec *fr = cx_class_with (f->t, 2);
+    long na = 0;
+    i = 0;
+    while (i < ins->count) { struct node *x = ins->kids[i]; if (f->name && cs_eqb (f->name, f->nlen, x->kids[0]->text, x->kids[0]->len)) in = x; i++; }
+    if (!f->name || f->anon) {
+      if (fr || in) cs_fail ("not yet: an anonymous member of a class with a constructor", d->mdef);
+      f = f->nxt;
+      continue;
+    }
+    nm = nd_text (f->name, f->nlen);
+    if (in && cs_is (in->kids[1], "args")) { a = in->kids[1]->kids; na = in->kids[1]->count; v = in->kids[0]; }
+    else if (in) cs_fail ("not yet: a field's init in braces in a constructor's list", in->kids[0]);
+    else if (f->dmi) {
+      if (cs_is (f->dmi, "{}") || cs_is (f->dmi, "{")) cs_fail ("not yet: a default member initializer in braces", f->dmi);
+      a = &f->dmi;
+      na = 1;
+      v = f->dmi;
+    }
+    if (fr) {
+      struct cs_decl *c = cx_structor_of (fr, 2);
+      cs_st_add (b, cx_st_of (cx_call_on (cx_this_field (nm), c, a, na, v ? v : d->mdef), v ? v : d->mdef, in ? cx_off_in (in->kids[0]) : v ? cx_off_in (v) : d->off));
+    } else if (v) {
+      struct cs_ex *l = cx_this_field (nm), *r;
+      struct node *zero = 0;
+      if (na > 1) cs_fail ("a field's init of more than one value", v);
+      if (na == 0) {
+        if (!cs_is_scalar (f->t)) cs_fail ("not yet: a field's init without a value (value initialization of a struct)", v);
+        zero = nd_text ((unsigned char *) "0", 1);
+        r = cs_assign_conv (l->t, cs_ex_of (zero));
+      } else r = cs_assign_conv (l->t, cs_ex_of (a[0]));
+      cs_st_add (b, cx_st_of (cs_bin ("=", cs_unqual (l->t), l, r), v, in ? cx_off_in (in->kids[0]) : cx_off_in (v)));
+    }
+    f = f->nxt;
+  }
+}
+/* a destructor's last statements: the fields' destructors, in the reverse of the class's order (b / ~F / .) */
+static void cx_dtor_fields (struct cs_decl *d, struct cs_st *b)
+{
+  struct cs_field *f = d->cls->first, *fs[256];
+  long n = 0;
+  while (f) { if (cx_class_with (f->t, 3)) { if (n == 256) cs_fail ("not yet: more than 256 fields with destructors", d->mdef); fs[n++] = f; } f = f->nxt; }
+  while (n > 0) {
+    struct node *nm;
+    n--;
+    if (!fs[n]->name || fs[n]->anon) cs_fail ("not yet: an anonymous member with a destructor", d->mdef);
+    nm = nd_text (fs[n]->name, fs[n]->nlen);
+    cs_st_add (b, cx_st_of (cx_call_on (cx_this_field (nm), cx_structor_of (cs_canon (fs[n]->t)->rec, 3), 0, 0, d->mdef), d->mdef, d->off));
+  }
+}
+/* the arguments a (na) converted to the constructor c's parameters' types, into x (room for na) */
+static void cx_ctor_args (struct cs_decl *c, struct node **a, long na, struct cs_ex *first, struct cs_ex **x, struct node *where)
+{
+  struct cs_ty *ft = cs_canon (c->t);
+  long i = 0;
+  if (na != ft->np) cs_fail ("not yet: a constructor's arguments not one for each parameter (default arguments, question 12)", where);
+  while (i < na) { x[i] = cs_param_conv (ft->ps[i], i == 0 && first ? first : cs_ex_of (a[i])); i++; }
+}
+/* a variable d of a class with a constructor or a destructor (Q2): F f (3) and F h = 4 run F's constructor
+   with those arguments, G g the one without (written f: / F / 3, g: / G: ttpc calls it, and the destructor) */
+static void cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where, int at)
+{
+  struct cs_rec *r = cx_class_with (d->t, 0);
+  struct cs_decl *c = cx_structor_of (r, 2);
+  struct node **a = 0;
+  struct cs_ex *first = 0;
+  long na = 0;
+  if (d->sc == SC_STATIC && at != 0) cs_fail ("not yet: a static local of a class with a constructor or destructor", where);
+  if (d->tls) cs_fail ("not yet: a thread-local object of a class with a constructor or destructor", where);
+  if (cargs) { a = cargs->kids; na = cargs->count; }
+  else if (init) {
+    if (cs_is (init, "{}") || cs_is (init, "{")) cs_fail ("not yet: an object of a class with a constructor initialized in braces", where);
+    first = cs_ex_of (init);
+    if (cs_is_rec (first->t) && cs_canon (first->t)->rec == r) cs_fail ("not yet: an object of a class with a constructor or destructor initialized by a copy (question 8)", where);
+    a = &init;
+    na = 1;
+  }
+  if (!c) {
+    if (na) cs_fail ("an object of a class without a constructor given arguments", where);
+    return;
+  }
+  d->ctor = c;
+  d->ncargs = na;
+  d->cargs = alloc ((na + 1) * sizeof (struct cs_ex *));
+  cx_ctor_args (c, a, na, first, d->cargs, where);
+}
+/* T (args): of a class with a constructor a temporary it builds (F (fd), Q2's value form F / fd); of another
+   type its functional cast, (T) x as C has it */
+static struct cs_ex *cx_construct (struct node *n)
+{
+  struct cs_ty *t = cs_type_in_ex (n->kids[0]);
+  struct node *args = n->kids[1];
+  struct cs_rec *r = cx_class_with (t, 0);
+  struct cs_ex *e;
+  if (!r) {
+    struct node *c;
+    if (cs_is_rec (t)) cs_fail ("not yet: T (args) of a class without a constructor", n);
+    if (args->count != 1) cs_fail ("not yet: T (args) of a scalar type but with one argument", n);
+    c = nd ("cast");
+    nd_add (c, n->kids[0]);
+    nd_add (c, args->kids[0]);
+    return cs_cast (c);
+  }
+  if (!cx_structor_of (r, 2)) cs_fail ("T (args) of a class without a constructor", n);
+  e = cs_mk (E_CONSTRUCT, cs_unqual (t), 0);
+  e->d = cx_structor_of (r, 2);
+  e->nk = args->count;
+  e->room = args->count + 1;
+  e->kid = alloc ((args->count + 1) * sizeof (struct cs_ex *));
+  cx_ctor_args (e->d, args->kids, args->count, 0, e->kid, n);
+  e->src = n;
+  return e;
+}
 /* a C++ member of r: a method's definition or declaration (or, later, a constructor or the destructor);
    0 for what cs_member_decl takes (fields) */
 static int cx_member (struct node *m, struct cs_rec *r)
@@ -74,7 +317,7 @@ static int cx_member (struct node *m, struct cs_rec *r)
   struct cs_spec spc;
   struct cs_dinfo dinf;
   struct cs_ty *t;
-  if (cs_is (m, "ctor") || cs_is (m, "dtor")) cs_fail ("not yet: constructors and destructors in csema (M1, next)", m);
+  if (cs_is (m, "ctor") || cs_is (m, "dtor")) { cx_structor (r, m); return 1; }
   if (cs_is (m, "fun def")) {
     cs_type_of_specs (m->kids[0], &spc);
     dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0; dinf.where = 0;
@@ -129,7 +372,16 @@ static void cx_method_body (struct cs_decl *d)
   T->labels = 0;
   T->labcount = 0;
   T->depth++;
-  d->body = cs_stmt (body);
+  if (d->mkind == 2 || d->mkind == 3) {
+    /* (a constructor's fields built before its body, a destructor's destroyed after it) */
+    struct cs_st *b = cs_st_new (S_BLOCK, body), *in;
+    long j = 0;
+    if (d->mkind == 2) cx_ctor_inits (d, b);
+    in = cs_stmt (body);
+    while (j < in->nk) { cs_st_add (b, in->kid[j]); j++; }
+    if (d->mkind == 3) cx_dtor_fields (d, b);
+    d->body = b;
+  } else d->body = cs_stmt (body);
   T->depth--;
   T->fn = sfn;
   T->cls = scls;
@@ -143,6 +395,14 @@ static void cx_method_body (struct cs_decl *d)
 static void cx_class_done (struct cs_rec *r)
 {
   long i = 0;
+  struct cs_field *f = r->first;
+  /* (what C++ would make implicitly is question 8's: the constructor a field needs built, the destructor a
+     field needs destroyed) */
+  while (f) {
+    if (!cx_structor_of (r, 2) && (f->dmi || cx_class_with (f->t, 2))) cs_fail ("not yet: an implicit constructor (question 8)", 0);
+    if (!cx_structor_of (r, 3) && cx_class_with (f->t, 3)) cs_fail ("not yet: an implicit destructor (question 8)", 0);
+    f = f->nxt;
+  }
   while (i < r->nmeth) {
     struct cs_decl *d = r->meth[i];
     if (d->mdef && !d->body) cx_method_body (d);

@@ -278,7 +278,7 @@ static long cl_dot_at (struct cl_list *k)
   return 0 - 1;
 }
 /* the shapes with_path takes */
-enum { WP_CONTENT, WP_ADDRESS, WP_CASTA, WP_CAST, WP_WORD, WP_REC, WP_ARR };
+enum { WP_CONTENT, WP_ADDRESS, WP_CASTA, WP_CAST, WP_WORD, WP_REC, WP_ARR, WP_CTOR };
 static void cl_new_lit (struct cl_list *ty, struct cl_list *old, int depth, struct cl_list *o);
 static void cl_wp_body (int how, struct cl_list *v, struct cl_list *ty, struct cl_list *o)
 {
@@ -302,6 +302,8 @@ static void cl_wp_body (int how, struct cl_list *v, struct cl_list *ty, struct c
     cl_w_operand (1, v, o);
     return;
   }
+  /* (C++: a temporary its constructor builds, the class's name, then the constructor's arguments, Q2) */
+  if (how == WP_CTOR) { cl_append (o, ty); cl_newlist (v, CX_FN, o); return; }
   cl_new_lit (ty, v, 0, o);
 }
 static void cl_with_path (int how, struct cl_list *k, struct cl_list *ty, struct cl_list *o)
@@ -407,6 +409,12 @@ static struct cl_list *cl_newnode1 (struct node *n, int ctx)
     cl_with_path (WP_WORD, cl_sub (n, 0), ty, o);
     return o;
   }
+  if (cl_eq (w, "construct")) {
+    struct cl_list *ty = cl_l ();
+    cl_push (ty, n->kids[0]);
+    cl_with_path (WP_CTOR, cl_slice (cl_sub (n, 0), 1, n->count), ty, o);
+    return o;
+  }
   if (cl_has (&C->recw, w)) {
     struct cl_list *ty = cl_l ();
     cl_push (ty, cl_n (w));
@@ -465,7 +473,7 @@ static void cl_newlist (struct cl_list *l, int ctx, struct cl_list *o)
       if (run) { cl_append (o, run); i = j; continue; }
     }
     r = cl_newnode (n, ctx);
-    if (r->n > 1 && !cl_leaf (n) && (cl_is (n, "array") || cl_is (n, "vector") || cl_has (&C->recw, cl_txt (n)))
+    if (r->n > 1 && !cl_leaf (n) && (cl_is (n, "array") || cl_is (n, "vector") || cl_is (n, "construct") || cl_has (&C->recw, cl_txt (n)))
         && ((i > 0 && cl_w_isop (l->v[i - 1])) || (i + 1 < l->n && cl_w_isop (l->v[i + 1])))) {
       struct node *h = cl_nl (":", r);
       r = cl_l ();

@@ -739,11 +739,8 @@ static struct node *primary (void)
     expect (P_RPAR);
     return v;
   }
-  if (t->kind == T_ID && k == K_NONE) return take ();
-  /* C++'s this: a leaf */
-  if (k == K_CXX && same (t->p, t->len, "this")) return take ();
   /* C++: T (args), a value of type T built from its arguments (a functional cast, a temporary of a
-     class): the node construct holding the type and the args */
+     class): the node construct holding the type and the args (before a name's own case, which took it) */
   if (c_cxx && t->kind == T_ID && k == K_NONE && t->sym->istype && isp (1, P_LPAR)) {
     struct node *c = nd ("construct"), *ty = nd ("type"), *sp = nd ("specs");
     if (t->sym->istype == 2) { struct node *g = tok_node (t->sym->tag); nd_add (g, take ()); nd_add (sp, g); }
@@ -753,6 +750,9 @@ static struct node *primary (void)
     nd_add (c, call_args ("args"));
     return c;
   }
+  if (t->kind == T_ID && k == K_NONE) return take ();
+  /* C++'s this: a leaf */
+  if (k == K_CXX && same (t->p, t->len, "this")) return take ();
   /* C++'s true, false, nullptr: the leaves C23's are (csema: bool's 1 and 0, void *'s 0) */
   if (k == K_CXX && (same (t->p, t->len, "true") || same (t->p, t->len, "false") || same (t->p, t->len, "nullptr"))) return take ();
   perr ("expected an expression");

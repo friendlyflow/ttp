@@ -1,0 +1,176 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+G:
+  struct
+  a:
+    F
+  b:
+    F
+  tag:
+    int
+  G:
+    comment
+      glibc-2.44 ctors.ii
+    line
+      tests/m1/ctors.cc
+      15
+    a
+      F
+      1
+    b
+      F
+      2
+    tag
+    =
+    3
+    printf
+      cast
+        char
+        * pointer
+      G\n
+  ~G:
+    comment
+      glibc-2.44 ctors.ii
+    line
+      tests/m1/ctors.cc
+      16
+    printf
+      cast
+        char
+        * pointer
+      ~G %d\n
+      tag
+    b
+      ~F
+      .
+    a
+      ~F
+      .
+F:
+  struct
+  m_fd:
+    int
+  m_uses:
+    int
+  F:
+    fd:
+      int
+    comment
+      glibc-2.44 ctors.ii
+    line
+      tests/m1/ctors.cc
+      8
+    m_fd
+    =
+    fd
+    line
+      7
+    m_uses
+    =
+    7
+    line
+      8
+    printf
+      cast
+        char
+        * pointer
+      F %d (uses %d)\n
+      m_fd
+      m_uses
+  ~F:
+    comment
+      glibc-2.44 ctors.ii
+    line
+      tests/m1/ctors.cc
+      9
+    printf
+      cast
+        char
+        * pointer
+      ~F %d\n
+      m_fd
+  get:
+    const
+    int
+    comment
+      glibc-2.44 ctors.ii
+    line
+      tests/m1/ctors.cc
+      10
+    return
+      m_fd
+      +
+      m_uses
+main:
+  int
+  comment
+    glibc-2.44 ctors.ii
+  line
+    tests/m1/ctors.cc
+    28
+  line
+    30
+  printf
+    cast
+      char
+      * pointer
+    main, global %d\n
+    global ctors.ii
+      m_fd
+  line
+    31
+  r:
+    int
+    use
+  line
+    32
+  printf
+    cast
+      char
+      * pointer
+    use %d\n
+    r
+  line
+    33
+  return
+    r
+global ctors.ii:
+  F
+  9
+use:
+  int
+  comment
+    glibc-2.44 ctors.ii
+  line
+    tests/m1/ctors.cc
+    20
+  line
+    22
+  f:
+    F
+    3
+  line
+    23
+  g:
+    G
+  line
+    24
+  h:
+    F
+    4
+  line
+    25
+  return
+    f
+      m_fd
+    +
+    g
+      b
+      m_fd
+    +
+    h
+      get
+      .

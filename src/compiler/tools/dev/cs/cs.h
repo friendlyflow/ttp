@@ -82,6 +82,8 @@ struct cs_decl {
   /* C++ (lane A-cxx): a method's class, kind (1 a method, 2 a constructor, 3 the destructor), const,
      its definition's node, its this; its key among the C layer's functions (S::get); its tree node, written */
   struct cs_rec *cls; int mkind, mconst; struct node *mdef; struct cs_decl *thisd; char *mkey; void *mnode;
+  /* C++: a variable of a class with a constructor: the constructor it runs and its arguments (F f (3), G g) */
+  struct cs_decl *ctor; struct cs_ex **cargs; long ncargs;
 };
 struct cs_ex {
   int k;                /* E_ */

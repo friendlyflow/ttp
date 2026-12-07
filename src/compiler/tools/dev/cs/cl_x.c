@@ -22,6 +22,25 @@ static struct cs_ex *cl_k (struct cs_ex *e, long i) { e->kid[i] = cl_p (e->kid[i
 static struct cs_ex *cl_strip (struct cs_ex *n) { while (n->k == E_ICE || n->k == E_CONST) n = cl_k (n, 0); return n; }
 static int cl_name_is (struct cs_ex *e, char *s) { return e->name && same (e->name, e->nlen, s); }
 static char *cl_name_of (struct cs_ex *e) { return cl_copy (e->name, e->nlen); }
+/* (C++: a constructor's name, its class's as written (F struct prog), a destructor's ~ and that) */
+static char *cl_structor_name (struct cs_decl *d)
+{
+  struct cl_list *t = cl_ct (cs_rec_ty (d->cls));
+  char *c = cl_copy (t->v[0]->text, t->v[0]->len);
+  if (d->mkind == 3) return cl_cat ("~", c);
+  return c;
+}
+/* (C++: a class's constructor and destructor wanted, where an object of it is made) */
+static void cl_want_structors (struct cs_ty *t)
+{
+  struct cs_rec *r = cx_class_with (t, 0);
+  struct cs_decl *c;
+  if (!r) return;
+  c = cx_structor_of (r, 2);
+  if (c) cl_want (c->mkey);
+  c = cx_structor_of (r, 3);
+  if (c) cl_want (c->mkey);
+}
 static void cl_expr (struct cs_ex *n, struct cl_list *o);
 static void cl_body (struct cs_st *cs, struct cl_list *o);
 static void cl_stmt (struct cs_st *n, struct cl_list *o);
@@ -2642,7 +2661,7 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
     for (;;) {
       if (base->k == E_MEM) {
         struct cs_ex *from = cl_strip (cl_k (base, 0));
-        if (base->nlen) { struct cl_list *one = cl_l (); cl_push (one, cl_n (cl_ffname (cl_name_of (base)))); cl_unshift (path, one); }
+        if (base->nlen) { struct cl_list *one = cl_l (); cl_push (one, cl_n (base->d && base->d->mkind >= 2 ? cl_structor_name (base->d) : cl_ffname (cl_name_of (base)))); cl_unshift (path, one); }
         /* (C++: a method named on an object is written by its name, the method itself wanted; a member named
            alone in a method is written alone, the path from it as its children: n, a / x) */
         if (base->d && base->d->cls) cl_want (base->d->mkey);
@@ -2766,6 +2785,16 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
       cl_body (n->st, x);
       cl_push (o, cl_nl (":", x));
     }
+    return;
+  }
+  if (k == E_CONSTRUCT) {
+    /* (C++: a temporary of a class its constructor builds, F / fd, Q2's value form) */
+    struct cl_list *a = cl_l ();
+    long q = 0;
+    while (q < n->nk) { cl_arg (cl_k (n, q), a); q++; }
+    cl_want_structors (n->t);
+    { struct cl_list *one = cl_l (); cl_push (one, cl_n (cl_structor_name (n->d))); cl_unshift (a, one); }
+    cl_push (o, cl_nl ("construct", a));
     return;
   }
   if (k == E_CLIT) {
@@ -3046,8 +3075,11 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
   if (v->init) { v->init = cl_p (v->init); init = v->init; }
   C->in_global = global;
   if (init) cl_init (init, i);
+  /* (C++: a variable of a class with a constructor: the constructor's arguments its items, f: / F / 3) */
+  if (v->ctor) { long q = 0; while (q < v->ncargs) { cl_arg (v->cargs[q], i); q++; } }
+  cl_want_structors (v->t);
   if (!global && !i->n && init && cl_strip (init)->k == E_INIT) cl_push (i, cl_n (":"));
-  if (global && i->n > 1 && cl_strip (init)->k != E_INIT && !cl_bare_string (init)) {
+  if (global && i->n > 1 && init && cl_strip (init)->k != E_INIT && !cl_bare_string (init)) {
     struct node *h = cl_nl (":", i);
     i = cl_l ();
     cl_push (i, h);
@@ -4192,7 +4224,8 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   long nst = 0;
   struct cl_list **sts;
   C->cur_fn = name;
-  cl_ctype (f->to, head);
+  /* (C++: a constructor or destructor has no type run, Q2) */
+  if (d->mkind < 2) cl_ctype (f->to, head);
   while (i < d->np) {
     char *pn;
     struct cl_list *t;
@@ -4256,6 +4289,7 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   if (d->cls && d->mconst) cl_push (ps, cl_n ("const"));
   cl_append (ps, head);
   cl_append (ps, st);
+  if (d->cls && d->mkind >= 2) return cl_nl (cl_cat (cl_structor_name (d), ":"), ps);
   if (d->cls) return cl_nl (cl_cat (cl_ffname (cl_copy (d->name, d->nlen)), ":"), ps);
   return cl_nl (cl_cat (cl_ffname (name), ":"), ps);
 }

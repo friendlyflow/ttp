@@ -29,7 +29,8 @@ enum { SC_NONE, SC_EXTERN, SC_STATIC, SC_AUTO, SC_REGISTER };
 enum {
   E_ICE, E_CAST, E_REF, E_INT, E_CHR, E_FLT, E_STR, E_UN, E_BIN, E_CASS, E_COND, E_BCOND, E_OVE, E_CALL,
   E_MEM, E_IDX, E_SIZEOF, E_CONST, E_INIT, E_IVI, E_CLIT, E_STMTX, E_OFFSETOF, E_VAARG, E_PREDEF, E_ADDRLABEL,
-  E_ATOMIC, E_TRAIT, E_OTHER, E_PAREN, E_GENERIC, E_FIX
+  E_ATOMIC, E_TRAIT, E_OTHER, E_PAREN, E_GENERIC, E_FIX,
+  E_CONSTRUCT   /* C++: T (args) of a class with a constructor, a temporary: d the constructor, the kids its arguments */
 };
 enum {
   CK_LVALUETORVALUE, CK_INTEGRALCAST, CK_FUNCTIONTOPOINTERDECAY, CK_ARRAYTOPOINTERDECAY, CK_NOOP, CK_BITCAST,
@@ -634,6 +635,10 @@ static void cx_class_done (struct cs_rec *r);
 static int cx_outside_def (struct node *n);
 static struct cs_ex *cx_member_named (struct node *n);
 static struct cs_ex *cx_method_ref (struct cs_ex *b, int arrow, struct cs_rec *r, struct node *nm);
+static void cx_outside_structor (struct node *n);
+static struct cs_rec *cx_class_with (struct cs_ty *t, int kind);
+static void cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where, int at);
+static struct cs_ex *cx_construct (struct node *n);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

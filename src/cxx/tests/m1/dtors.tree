@@ -1,0 +1,228 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+F:
+  struct
+  m_fd:
+    int
+  F:
+    fd:
+      int
+    comment
+      glibc-2.44 dtors.ii
+    line
+      tests/m1/dtors.cc
+      7
+    m_fd
+    =
+    fd
+    printf
+      cast
+        char
+        * pointer
+      F %d\n
+      fd
+  ~F:
+    comment
+      glibc-2.44 dtors.ii
+    line
+      tests/m1/dtors.cc
+      8
+    printf
+      cast
+        char
+        * pointer
+      ~F %d\n
+      m_fd
+  get:
+    const
+    int
+    comment
+      glibc-2.44 dtors.ii
+    line
+      tests/m1/dtors.cc
+      9
+    return
+      m_fd
+main:
+  int
+  comment
+    glibc-2.44 dtors.ii
+  line
+    tests/m1/dtors.cc
+    35
+  line
+    37
+  a:
+    int
+    use
+      0
+  b:
+    int
+    use
+      1
+  c:
+    int
+    use
+      5
+  line
+    38
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d\n
+    a
+    b
+    c
+  line
+    39
+  return
+    0
+use:
+  int
+  k:
+    int
+  comment
+    glibc-2.44 dtors.ii
+  line
+    tests/m1/dtors.cc
+    13
+  line
+    15
+  f:
+    F
+    100
+    +
+    k
+  line
+    16
+  if
+    k
+    ==
+    0
+    return
+      1
+  line
+    17
+  for
+    i:
+      int
+      0
+    i
+    <
+    k
+    i
+    ++
+    line
+      18
+    g:
+      F
+      200
+      +
+      i
+    line
+      19
+    if
+      i
+      ==
+      1
+      continue
+    line
+      20
+    if
+      i
+      ==
+      2
+      break
+    line
+      21
+    printf
+      cast
+        char
+        * pointer
+      round %d\n
+      i
+  line
+    23
+  :
+    line
+      24
+    h:
+      F
+      300
+    line
+      25
+    if
+      k
+      >
+      3
+      goto
+        out
+    line
+      26
+    printf
+      cast
+        char
+        * pointer
+      no goto\n
+  line
+    28
+  out:
+  n:
+    int
+    make
+      4
+      .
+      get
+      .
+    +
+    make
+      5
+      .
+      get
+      .
+  line
+    30
+  m:
+    int
+    k
+    >
+    1
+    ?
+    make
+      6
+      .
+      get
+      .
+    :
+    0
+  line
+    31
+  printf
+    cast
+      char
+      * pointer
+    n %d m %d\n
+    n
+    m
+  line
+    32
+  return
+    n
+    +
+    m
+make:
+  F
+  fd:
+    int
+  comment
+    glibc-2.44 dtors.ii
+  line
+    tests/m1/dtors.cc
+    11
+  return
+    F
+    fd
