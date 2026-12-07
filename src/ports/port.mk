@@ -174,11 +174,25 @@ $(SRCDIR)/configure: $(PKG_SRC)
 	rm -rf $(SRCDIR); mkdir -p $(SRCDIR)
 	tar -xf $(PKG_SRC) -C $(SRCDIR) --strip-components=1
 	touch $@
+# (PKG_CONFIGURE_STYLE: autoconf, configure --host=TRIPLE with the tools and
+# flags as its arguments; or env, a configure of its own (zlib's) that takes
+# only its options, the tools in its environment, the preprocessor's flags in
+# CFLAGS, and makes no config.status: the stamp is touched; or openssl,
+# OpenSSL's Configure (perl), run in the build's folder: its options, then
+# the tools and flags as VAR=value, CFLAGS its target's own; no config.status
+# either. The src's configure is then an empty stamp of the unpacking.)
+PKG_CONFIGURE_STYLE ?= autoconf
+CONFIGURE_autoconf = $(SRCDIR)/configure --host=$(TRIPLE) $(PKG_CONFIGURE) \
+	CC=$(FFCC) CPPFLAGS="$(PKG_CPPFLAGS) $(PKG_DEFINES)" LDFLAGS="$(PKG_LDFLAGS)" AR=$(XPRE)ar RANLIB=$(XPRE)ranlib
+CONFIGURE_env = env CC=$(FFCC) CFLAGS="-g -O2 $(PKG_CPPFLAGS) $(PKG_DEFINES)" LDFLAGS="$(PKG_LDFLAGS)" AR=$(XPRE)ar RANLIB=$(XPRE)ranlib \
+	$(SRCDIR)/configure $(PKG_CONFIGURE)
+CONFIGURE_openssl = perl $(SRCDIR)/Configure $(PKG_CONFIGURE) \
+	CC=$(FFCC) CPPFLAGS="$(PKG_CPPFLAGS) $(PKG_DEFINES)" LDFLAGS="$(PKG_LDFLAGS)" AR=$(XPRE)ar RANLIB=$(XPRE)ranlib
 $(REFDIR)/config.status: $(SRCDIR)/configure $(SYSROOT)/.installed $(FFCC)
 	rm -rf $(REFDIR) $(REC); mkdir -p $(REFDIR)
-	cd $(REFDIR) && $(RUN) -t 1800 $(SRCDIR)/configure --host=$(TRIPLE) $(PKG_CONFIGURE) \
-	    CC=$(FFCC) CPPFLAGS="$(PKG_CPPFLAGS) $(PKG_DEFINES)" LDFLAGS="$(PKG_LDFLAGS)" AR=$(XPRE)ar RANLIB=$(XPRE)ranlib > configure.log 2>&1 \
+	cd $(REFDIR) && $(RUN) -t 1800 $(CONFIGURE_$(PKG_CONFIGURE_STYLE)) > configure.log 2>&1 \
 	    || { tail -30 configure.log; exit 1; }
+	$(if $(filter env openssl,$(PKG_CONFIGURE_STYLE)),touch $@)
 $(REFDIR)/$(PKG_FIRST): $(REFDIR)/config.status
 	rm -rf $(REC); mkdir -p $(REC)
 	cd $(REFDIR) && FFCC_REC=$(REC) $(RUN) -t 3600 $(SUBMAKE) -j$(JOBS) $(PKG_BUILDFLAGS) > build.log 2>&1 || { tail -30 build.log; exit 1; }
@@ -215,8 +229,12 @@ PKG_DEFINES ?=
 # own, for csema -N: COPYING, xz's COPYING.0BSD)
 PKG_COPYING ?= COPYING
 # (PKG_CSHEAP: GB of address space for csema's heap, in a file, -M, as all
-# of glibc's in src/glibc: coreutils' 500 units need more than 9 GB)
+# of glibc's in src/glibc: coreutils' 500 units need more than 9 GB; its
+# memory cap then that and 6 GB more. The file's pages are the disk's: past
+# the heap csema takes memory, which the slot's 8 GB cap stops (OpenSSL's
+# 1181 units ran out of a heap of 24 GB))
 PKG_CSHEAP ?=
+CSCAPKB = $(if $(PKG_CSHEAP),$(shell expr '(' $(PKG_CSHEAP) + 6 ')' '*' 1048576),9000000)
 # (all of glibc in ff, src/glibc's, in GB: its obj the reference's, as
 # ports-check's pc-gbuild links it)
 $(REC)/l/$(PKG_FIRST).cmd: | $(REFDIR)/$(PKG_FIRST)
@@ -231,7 +249,7 @@ $(PFF)/%.ff: $(PFF)/units.same $(PFF)/%.units $(GBF)/ff/glibc/index.ff $(CSEMA) 
 	ln -sfn $(GBF)/ff/glibc $(PFF)/glibc
 	cp $(CURDIR)/license.ff.txt $(PFF)/$*.ff.txt
 	sed 's|^\(-O \)\?\(.*\)$$|\1$(PFF)/i/\2.i=\2.i|' $(PFF)/$*.units | tr ' ' '\n' > $(PFF)/$*.csunits
-	$(RUN) -v $(if $(PKG_CSHEAP),70000000,9000000) -t 3600 $(CPRUN) $(CSEMA) -l $(CSFLAGS) $(if $(PKG_CSHEAP),-M $(PFF)/$*.heap $(PKG_CSHEAP)) -p $* -N $(PKG)-$(PKG_VERSION) $(PKG_LICENSE) $(PKG_COPYING) -B $(REFDIR) \
+	$(RUN) -v $(CSCAPKB) -t 3600 $(CPRUN) $(CSEMA) -l $(CSFLAGS) $(if $(PKG_CSHEAP),-M $(PFF)/$*.heap $(PKG_CSHEAP)) -p $* -N $(PKG)-$(PKG_VERSION) $(PKG_LICENSE) $(PKG_COPYING) -B $(REFDIR) \
 	    -P glibc -I $(GBF)/ff/glibc/index.ff -J $(GBF)/ff/glibc.statics @$(PFF)/$*.csunits -- main >> $(PFF)/$*.ff.txt 2> $(PFF)/$*.csema.err \
 	    || { tail -5 $(PFF)/$*.csema.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $(PFF)/$*.ff.txt > $@
@@ -266,7 +284,9 @@ PKG_CHECKSECS ?= 3600
 # 48 GB into the build folder before the run's time was up)
 PKG_CHECKFSIZE ?= 500000
 PKG_CHECKFILES ?= -name '*.trs' -o -name '*.log'
-QWRAP = $(if $(QEMU),sh ../qwrap.sh $(1) $(REFDIR) "$(QEMU) $(QEMUFLAGS)",:)
+# (PKG_QWRAPARGV0: path, a program's argv[0] the path it was called by, ../qwrap.sh's QWRAP_ARGV0: make's)
+PKG_QWRAPARGV0 ?=
+QWRAP = $(if $(QEMU),QWRAP_ARGV0=$(PKG_QWRAPARGV0) sh ../qwrap.sh $(1) $(REFDIR) "$(QEMU) $(QEMUFLAGS)",:)
 check: $(PB)/check.table
 $(PB)/check-%.done: $(REFDIR)/$(PKG_FIRST) $(if $(PKG_LOCALES),$(LOCALES)/.made-$(PKG))
 	@echo "check: make check with $*'s $(NAMES)"

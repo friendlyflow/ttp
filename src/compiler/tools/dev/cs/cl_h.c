@@ -109,6 +109,12 @@ static char *cl_spdx_one (char *h)
   else if (cl_ihas (t, "Copying and distribution of this file, with or without modification, are permitted in any medium without royalty provided the copyright notice and this notice are preserved")) lic = "FSFAP";
   else if (cl_ihas (t, "Permission to use, copy, modify, and distribute this software for any purpose with or without fee is hereby granted") || cl_ihas (t, "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted")) lic = "ISC";
   else if (cl_ihas (t, "Permission is hereby granted, free of charge, to any person obtaining a copy")) lic = "MIT";
+  /* (zlib's license, zlib.h's; and its other files' note that sends to it) */
+  else if (cl_ihas (t, "This software is provided 'as-is', without any express or implied warranty") && cl_ihas (t, "Permission is granted to anyone to use this software for any purpose")) lic = "Zlib";
+  else if (cl_ihas (t, "For conditions of distribution and use, see copyright notice in zlib.h")) lic = "Zlib";
+  /* (OpenSSL's files: "Licensed under the Apache License 2.0 (the "License")"; a contributor's block in one,
+     ecp_nistp224.c's Google's, "Licensed under the Apache License, Version 2.0") */
+  else if (cl_ihas (t, "Licensed under the Apache License 2.0") || cl_ihas (t, "Licensed under the Apache License, Version 2.0")) lic = "Apache-2.0";
   else if (cl_ihas (t, "Redistribution and use in source and binary forms")) {
     long count = 0;
     i = 0;
@@ -139,7 +145,7 @@ static char *cl_spdx (char *h)
     if (!h[e]) break;
     blk = cl_copy ((unsigned char *) h + s, e + 2 - s);
     at = e + 2;
-    if (cl_licensed (blk) && (cl_ihas (blk, "license") || cl_ihas (blk, "licence") || cl_ihas (blk, "permission") || cl_ihas (blk, "permitted") || cl_ihas (blk, "redistribut") || cl_ihas (blk, "granted"))) {
+    if (cl_licensed (blk) && (cl_ihas (blk, "license") || cl_ihas (blk, "licence") || cl_ihas (blk, "permission") || cl_ihas (blk, "permitted") || cl_ihas (blk, "redistribut") || cl_ihas (blk, "granted") || cl_ihas (blk, "conditions of distribution"))) {
       char *id;
       long k = 0;
       int dup = 0;
@@ -252,6 +258,9 @@ static char *cl_resolve (char *cdir, char *p)
   /* (without a folder of its own, gcc -E of a program: where the tool runs, as
      c2ff.pl's File::Spec->rel2abs; a round trip's unit of a program, progrt) */
   if (p[0] != '/' && cdir) r = cl_cat3 (cdir, "/", p);
+  /* (a .i of a compile without -g has no second line's folder: OpenSSL's -O3, gcc -E run at the build's top, -B,
+     its sources ../src/apps/...; not where csema runs) */
+  else if (p[0] != '/' && C->tree_build) r = cl_cat3 (C->tree_build, "/", p);
   else if (p[0] != '/') {
     unsigned char *wd = alloc (4097);
     long m = cp_readlink ("/proc/self/cwd", wd, 4096);

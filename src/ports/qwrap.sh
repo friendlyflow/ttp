@@ -14,8 +14,15 @@
 # to it leads to too: it runs no readlink of its own (coreutils' tests put
 # src/ first in PATH, whose readlink is coreutils' and wrapped: on riscv64
 # each wrapper's readlink ran another wrapper, 2130 of them, out of memory).
+# QWRAP_ARGV0=path: the program's argv[0] is the path it was called by, not
+# its base: GNU make re-executes itself by argv[0] (tests/features/temp_stdin
+# makes a copy of make it can no longer execute; by the base, the re-exec
+# found another make by PATH, the test died with make's command left the
+# copy's, and every later test died too, its files left behind in tests/).
 set -eu
 what=$1 dir=$2 qemu=$3
+a0='"${0##*/}"'
+test "${QWRAP_ARGV0:-}" = path && a0='"$0"'
 case $what in
 wrap)
     find "$dir" -type f -perm -u+x ! -name '*.qbin' ! -name '*.so*' | while IFS= read -r f; do
@@ -23,7 +30,7 @@ wrap)
         mv "$f" "$f.qbin"
         a=$(readlink -f "$f.qbin")
         case $a in *\'*) echo "qwrap.sh: a path with a quote: $a" >&2; exit 1 ;; esac
-        printf '#!/bin/sh\nexec %s -0 "${0##*/}" '"'"'%s'"'"' "$@"\n' "$qemu" "$a" > "$f"
+        printf '#!/bin/sh\nexec %s -0 %s '"'"'%s'"'"' "$@"\n' "$qemu" "$a0" "$a" > "$f"
         chmod +x "$f"
     done ;;
 unwrap)

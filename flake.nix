@@ -38,9 +38,26 @@
       url = "file+https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz";
       flake = false;
     };
+    # (wave C2) zlib, which curl, git and perf link
+    zlib-src = {
+      url = "file+https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz";
+      flake = false;
+    };
+    # (wave C2) OpenSSL: libcrypto, libssl and the openssl program
+    openssl-src = {
+      url = "file+https://github.com/openssl/openssl/releases/download/openssl-3.5.8/openssl-3.5.8.tar.gz";
+      flake = false;
+    };
+    # NIST's SHA test vectors (CAVP, byte-oriented: SHA-1 and SHA-2's short
+    # and long messages), which src/ports/openssl's check runs openssl dgst
+    # of gcc's and ttpc's on (the zip unpacked: its .rsp files)
+    nist-shavs = {
+      url = "https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/shs/shabytetestvectors.zip";
+      flake = false;
+    };
   };
 
-  outputs = { self, nixpkgs, raddebugger, glibc-src, diffutils-src, gzip-src, tar-src, xz-src, make-src }:
+  outputs = { self, nixpkgs, raddebugger, glibc-src, diffutils-src, gzip-src, tar-src, xz-src, make-src, zlib-src, openssl-src, nist-shavs }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f {
@@ -181,6 +198,9 @@
           TAR_SRC = "${tar-src}";
           XZ_SRC = "${xz-src}";
           MAKE_SRC = "${make-src}";
+          ZLIB_SRC = "${zlib-src}";
+          OPENSSL_SRC = "${openssl-src}";
+          NIST_SHAVS = "${nist-shavs}";
           # the locales a package's tests ask for, made by a localedef of
           # glibc 2.44 (the reference's version; its own localedef is a
           # dynamic program of that build's, not runnable here)

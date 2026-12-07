@@ -641,11 +641,13 @@ static int cl_stmt_starts (struct node *x)
   if (cl_leaf (x)) return cl_eq (s, "comment") || cl_eq (s, "return") || cl_eq (s, "break") || cl_eq (s, "continue");
   return cl_named_colon (s) || cl_eq (s, "line") || cl_eq (s, "comment") || cl_eq (s, "return") || cl_eq (s, "if") || cl_eq (s, "while") || cl_eq (s, "for") || cl_eq (s, "do while") || cl_eq (s, "switch") || cl_eq (s, "goto");
 }
-static void cl_w_stmt_layers (struct cl_list *k, struct cl_list *o)
+/* (room: what the function's node holds of its body beside its head (its type, parameters, comment): a body of
+   fewer than 255 statements but more than that, curve25519.c's fe51_tobytes of 253 beside 4, is one layer, 0:) */
+static void cl_w_stmt_layers (struct cl_list *k, struct cl_list *o, long room)
 {
   struct cl_list **l, *cur = cl_l ();
   long nl = 0, i = 0, cut = 0 - 1;
-  if (k->n <= 255) { cl_append (o, k); return; }
+  if (k->n <= room) { cl_append (o, k); return; }
   l = alloc ((k->n + 1) * sizeof (struct cl_list *));
   while (i < k->n) {
     struct node *x = k->v[i];
@@ -708,7 +710,7 @@ static void cl_regroup (struct node *n, int ctx)
       struct cl_list *f = cl_l (), *y = cl_slice (k, 0, fnhead);
       i = fnhead;
       while (i < k->n) { cl_flat (k->v[i], f); i++; }
-      cl_w_stmt_layers (f, y);
+      cl_w_stmt_layers (f, y, 255 - fnhead);
       n->count = 0;
       n->room = 0;
       n->kids = 0;
@@ -719,7 +721,7 @@ static void cl_regroup (struct node *n, int ctx)
   if (k->n <= 255) return;
   if (fnhead >= 0) {
     struct cl_list *y = cl_slice (k, 0, fnhead);
-    cl_w_stmt_layers (cl_slice (k, fnhead, k->n), y);
+    cl_w_stmt_layers (cl_slice (k, fnhead, k->n), y, 255 - fnhead);
     n->count = 0; n->room = 0; n->kids = 0;
     cl_add_all (n, y);
     return;
