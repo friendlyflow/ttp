@@ -687,6 +687,81 @@ ff, the language ttpc compiles
             p
               twice
               .
+    constructors and destructors (C++, the user's choices of 2026-12-05/06: Q2 a, a, a, a, no type run; Q3 a, a, a)
+      a constructor is a struct's child named as the struct (F: under F), its destructor one named ~ and the struct's name (~F: under F): methods, after the fields
+      they have no type run: their parameters (name: and a type run) and their statements follow the name; ttpc knows them by the name; an empty one is F: / :
+      a constructor's first statements build the struct's fields, each once, in the order the struct declares them: what C++'s init list names, else the field's default member initializer, else a field's own constructor without parameters
+        csema writes them, ttpc adds none: a field whose struct has a constructor by that constructor called on it as a method (a / F / 1), a scalar or a C struct by an assignment (m_fd / = / fd)
+      a default member initializer (C++'s int m_uses = 7; in the class) is no item of the field: the field stays name: and its type run; csema writes it into each constructor that does not name the field
+      a destructor's statements are its body, then the fields' destructors in the reverse of their order, written by csema (b / ~F / . then a / ~F / .)
+      a declaration of a struct that has a constructor runs it on the new local, its items the arguments: f: / F / 3 is C++'s F f (3) (F f = 3 the same); without items the constructor without parameters (g: / G)
+      a local of a struct that has a destructor is destroyed at every exit of its block, as cleanup / f is: its end, a return (after its value is worked out), a break or continue out of it, a goto out of it, and unwinding; newest first
+      a struct name as a value, then as many items as its constructor's parameters, is a temporary its constructor builds (F / fd, return / F / fd): the compound literal's form, its items the arguments
+      a global's constructor argument that is an expression or a call is in a : (the user's choice, 2026-12-07): C++'s F g (make (1)); is g: / F / (: / make / 1), so g stays a global; it runs at start, in ::init:, not while compiling
+      a global of a struct with a constructor or destructor is zero, then built before main: ttpc makes one function, ::init:, that runs each such global's constructor on it with its items, in their order,
+        and gives its destructor to __cxa_atexit (the destructor, the global's address, 0)
+        ::init: is a constructor (first under it constructor), so its address is laid out between __init_array_start and __init_array_end; the global's items are the arguments (global: / F / 9)
+      ttpc makes each one a function as a method: F::F and F::~F, void, this first
+      example
+        F:
+          struct
+          m_fd:
+            int
+          m_uses:
+            int
+          F:
+            fd:
+              int
+            m_fd
+            =
+            fd
+            m_uses
+            =
+            7
+          ~F:
+            close
+              m_fd
+          get:
+            const
+            int
+            return
+              m_fd
+              +
+              m_uses
+        G:
+          struct
+          a:
+            F
+          b:
+            F
+          G:
+            a
+              F
+              1
+            b
+              F
+              2
+          ~G:
+            b
+              ~F
+              .
+            a
+              ~F
+              .
+        global:
+          F
+          9
+        use:
+          int
+          f:
+            F
+            3
+          g:
+            G
+          return
+            f
+              get
+              .
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

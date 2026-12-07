@@ -502,7 +502,7 @@ once(\$t, "\n1:\n", "\n" . $p1 . "1:\n", 'layer 1');
 
 # ---- P2: in cc --------------------------------------------------------------
 my $zero64 = join '', map { "sd $_ zero sp\n" } map { 8 * $_ } 0 .. 7;
-my $p2 = cfn('cxmfind', "the method S::name of the struct type a0, a1 the node naming it: its definition, else 0", "
+my $p2 = cfn('cxmfind', "the method S::name of the struct type a0, a1 the node naming it: its definition (named so exactly: a library's lookup may answer printf for S::printf), else 0", "
     enter3
     mv a0 s4
     mv a1 s5
@@ -548,8 +548,24 @@ MF4:
     mv s6 a1
     mv s5 a2
     call cfind
+    beqz MF7 a0
+    mv a0 t6
+    lbu NODE_content_len a0 t0
+    addi -1 t0 t0
+    bne rel:MF6 t0 s6
+    ld NODE_content a0 a0
+    mv s6 a1
+    mv sp a2
+    mv s6 a3
+    call streq
+    beqz MF6 a0
+    mv t6 a0
+MF7:
     addi 256 sp sp
     leave3
+MF6:
+    li 0 a0
+    j MF7
 MF8:
     li 0 a0
     addi 256 sp sp

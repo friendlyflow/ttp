@@ -107,8 +107,8 @@ $(B)/%.prog.out: $(B)/%.prog
 	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
 $(B)/%.oprog.out: $(B)/%.oprog
 	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
-# (the tests ttpc compiles so far: M0's, M1's methods; M1's ctors and dtors need their patches)
-FFTESTS := $(filter m0/%,$(TESTS)) m1/methods
+# (the tests ttpc compiles so far: M0's, M1's methods, ctors and globals; dtors needs cxxtemp.pl)
+FFTESTS := $(filter m0/%,$(TESTS)) m1/methods m1/ctors m1/globals
 # O=1: ttpc -O's programs
 PS := $(if $(O),oprog,prog)
 ff-check: $(FFTESTS:%=$(B)/%.$(PS).out)

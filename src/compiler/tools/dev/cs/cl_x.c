@@ -3076,7 +3076,17 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
   C->in_global = global;
   if (init) cl_init (init, i);
   /* (C++: a variable of a class with a constructor: the constructor's arguments its items, f: / F / 3) */
-  if (v->ctor) { long q = 0; while (q < v->ncargs) { cl_arg (v->cargs[q], i); q++; } }
+  /* (a global's argument that is more than a leaf, or a call, in a :, run at program start: g: / F / (: / make / 1), the user's choice) */
+  if (v->ctor) {
+    long q = 0;
+    while (q < v->ncargs) {
+      struct cl_list *a = cl_l ();
+      cl_arg (v->cargs[q], a);
+      if (global && (a->n > 1 || a->v[0]->count || cl_strip (v->cargs[q])->k == E_CALL)) { struct node *h = cl_nl (":", a); a = cl_l (); cl_push (a, h); }
+      cl_append (i, a);
+      q++;
+    }
+  }
   cl_want_structors (v->t);
   if (!global && !i->n && init && cl_strip (init)->k == E_INIT) cl_push (i, cl_n (":"));
   if (global && i->n > 1 && init && cl_strip (init)->k != E_INIT && !cl_bare_string (init)) {
