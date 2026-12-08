@@ -49,6 +49,18 @@
         "url": "https://ftp.gnu.org/gnu/gzip/gzip-1.14.tar.xz"
       }
     },
+    "libtasn1-src": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-0KDkGNqQuy6eiE9zCJ96DOmGCTKXhwdAURA5pLZeKd4=",
+        "type": "file",
+        "url": "https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.21.0.tar.gz"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.21.0.tar.gz"
+      }
+    },
     "make-src": {
       "flake": false,
       "locked": {
@@ -59,6 +71,18 @@
       "original": {
         "type": "file",
         "url": "https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz"
+      }
+    },
+    "nettle-src": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-OeMyD7+jqoDHvu/+kphI5iHvBb6l/asTWEiD7hM0wTE=",
+        "type": "file",
+        "url": "https://ftp.gnu.org/gnu/nettle/nettle-3.10.2.tar.gz"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://ftp.gnu.org/gnu/nettle/nettle-3.10.2.tar.gz"
       }
     },
     "nist-shavs": {
@@ -124,7 +148,9 @@
         "glibc-src": "glibc-src",
         "gmp-src": "gmp-src",
         "gzip-src": "gzip-src",
+        "libtasn1-src": "libtasn1-src",
         "make-src": "make-src",
+        "nettle-src": "nettle-src",
         "nist-shavs": "nist-shavs",
         "nixpkgs": "nixpkgs",
         "openssl-src": "openssl-src",

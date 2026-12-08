@@ -81,11 +81,18 @@ GCCINC = $(shell $(GCC) -print-file-name=include)
 XPRE = $(if $(shell command -v $(TRIPLE)-objdump),$(TRIPLE)-)
 # the headers: gcc's own, then glibc's (installed) and the kernel's, never
 # the C library gcc was built against (its native system header dir)
-PKG_CPPFLAGS = -nostdinc -isystem $(GCCINC) -isystem $(SYSROOT)/usr/include -isystem $(KHEADERS)
+PKG_CPPFLAGS = -nostdinc -isystem $(GCCINC) -isystem $(SYSROOT)/usr/include -isystem $(KHEADERS) $(DEPSTAGES:%=-I%/usr/local/include)
 # static, glibc's startup files and libc.a from the sysroot (its lib64 on
 # x86_64, lib64/lp64d on riscv64: where libc.a is), libgcc gcc's
 SYSLIB = $(patsubst %/,%,$(dir $(firstword $(wildcard $(SYSROOT)/usr/lib*/libc.a $(SYSROOT)/usr/lib*/*/libc.a))))
-PKG_LDFLAGS = -static -B$(SYSLIB)/ -L$(SYSLIB)
+PKG_LDFLAGS = -static -B$(SYSLIB)/ -L$(SYSLIB) $(DEPSTAGES:%=-L%/usr/local/lib)
+# (PKG_DEPS: other ports this one builds on, nettle's gmp: each one's
+# reference build installed into its PB/stage (make install DESTDIR=, its
+# default prefix /usr/local), whose headers and archives this one's builds
+# take, gcc's and ttpc's)
+PKG_DEPS ?=
+DEPPB = $(HOME)/.cache/ttp/build/$(WT)/ports/$(1)/$(GTARGET)
+DEPSTAGES = $(foreach d,$(PKG_DEPS),$(call DEPPB,$(d))/stage)
 
 FFCC := $(abspath ../ffcc)
 export FFCC_GCC = $(GCC)
@@ -197,7 +204,7 @@ CONFIGURE_env = env CC=$(FFCC) CFLAGS="-g -O2 $(PKG_CPPFLAGS) $(PKG_DEFINES)" LD
 	$(SRCDIR)/configure $(PKG_CONFIGURE)
 CONFIGURE_openssl = perl $(SRCDIR)/Configure $(PKG_CONFIGURE) \
 	CC=$(FFCC) CPPFLAGS="$(PKG_CPPFLAGS) $(PKG_DEFINES)" LDFLAGS="$(PKG_LDFLAGS)" AR=$(XPRE)ar RANLIB=$(XPRE)ranlib
-$(REFDIR)/config.status: $(SRCDIR)/configure $(SYSROOT)/.installed $(FFCC)
+$(REFDIR)/config.status: $(SRCDIR)/configure $(SYSROOT)/.installed $(FFCC) $(DEPSTAGES:%=%/.installed)
 	rm -rf $(REFDIR) $(REC); mkdir -p $(REFDIR)
 	cd $(REFDIR) && $(RUN) -t 1800 $(CONFIGURE_$(PKG_CONFIGURE_STYLE)) > configure.log 2>&1 \
 	    || { tail -30 configure.log; exit 1; }
@@ -210,6 +217,16 @@ $(REFDIR)/$(PKG_FIRST): $(REFDIR)/config.status
 	    test -e $(REC)/l/$$p.cmd || { echo "port.mk: ffcc has no record of $$p's link"; exit 1; }; \
 	    cp -p $(REFDIR)/$$p $(REFDIR)/$$p.gcc; \
 	done
+
+# ---- a port's reference build installed for the ports that build on it
+# (PKG_DEPS), and the stages of this one's PKG_DEPS (each made by its port)
+stage: $(PB)/stage/.installed
+$(PB)/stage/.installed: $(REFDIR)/$(PKG_FIRST)
+	rm -rf $(PB)/stage; mkdir -p $(PB)/stage
+	cd $(REFDIR) && $(RUN) -t 1800 $(SUBMAKE) install DESTDIR=$(PB)/stage > $(PB)/stage.log 2>&1 || { tail -20 $(PB)/stage.log; exit 1; }
+	touch $@
+$(DEPSTAGES:%=%/.installed): %/.installed:
+	$(SUBMAKE) -C $(CURDIR)/../$(notdir $(patsubst %/$(GTARGET)/stage,%,$*)) GTARGET=$(GTARGET) $@
 
 # ---- each program's units: its link's objects (-O: their constructors are
 # roots) and its archives' members (PFF/NAME.units); each unit of them all

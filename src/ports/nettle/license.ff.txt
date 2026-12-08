@@ -1,0 +1,5 @@
+license
+  (LGPL-3.0-or-later OR GPL-2.0-or-later) AND GPL-3.0-only
+  nettle-3.10.2 in ff: Nettle's own C (the parts of libnettle.a and libhogweed.a its test programs link, and those tests), with GMP's (gmp-6.3.0, the same license), translated by ttp (csema -l). It is LGPL-3.0-or-later OR GPL-2.0-or-later, Nettle's COPYING.LESSERv3 and COPYINGv2.
+  Each page holds the license header of each source file it is made of, as the file has it.
+  What ttp writes for it is GPL-3.0-only, Copyright (C) 2026 Nico Verrijdt: see ttp's LICENSE.
