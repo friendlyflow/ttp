@@ -1,0 +1,47 @@
+# glibc's setjmp tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane, round 8 (2026-11-30), tree 7d46656 (= ports then; csema's fortify wrappers 3822825); src/glibc make tests-ref AREA=setjmp TESTS_PATTERN='*' (tests.pl). The reasons last.
+
+tests-ref setjmp (riscv64): 8 tests, 7 equal, 0 differ, 1 not yet
+  bug269-setjmp                 equal: exit 0 (PASS)
+  jmpbug                        equal: exit 0 (PASS)
+  test-as-const-jmp_buf-macros  not yet: c2ff: mki: setjmp/test-as-const-jmp_buf-macros.o: the compiler failed
+  tst-setjmp                    equal: exit 0 (PASS)
+  tst-setjmp-check              equal: exit 0 (PASS)
+  tst-setjmp-fp                 equal: exit 0 (PASS)
+  tst-setjmp-static             equal: exit 0 (PASS)
+  tst-sigsetjmp                 equal: exit 0 (PASS)
+
+tests-ref setjmp (x86_64): 10 tests, 8 equal, 0 differ, 2 not yet
+  bug269-setjmp                 equal: exit 0 (PASS)
+  jmpbug                        equal: exit 0 (PASS)
+  test-as-const-jmp_buf-macros  not yet: c2ff: mki: setjmp/test-as-const-jmp_buf-macros.o: the compiler failed
+  test-as-const-jmp_buf-ssp     not yet: c2ff: mki: setjmp/test-as-const-jmp_buf-ssp.o: the compiler failed
+  tst-saved_mask-1              equal: exit 0 (PASS)
+  tst-setjmp                    equal: exit 0 (PASS)
+  tst-setjmp-check              equal: exit 0 (PASS)
+  tst-setjmp-fp                 equal: exit 0 (PASS)
+  tst-setjmp-static             equal: exit 0 (PASS)
+  tst-sigsetjmp                 equal: exit 0 (PASS)
+
+tests-ref setjmp (aarch64): 8 tests, 7 equal, 0 differ, 1 not yet
+  bug269-setjmp                 equal: exit 0 (PASS)
+  jmpbug                        equal: exit 0 (PASS)
+  test-as-const-jmp_buf-macros  not yet: c2ff: mki: setjmp/test-as-const-jmp_buf-macros.o: the compiler failed
+  tst-setjmp                    equal: exit 0 (PASS)
+  tst-setjmp-check              equal: exit 0 (PASS)
+  tst-setjmp-fp                 equal: exit 0 (PASS)
+  tst-setjmp-static             equal: exit 0 (PASS)
+  tst-sigsetjmp                 equal: exit 0 (PASS)
+
+tests-ref setjmp (arm): 8 tests, 7 equal, 0 differ, 1 not yet
+  bug269-setjmp                 equal: exit 0 (PASS)
+  jmpbug                        equal: exit 0 (PASS)
+  test-as-const-jmp_buf-macros  not yet: c2ff: mki: setjmp/test-as-const-jmp_buf-macros.o: the compiler failed
+  tst-setjmp                    equal: exit 0 (PASS)
+  tst-setjmp-check              equal: exit 0 (PASS)
+  tst-setjmp-fp                 equal: exit 0 (PASS)
+  tst-setjmp-static             equal: exit 0 (PASS)
+  tst-sigsetjmp                 equal: exit 0 (PASS)
+
+# reasons of what is not equal
+#   test-as-const-jmp_buf-macros (4 targets), test-as-const-jmp_buf-ssp (x86_64): not yet: no tests, a build step's programs (its .c is made in glibc's build, not kept)

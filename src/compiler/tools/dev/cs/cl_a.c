@@ -194,6 +194,27 @@ static struct node *cl_pct_node (char *op, char **a, long na)
 }
 static int cl_in_words (char *s, char **w) { long i = 0; while (w[i]) { if (cl_eq (s, w[i])) return 1; i++; } return 0; }
 static int cl_r_reg (char *s) { long i = 1; if (s[0] != 'r' || !s[1]) return 0; while (s[i]) { if (!cl_digit (s[i])) return 0; i++; } return 1; }
+/* the line without its C comments: support's .inst 0x9ac10000 /* subp x0, x0, x1 *\/ (MTE's address_diff, malloc's
+   tst-memalign-2 ... on aarch64), whose comment were operands */
+static char *cl_no_c_comments (char *line)
+{
+  long i = 0, w = 0, n = cstrlen (line);
+  char *r = alloc (n + 1);
+  while (i < n) {
+    if (line[i] == '/' && line[i + 1] == '*') {
+      long e = i + 2;
+      while (e + 1 < n && !(line[e] == '*' && line[e + 1] == '/')) e++;
+      if (e + 1 >= n) break;
+      i = e + 2;
+      r[w++] = ' ';
+      continue;
+    }
+    r[w++] = line[i++];
+  }
+  while (w > 0 && (r[w - 1] == ' ' || r[w - 1] == '\t')) w--;
+  r[w] = 0;
+  return r;
+}
 long asmx_x86_init (char *shared, char *gnu, char *tables);
 void asmx_x86_begin (void);
 char *asmx_x86_line (char *line);
@@ -203,6 +224,30 @@ static int cl_asmx_state;
 /* s2ff's translation of an x86_64 line (asmx.c, s2ff compiled into csema), its words into o: 1, or 0; its
    forms are x86_64gnu.ff's and isa/x86_64.dec.ff's, beside the shared page; a line of two forms as short is
    said on stderr (csema: asm ambiguous: mnemonic taken other ...) */
+char *asmx_a64_line (char *line);
+char *asmx_a64_error (void);
+void asmx_a64_begin (void);
+/* the translator's ff text (two spaces a level) as nodes into o */
+static void cl_asm_text_nodes (char *t, struct cl_list *o)
+{
+  long i = 0, depth[256], nst = 0;
+  struct node *st[256];
+  while (t[i]) {
+    long a = i, d = 0, e;
+    struct node *n;
+    while (t[a] == ' ') a++;
+    d = (a - i) / 2;
+    e = a;
+    while (t[e] && t[e] != '\n') e++;
+    if (e > a) {
+      n = cl_n (cl_copy ((unsigned char *) t + a, e - a));
+      while (nst && depth[nst - 1] >= d) nst--;
+      if (nst) nd_add (st[nst - 1], n); else cl_push (o, n);
+      if (nst < 256) { st[nst] = n; depth[nst] = d; nst++; }
+    }
+    i = t[e] ? e + 1 : e;
+  }
+}
 static int cl_asmx_line (char *line, struct cl_list *o)
 {
   char *t, *tie;
@@ -238,11 +283,15 @@ static int cl_asmx_line (char *line, struct cl_list *o)
   }
   return 1;
 }
-static void cl_ins_other (char *line, struct cl_list *o)
+static void cl_ins_other (char *line0, struct cl_list *o)
 {
   long na;
-  char **v = cl_split_ws (line, &na), *op = v[0];
-  char **a = v + 1;
+  char *line = cl_no_c_comments (line0);
+  char **v, *op, **a;
+  if (!line[0]) return;
+  v = cl_split_ws (line, &na);
+  op = v[0];
+  a = v + 1;
   na = na - 1;
   if (C->target == 2) {
     int ok;
@@ -444,6 +493,12 @@ static void cl_ins_other (char *line, struct cl_list *o)
       return;
     }
     if (cl_asmx_line (line, o)) return;
+  }
+  /* (aarch64: the shared translator's reader, asmx.c's asmx_a64_line: a local label, b.cond, cbz, add sub cmp ...) */
+  if (C->target == 2) {
+    char *t = asmx_a64_line (line);
+    if (t) { cl_asm_text_nodes (t, o); return; }
+    { char *e = asmx_a64_error (); if (e) cl_fail (cl_cat3 ("the asm instruction (", e, ")"), line); }
   }
   cl_fail ("the asm instruction", line);
 }
@@ -716,6 +771,7 @@ static void cl_asm_multi (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
   cs_b_init (&ex);
   cs_b_str (&ex, "multi");
   if (cl_asmx_state == 1) asmx_x86_begin ();
+  if (C->target == 2) asmx_a64_begin ();
   npool = 0;
   while (pool[npool]) { used[npool] = 0; npool++; }
   /* the registers the clobbers name are no operand's */
@@ -740,6 +796,17 @@ static void cl_asm_multi (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
       if (cl_eq (k, "a")) fx = "rax"; else if (cl_eq (k, "b")) fx = "rbx"; else if (cl_eq (k, "c")) fx = "rcx"; else if (cl_eq (k, "d")) fx = "rdx"; else if (cl_eq (k, "S")) fx = "rsi"; else if (cl_eq (k, "D")) fx = "rdi";
     }
     if (cl_eq (k, "rm") || cl_eq (k, "g") || cl_eq (k, "q") || cl_eq (k, "rme") || cl_eq (k, "re") || cl_eq (k, "ri") || cl_eq (k, "rmi")) k = "r";
+    /* (an operand that is a register variable, register unsigned long x15 asm ("x15"): in that register, as gcc
+       puts it there; the template names it so (SME's load_za: "+r" (x15) and add w15, w15, 1)) */
+    if (!fx && cl_eq (k, "r")) {
+      struct cs_ex *v = cl_strip (ops[i]);
+      while (v->k == E_ICE || v->k == E_CAST || v->k == E_PAREN) v = cl_strip (cl_k (v, 0));
+      if (v->k == E_REF && v->d && v->d->k == DK_VAR && v->d->local && v->d->sp && v->d->sp->asmlabel) {
+        char *r = v->d->sp->asmlabel;
+        if (!x86 && r[0] == 'w' && cl_all_digits (r + 1)) r = cl_cat ("x", r + 1);
+        fx = x86 ? cl_x86_canon (r) : r;
+      }
+    }
     if (out && (cl_eq (k, "r") || fx)) kind[i] = cl_has_plus (c) ? AM_INOUT : AM_OUT;
     else if (!out && (cl_eq (k, "r") || fx)) kind[i] = AM_IN;
     else if (!out && cl_digit (k[0]) && !k[1] && k[0] - '0' < p->noc) { kind[i] = AM_MATCH; match[i] = k[0] - '0'; }
@@ -775,6 +842,29 @@ static void cl_asm_multi (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
   }
   i = 0;
   while (i < nops) { if (kind[i] == AM_MATCH) reg[i] = reg[match[i]]; i++; }
+  /* (the scratch register none of the operands has: aarch64's x16, else x17, else an unused one of the pool) */
+  {
+    static char *sc86[] = { "r11", 0 }, *sca64[] = { "x16", "x17", 0 };
+    char **sc = x86 ? sc86 : sca64;
+    long q = 0, rq;
+    scratch = 0;
+    while (sc[q] && !scratch) {
+      int taken = 0;
+      rq = 0;
+      while (rq < nops) { if (reg[rq] && cl_eq (reg[rq], sc[q])) taken = 1; rq++; }
+      rq = 0;
+      while (rq < p->ncl) { char *c = x86 ? cl_x86_canon (p->cl[rq]) : p->cl[rq]; if (!x86 && c[0] == 'w' && cl_all_digits (c + 1)) c = cl_cat ("x", c + 1); if (cl_eq (c, sc[q])) taken = 1; rq++; }
+      if (!taken) scratch = sc[q];
+      q++;
+    }
+    if (!scratch) {
+      j = 0;
+      while (j < npool && used[j]) j++;
+      if (j == npool) cl_fail ("an asm statement with no register left for its own use", 0);
+      used[j] = 1;
+      scratch = pool[j];
+    }
+  }
   /* the callee-saved ones it uses, saved */
   j = 0;
   while (j < npool) {

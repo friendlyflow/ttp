@@ -13,6 +13,7 @@
 # as gcc's does.
 #
 #   perl mkstdbit.pl > stdbit.ff.txt
+#   perl mkstdbit.pl --u128 > stdbit128.ff.txt
 #
 # A host tool (core Perl only).
 use strict;
@@ -68,6 +69,54 @@ for my $n (8, 16, 32, 64) {
             leaf('n', '=', 'n', '%', $n), iff(grp(leaf('n', '==', 0)), ret(leaf('x'))),
             ret($n == 64 ? $v : ($v, leaf('&'), @m)));
     }
+}
+# --u128: the same of unsigned __int128 (stdbit128.ff.txt, the targets with
+# ttpc's u128: riscv64, x86_64, aarch64; stdlib's tst-stdbit-builtins), its
+# counts of its two u64 halves
+if (@ARGV && $ARGV[0] eq '--u128') {
+    my $t = 'u128';
+    my $n = 128;
+    my @x = (param('x', $t));
+    my @hi = cast('u64', grp(leaf('x', '>>', 64)));
+    my @lo = cast('u64', leaf('x'));
+    my @all = grp(cast('u128', leaf('-1')));
+    my $not = grp(leaf('x', '^'), @all);
+    my $zero = grp(leaf('x', '==', 0));
+    my $one = grp(cast('u128', leaf(1)));
+    my @f128 = (
+        node("__builtin_stdc_leading_zeros $t:", leaf('u32'), @x,
+            iff(grp(grp(@hi), leaf('!=', 0)), ret(cast('u32', node('__builtin_clzll', @hi)))),
+            ret(leaf(64, '+'), cast('u32', node('__builtin_clzll', @lo)))),
+        node("__builtin_stdc_leading_ones $t:", leaf('u32'), @x, ret(call('leading_zeros', $n, $not))),
+        node("__builtin_stdc_trailing_zeros $t:", leaf('u32'), @x,
+            iff(grp(grp(@lo), leaf('!=', 0)), ret(cast('u32', node('__builtin_ctzll', @lo)))),
+            ret(leaf(64, '+'), cast('u32', node('__builtin_ctzll', @hi)))),
+        node("__builtin_stdc_trailing_ones $t:", leaf('u32'), @x, ret(call('trailing_zeros', $n, $not))),
+        node("__builtin_stdc_first_leading_one $t:", leaf('u32'), @x, iff($zero, ret(leaf(0))),
+            ret(call('leading_zeros', $n, leaf('x')), leaf('+', 1))),
+        node("__builtin_stdc_first_leading_zero $t:", leaf('u32'), @x, ret(call('first_leading_one', $n, $not))),
+        node("__builtin_stdc_first_trailing_one $t:", leaf('u32'), @x, iff($zero, ret(leaf(0))),
+            ret(call('trailing_zeros', $n, leaf('x')), leaf('+', 1))),
+        node("__builtin_stdc_first_trailing_zero $t:", leaf('u32'), @x, ret(call('first_trailing_one', $n, $not))),
+        node("__builtin_stdc_count_ones $t:", leaf('u32'), @x,
+            ret(cast('u32', node('__builtin_popcountll', @lo)), leaf('+'), cast('u32', node('__builtin_popcountll', @hi)))),
+        node("__builtin_stdc_count_zeros $t:", leaf('u32'), @x, ret(leaf($n, '-'), call('count_ones', $n, leaf('x')))),
+        node("__builtin_stdc_has_single_bit $t:", leaf('int'), @x, ret(call('count_ones', $n, leaf('x')), leaf('==', 1))),
+        node("__builtin_stdc_bit_width $t:", leaf('u32'), @x, ret(leaf($n, '-'), call('leading_zeros', $n, leaf('x')))),
+        node("__builtin_stdc_bit_floor $t:", leaf($t), @x, iff($zero, ret(leaf(0))),
+            ret($one, leaf('<<'), grp(call('bit_width', $n, leaf('x')), leaf('-', 1)))),
+        node("__builtin_stdc_bit_ceil $t:", leaf($t), @x, iff(grp(leaf('x', '<=', 1)), ret(leaf(1))),
+            iff(grp(call('bit_width', $n, grp(leaf('x', '-', 1))), leaf('==', $n)), ret(leaf(0))),
+            ret($one, leaf('<<'), call('bit_width', $n, grp(leaf('x', '-', 1))))));
+    for my $r (['left', '<<', '>>'], ['right', '>>', '<<']) {
+        my ($dir, $a, $b) = @$r;
+        my $v = grp(grp(leaf('x', $a, 'n')), leaf('|'), grp(leaf('x', $b), grp(leaf($n, '-', 'n'))));
+        push @f128, node("__builtin_stdc_rotate_$dir $t:", leaf($t), @x, param('n', 'u32'),
+            leaf('n', '=', 'n', '%', $n), iff(grp(leaf('n', '==', 0)), ret(leaf('x'))), ret($v));
+    }
+    print write_txt(node('comment', node("C23's bit functions of unsigned __int128, written by mkstdbit.pl --u128 (riscv64, x86_64, aarch64: ttpc's u128).")),
+        node('stdbit128:', ttp_license(), @f128));
+    exit 0;
 }
 print write_txt(node('comment', node("C23's bit functions, gcc's type-generic __builtin_stdc_*, one for each width, written by mkstdbit.pl.")),
     node('stdbit:', ttp_license(), @fns));

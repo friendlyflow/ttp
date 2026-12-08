@@ -1,0 +1,324 @@
+comment
+  C23's bit functions of unsigned __int128, written by mkstdbit.pl --u128 (riscv64, x86_64, aarch64: ttpc's u128).
+stdbit128:
+  license
+    GPL-3.0-only
+    Copyright (C) 2026 Nico Verrijdt
+    This file is part of ttp. It is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3 of the License.
+    It comes with no warranty. See the file LICENSE for the full text.
+  __builtin_stdc_leading_zeros u128:
+    u32
+    x:
+      u128
+    if
+      :
+        :
+          cast
+            u64
+          :
+            x
+            >>
+            64
+        !=
+        0
+      return
+        cast
+          u32
+        __builtin_clzll
+          cast
+            u64
+          :
+            x
+            >>
+            64
+    return
+      64
+      +
+      cast
+        u32
+      __builtin_clzll
+        cast
+          u64
+        x
+  __builtin_stdc_leading_ones u128:
+    u32
+    x:
+      u128
+    return
+      __builtin_stdc_leading_zeros u128
+        :
+          x
+          ^
+          :
+            cast
+              u128
+            -1
+  __builtin_stdc_trailing_zeros u128:
+    u32
+    x:
+      u128
+    if
+      :
+        :
+          cast
+            u64
+          x
+        !=
+        0
+      return
+        cast
+          u32
+        __builtin_ctzll
+          cast
+            u64
+          x
+    return
+      64
+      +
+      cast
+        u32
+      __builtin_ctzll
+        cast
+          u64
+        :
+          x
+          >>
+          64
+  __builtin_stdc_trailing_ones u128:
+    u32
+    x:
+      u128
+    return
+      __builtin_stdc_trailing_zeros u128
+        :
+          x
+          ^
+          :
+            cast
+              u128
+            -1
+  __builtin_stdc_first_leading_one u128:
+    u32
+    x:
+      u128
+    if
+      :
+        x
+        ==
+        0
+      return
+        0
+    return
+      __builtin_stdc_leading_zeros u128
+        x
+      +
+      1
+  __builtin_stdc_first_leading_zero u128:
+    u32
+    x:
+      u128
+    return
+      __builtin_stdc_first_leading_one u128
+        :
+          x
+          ^
+          :
+            cast
+              u128
+            -1
+  __builtin_stdc_first_trailing_one u128:
+    u32
+    x:
+      u128
+    if
+      :
+        x
+        ==
+        0
+      return
+        0
+    return
+      __builtin_stdc_trailing_zeros u128
+        x
+      +
+      1
+  __builtin_stdc_first_trailing_zero u128:
+    u32
+    x:
+      u128
+    return
+      __builtin_stdc_first_trailing_one u128
+        :
+          x
+          ^
+          :
+            cast
+              u128
+            -1
+  __builtin_stdc_count_ones u128:
+    u32
+    x:
+      u128
+    return
+      cast
+        u32
+      __builtin_popcountll
+        cast
+          u64
+        x
+      +
+      cast
+        u32
+      __builtin_popcountll
+        cast
+          u64
+        :
+          x
+          >>
+          64
+  __builtin_stdc_count_zeros u128:
+    u32
+    x:
+      u128
+    return
+      128
+      -
+      __builtin_stdc_count_ones u128
+        x
+  __builtin_stdc_has_single_bit u128:
+    int
+    x:
+      u128
+    return
+      __builtin_stdc_count_ones u128
+        x
+      ==
+      1
+  __builtin_stdc_bit_width u128:
+    u32
+    x:
+      u128
+    return
+      128
+      -
+      __builtin_stdc_leading_zeros u128
+        x
+  __builtin_stdc_bit_floor u128:
+    u128
+    x:
+      u128
+    if
+      :
+        x
+        ==
+        0
+      return
+        0
+    return
+      :
+        cast
+          u128
+        1
+      <<
+      :
+        __builtin_stdc_bit_width u128
+          x
+        -
+        1
+  __builtin_stdc_bit_ceil u128:
+    u128
+    x:
+      u128
+    if
+      :
+        x
+        <=
+        1
+      return
+        1
+    if
+      :
+        __builtin_stdc_bit_width u128
+          :
+            x
+            -
+            1
+        ==
+        128
+      return
+        0
+    return
+      :
+        cast
+          u128
+        1
+      <<
+      __builtin_stdc_bit_width u128
+        :
+          x
+          -
+          1
+  __builtin_stdc_rotate_left u128:
+    u128
+    x:
+      u128
+    n:
+      u32
+    n
+    =
+    n
+    %
+    128
+    if
+      :
+        n
+        ==
+        0
+      return
+        x
+    return
+      :
+        :
+          x
+          <<
+          n
+        |
+        :
+          x
+          >>
+          :
+            128
+            -
+            n
+  __builtin_stdc_rotate_right u128:
+    u128
+    x:
+      u128
+    n:
+      u32
+    n
+    =
+    n
+    %
+    128
+    if
+      :
+        n
+        ==
+        0
+      return
+        x
+    return
+      :
+        :
+          x
+          >>
+          n
+        |
+        :
+          x
+          <<
+          :
+            128
+            -
+            n

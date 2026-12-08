@@ -1,0 +1,6 @@
+exit 0
+lz 27 128 120, lo 128, tz 1 128, to 0
+flo 28 flz 1 fto 2 ftz 1
+co 3 cz 125 single 0 1 width 101
+floor 1 ceil 1 1
+rotl 0 180000004, rotr 1

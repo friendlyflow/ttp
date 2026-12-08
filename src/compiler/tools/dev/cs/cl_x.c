@@ -934,8 +934,8 @@ static int cl_builtin_listed (char *name)
 }
 static int cl_ovf_ok (char *name, char *sig)
 {
-  static char *addv[] = { "u64 u64 u64", "i128 i128 i128", "u32 u32 u32", "u32 u32 u64", "u32 u64 u64", "u64 int u32", "u64 u64 int", "int int int", "long int long", "long long long", "u64 u32 u64", "u64 int u64", "long int int", "long u64 long", "int int long", "int long int", "int long long", "u64 int long", "u64 int u8", "u64 long u64", 0 };
-  static char *mulv[] = { "u64 u64 u64", "u32 u64 u64", "u64 int u32", "int int int", "long long long", "long int long", "u64 int u64", "u64 u64 long", "int int long", "u64 long long", 0 };
+  static char *addv[] = { "u64 u64 u64", "i128 i128 i128", "u32 u32 u32", "u32 u32 u64", "u32 u64 u64", "u64 int u32", "u64 u64 int", "int int int", "long int long", "long long long", "u64 u32 u64", "u64 int u64", "long int int", "long u64 long", "int int long", "int long int", "int long long", "u64 int long", "u64 int u8", "u64 long u64", "u32 int u64", 0 };
+  static char *mulv[] = { "u64 u64 u64", "u32 u64 u64", "u64 int u32", "int int int", "long long long", "long int long", "u64 int u64", "u64 u64 long", "int int long", "u64 long long", "u32 int u32", 0 };
   static char *subv[] = { "long long long", "int long int", "long int long", "i128 i128 i128", "int i128 i128", "int int int", "int long long", "u64 u64 u64", "long int int", "long long int", 0 };
   long i = 0;
   char **a = addv;
@@ -943,7 +943,7 @@ static int cl_ovf_ok (char *name, char *sig)
   else if (cl_eq (name, "__builtin_sub_overflow")) a = subv;
   while (a[i]) { if (cl_eq (sig, a[i])) return 1; i++; }
   if (C->target == 3) {
-    if (cl_eq (name, "__builtin_mul_overflow") && (cl_eq (sig, "u32 u32 u32") || cl_eq (sig, "u32 int u32") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "u32 u32 int") || cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "int int i64") || cl_eq (sig, "u32 u32 u64") || cl_eq (sig, "u64 i64 i64") || cl_eq (sig, "u32 i64 i64"))) return 1;
+    if (cl_eq (name, "__builtin_mul_overflow") && (cl_eq (sig, "u32 u32 u32") || cl_eq (sig, "u32 int u32") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "i64 int long") || cl_eq (sig, "u32 u32 int") || cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "int int i64") || cl_eq (sig, "u32 u32 u64") || cl_eq (sig, "u64 i64 i64") || cl_eq (sig, "u32 i64 i64"))) return 1;
     if (cl_eq (name, "__builtin_add_overflow") && (cl_eq (sig, "u32 int u32") || cl_eq (sig, "int u32 int") || cl_eq (sig, "u64 u32 int") || cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "u32 int int") || cl_eq (sig, "int int i64") || cl_eq (sig, "i64 int int") || cl_eq (sig, "int i64 i64") || cl_eq (sig, "int i64 int") || cl_eq (sig, "i64 u32 i64") || cl_eq (sig, "u64 i64 u64") || cl_eq (sig, "u64 int i64") || cl_eq (sig, "i64 int long"))) return 1;
     if (cl_eq (name, "__builtin_sub_overflow") && (cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "int i64 i64") || cl_eq (sig, "u32 u32 u32") || cl_eq (sig, "i64 i64 long") || cl_eq (sig, "int long i64") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "i64 int int") || cl_eq (sig, "int i64 int") || cl_eq (sig, "i64 i64 int"))) return 1;
   }
@@ -1332,6 +1332,28 @@ static struct cl_list *cl_rc_prog_rec (struct cs_ty *t)
   if (k != TY_STRUCT && k != TY_UNION) return 0;
   return cl_ct (t);
 }
+/* two record types of one layout: their sizes, and each field's (named or a bitfield's) place and size, in order */
+static int cl_cs_same_layout (struct cs_ty *a, struct cs_ty *b)
+{
+  struct cs_ty *x = cs_canon (a), *y = cs_canon (b);
+  struct cs_field *f, *g;
+  if ((x->k != TY_STRUCT && x->k != TY_UNION) || x->k != y->k) return 0;
+  if (cs_ty_size (x) != cs_ty_size (y)) return 0;
+  cs_layout (x->rec);
+  cs_layout (y->rec);
+  f = x->rec->first;
+  g = y->rec->first;
+  while (f || g) {
+    while (f && !f->name && f->width < 0) f = f->nxt;
+    while (g && !g->name && g->width < 0) g = g->nxt;
+    if (!f || !g) return !f && !g;
+    if (f->off != g->off || f->width != g->width) return 0;
+    if (f->width < 0 && cs_ty_size (f->t) != cs_ty_size (g->t)) return 0;
+    f = f->nxt;
+    g = g->nxt;
+  }
+  return 1;
+}
 /* a call of a function of the tree, its arguments and value copied where (b) needs it */
 static struct node *cl_rc_call (char *sn, char *name, struct cs_ex *n)
 {
@@ -1339,6 +1361,26 @@ static struct node *cl_rc_call (char *sn, char *name, struct cs_ex *n)
   struct node *call;
   char *tr = 0;
   long i = 0, p = 0;
+  /* (a program's function defined with another record by value than the caller declares it: arm's support
+     timespec-sub-time64.c's struct __timespec64 timespec_sub_time64, which a -time64 test calls as timespec_sub
+     returning its struct timespec, of 64 bits there: the value copied through a temporary, as (b)) */
+  if (C->program && cl_has (&C->fn, name)) {
+    struct cs_decl *fd = cl_get (&C->fn, name);
+    struct cs_ty *ft = fd ? cs_canon (fd->t) : 0;
+    if (ft && ft->k == TY_FUNC && ft->to) {
+      struct cl_list *pc = cl_rc_prog_rec (n->t), *dc = cl_rc_prog_rec (ft->to);
+      if (pc && dc && !cl_eq (cl_join (pc), cl_join (dc))) {
+        struct cl_list *v = cl_l ();
+        struct node *r;
+        cl_push (v, cl_nl (sn, cl_args (n, 1)));
+        r = cl_rc_copy (v, dc, pc);
+        /* (both records C's, of one layout by their fields' places and sizes: __int32_t tv_nsec and long
+           tv_nsec are one on arm; the ff words of their fields differ, so cl_rc_check is not asked) */
+        if (cl_cs_same_layout (n->t, ft->to)) C->rcpairs.n = C->rcpairs.n - 2;
+        return r;
+      }
+    }
+  }
   if (!C->program || !C->treedefs.count || cl_has (&C->fn, name)) return 0;
   def = cl_tree_def (cl_ffname (name));
   if (!def || !def->n) return 0;
@@ -1706,7 +1748,8 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     char *w;
     while (a->k == E_ICE && a->op == CK_INTEGRALCAST) a = cl_k (a, 0);
     w = cl_tword_int (a);
-    if (!(cl_eq (w, "u8") || cl_eq (w, "u16") || cl_eq (w, "u32") || cl_eq (w, "u64"))) cl_fail (name, w);
+    /* (u128 where ttpc has it, stdbit128.ff.txt: riscv64, x86_64, aarch64) */
+    if (!(cl_eq (w, "u8") || cl_eq (w, "u16") || cl_eq (w, "u32") || cl_eq (w, "u64") || (cl_eq (w, "u128") && C->target != 3))) cl_fail (name, w);
     cl_push (o, cl_call_node (cl_cat3 (name, " ", w), n));
     return;
   }
@@ -2382,6 +2425,18 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
       char *w = cl_name_of (n);
       if (!t) t = cl_k (n, 0)->t;
       if (cl_eq (w, "__alignof")) w = "alignof";
+      /* (the alignment of a typedef aligned (N), which its type in ff does not carry: N, as gcc has it; malloc's
+         tst-alloc_buffer, typedef char __attribute__ ((aligned (2))) char2, whose alignof char was 1) */
+      if (cl_eq (w, "alignof")) {
+        struct cs_ty *s = t;
+        while (s && (s->k == TY_TYPEDEF || s->k == TY_TYPEOF) && !(s->k == TY_TYPEDEF && s->algn)) s = s->to;
+        if (s && s->k == TY_TYPEDEF && s->algn) {
+          struct cl_list *v = cl_l ();
+          cl_push (v, cl_n (cl_num (s->algn)));
+          cl_push (o, cl_cast_node (cl_ct (n->t), v));
+          return;
+        }
+      }
       if (!n->lhsty && cl_eq (w, "sizeof") && cs_kind (t) == TY_ARRAY && cs_canon (t)->n == -2) {
         struct cs_ex *v = cl_strip (cl_k (n, 0));
         while (v->k == E_PAREN) v = cl_strip (cl_k (v, 0));
@@ -2407,6 +2462,18 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
           cl_push (o, cl_nl (":", l));
               return;
         }
+      }
+      /* (the address of a compound literal of a scalar, &(int){0x20}, in a function: a : holding its cast, then & address,
+         the address of a temporary as ttpc makes it (as csema wrote short's already); an int's literal had no cast,
+         32 / & address, ttpc: unknown name: 32 (misc's tst-syslog)) */
+      if (s->k == E_CLIT && C->cur_fn && !C->has_cur_global && cs_is_scalar (s->t)) {
+        struct cl_list *v = cl_l (), *g = cl_l (), *a = cl_l ();
+        cl_init (cl_k (s, 0), v);
+        if (!v->n) cl_push (v, cl_n ("0"));
+        cl_push (g, cl_cast_node (cl_ct (s->t), v));
+        cl_push (a, cl_nl (":", g));
+        cl_push (o, cl_nl ("address", a));
+        return;
       }
       cl_push (o, cl_nl ("address", cl_ex (e)));
       return;
@@ -3106,6 +3173,17 @@ static void cl_vla_count (struct node *p, struct cs_ex *ce, struct cl_list *o)
     nm = cl_own (nm);
     cl_want (nm);
     cl_push (x, cl_nl (cl_ffname (nm), args));
+  } else if (cs_is (p, "[]") && p->count == 2 && p->kids[0]->count == 0 && cl_alpha (p->kids[0]->text[0]) && !c_parens_of (p->kids[0])) {
+    /* (an element of an array by its name, line_lengths[lineno] (malloc's tst-interpose run_tests): the array's ff
+       name called with the index, as ff indexes: xs i) */
+    struct cs_ex *r = cl_count_ref (ce, nd_cstr (p->kids[0]));
+    struct cl_list *b = cl_l (), *y = cl_l (), *ix = cl_l ();
+    if (!r) cl_fail ("the count of a variable-length array: no such name", nd_cstr (p->kids[0]));
+    cl_expr (r, b);
+    if (b->n != 1 || b->v[0]->count) cl_fail ("the count of a variable-length array: an element of", nd_cstr (p->kids[0]));
+    cl_vla_count (p->kids[1], ce, y);
+    if (y->n == 1) cl_append (ix, y); else cl_push (ix, cl_nl (":", y));
+    cl_push (x, cl_nl (cl_txt (b->v[0]), ix));
   } else cl_fail ("the count of a variable-length array of that form", nd_cstr (p));
   while (par > 0) { struct node *h = cl_nl (":", x); x = cl_l (); cl_push (x, h); par--; }
   cl_append (o, x);

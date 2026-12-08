@@ -375,6 +375,7 @@ static int asm_barrier (struct jv *n)
 
 /* ---- expressions */
 static struct str *E (struct jv *n);
+static struct str *curfn;   /* the function fnorm is in (__PRETTY_FUNCTION__, gcc's: its name) */
 static struct vec *S (struct vec *all);
 static struct str *call (struct jv *n);
 static struct str *atomic (struct jv *n);
@@ -648,6 +649,8 @@ static struct str *E (struct jv *n)
     return cat2 ("(flt ", flt (v), ")");
   }
   if (s_is (k, "StringLiteral")) return cat2 ("(str ", strlit (jsor (n, "value")), ")");
+  /* (__PRETTY_FUNCTION__ as gcc's in C, and csema's: the function's name, where clang's is its prototype) */
+  if (s_is (k, "PredefinedExpr") && curfn && s_is (jsor (n, "name"), "__PRETTY_FUNCTION__")) return cat2 ("(str ", strlit (cat2 ("\"", curfn, "\"")), ")");
   if (s_is (k, "PredefinedExpr")) return E (kid0 (n));
   if (s_is (k, "DeclRefExpr")) {
     struct jv *rd = rdecl (n);
@@ -1388,11 +1391,13 @@ static struct hash *h_copy (struct hash *h)
 static struct str *fnorm (struct jv *fn)
 {
   struct hash *s_ltype = ltype, *s_labels = labels, *s_static = staticid, *s_tdef = tdef, *s_locals = locals_;
+  struct str *s_curfn = curfn;
   struct vec *k = jkids (fn), *p = v_new (), *st;
   struct jv *cs = 0;
   struct jv *va;
   struct str *f;
   long i, li = 0;
+  curfn = jsor (fn, "name");
   ltype = h_new (); locals_walk (fn, 1);
   labels = h_new (); labels_walk (fn, &li);
   if (!side_ff) { struct hash *cnt = h_new (); staticid = h_new (); static_walk (fn, cnt); }
@@ -1413,6 +1418,7 @@ static struct str *fnorm (struct jv *fn)
   /* (a constant as a condition, ff's 1 != 0) */
   f = ssub (f, "\\(!= \\(int (-?\\d+) i32\\) \\(int 0 i32\\)\\)", "g", "(tobool (int $1 i32))");
   ltype = s_ltype; labels = s_labels; staticid = s_static; tdef = s_tdef; locals_ = s_locals;
+  curfn = s_curfn;
   return f;
 }
 

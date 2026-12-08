@@ -157,12 +157,62 @@ static void out_list (char *head, struct vec *v)
   for (i = 0; i < v->n; i++) { if (i) o_str (" "); o_s (v->v[i]); }
   o_str ("\n");
 }
+/* (an object the area's log or build.log makes of others, not of a source: a relocatable link, gcc -r -o
+   csu/crt1-2.0.o csu/start.o ..., its inputs; strip -o libio/stdio-stripped.o libio/stdio.o, its input: a test's
+   objects are theirs (libio's tst-stderr-compat, tst-fopen-compat, tst-stdio-static), glibc's startup (csu/) left
+   out as crt1's) */
+static void mk_made (struct hash *made, struct lines *ls, struct str *o)
+{
+  struct str *rp = cat3 (" -r -o ", o, "/(\\S+)\\.o "), *sp = cat3 ("^(?:\\S*-)?strip\\b.* -o ", o, "/(\\S+)\\.o "), *inp = cat3 ("^", o, "/(.*)\\.os?$");
+  struct rx *rr, *rs, *ri;
+  long i, j;
+  s_app (sp, o); s_cat (sp, "/(\\S+)\\.o\\s*$");
+  rr = rx_comp ((char *) rp->p, rp->n, "");
+  rs = rx_comp ((char *) sp->p, sp->n, "");
+  ri = rx_comp ((char *) inp->p, inp->n, "");
+  for (i = 0; i < ls->n; i++) {
+    struct str *l = ls->l[i];
+    g_s = l->p;
+    if (rx_exec (rr, l->p, l->n, 0) && !mf (l, " -c ", "")) {
+      struct str *x, *rest;
+      struct vec *in = v_new (), *w;
+      g_s = l->p;
+      rx_exec (rr, l->p, l->n, 0);
+      x = g (1);
+      mf (l, " -r -o \\S+ (.*)$", "");
+      rest = g0 (1);
+      w = words (rest);
+      for (j = 0; j < w->n; j++) {
+        struct str *y = w->v[j];
+        if (y->n && y->p[0] == '-') continue;
+        g_s = y->p;
+        if (rx_exec (ri, y->p, y->n, 0)) v_push (in, g (1));
+      }
+      h_setp (made, x, in);
+      continue;
+    }
+    g_s = l->p;
+    if (rx_exec (rs, l->p, l->n, 0)) {
+      struct vec *in = v_new ();
+      struct str *x = g (1);
+      v_push (in, g (2));
+      h_setp (made, x, in);
+    }
+  }
+}
+static void mk_expand (struct hash *made, struct str *x, struct vec *ov)
+{
+  struct vec *in = h_pv (made, x);
+  long i;
+  if (!in) { v_push (ov, x); return; }
+  for (i = 0; i < in->n; i++) { struct str *y = in->v[i]; if (!mf (y, "^csu/", "")) mk_expand (made, y, ov); }
+}
 static int cmd_mk (struct str *obj, struct str *area, struct str *pat)
 {
   struct str *real = abs_path ((char *) obj->p), *re = glob_re (pat), *o, *logf, *aq = rx_quote (area);
   struct str *broken_pat, *link_pat, *pre_pat;
   struct rx *rbroken, *rlink, *rpre;
-  struct hash *tests = h_new (), *objs = h_new (), *files = h_new (), *libs = h_new (), *broken = h_new ();
+  struct hash *tests = h_new (), *objs = h_new (), *files = h_new (), *libs = h_new (), *broken = h_new (), *made = h_new ();
   struct lines *ls;
   struct vec *ks, *mem, *support, *all;
   long i, j;
@@ -177,6 +227,8 @@ static int cmd_mk (struct str *obj, struct str *area, struct str *pat)
   rpre = rx_comp ((char *) pre_pat->p, pre_pat->n, "");
   logf = s_dup (obj); s_chr (logf, '/'); s_app (logf, area); s_cat (logf, ".log");
   ls = split_lines (read_or_die ("cannot open ", logf));
+  mk_made (made, ls, o);
+  { struct str *blog = s_dup (obj); s_cat (blog, "/build.log"); mk_made (made, split_lines (slurp (blog)), o); }
   for (i = 0; i < ls->n; i++) {
     struct str *l = ls->l[i], *t;
     struct vec *w, *ov, *fv, *av;
@@ -197,7 +249,7 @@ static int cmd_mk (struct str *obj, struct str *area, struct str *pat)
       if (!rx_exec (rpre, x->p, x->n, 0)) continue;
       x = s_sub (x, rc[1], x->n);
       if (mf (x, "^csu/(?:S?crt1|crti|crtn|rcrt1|grcrt1)\\.o$", "") || s_eq (x, at)) continue;
-      if (mf (x, "^(.*)\\.o$", "")) { v_push (ov, g (1)); v_push (fv, x); }
+      if (mf (x, "^(.*)\\.o$", "")) { mk_expand (made, g (1), ov); v_push (fv, x); }
       /* (a shared module of the test's own (tst-x-mod.so): its object, x.os, linked in) */
       else if (mf (x, "^(.*/(?!lib)[^/]+)\\.so$", "") && os_exists (obj, g (1))) {
         struct str *b = g (1);
@@ -297,8 +349,13 @@ static int cmd_locales (struct str *mk)
 /* ---- run: gcc's build of a test and ttpc's, on each CPU */
 static int implarea;
 static struct str *norm_pat, *norm_rep;
-static struct str *unaddr (struct str *s) { return ssub (s, "\\b0x[0-9a-f]{6,}\\b", "g", "0x..."); }
+/* (and one printed without 0x, %016lx's 16 digits of a 48-bit address: aarch64's tst-sme-* print tpidr2 so) */
+static struct str *unaddr (struct str *s) { return ssub (ssub (s, "\\b0x[0-9a-f]{6,}\\b", "g", "0x..."), "\\b0000[1-9a-f][0-9a-f]{11}\\b", "g", "0x..."); }
 static struct str *unaddr5 (struct str *s) { return ssub (s, "\\b0x[0-9a-f]{5}\\b", "g", "0x..."); }
+/* (and on riscv64 a 5-digit one on both sides: gcc's static program's code and ttpc's both below 0x100000,
+   tst-sigcontext-get_pc's backtrace) */
+static int low5;
+static int has5 (struct str *s) { return mf (s, "\\b0x[0-9a-f]{5}\\b", ""); }
 static struct str *norm (struct str *s) { return ssub (unaddr (s), (char *) norm_pat->p, "g", (char *) norm_rep->p); }
 static struct str *tmpname (struct str *s) { return ssub (s, "(/[^/\\s\"']*?)[A-Za-z0-9]{6}(?=[/\\s\"'):]|\\z)", "g", "$1XXXXXX"); }
 static struct str *sorted_tabs (struct str *s)
@@ -328,7 +385,7 @@ static int same (struct str *a, struct str *b)
     struct str *x = av->v[i], *y = bv->v[i], *xy;
     if (s_eq (x, y) || s_eq (tmpname (x), tmpname (y)) || implhead (x, y)) continue;
     xy = s_dup (x); s_app (xy, y);
-    if (!(mf (xy, "0x\\.\\.\\.", "") && s_eq (unaddr5 (x), unaddr5 (y)))) return 0;
+    if (!((mf (xy, "0x\\.\\.\\.", "") || (low5 && has5 (x) && has5 (y))) && s_eq (unaddr5 (x), unaddr5 (y)))) return 0;
   }
   return 1;
 }
@@ -355,6 +412,7 @@ static int cmd_run (int argc, char **argv)
   while (a < argc && !s_is (s_of (argv[a]), "--")) v_push (slot, s_of (argv[a++]));
   a++;
   qemu = argv_s (argv, a++, argc);
+  low5 = s_is (qemu, "qemu-riscv64");
   while (a < argc) v_push (cpus, s_of (argv[a++]));
   /* (the slot command by its full path: each run is in a folder of its own) */
   for (i = 0; i < slot->n; i++) { struct str *x = slot->v[i]; if (f_exists ((char *) x->p)) { struct str *p = abs_path ((char *) x->p); slot->v[i] = p ? p : s_of (""); } }

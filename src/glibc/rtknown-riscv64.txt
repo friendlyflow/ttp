@@ -10,7 +10,7 @@ __spawni	39b582e7fdad	false alarm	the addresses of asm __execve and C __execvpex
 __spawni_child	c19a55eca75a	false alarm	an asm function's value is a long in ff, so C converts the other arm of its ?: or % to long; same value (__getpgid in a ?:)
 __times	5f834ce86e56	false alarm	asm ("" : "+r" (temp)): c2ff's riscv64 path keeps it, an empty asm function, roundtrip.pl drops it; no code that matters
 __uselocale	7c2fed5b9b29	false alarm	records of one layout with two names (__locale_struct and its unit's own): a ?: of their addresses goes through void *: the same address
-__vfscanf_internal	31c8578416a5	false alarm	a[(u8) c] in C, a + c written back: the promotion of c to int changes no value
+__vfscanf_internal	8689eb41dd41	false alarm	a[(u8) c] in C, a + c written back: the promotion of c to int changes no value
 bindresvport	19475625ee9a	false alarm	an asm function's value is a long in ff, so C converts the other arm of its ?: or % to long; same value (__getpid () % 600)
 file locale_newlocale	-	clang refuses	assigns __locale_struct and its unit's own, one layout by value; ttpc takes that (tested)
 file nss_getgrgid_r	-	clang refuses	passes struct group of two units, one layout, by value; ttpc takes that (tested)
