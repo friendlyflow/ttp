@@ -1,0 +1,49 @@
+# tscanlocal.pl: a mention of the function's own local takes no temporary
+# (P3 of the stack-frame round, 2026-12-08). treserve's scan (tscan) keeps
+# room for a name cfind finds whose definition's type is in memory (LG: a
+# global of a struct type, a function's struct result); in a library's
+# code cfind finds the function's own locals before they are declared (a
+# program's it does not), so each mention of a struct local, even its
+# & address, reserved the struct's size: libgcc's uw_update_context_1 had
+# 240 bytes for each &orig_context (2528 bytes of frame, 128 of them
+# used), a library function with two getptr (orig & address) calls 176
+# each. Now tscan passes over a definition inside the function being
+# compiled (wfn_node: from it to its last descendant, the tree's nodes in
+# order; tlocal). Test: progs/cstructarg with progs/cstructargdefs.
+our ($t, $tf); do "$ENV{PATCHLIB}" or die $@;
+edit(\$t, 'cc/tscan', "        L11:\n          mv\n            s6\n            a0\n          call\n            kind\n" =>
+    "        L11:\n" . asm(10, "
+    mv s6 a0
+    call tlocal
+    bnez L2 a0
+") . "          mv\n            s6\n            a0\n          call\n            kind\n");
+{
+    my ($from, $to) = find(\$t, 'cc/wlist');
+    substr($t, $to, 0) = fn('tlocal', "
+    # a0 a definition: 1 where it is inside the function being compiled
+    # (wfn_node .. its last descendant), else 0; every register but a0 and
+    # t0..t4 kept
+    la wfn_node t0
+    ld 0 t0 t1
+    beqz TL0 t1
+    bltu rel:TL0 t1 a0
+    mv t1 t2
+TL1:
+    lbu NODE_children_len t2 t3
+    beqz TL2 t3
+    ld NODE_children t2 t4
+    addi -1 t3 t3
+    slli 3 t3 t3
+    add t3 t4 t4
+    ld 0 t4 t2
+    j TL1
+TL2:
+    bltu rel:TL0 a0 t2
+    li 1 a0
+    ret
+TL0:
+    li 0 a0
+    ret
+", 6);
+}
+save();
