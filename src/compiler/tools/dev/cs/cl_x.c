@@ -793,6 +793,19 @@ static void cl_softfp (struct cs_ex *n)
   }
   if (k == E_ICE && n->op == CK_FLOATINGTOBOOLEAN && n->nk && cl_isq (n->kid[0])) cl_want ("__netf2");
 }
+/* a local's or a parameter's ff name: ' after one that is also a type's name (a record's, an enum's or a
+   typedef's of the unit, or a type of the tree, glibc's timeval for gnulib's struct timeval timeval[2]),
+   so that a declaration of that type in its scope stays one: ttpc takes "name:" whose first child is a
+   leaf naming a local for a label (localabel.pl), and t: timeval * pointer after a local timeval was one */
+static int cl_tree_type (char *n);
+static char *cl_lname (char *n)
+{
+  char *f = cl_ffname (n);
+  if (cl_ends (f, "'")) return f;
+  if (cl_has (&C->rec, cl_cat ("struct ", n)) || cl_has (&C->rec, cl_cat ("union ", n)) || cl_has (&C->enumd, cl_cat ("enum ", n))
+      || cl_val (&C->typedefs, n) || cl_tree_type (f)) return cl_cat (f, "'");
+  return f;
+}
 static int cl_label_taken (char *nm)
 {
   return cl_has (&C->rec, cl_cat ("struct ", nm)) || cl_has (&C->rec, cl_cat ("union ", nm)) || cl_has (&C->enumd, cl_cat ("enum ", nm)) || cl_val (&C->typedefs, nm) || cl_has (&C->var, nm) || cl_has (&C->fn, nm);
@@ -1746,7 +1759,18 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
           cl_ia_count = cl_ia_count + 1;
           in.tmp[a] = cl_cat ("__ia_", cl_num (cl_ia_count));
           cl_append (x, cl_ct (cl_k (n, a)->t));
-          cl_itemx (cl_k (n, a), x);
+          {
+            /* (under char * pointer or u8 * pointer an item that starts with a leaf, * pointer or & address
+               in a :, as cl_decl writes a local's: ttpc reads a leaf item there as text, and coreutils'
+               error () printed "getprogname: ", fprintf (stderr, "%s: ", getprogname ()) through fortify's
+               inline fprintf; *pp++ likewise) */
+            struct cl_list *it = cl_l ();
+            char *tj = cl_join (cl_ct (cl_k (n, a)->t));
+            cl_itemx (cl_k (n, a), it);
+            if ((cl_eq (tj, "address char") || cl_eq (tj, "address u8")) && it->n
+                && (!it->v[0]->count || cl_is (it->v[0], "content") || cl_is (it->v[0], "address"))) cl_push (x, cl_nl (":", it));
+            else cl_append (x, it);
+          }
           cl_push (v, cl_nl (cl_cat (in.tmp[a], ":"), x));
         }
         a++;
@@ -2613,7 +2637,7 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
        also an array, apply_irel's __rela_iplt_start and __rela_iplt_end: ttpc's weak / name of an array is its address, where
        ttpc places it, else 0, fault 28) */
     if (d->k == DK_VAR && d->sc == SC_EXTERN && cl_wref (nm)) { cl_push (o, cl_n1 ("weak", cl_n (cl_ffname (nm)))); return; }
-    cl_push (o, cl_n (cl_ffname (nm)));
+    cl_push (o, cl_n (d->k == DK_PARAM || (d->k == DK_VAR && d->local) ? cl_lname (nm) : cl_ffname (nm)));
     return;
   }
   if (k == E_OFFSETOF) { cl_offsetof (n, o); return; }
@@ -2772,7 +2796,11 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
   if (k == E_ATOMIC) {
     struct cl_list *t = cl_ct (n->t);
     char *j = cl_join (t);
-    if (cl_eq (j, "void") || cl_eq (j, "u8") || cl_eq (j, "u16") || cl_eq (j, "u32") || cl_eq (j, "u64")) { cl_atomic (n, o); return; }
+    /* (the value is cast to its type: ttpc takes an asm function's value for a long, so arm's u32 (tst-sem15's
+       atomic_load_relaxed (&isem->value) >> 1 was -1, gcc's 2147483647), a 64-bit target's u64 were signed, and
+       a 64-bit target's u32 was a long: start_thread's atomic_exchange_acquire (&pd->setxid_futex, 0) == -2 was
+       false, its futex_wake was left out and setgroups with a second thread waited for ever) */
+    if (cl_eq (j, "void")) { cl_atomic (n, o); return; }
     {
       struct cl_list *v = cl_l ();
       cl_atomic (n, v);
@@ -3092,7 +3120,7 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
   struct cs_ex *init = 0;
   char *j, *nm;
   struct cs_ty *vc = cs_canon (v->t);
-  if (name) nm = name; else nm = cl_ffname (cl_dn (v));
+  if (name) nm = name; else nm = global ? cl_ffname (cl_dn (v)) : cl_lname (cl_dn (v));
   long long vcv;
   if (!global && vc->k == TY_ARRAY && vc->n == -2 && vc->count && !cl_vla_const (vc, &vcv)) {
     struct cl_list *c = cl_l (), *x = cl_l ();
@@ -4261,7 +4289,7 @@ static struct node *cl_function (char *name, struct cs_decl *d)
     if (d->ps[i].name && d->ps[i].nlen) pn = cl_copy (d->ps[i].name, d->ps[i].nlen);
     else pn = cl_cat ("p", cl_num (i + 1));
     t = cl_ct (d->ps[i].t);
-    cl_push (head, cl_nl (cl_cat (cl_ffname (pn), ":"), t));
+    cl_push (head, cl_nl (cl_cat (cl_lname (pn), ":"), t));
     i++;
   }
   if (f->var) cl_push (head, cl_n ("..."));

@@ -361,56 +361,13 @@ ifunc hwcap:
   return
     0
 comment
-  alloca top: C, the free end of alloca's stack, 0 until it is mapped.
-alloca top:
-  long
-  0
-comment
-  alloca n: C, n bytes (16-aligned) for the function that calls it until it returns: C's alloca, and what a variable-length array takes.
-  From a stack of 8 MiB mapped when first used; ttpc keeps alloca top on entry to such a function and puts it back when it returns.
+  alloca n: C, n bytes (16-aligned) on the machine stack for the function that calls it until it returns: C's alloca, and what a variable-length array takes.
+  ttpc compiles each call in place; a longjmp back into the function frees the bytes taken since its setjmp. It has no address: alloca / & address stops the compile.
 alloca:
   void
   * pointer
   n:
     long
-  if
-    :
-      alloca top
-      ==
-      0
-    alloca top
-    =
-    cast
-      long
-    syscall
-      SYS_mmap
-      0
-      8388608
-      3
-      34
-      :
-        -
-        1
-      0
-  p:
-    long
-    alloca top
-  alloca top
-  +=
-  :
-    :
-      n
-      +
-      15
-    &
-    :
-      -
-      16
-  return
-    cast
-      void
-      * pointer
-    p
 comment
   number value: compile time, emit makes value a number in the program.
 number:

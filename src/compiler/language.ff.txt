@@ -135,7 +135,8 @@ ff, the language ttpc compiles
       a value of a type with fs is its flat address: a cast of a number (an integer type) to a type run with fs adds the thread pointer's base (fs's TCB), a cast of an address keeps it
       array T n: n elements of T, the array node holding the element's type run and the count: (array / int / 3) is C's int [3]; n a number or a constant; no count is C's T [], no elements of its own
       the array node's * pointer after it is a pointer to the array: (array / int / 4) / * pointer is C's int (*)[4]; (array / char / * pointer / 5) is C's char *[5]; arrays of arrays nest, (array / (array / int / 4) / 3) is C's int [3][4]
-      in a function n may be any value, worked out at run time (C's variable-length array): its n elements are on the stack until the function returns; alloca n (C on the shared page) likewise gives n bytes there
+      in a function n may be any value, worked out at run time (C's variable-length array): its n elements are on the machine stack until the function returns, as alloca n's bytes are (C, on the shared page):
+        per thread, 16-aligned, and a longjmp back into the function frees what it took after the setjmp, as C's do
       vector T n: a vector (gcc's vector_size, x86_64's SSE: 16 bytes), the vector node holding the element's type run and the count of elements, as array; another target stops at it
       (vector / char / 16) is C's char __attribute__ ((vector_size (16))), gcc's __v16qi; (vector / long long / 2) is __m128i
       a vector is a value in memory, as a struct: = copies it, a parameter or a result of one goes in one xmm register (the SysV ABI's, as a long double), its alignment its size
@@ -332,6 +333,8 @@ ff, the language ttpc compiles
       align / n, first under a local's name, places the local in its frame at a multiple of n from the frame's base (C's _Alignas, qsort's tmp); the base is only as aligned as the stack's word, so past that n holds only where the caller's sp was aligned
       cleanup / f, first under a local's name (after its align) and before its type, calls f with the local's address at every exit of the local's block, newest first (C's cleanup attribute)
       a block's exits: its end, a return (after its value is computed), a break or continue out of it, a goto to a label outside it; glibc's _IO_acquire_lock unlocks a FILE so
+      a function that calls alloca or has a variable-length array keeps its locals and temporaries at their places from the frame's base, above every alloca block, and its stack pointer below the last block; each alloca is compiled in place
+        (the stack pointer moves down, and what the expression has pushed moves with it); -O leaves such a function as it is; alloca has no address (alloca / & address stops the compile)
       weak, first under a name and before its type, declares a global that may stay undefined (C's #pragma weak): its address is 0; weak / function / type is a function, called through 0
       weak / name, then & address (or as a value), and weak / (f / args), a call, is a weak reference: it pulls nothing in, as ld with an archive member (the user's rule, 2026-11-18)
       its address is the definition's if something else in the program reaches it, else 0 (its value read there, a call through it); csema writes it for every reference C declares weak, also on the page that defines the name
