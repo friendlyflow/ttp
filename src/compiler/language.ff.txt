@@ -705,7 +705,8 @@ ff, the language ttpc compiles
         a return's value itself is the caller's: not destroyed where it was made
         one made in an operand of ? :, && or || is destroyed at that operand's end, only where it was made (not yet at the full expression's end, as C++); such an operand whose value is a struct with a destructor stops ttpc
         a : holding a constructor's temporary (csema's F, 7 before a path: : / F / 7 / . / get / .) is a group in place: its temporary is the full expression's
-        an if's, while's, for's, do while's or switch's condition's temporaries are destroyed at that statement's end (not yet right after the condition, as C++)
+        an if's, while's, for's, do while's or switch's condition's temporaries are destroyed right after its value is taken, before the jump on it: each round of a loop, not seen by the body's exits
+          (with -O a C++ program's conditions are values, never jumps)
       a global's constructor argument that is an expression or a call is in a : (the user's choice, 2026-12-07): C++'s F g (make (1)); is g: / F / (: / make / 1), so g stays a global; it runs at start, in ::init:, not while compiling
       a global of a struct with a constructor or destructor is zero, then built before main: ttpc makes one function, ::init:, that runs each such global's constructor on it with its items, in their order,
         and gives its destructor to __cxa_atexit (the destructor, the global's address, 0)

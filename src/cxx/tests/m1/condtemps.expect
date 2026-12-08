@@ -1,0 +1,26 @@
+exit 0
+F 1
+~F 1
+if body
+F 10
+~F 10
+while body 0
+F 11
+~F 11
+while body 1
+F 12
+~F 12
+F 20
+~F 20
+for body 0
+F 21
+~F 21
+do body 0
+F 31
+~F 31
+do body 1
+F 32
+~F 32
+F 40
+~F 40
+case 40
