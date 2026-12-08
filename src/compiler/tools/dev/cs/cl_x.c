@@ -67,6 +67,17 @@ static void cl_item (struct cl_list *l, struct cl_list *o)
 }
 static void cl_itemx (struct cs_ex *e, struct cl_list *o) { cl_item (cl_ex (e), o); }
 static struct node *cl_one (struct cl_list *l) { if (l->n == 1) return l->v[0]; return cl_nl (":", l); }
+/* (a node a . goes after, a cut: in a : of its own where it has a . of its own already, one cut a node, as the
+   language has it; fts's FTSENT_FTS (p)->fts_compar, ((wrap *) x)->ctl)->cmp, was : / (cast ...) / x / . / ctl /
+   . / cmp, and ttpc took the second . for an index, the location counter's value: 0, with -O the push slot
+   (fault 60)) */
+static struct node *cl_cutok (struct node *h)
+{
+  long i;
+  for (i = 0; i < h->count; i++)
+    if (!h->kids[i]->count && cl_is (h->kids[i], ".")) { struct cl_list *w = cl_l (); cl_push (w, h); return cl_nl (":", w); }
+  return h;
+}
 static struct node *cl_atom (struct cs_ex *e) { return cl_one (cl_ex (e)); }
 
 static char *cl_tword (struct cs_ex *e) { return cl_tword_t (e->t); }
@@ -1582,7 +1593,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   }
   if (c->k == E_CAST || c->k == E_COND || c->k == E_CALL || c->k == E_BIN || c->k == E_UN) {
     struct cl_list *p = cl_ex (c);
-    struct node *h = cl_one (p);
+    struct node *h = cl_cutok (cl_one (p));
     nd_add (h, cl_n ("."));
     cl_add_all (h, cl_args (n, 1));
     cl_push (o, h);
@@ -1602,7 +1613,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     to->op = CK_BITCAST;
     cs_add (to, callee);
     p = cl_ex (to);
-    h = cl_one (p);
+    h = cl_cutok (cl_one (p));
     nd_add (h, cl_n ("."));
     cl_add_all (h, cl_args (n, 1));
     cl_push (o, h);
@@ -1818,7 +1829,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     to->op = CK_BITCAST;
     cs_add (to, callee);
     p = cl_ex (to);
-    h = cl_one (p);
+    h = cl_cutok (cl_one (p));
     nd_add (h, cl_n ("."));
     cl_add_all (h, cl_args (n, 1));
     cl_push (o, h);
@@ -2854,10 +2865,8 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
       /* (a call without arguments through a pointer, x / . (OpenSSL's pmeth_func_cmp, ((**b) ())->pkey_id: b / * pointer / .):
          the call one node in a :, then the path, : / (x / .) / . / f; its own . and the path's side by side were the
          variable's path, ttpc "unknown name: pkey_id") */
-      if (h->count && cl_leaf (h->kids[h->count - 1]) && cl_is (h->kids[h->count - 1], ".")) {
-        struct cl_list *w = cl_l ();
-        cl_push (w, h);
-        h = cl_nl (":", w);
+      if (cl_cutok (h) != h) {
+        h = cl_cutok (h);
         b = cl_l ();
         cl_push (b, h);
       }
