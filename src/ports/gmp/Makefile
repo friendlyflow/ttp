@@ -20,7 +20,9 @@ PKG_LICENSE := LGPL-3.0-or-later OR GPL-2.0-or-later
 PKG_COPYING := COPYING.LESSERv3
 # (NM: the target's, whose symbols configure reads to define its words; it
 # found another target's nm first in nix develop's PATH)
-PKG_CONFIGURE = --disable-assembly --disable-shared --enable-static NM=$(XPRE)nm
+# (CXXCPP: the C one on C, for configure's check of a C++ preprocessor,
+# which it makes though no C++ is built: a cross gcc of no C++ failed it)
+PKG_CONFIGURE = --disable-assembly --disable-shared --enable-static NM=$(XPRE)nm CXXCPP="$(GCC) -E -x c"
 # (-std=gnu17: GMP 6.3.0's configure tests and C predate C23, gcc 16's
 # default, where void g () {} takes no arguments: "long long reliability
 # test 1" failed and configure found no working compiler)
