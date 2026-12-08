@@ -19,7 +19,8 @@
 #                      (riscv64): the C++ forms as the user chose them
 #   make ff-check      every test through ff: cpp, csema -l, ttpc (with glibc in
 #                      ff, GLIBC_FROM's), qemu: as its expect (all-ff-check: 4);
-#                      O=1 the same with ttpc -O (NAME.oprog)
+#                      O=1 the same with ttpc -O (NAME.oprog); GLIBC_FF=DIR reads a
+#                      snapshot of the glibc pages (make glibc-ff-snapshot)
 #   make cpp-check     cpp's C++ mode (-x c++, ../compiler/tools/dev/pp) on
 #                      every test and tests/pp/*.cc (the libstdc++ headers,
 #                      the lexer's C++): its .ii must be g++ -E's, byte for byte
@@ -49,6 +50,10 @@ B := $(BUILD)/$(GTARGET)
 GLIBC_FROM ?= $(HOME)/.cache/ttp/build/progs/glibc
 GBF := $(GLIBC_FROM)$(if $(filter-out riscv64,$(GTARGET)),/$(GTARGET))
 SYSROOT := $(GBF)/sysroot
+# glibc in ff that the route reads: GLIBC_FF, a snapshot (make glibc-ff-snapshot copies
+# GLIBC_FROM's pages of the 4 targets there; to refresh it, move the old one away first), else GLIBC_FROM's own
+GLIBC_FF ?=
+GFF = $(if $(GLIBC_FF),$(GLIBC_FF)/$(GTARGET),$(GBF)/ff)
 SYSLIB = $(patsubst %/,%,$(dir $(firstword $(wildcard $(SYSROOT)/usr/lib*/libc.a $(SYSROOT)/usr/lib*/*/libc.a))))
 
 ROOTS := $(HOME)/.cache/ttp/gcroots
@@ -86,6 +91,15 @@ SHARED := $(TOP)/src/compiler/shared.ff $(if $(filter x86_64,$(GTARGET)),$(TOP)/
 
 all: ref-check
 .NOTINTERMEDIATE: $(B)/%.ref $(B)/%.ref.out $(B)/%.ii $(B)/%.ff $(B)/%.prog $(B)/%.prog.out $(B)/%.oprog $(B)/%.oprog.out
+.PHONY: glibc-ff-snapshot
+# (a copy of GLIBC_FROM's glibc pages, so that another lane's rebuild of them never runs under a check;
+# it stops where the snapshot of a target is there already)
+glibc-ff-snapshot:
+	@test -n "$(GLIBC_FF)" || { echo "glibc-ff-snapshot: set GLIBC_FF, the snapshot's folder"; exit 1; }
+	@for t in $(TARGETS); do f=$(GLIBC_FROM)$$(test $$t = riscv64 || echo /$$t)/ff; \
+	    test ! -e $(GLIBC_FF)/$$t || { echo "glibc-ff-snapshot: $(GLIBC_FF)/$$t is there: move it away to refresh it"; exit 1; }; \
+	    test -f $$f/glibc/index.ff -a -f $$f/glibc.statics || { echo "glibc-ff-snapshot: no pages in $$f"; exit 1; }; \
+	    mkdir -p $(GLIBC_FF)/$$t && cp -a $$f/glibc $$f/glibc.statics $(GLIBC_FF)/$$t/ && echo "glibc-ff-snapshot: $$t from $$f"; done
 .PHONY: all ref-check all-ref-check expect cpp-check predef lex-check parse-check ff-check all-ff-check tree-check
 
 # the route: cpp's .ii, csema -l (a .ii is C++) with glibc in ff (GLIBC_FROM's, only read: its
@@ -95,9 +109,9 @@ $(B)/%.ii: tests/%.cc $(PREDEF)
 	$(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E $< -o $@
 $(B)/%.ff: $(B)/%.ii
 	@test -n "$(GLIBC_SRC)" || { echo "ff-check: GLIBC_SRC is not set: run it in nix develop"; exit 1; }
-	ln -sfn $(GBF)/ff/glibc $(dir $@)glibc
+	ln -sfn $(GFF)/glibc $(dir $@)glibc
 	$(RUN) -v 9000000 -t 600 $(CPRUN) $(CSEMA) -l -t $(GTARGET) -s "$(GLIBC_SRC)" -S $(TOP)/src/compiler/shared.ff -P glibc \
-	    -I $(GBF)/ff/glibc/index.ff -J $(GBF)/ff/glibc.statics $<=$(notdir $<) -- main > $@.txt 2> $@.err || { tail -5 $@.err; exit 1; }
+	    -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics $<=$(notdir $<) -- main > $@.txt 2> $@.err || { tail -5 $@.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $@.txt > $@
 $(B)/%.prog: $(B)/%.ff
 	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
@@ -107,8 +121,8 @@ $(B)/%.prog.out: $(B)/%.prog
 	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
 $(B)/%.oprog.out: $(B)/%.oprog
 	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
-# (the tests ttpc compiles so far: M0's, M1's methods, ctors and globals; dtors needs cxxtemp.pl)
-FFTESTS := $(filter m0/%,$(TESTS)) m1/methods m1/ctors m1/globals
+# (every test: M0's and M1's)
+FFTESTS := $(TESTS)
 # O=1: ttpc -O's programs
 PS := $(if $(O),oprog,prog)
 ff-check: $(FFTESTS:%=$(B)/%.$(PS).out)

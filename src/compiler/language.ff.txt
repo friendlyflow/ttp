@@ -700,6 +700,12 @@ ff, the language ttpc compiles
       a declaration of a struct that has a constructor runs it on the new local, its items the arguments: f: / F / 3 is C++'s F f (3) (F f = 3 the same); without items the constructor without parameters (g: / G)
       a local of a struct that has a destructor is destroyed at every exit of its block, as cleanup / f is: its end, a return (after its value is worked out), a break or continue out of it, a goto out of it, and unwinding; newest first
       a struct name as a value, then as many items as its constructor's parameters, is a temporary its constructor builds (F / fd, return / F / fd): the compound literal's form, its items the arguments
+      a temporary of a struct with a destructor (a struct value its constructor builds, a call's struct result) is destroyed at the end of its full expression, newest first:
+        an expression statement's, a declaration's (before the local's own destructor counts), a return's after its value is worked out; its destructor runs as an exit action of its block
+        a return's value itself is the caller's: not destroyed where it was made
+        one made in an operand of ? :, && or || is destroyed at that operand's end, only where it was made (not yet at the full expression's end, as C++); such an operand whose value is a struct with a destructor stops ttpc
+        a : holding a constructor's temporary (csema's F, 7 before a path: : / F / 7 / . / get / .) is a group in place: its temporary is the full expression's
+        an if's, while's, for's, do while's or switch's condition's temporaries are destroyed at that statement's end (not yet right after the condition, as C++)
       a global's constructor argument that is an expression or a call is in a : (the user's choice, 2026-12-07): C++'s F g (make (1)); is g: / F / (: / make / 1), so g stays a global; it runs at start, in ::init:, not while compiling
       a global of a struct with a constructor or destructor is zero, then built before main: ttpc makes one function, ::init:, that runs each such global's constructor on it with its items, in their order,
         and gives its destructor to __cxa_atexit (the destructor, the global's address, 0)
