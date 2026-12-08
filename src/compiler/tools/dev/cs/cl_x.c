@@ -1833,7 +1833,9 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   {
     char *sn = 0;
     if (c->d->k == DK_VAR && c->d->global) sn = c->d->global;
-    if (!sn) sn = cl_ffname (name);
+    /* (a parameter's or a local's name as cl_lname writes it: tsearch's trecurse calls its parameter action,
+       which another unit has as a type's name: the call was of action, the parameter action') */
+    if (!sn) sn = c->d->k == DK_PARAM || (c->d->k == DK_VAR && c->d->local) ? cl_lname (name) : cl_ffname (name);
     if (c->d->k == DK_FUNC && cl_wref (cl_dn (c->d))) cl_push (o, cl_n1 ("weak", cl_call_node (sn, n)));
     else {
       struct node *rc = c->d->k == DK_FUNC ? cl_rc_call (sn, name, n) : 0;
@@ -3511,7 +3513,7 @@ static void cl_decl_stmt (struct cs_st *n, struct cl_list *o)
       d->init = 0;
       cl_push (o, cl_decl (d, 0, 0));
       d->init = v;
-      cl_push (o, cl_n (cl_ffname (cl_dn (d))));
+      cl_push (o, cl_n (cl_lname (cl_dn (d))));
       cl_push (o, cl_n ("="));
       cl_itemx (cl_p (v), o);
     } else cl_push (o, cl_decl (d, 0, 0));
