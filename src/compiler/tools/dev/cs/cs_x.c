@@ -1114,13 +1114,23 @@ static struct cs_ex *cs_elem (struct cs_ty *t, struct cs_ex *old, struct cs_cur 
     cs_next_item (c);
     return r;
   }
-  if (cs_is_scalar (t) || cs_kind (t) == TY_VECTOR) {
+  if (cs_is_scalar (t)) {
     struct cs_ex *r = cs_assign_conv (t, cs_item_ex (c));
     cs_next_item (c);
     return r;
   }
   {
     struct cs_ex *e = cs_item_ex (c);
+    /* a vector element takes a vector, else its lanes from the items by brace elision, as an array's
+       elements (gzip's __m128i in256[4] = {0}: in256[0]'s first lane, not a vector of 0 splatted) */
+    if (cs_kind (t) == TY_VECTOR) {
+      if (cs_kind (e->t) == TY_VECTOR) { cs_next_item (c); return cs_assign_conv (t, e); }
+      {
+        struct cs_ex *sub = cs_sub_list (t, old);
+        cs_fill (t, sub, 0, 0, c, 0);
+        return sub;
+      }
+    }
     if (cs_is_char_array (t) && cs_str_of (e)) {
       struct cs_ty *ct = cs_canon (t);
       cs_next_item (c);
