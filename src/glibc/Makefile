@@ -1246,6 +1246,31 @@ textnames-check:
 DCFF ?= $(FF)
 DCDIR ?= $(BUILD)/datacheck
 DCKNOWN ?= dcknown-$(GTARGET).txt
+# reachall: a program whose main takes the address of every root of glibc's
+# page (glibc.roots) by its ff name (reachall.pl), so ttpc compiles all of
+# glibc in ff, functions too (datacheck takes the globals and leaves out what
+# ttpc cannot compile): a name of the tree that stops ttpc (an unknown
+# function, a leaf of C that names no value) stops it, where only programs
+# that reach it would (tsearch's trecurse, "unknown function: action", which
+# no milestone reached: csema's typelocal gap passed two ports-checks).
+# ports-check's whole-<target> step (x86_64; the others with PC_WHOLE=1:
+# riscv64's jal does not reach across all of glibc, fault 62).
+$(FF)/reachall-prog.ff: reachall.pl $(FF)/glibc/index.ff $(FF)/glibc.roots | $(FFTEXTT)
+	$(FFTEXT) txt $(FF)/glibc/index.ff > $(FF)/glibc-index.ff.txt
+	perl reachall.pl $(FF)/glibc.roots $(FF)/glibc-index.ff.txt > $(FF)/reachall-prog.ff.txt
+	$(FFTEXT) ff $(FF)/reachall-prog.ff.txt > $@
+# (-j1: with -j4 ttpc's passes disagree on all of glibc, "the second pass
+# does not meet the state the first recorded", fault 63)
+$(FF)/reachall: $(FF)/reachall-prog.ff $(FF)/glibc/index.ff $(TTPC) $(SHARED)
+	$(RUN) -t 3600 $(subst -j$(TTPCJ),-j1,$(TTPC_RUN)) $(SHARED) $< $@ > $@.lst
+reachall-check: $(FF)/reachall
+	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $(FF)/reachall > $(FF)/reachall.out || s=$$?; \
+	test $$s -eq 0 || { echo "reachall-check: exit status $$s, not 0"; exit 1; }; \
+	echo "reachall-check: ttpc compiles all of glibc in ff on $(GTARGET): $$(grep -c '& address' $(FF)/reachall-prog.ff.txt) roots, exit 0"
+.PHONY: reachall-check
+# the csema programs of ALLPROGS that ports-check's whole-<target> runs on all
+# of glibc in ff, against gcc's output (each a fault of csema's translation)
+PC_CSPROGS := typecall typeuse typelocal iatext vecinit atomshr atomneg
 # what ttpc cannot compile yet: it stops, mostly without the function's
 # name; each a definition's name of glibc.ff.txt, what reaches it is left out
 # (none now: x86_64's sincosf_poly and sinf_poly, v2df_t's arithmetic, since
@@ -2624,9 +2649,11 @@ tests-crosscheck: | $(TESTST)
 #           trecurse's parameter action, a type's name in another unit):
 #           a call through them and a local declared then assigned are
 #           action' too (ttpc: "unknown function: action")
+#   typeuse every use of a local and a parameter named as their types:
+#           value, address, path, argument, sizeof, assignment, a call
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check asmtag-check csround8-check csround9-check csround10-check csround11-check tlsalign-check csround15-check ownenum-check tdenum-check prefetch-check bodyroom-check progenum-check callmem-check unioninit-check vecinl-check fieldenum-check withalias-check svmlentry-check athreads-check alongjmp-check allocadepth-check atomshr-check atomneg-check typelocal-check vecinit-check iatext-check simdpcl-check typecall-check
-ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield asmtag csround8 csround9 csround10 csround11 csround12 tlsalign csround15 ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum withalias svmlentry athreads alongjmp allocadepth atomshr atomneg typelocal vecinit iatext simdpcl typecall
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check asmtag-check csround8-check csround9-check csround10-check csround11-check tlsalign-check csround15-check ownenum-check tdenum-check prefetch-check bodyroom-check progenum-check callmem-check unioninit-check vecinl-check fieldenum-check withalias-check svmlentry-check athreads-check alongjmp-check allocadepth-check atomshr-check atomneg-check typelocal-check vecinit-check iatext-check simdpcl-check typecall-check typeuse-check
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield asmtag csround8 csround9 csround10 csround11 csround12 tlsalign csround15 ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum withalias svmlentry athreads alongjmp allocadepth atomshr atomneg typelocal vecinit iatext simdpcl typecall typeuse
 ALLPROG_prefetch := prefetch
 ALLPROG_callmem := callmem
 ALLPROG_unioninit := unioninit
@@ -2652,6 +2679,7 @@ ALLPROG_vecinit := vecinit
 ALLPROG_iatext := iatext
 ALLPROG_simdpcl := simdpcl
 ALLPROG_typecall := typecall
+ALLPROG_typeuse := typeuse
 # (gcc's runs the cleanup local in the forced unwind with -fexceptions, as glibc's libio is built)
 ALLPROGCFLAGS_cancelsig := -fexceptions
 ALLPROG_ifuncglob := ifuncglob
