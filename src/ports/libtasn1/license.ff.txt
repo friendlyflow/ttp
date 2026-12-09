@@ -1,5 +1,6 @@
 license
   LGPL-2.1-or-later AND GPL-3.0-or-later AND GPL-3.0-only
-  libtasn1-4.21.0 in ff: libtasn1's own C (the parts of libtasn1.a its tools and tests link, the tools asn1Parser, asn1Coding, asn1Decoding, the C tests), translated by ttp (csema -l). The library is LGPL-2.1-or-later, libtasn1's COPYING.LESSERv2; its tools and tests GPL-3.0-or-later, COPYING.
+  libtasn1-4.21.0 in ff: libtasn1's own C (the parts of libtasn1.a its tools and tests link, the tools asn1Parser, asn1Coding, asn1Decoding, the C tests), translated by ttp (csema -l).
+  The library is LGPL-2.1-or-later, libtasn1's COPYING.LESSERv2; its tools and tests GPL-3.0-or-later, COPYING.
   Each page holds the license header of each source file it is made of, as the file has it.
   What ttp writes for it is GPL-3.0-only, Copyright (C) 2026 Nico Verrijdt: see ttp's LICENSE.

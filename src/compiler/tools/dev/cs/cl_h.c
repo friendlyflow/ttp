@@ -161,6 +161,9 @@ static char *cl_spdx (char *h)
          COPYING for the software license"), inflate.c's "Not copyrighted 1992 by Mark Adler" and "You can
          do whatever you like with this source file"; the note stays in the file's header) */
       if (!id && nids && (cl_ihas (blk, "public domain") || cl_ihas (blk, "Not copyrighted") || cl_ihas (blk, "You can do whatever you like with this source file"))) continue;
+      /* (Nettle's knuth-lfib.c: after its license, a note on code copied from Knuth's TAoCP, that copying it "probably
+         requires asking for the author's explicit permission": no license of its own, the note stays in the header) */
+      if (!id && nids && cl_ihas (blk, "copied verbatim from Knuth")) continue;
       if (!id) return 0;
       while (k < nids) { if (cl_eq (ids[k], id)) dup = 1; k++; }
       if (!dup && nids < 16) { ids[nids] = id; nids++; }
@@ -348,15 +351,28 @@ static int cl_is_gcc_file (char *p)
   if (!C->libgcc_src || (C->glibc_src && cl_starts (p, cl_cat (C->glibc_src, "/")))) return 0;
   return cl_starts (p, cl_cat (C->libgcc_src, "/"));
 }
+/* the -X tree a path is in (its src or its build folder), or -1 */
+static long cl_xtree (char *p)
+{
+  long i = 0;
+  while (i < C->nxt) {
+    if (cl_starts (p, cl_cat (C->xt_src[i], "/")) || cl_starts (p, cl_cat (C->xt_build[i], "/"))) return i;
+    i++;
+  }
+  return -1;
+}
 static char *cl_shown (char *p)
 {
+  long xi = cl_xtree (p);
+  if (xi >= 0 && cl_starts (p, cl_cat (C->xt_src[xi], "/"))) return p + cstrlen (C->xt_src[xi]) + 1;
+  if (xi >= 0) return cl_cat ("build/", p + cstrlen (C->xt_build[xi]) + 1);
   if (C->glibc_src && cl_starts (p, cl_cat (C->glibc_src, "/"))) return p + cstrlen (C->glibc_src) + 1;
   if (C->libgcc_src && cl_starts (p, cl_cat (C->libgcc_src, "/"))) return p + cstrlen (C->libgcc_src) + 1;
   if (C->tree_build && cl_starts (p, cl_cat (C->tree_build, "/"))) return cl_cat ("build/", p + cstrlen (C->tree_build) + 1);
   return p;
 }
 static char *cl_glibc_tree (void) { return cs_pick (C->tree != 0, C->tree, "glibc-2.44"); }
-static char *cl_tree_name (char *p) { return cs_pick (cl_is_gcc_file (p), "gcc-16.2.0", cl_glibc_tree ()); }
+static char *cl_tree_name (char *p) { long xi = cl_xtree (p); if (xi >= 0) return C->xt_name[xi]; return cs_pick (cl_is_gcc_file (p), "gcc-16.2.0", cl_glibc_tree ()); }
 static char *cl_unit_label (void)
 {
   char *cdir, *s = cl_source_of (&cdir);
@@ -469,6 +485,11 @@ static struct cl_header *cl_header_of (void)
   x->lines = alloc (2 * sizeof (char *));
   x->lines[0] = cs_pick (cl_is_gcc_file (src), "no header of its own; gcc-16.2.0 COPYING3 and COPYING.RUNTIME", "no header of its own; glibc-2.44 COPYING.LIB");
   if (C->tree && !cl_is_gcc_file (src)) x->lines[0] = cl_cat3 ("no header of its own; ", C->tree, cl_cat (" ", C->tree_copying));
+  if (cl_xtree (src) >= 0) {
+    long xi = cl_xtree (src);
+    x->spdx = C->xt_spdx[xi];
+    x->lines[0] = cl_cat3 ("no header of its own; ", C->xt_name[xi], cl_cat (" ", C->xt_copying[xi]));
+  }
   x->nlines = 1;
   return x;
 }

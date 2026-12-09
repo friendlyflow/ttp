@@ -228,6 +228,8 @@ int csema_main (int argc0, char **argv0)
   char **with = alloc (argc * sizeof (char *));
   int start = 0, keep_going = 0, pagegiven = 0;
   char *tree = 0, *tree_spdx = 0, *tree_copying = 0, *tree_build = 0;
+  char **xt = alloc ((argc + 1) * sizeof (char *));
+  long nxt = 0, xi;
   while (a < argc && argv[a][0] == '-') {
     /* (-O belongs to the file after it: tst-printf-format-*'s first object lost it, its destructor no root) */
     if (same ((unsigned char *) argv[a], 2, "-O")) break;
@@ -236,6 +238,7 @@ int csema_main (int argc0, char **argv0)
     else if (same ((unsigned char *) argv[a], 2, "-l")) mode = 2;
     else if (same ((unsigned char *) argv[a], 2, "-p") && a + 1 < argc) { page = argv[++a]; pagegiven = 1; }
     else if (same ((unsigned char *) argv[a], 2, "-B") && a + 1 < argc) tree_build = argv[++a];
+    else if (same ((unsigned char *) argv[a], 2, "-X") && a + 5 < argc) { xi = 1; while (xi <= 5) { xt[nxt] = argv[a + xi]; nxt++; xi++; } a += 5; }
     else if (same ((unsigned char *) argv[a], 2, "-N") && a + 3 < argc) { tree = argv[a + 1]; tree_spdx = argv[a + 2]; tree_copying = argv[a + 3]; a += 3; }
     else if (same ((unsigned char *) argv[a], 2, "-s") && a + 1 < argc) gsrc = argv[++a];
     else if (same ((unsigned char *) argv[a], 2, "-g") && a + 1 < argc) lsrc = argv[++a];
@@ -268,6 +271,7 @@ int csema_main (int argc0, char **argv0)
     /* csema -l [-t target] [-p page] [-n name.i] -s GLIBC_SRC [-g LIBGCC_SRC] -S shared.ff file.i root ...: the C layer of what the roots reach from one unit;
        csema -l ... [-O] file.i[=name.i] ... -- root ...: from many, as c2ff.pl's tu.json=tu.i ... -- root ... (-O: the next is an object, its constructors roots);
        -N name spdx copying: the files under -s are of the tree name (a program's: sed-4.10), spdx and copying a file's of no header of its own; -B dir: its build's folder, the files it makes (shown as build/...);
+       -X src build name spdx copying: another tree the units come from too (a port this program builds on: nettle's GMP), its files shown under its src or build/, named name, of license spdx (copying) where a file has no header;
        -p page with -P: a program's definitions in groups by folder, page folder:, each with its files' headers, as a page's (the root's license is the caller's) */
     long dd = a, i;
     if (a + 1 >= argc || !shared) { err_str ("usage: csema -l [-t target] [-p page] [-n name.i] -s glibc-src [-g libgcc-src] -S shared.ff file.i root ...\n"); cp_exit (2); }
@@ -282,6 +286,7 @@ int csema_main (int argc0, char **argv0)
       cl_statics_file (staticsf);
       cl_statics_out (staticsout);
       cl_tree (tree, tree_spdx, tree_copying, tree_build, pagegiven && program);
+      for (xi = 0; xi + 4 < nxt; xi += 5) cl_tree_more (xt[xi], xt[xi + 1], xt[xi + 2], xt[xi + 3], xt[xi + 4]);
       if (!iname) iname = argv[a];
       cl_new_unit (iname, 0);
       one_unit (argv[a], iname, target, mode);
@@ -293,6 +298,7 @@ int csema_main (int argc0, char **argv0)
       cl_statics_file (staticsf);
       cl_statics_out (staticsout);
       cl_tree (tree, tree_spdx, tree_copying, tree_build, pagegiven && program);
+      for (xi = 0; xi + 4 < nxt; xi += 5) cl_tree_more (xt[xi], xt[xi + 1], xt[xi + 2], xt[xi + 3], xt[xi + 4]);
       i = a;
       while (i < dd) {
         char *f = argv[i], *nm = f;

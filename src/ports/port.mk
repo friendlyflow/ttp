@@ -211,6 +211,9 @@ $(REFDIR)/config.status: $(SRCDIR)/configure $(SYSROOT)/.installed $(FFCC) $(DEP
 	$(if $(filter env openssl,$(PKG_CONFIGURE_STYLE)),touch $@)
 $(REFDIR)/$(PKG_FIRST): $(REFDIR)/config.status
 	rm -rf $(REC); mkdir -p $(REC)
+	# (a build again after one that stopped (libtasn1's first link): its objects made
+	# again, so that ffcc records each; the record was made new above)
+	-cd $(REFDIR) && $(SUBMAKE) clean > /dev/null 2>&1
 	cd $(REFDIR) && FFCC_REC=$(REC) $(RUN) -t 3600 $(SUBMAKE) -j$(JOBS) $(PKG_BUILDFLAGS) > build.log 2>&1 || { tail -30 build.log; exit 1; }
 	$(if $(PKG_REFMORE),cd $(REFDIR) && FFCC_REC=$(REC) $(RUN) -t 3600 $(SUBMAKE) -j$(JOBS) $(PKG_REFMORE) >> build.log 2>&1 || { tail -30 build.log; exit 1; })
 	for p in $(PKG_PROGRAMS); do \
@@ -232,12 +235,16 @@ $(DEPSTAGES:%=%/.installed): %/.installed:
 # roots) and its archives' members (PFF/NAME.units); each unit of them all
 # (PFF/units) by cpp from its command, its .i compared with gcc's
 # (from the link's record, not the program: the check puts another in its place)
+# (a PKG_DEPS port's archive, nettle's libgmp.a: its members are that port's
+# units, @name/unit, whose .i its own units step made and checked)
+UNITSDEPS = $(foreach d,$(PKG_DEPS),$(d)=$(call DEPPB,$(d))/stage=$(call DEPPB,$(d))/ref=$(call DEPPB,$(d))/rec)
+DEPUNITS = $(foreach d,$(PKG_DEPS),$(call DEPPB,$(d))/ff/units.same)
 $(PFF)/%.units: $(REC)/l/$(PKG_FIRST).cmd ../units.sh
 	mkdir -p $(PFF)
-	sh ../units.sh $(REFDIR) $(REC) $(REC)/l/$(call progof,$*).cmd > $@.tmp
+	UNITS_DEPS="$(UNITSDEPS)" sh ../units.sh $(REFDIR) $(REC) $(REC)/l/$(call progof,$*).cmd > $@.tmp
 	mv $@.tmp $@
 $(PFF)/units: $(NAMES:%=$(PFF)/%.units)
-	sed 's/^-O //' $^ | sort -u > $@.tmp
+	sed 's/^-O //' $^ | grep -v '^@' | sort -u > $@.tmp
 	mv $@.tmp $@
 units: $(PFF)/units.same
 $(PFF)/units.same: $(PFF)/units ../cppunits.sh $(PREDEF) | $(CPP)
@@ -271,11 +278,17 @@ $(GBF)/ff/glibc/index.ff: $(if $(GLIBC_FROM),,FORCE)
 	test -e $(GB)/obj || { mkdir -p $(GB) && ln -sfn $$(readlink -f $(GREF)) $(GB)/obj; }
 	$(GLIBCMAKE) -j$(GLIBCJ) $@
 ff: $(NAMES:%=$(PFF)/%)
-$(PFF)/%.ff: $(PFF)/units.same $(PFF)/%.units $(GBF)/ff/glibc/index.ff $(CSEMA) $(CURDIR)/license.ff.txt
+$(DEPUNITS): %/ff/units.same:
+	$(SUBMAKE) -C $(CURDIR)/../$(notdir $(patsubst %/$(GTARGET),%,$*)) GTARGET=$(GTARGET) units
+# (PKG_DEPTREE_<name>: a PKG_DEPS port's tree name, license and license
+# file for csema -X: its sources and build are another tree of the units)
+XTREES = $(foreach d,$(PKG_DEPS),-X $(call DEPPB,$(d))/src $(call DEPPB,$(d))/ref $(PKG_DEPTREE_$(d)))
+DEPSED = $(foreach d,$(PKG_DEPS),-e 's|^@$(d)/\(.*\)$$|$(call DEPPB,$(d))/ff/i/\1.i=$(d)/\1.i|')
+$(PFF)/%.ff: $(PFF)/units.same $(DEPUNITS) $(PFF)/%.units $(GBF)/ff/glibc/index.ff $(CSEMA) $(CURDIR)/license.ff.txt
 	ln -sfn $(GBF)/ff/glibc $(PFF)/glibc
 	cp $(CURDIR)/license.ff.txt $(PFF)/$*.ff.txt
-	sed 's|^\(-O \)\?\(.*\)$$|\1$(PFF)/i/\2.i=\2.i|' $(PFF)/$*.units | tr ' ' '\n' > $(PFF)/$*.csunits
-	$(RUN) -v $(CSCAPKB) -t 3600 $(CPRUN) $(CSEMA) -l $(CSFLAGS) $(if $(PKG_CSHEAP),-M $(PFF)/$*.heap $(PKG_CSHEAP)) -p $* -N $(PKG)-$(PKG_VERSION) '$(PKG_LICENSE)' $(PKG_COPYING) -B $(REFDIR) \
+	sed -e '/^@/!s|^\(-O \)\?\(.*\)$$|\1$(PFF)/i/\2.i=\2.i|' $(DEPSED) $(PFF)/$*.units | tr ' ' '\n' > $(PFF)/$*.csunits
+	$(RUN) -v $(CSCAPKB) -t 3600 $(CPRUN) $(CSEMA) -l $(CSFLAGS) $(if $(PKG_CSHEAP),-M $(PFF)/$*.heap $(PKG_CSHEAP)) -p $* -N $(PKG)-$(PKG_VERSION) '$(PKG_LICENSE)' $(PKG_COPYING) -B $(REFDIR) $(XTREES) \
 	    -P glibc -I $(GBF)/ff/glibc/index.ff -J $(GBF)/ff/glibc.statics @$(PFF)/$*.csunits -- main >> $(PFF)/$*.ff.txt 2> $(PFF)/$*.csema.err \
 	    || { tail -5 $(PFF)/$*.csema.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $(PFF)/$*.ff.txt > $@

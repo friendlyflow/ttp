@@ -122,4 +122,5 @@ void cl_option_with (char *spec);
 void cl_statics_file (char *f);
 void cl_statics_out (char *f);
 void cl_tree (char *name, char *spdx, char *copying, char *build, int groups);
+void cl_tree_more (char *src, char *build, char *name, char *spdx, char *copying);
 void cs_run (struct node *root, unsigned char *src, long n, long skip, int target, int mode, char *name);

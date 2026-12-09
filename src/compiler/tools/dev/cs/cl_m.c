@@ -982,6 +982,13 @@ static void cl_read_index (void)
 }
 void cl_statics_file (char *f) { C->staticsf = f; }
 void cl_statics_out (char *f) { C->staticsout = f; }
+void cl_tree_more (char *src, char *build, char *name, char *spdx, char *copying)
+{
+  long i = C->nxt;
+  if (i >= 8) { err_str ("csema: more than 8 trees of -X\n"); cp_exit (2); }
+  C->xt_src[i] = src; C->xt_build[i] = build; C->xt_name[i] = name; C->xt_spdx[i] = spdx; C->xt_copying[i] = copying;
+  C->nxt = i + 1;
+}
 void cl_tree (char *name, char *spdx, char *copying, char *build, int groups) { C->tree = name; C->tree_spdx = spdx; C->tree_copying = copying; C->tree_build = build; C->groups = groups; }
 void cl_options2 (char *program, char *indexf, int start, char **zero, long nzero, char **weak, long nweak, int keep_going)
 {

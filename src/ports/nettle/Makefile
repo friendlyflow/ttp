@@ -20,6 +20,8 @@ PKG_SRC = $(NETTLE_SRC)
 PKG_LICENSE := LGPL-3.0-or-later OR GPL-2.0-or-later
 PKG_COPYING := COPYING.LESSERv3
 PKG_DEPS := gmp
+PKG_CSHEAP := 24
+PKG_DEPTREE_gmp := gmp-6.3.0 '(LGPL-3.0-or-later OR GPL-2.0-or-later)' COPYING.LESSERv3
 # (CC_FOR_BUILD: the machine's own gcc for eccdata, a helper the build runs:
 # on x86_64 it took CC, the target's, whose link lacked the sysroot's flags;
 # CXX=false: no C++ test (cxx-test), as a C++ compiler of the target there is not)
@@ -42,7 +44,11 @@ NETTLE_TESTS := aes-test aes-keywrap-test arcfour-test arctwo-test balloon-test 
     ecdsa-verify-test ecdsa-keygen-test ecdh-test eddsa-compress-test eddsa-sign-test eddsa-verify-test \
     ed25519-test ed448-test gostdsa-sign-test gostdsa-verify-test gostdsa-keygen-test gostdsa-vko-test
 PKG_PROGRAMS := $(NETTLE_TESTS:%=testsuite/%) tools/sexp-conv tools/nettle-hash tools/nettle-pbkdf2 tools/nettle-lfib-stream tools/pkcs1-conv
-PKG_REFMORE = -C testsuite $(NETTLE_TESTS)
+# (CFLAGS at make's time without configure's -ggdb3, whose gcc -E writes every
+# macro's #define into the .i, which cpp (ff) has no form for; the same for
+# both builds)
+PKG_BUILDFLAGS = CFLAGS='-g -O2 -Wall'
+PKG_REFMORE = -C testsuite $(NETTLE_TESTS) $(PKG_BUILDFLAGS)
 PKG_CHECKTARGET := check
 PKG_CHECKFILES := -name '*.no-such-file'
 PKG_RESULTS := $(CURDIR)/results.sh

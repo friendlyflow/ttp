@@ -62,7 +62,9 @@ for my $log (@logs) {
         # (a syscall stub's (echo ...) | gcc ... -x assembler-with-cpp -)
         $c =~ s/^\(echo .*?\)\s*\|\s*(?=\/)//;
         next unless $c =~ m{^/\S*gcc\s};
-        next unless ($c =~ / -c / && $c =~ / -o \S+\.o[sS]? /) || ($c =~ / -S(\s|$)/ && $c =~ / -o \S+-aux\.S /);
+        # (a compile without -o, its object named by the source: Nettle's -c x.c)
+        # (and -o x.o at the line's end: libtool's compiles of libtasn1's gnulib)
+        next unless ($c =~ / -c / && ($c =~ / -o \S+\.o[sS]?(\s|$)/ || ($c !~ / -o / && $c =~ /\.[cS](\s|$)/))) || ($c =~ / -S(\s|$)/ && $c =~ / -o \S+-aux\.S /);
         my $k = key_of($c);
         # an object of asm (-x assembler-with-cpp, or a .S but the -aux.S that -S writes): its own set
         $k = "-x assembler-with-cpp" . ($k ne '' ? " $k" : '') if defined $k && ($c =~ / -x ?assembler-with-cpp/ || ($c =~ /\.S\s/ && $c !~ / -S(\s|$)/));
