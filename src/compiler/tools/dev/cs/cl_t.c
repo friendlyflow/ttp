@@ -533,6 +533,8 @@ static void cl_ctype (struct cs_ty *t, struct cl_list *o)
   case TY_PTR: {
     struct cs_ty *to = cs_canon (c->to);
     if (C->target == 1 && cl_is_va_rec (to, "__va_list_tag")) { cl_w (o, "va_list"); return; }
+    /* (C++: a reference, its word before the type in the words of before, after it now: int / & reference) */
+    if (c->ref) { cl_w (o, c->ref == 1 ? C->w_lref : C->w_rref); cl_ctype (c->to, o); return; }
     cl_w (o, "address");
     if (to->k == TY_FUNC) { cl_w (o, cl_fntype (to, c->to->k == TY_TYPEDEF)); return; }
     cl_ctype (c->to, o);

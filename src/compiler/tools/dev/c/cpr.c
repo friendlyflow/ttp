@@ -90,7 +90,7 @@ static void p_specs (struct node *s)
     i++;
   }
 }
-static int is_ptr (struct node *d) { return !nd_leaf (d) && nd_is (d, "*"); }
+static int is_ptr (struct node *d) { return !nd_leaf (d) && (nd_is (d, "*") || nd_is (d, "&") || nd_is (d, "&&")); }
 static void p_inner (struct node *d)
 {
   if (is_ptr (d)) { out_str ("("); p_decl (d); out_str (")"); } else p_decl (d);
@@ -109,6 +109,8 @@ static void p_decl (struct node *d)
     p_decl (d->kids[0]);
     return;
   }
+  /* C++: a reference, & or && (question 4) */
+  if ((nd_is (d, "&") || nd_is (d, "&&")) && d->count == 1) { p_leaf (d); p_decl (d->kids[0]); return; }
   if (nd_is (d, "( )")) {
     out_str ("(");
     i = 0;

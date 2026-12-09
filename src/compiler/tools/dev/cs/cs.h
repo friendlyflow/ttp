@@ -22,6 +22,7 @@ struct cs_ty {
   struct node *count;   /* a variable-length array's count as cparse has it */
   struct cs_ex *countx; /* and as an expression, where its names are looked up */
   int pcs;              /* a function type's pcs ("aapcs") */
+  int ref;              /* C++: a TY_PTR that is a reference, 1 T &, 2 T && (question 4: an address underneath) */
 };
 struct cs_field {
   unsigned char *name; long nlen;

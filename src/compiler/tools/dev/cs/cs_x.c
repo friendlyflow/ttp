@@ -343,6 +343,8 @@ static struct cs_ex *cs_ref (struct cs_decl *d)
   e->name = d->name;
   e->nlen = d->nlen;
   e->d = d;
+  /* (C++: a reference's use is the object it names, r / * pointer) */
+  if (T->cxx && (d->k == DK_VAR || d->k == DK_PARAM) && cx_is_ref (d->t)) return cx_deref (e);
   return e;
 }
 static void cs_p_pretty (struct cs_buf *b)
@@ -498,6 +500,7 @@ static struct cs_ex *cs_atomic_call (struct node *n, int form)
 static struct cs_ex *cs_param_conv (struct cs_ty *pt, struct cs_ex *a)
 {
   struct cs_ty *c = cs_canon (pt);
+  if (c->k == TY_PTR && c->ref) return cx_bind (pt, a, a->src);
   if (c->k == TY_UNION && c->rec->transparent && !cs_same_ty (cs_unqual (pt), cs_unqual (a->t))) {
     struct cs_field *f = c->rec->first;
     struct cs_ex *r = cs_rv (a);
@@ -627,6 +630,8 @@ static struct cs_ex *cs_call (struct node *n)
       else e->t = cs_unqual (t2->to);
     }
   }
+  /* (C++: a call that returns a reference is the object it names, f / x / * pointer) */
+  if (T->cxx && cx_is_ref (e->t)) return cx_deref (e);
   return e;
 }
 
@@ -676,6 +681,8 @@ static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm)
     b = m;
     i++;
   }
+  /* (C++: a field that is a reference is the object it names) */
+  if (T->cxx && cx_is_ref (b->t)) return cx_deref (b);
   return b;
 }
 

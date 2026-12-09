@@ -2870,6 +2870,15 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
       if (t->n != 1 || !(!cl_scalar_word (h) || (!cl_eq (h, "address") && !cl_eq (h, "array")))) cl_fail ("a compound literal of that type", 0);
       cl_init (il, i);
       if (!i->n) cl_push (i, cl_n ("0"));
+      /* (a scalar's literal of a number, (int){7}: a cast of it, : / (cast / int) / 7, so that its address is
+         the literal's, (: / (cast / int) / 7) / & address; int / 7 in the words of before is the number 7 alone) */
+      if (i->n == 1 && cl_leaf (i->v[0]) && cl_reads_number (cl_txt (i->v[0])) && cl_scalar_word (h) && !cl_eq (h, "address")) {
+        struct cl_list *c = cl_l ();
+        cl_push (c, cl_n (h));
+        cl_push (c, i->v[0]);
+        cl_push (o, cl_nl ("cast:", c));
+        return;
+      }
       cl_push (o, cl_nl (h, i));
     }
     return;

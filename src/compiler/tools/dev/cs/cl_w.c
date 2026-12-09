@@ -203,6 +203,12 @@ static struct cl_list *cl_newrun (struct cl_list *l, long i, long *j)
     *j = i + 1;
     return in;
   }
+  if (cl_eq (w, C->w_lref) || cl_eq (w, C->w_rref)) {
+    struct cl_list *in = cl_newrun (l, i + 1, j);
+    if (!in) cl_fail ("words: a reference without its type", 0);
+    cl_push (in, cl_n (w));
+    return in;
+  }
   if (cl_eq (w, "fs")) {
     struct cl_list *in = cl_newrun (l, i + 1, j);
     if (!in) return 0;
@@ -695,7 +701,7 @@ static void cl_regroup (struct node *n, int ctx)
     long m = cl_marks (k);
     if (m < k->n && cl_is_typeword (k->v[m]) && !(cl_leaf (k->v[0]) && (cl_is (k->v[0], "struct") || cl_is (k->v[0], "union") || cl_is (k->v[0], "enum")))) {
       long j = m + 1;
-      while (j < k->n && (cl_isleaf (k->v[j], C->w_ptr) || cl_isleaf (k->v[j], "fs"))) j++;
+      while (j < k->n && (cl_isleaf (k->v[j], C->w_ptr) || cl_isleaf (k->v[j], "fs") || cl_isleaf (k->v[j], C->w_lref) || cl_isleaf (k->v[j], C->w_rref))) j++;
       if (j < k->n && (cl_named_colon (cl_txt (k->v[j])) || cl_is (k->v[j], "...") || cl_is (k->v[j], "comment") || cl_is (k->v[j], "return") || cl_is (k->v[j], "if") || cl_is (k->v[j], "while") || cl_is (k->v[j], "for") || cl_is (k->v[j], "do while") || cl_is (k->v[j], "switch") || cl_is (k->v[j], "goto"))) {
         while (j < k->n && (cl_named_colon (cl_txt (k->v[j])) || cl_is (k->v[j], "...") || cl_is (k->v[j], "comment")) && !cl_is_layer (cl_txt (k->v[j]))) j++;
         fnhead = j;

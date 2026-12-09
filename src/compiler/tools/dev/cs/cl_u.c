@@ -81,7 +81,7 @@ struct cl_state {
   int began, keep_going;
   long *jb;                    /* where a failure goes back to, with -k */
   /* words */
-  char *w_ptr, *w_addr;   /* (made, not written: gen/Words.pm takes a text of these for a tree in the words of now) */
+  char *w_ptr, *w_addr, *w_lref, *w_rref;   /* (made, not written: gen/Words.pm takes a text of these for a tree in the words of now) */
   struct cl_map word, recw;
   int scoped;
 };

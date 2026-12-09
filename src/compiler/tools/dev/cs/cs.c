@@ -240,6 +240,7 @@ static struct cs_ty *cs_ty_copy (struct cs_ty *t)
   struct cs_ty *c = alloc (sizeof (struct cs_ty));
   c->k = t->k; c->q = t->q; c->to = t->to; c->n = t->n; c->rec = t->rec; c->ps = t->ps; c->np = t->np;
   c->var = t->var; c->proto = t->proto; c->noret = t->noret; c->name = t->name; c->nlen = t->nlen; c->algn = t->algn; c->pq = t->pq; c->count = t->count; c->countx = t->countx;
+  c->ref = t->ref;
   return c;
 }
 static int cs_sugar (struct cs_ty *t) { return t->k == TY_TYPEDEF || t->k == TY_TYPEOF; }
@@ -354,6 +355,7 @@ static int cs_same_ty (struct cs_ty *a, struct cs_ty *b)
   b = cs_canon (b);
   if (a == b) return 1;
   if (a->k != b->k || a->q != b->q) return 0;
+  if (a->k == TY_PTR && a->ref != b->ref) return 0;
   if (a->k == TY_PTR || a->k == TY_COMPLEX || a->k == TY_ATOMIC) return cs_same_ty (a->to, b->to);
   if (a->k == TY_ARRAY) return a->n == b->n && cs_same_ty (a->to, b->to);
   if (a->k == TY_VECTOR) return a->n == b->n && cs_same_ty (a->to, b->to);
@@ -372,6 +374,7 @@ static int cs_compatible (struct cs_ty *a, struct cs_ty *b)
   if (a->k == TY_ENUM && cs_k_int (b->k) && b->k != TY_ENUM) return cs_same_ty (cs_enum_int (a), b);
   if (b->k == TY_ENUM && cs_k_int (a->k) && a->k != TY_ENUM) return cs_same_ty (cs_enum_int (b), a);
   if (a->k != b->k) return 0;
+  if (a->k == TY_PTR && a->ref != b->ref) return 0;
   if (a->k == TY_PTR || a->k == TY_COMPLEX || a->k == TY_ATOMIC) return cs_compatible (a->to, b->to);
   if (a->k == TY_ARRAY) return (a->n < 0 || b->n < 0 || a->n == b->n) && cs_compatible (a->to, b->to);
   if (a->k == TY_FUNC) {
@@ -583,7 +586,7 @@ static void cs_p_type (struct cs_buf *o, struct cs_ty *t, struct cs_buf *in, int
     struct cs_ty *p = sug ? t->to : cs_canon (t->to);
     int paren = p->k == TY_ARRAY || p->k == TY_FUNC;
     if (paren) cs_b_byte (&n, '(');
-    cs_b_byte (&n, '*');
+    if (t->ref) cs_b_str (&n, cs_pick (t->ref == 1, "&", "&&")); else cs_b_byte (&n, '*');
     if (t->q & (Q_FS | Q_GS) && !(t->q & 7)) cs_b_byte (&n, ' ');
     cs_p_quals (&n, t->q);
     if (t->q && in->n) cs_b_byte (&n, ' ');
@@ -639,6 +642,10 @@ static void cx_outside_structor (struct node *n);
 static struct cs_rec *cx_class_with (struct cs_ty *t, int kind);
 static void cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where, int at);
 static struct cs_ex *cx_construct (struct node *n);
+static int cx_is_ref (struct cs_ty *t);
+static struct cs_ex *cx_deref (struct cs_ex *e);
+static struct cs_ex *cx_bind (struct cs_ty *rt, struct cs_ex *a, struct node *where);
+static void cx_ref_decl (struct cs_decl *d, struct cs_ex *e, int where, struct node *at);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

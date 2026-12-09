@@ -1149,6 +1149,14 @@ static struct node *declarator (struct dinfo *dinf, int abstract)
     while (i < q->count) { nd_add (p, q->kids[i]); i++; }
     return p;
   }
+  /* C++: a reference, T & (the node &) or T && (&&), its declarator under it (question 4) */
+  if (c_cxx && (isp (0, P_AMP) || isp (0, P_ANDAND))) {
+    struct node *p = nd (isp (0, P_AMP) ? "&" : "&&");
+    next ();
+    if (kw (0) == K_ATTR || kw (0) == K_QUAL) perr ("not yet: an attribute or a qualifier after a reference's & or &&");
+    nd_add (p, declarator (dinf, abstract));
+    return p;
+  }
   return direct (dinf, abstract);
 }
 static struct node *type_name (void)

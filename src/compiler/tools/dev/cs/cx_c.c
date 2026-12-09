@@ -216,6 +216,16 @@ static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
       na = 1;
       v = f->dmi;
     }
+    if (cx_is_ref (f->t)) {
+      /* (a reference field bound to its object: m_r / = / n / & address, the field itself, not what it names) */
+      struct cs_ex *l = cx_this_field (nm);
+      if (!v || na != 1) cs_fail ("a reference field that its constructor does not bind to one object", v ? v : d->mdef);
+      l = l->kid[0];
+      if (l->k == E_ICE && l->nk) l = l->kid[0];
+      cs_st_add (b, cx_st_of (cs_bin ("=", cs_unqual (f->t), l, cx_bind (f->t, cs_ex_of (a[0]), v)), v, in ? cx_off_in (in->kids[0]) : cx_off_in (v)));
+      f = f->nxt;
+      continue;
+    }
     if (fr) {
       struct cs_decl *c = cx_structor_of (fr, 2);
       cs_st_add (b, cx_st_of (cx_call_on (cx_this_field (nm), c, a, na, v ? v : d->mdef), v ? v : d->mdef, in ? cx_off_in (in->kids[0]) : v ? cx_off_in (v) : d->off));
@@ -399,6 +409,7 @@ static void cx_class_done (struct cs_rec *r)
   /* (what C++ would make implicitly is question 8's: the constructor a field needs built, the destructor a
      field needs destroyed) */
   while (f) {
+    if (!cx_structor_of (r, 2) && cx_is_ref (f->t)) cs_fail ("not yet: a reference field in a class without a constructor", 0);
     if (!cx_structor_of (r, 2) && (f->dmi || cx_class_with (f->t, 2))) cs_fail ("not yet: an implicit constructor (question 8)", 0);
     if (!cx_structor_of (r, 3) && cx_class_with (f->t, 3)) cs_fail ("not yet: an implicit destructor (question 8)", 0);
     f = f->nxt;
@@ -467,4 +478,78 @@ static struct cs_ex *cx_member_named (struct node *n)
   while (x->k == E_MEM && x->nk && x->kid[0] != th) x = x->kid[0];
   x->bare = 1;
   return e;
+}
+/* C++'s references (Q4, 2026-12-06, the user's 1a/2b/3b): T & and T && are addresses underneath (TY_PTR, its ref
+   1 or 2), written & reference and && moved in a type run; every use of one is written out, its dereference
+   explicit (r / * pointer), and so is every binding (n / & address) */
+static int cx_is_ref (struct cs_ty *t) { struct cs_ty *c = cs_canon (t); return c->k == TY_PTR && c->ref; }
+/* the object a reference e (a value of the reference type) names: e / * pointer */
+static struct cs_ex *cx_deref (struct cs_ex *e)
+{
+  struct cs_ty *c = cs_canon (e->t);
+  struct cs_ex *x = cs_mk1 (E_UN, c->to, 1, e->lv ? cs_rv (e) : e);
+  return cs_named (x, "*");
+}
+/* a reference of type rt bound to a (an object: its address; a value bound to a const T & or a T &&: the address
+   of a temporary that holds it, C's compound literal (: / (cast / int) / 7) / & address, or the class value's
+   (: / F / 3) / & address) (the master, 2026-12-08: no new meaning of & address) */
+static struct cs_ex *cx_bind (struct cs_ty *rt, struct cs_ex *a, struct node *where)
+{
+  struct cs_ty *c = cs_canon (rt), *r = c->to, *at;
+  struct cs_ex *x;
+  int same;
+  while (a->k == E_PAREN && a->nk) a = a->kid[0];
+  at = cs_unqual (cs_canon (a->t));
+  same = cs_same_ty (cs_unqual (cs_canon (r)), at);
+  if (!a->lv && a->k == E_COND && !cs_is_rec (r)) cs_fail ("not yet: a reference bound to a ? : (C++'s ? : of two objects is an object)", where);
+  if (a->lv && c->ref == 2) cs_fail ("not yet: an rvalue reference bound to an object (std::move, question 11)", where);
+  if (a->lv && cs_kind (a->t) == TY_FUNC) cs_fail ("not yet: a reference to a function", where);
+  if (a->lv && same && !(a->k == E_MEM && a->fd && a->fd->width >= 0)) {
+    if ((cs_quals (a->t) & ~cs_quals (r)) & (Q_CONST | Q_VOLATILE)) cs_fail ("a reference that drops the object's const or volatile", where);
+    x = cs_mk1 (E_UN, rt, 0, a);
+    return cs_named (x, "&");
+  }
+  if (c->ref == 1 && !(cs_quals (r) & Q_CONST)) {
+    if (a->lv) cs_fail ("not yet: a reference bound to an object of another type (a base class, question 16)", where);
+    cs_fail ("a reference (not const) bound to a value", where);
+  }
+  if (cs_quals (r) & Q_VOLATILE) cs_fail ("not yet: a volatile reference bound to a value", where);
+  if (cs_is_rec (r)) {
+    if (!same) cs_fail ("not yet: a reference bound to a value of another type (a conversion, question 7)", where);
+    if (a->k == E_CALL) {
+      /* (a call of a function by its name: ttpc keeps its result in a temporary; a method's or a pointer's not yet) */
+      struct cs_ex *f = a->kid[0];
+      while ((f->k == E_ICE || f->k == E_PAREN) && f->nk) f = f->kid[0];
+      if (f->k != E_REF || !f->d || f->d->k != DK_FUNC || f->d->cls) cs_fail ("not yet: a reference bound to the class result of a call that is no function's by its name", where);
+    } else if (a->k != E_CONSTRUCT) cs_fail ("not yet: a reference bound to a class value that is no constructor's or call's", where);
+    x = cs_mk1 (E_UN, rt, 0, a);
+    return cs_named (x, "&");
+  }
+  if (!cs_is_scalar (r)) cs_fail ("not yet: a reference bound to a value of that type", where);
+  {
+    struct cs_ty *u = cs_unqual (r);
+    struct cs_ex *il = cs_mk1 (E_INIT, u, 0, cs_assign_conv (u, a));
+    x = cs_mk1 (E_UN, rt, 0, cs_mk1 (E_CLIT, u, 1, il));
+    return cs_named (x, "&");
+  }
+}
+/* how many temporaries of a class with a destructor e makes (a constructor's value, a call's class result) */
+static long cx_ntemps (struct cs_ex *e)
+{
+  long n = 0, i = 0;
+  if (!e) return 0;
+  if ((e->k == E_CONSTRUCT || e->k == E_CALL) && cx_class_with (e->t, 3)) n = 1;
+  while (i < e->nk) { n += cx_ntemps (e->kid[i]); i++; }
+  return n;
+}
+/* a reference declared with its binding e (cx_bind's): its temporary, if it binds one, lives as long as the
+   reference (Q3), so ttpc keeps a reference's declaration's temporaries to its block's end; C++ ends the others
+   at the declaration's end, so a declaration that makes others stops here; a global or a static one binds none */
+static void cx_ref_decl (struct cs_decl *d, struct cs_ex *e, int where, struct node *at)
+{
+  struct cs_ex *b = e->k == E_UN && e->nk ? e->kid[0] : 0;
+  long bound = b && (b->k == E_CONSTRUCT || b->k == E_CALL) && cx_class_with (b->t, 3) ? 1 : 0;
+  if (b && (b->k == E_CONSTRUCT || b->k == E_CALL) && cs_is_rec (b->t) && (where == 0 || d->sc == SC_STATIC))
+    cs_fail ("not yet: a global or static reference bound to a class's temporary", at);
+  if (cx_ntemps (e) != bound) cs_fail ("not yet: a reference declared with temporaries other than the one it binds", at);
 }

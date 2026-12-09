@@ -1028,6 +1028,8 @@ void cl_options (char *page, char *glibc_src, char *libgcc_src, char *shared, ch
   C->nroots = nroots;
   C->w_ptr = cl_cat ("* ", "pointer");
   C->w_addr = cl_cat ("& ", "address");
+  C->w_lref = cl_cat ("& ", "reference");
+  C->w_rref = cl_cat ("&& ", "moved");
 }
 /* before a unit is read: its name (the .i, not the copy of it clang read) */
 void cl_new_unit (char *name, int object)

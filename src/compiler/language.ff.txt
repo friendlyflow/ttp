@@ -772,6 +772,110 @@ ff, the language ttpc compiles
             f
               get
               .
+    references (C++, the user's choices of 2026-12-06: Q4 1a, 2b, 3b, & reference and && moved)
+      a reference type is a postfix in a type run, as * pointer is: int / & reference is C++'s int &, F / && moved is F &&; T & of a pointer is char / * pointer / & reference
+      it is an address underneath, of the target's size and alignment (as the Itanium C++ ABI passes and returns one), in a parameter, a result, a field, a local or a global
+        & reference and && moved make the same code; they differ only for overloading (not yet)
+      every use of a reference is written out: the object it names is r / * pointer, read, written, its address (r / * pointer / & address is C++'s &r), as a pointer's is
+        so is a call's result of a reference type (pick / a / 1, then * pointer) and a field that is one (m_r / * pointer)
+      every binding is written out, the object's address: n / & address at a declaration (C++'s int &r = n;), at a call that passes to a reference parameter (inc / (n / & address)),
+        at a return of a function returning one, and in a constructor's building of a reference field (m_r / = / r / * pointer / & address)
+      a const T & or a T && bound to a value binds a temporary that holds it: C's compound literal for a scalar, (: / (cast / int) / 7) / & address,
+        the class value form for a struct, (: / F / 3) / & address, or a call's struct result, (make / 3) / & address
+        at a call it lives to the end of the full expression (Q3); bound to a declared reference, as long as the reference: a declaration whose type run holds & reference or && moved
+        keeps the temporaries of its items to its block's end, destroyed there as a local of that place would be, newest first (csema writes only such declarations whose one temporary is the one bound)
+      not yet (csema stops): a reference bound to a ? : of two objects, auto & and auto &&, std::move and casts to a reference, a reference to a function or an array,
+        a global or static reference bound to a class's temporary, a reference field in a class without a constructor
+      example
+        R:
+          struct
+          m_r:
+            int
+            & reference
+          R:
+            r:
+              int
+              & reference
+            m_r
+            =
+            r
+            * pointer
+            & address
+          bump:
+            void
+            m_r
+            * pointer
+            ++
+        inc:
+          void
+          x:
+            int
+            & reference
+          x
+          * pointer
+          ++
+        pick:
+          int
+          & reference
+          a:
+            int
+            * pointer
+          i:
+            int
+          return
+            a
+              i
+            & address
+        use:
+          int
+          a:
+            int
+            * pointer
+          n:
+            int
+            1
+          r:
+            int
+            & reference
+            n
+            & address
+          inc
+            r
+            * pointer
+            & address
+          pick
+            a
+            0
+          * pointer
+          =
+          r
+          * pointer
+          c:
+            int
+            & reference
+            :
+              cast
+                int
+              7
+            & address
+          h:
+            F
+            && moved
+            make
+              3
+            & address
+          return
+            n
+            +
+            c
+            * pointer
+            +
+            :
+              h
+              * pointer
+              .
+              get
+              .
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

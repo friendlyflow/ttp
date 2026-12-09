@@ -156,6 +156,13 @@ comment
 * pointer:
   address
 comment
+  & reference: C++, a type word after the type it names (C++'s T &): int / & reference is int &, an address underneath, of the target's size and alignment.
+  csema writes every use of a reference (r / * pointer, the object it names) and every binding of one (n / & address, the object's address).
+& reference:
+comment
+  && moved: C++, a type word after the type it names (C++'s T &&): F / && moved is F &&: an address as & reference is, the same code; the two differ only for overloading (not yet).
+&& moved:
+comment
   array element count: C, a type: count elements of the type element, a type run, both array's children (no count: C's [], no elements of its own).
   As a value, the count's items after it, siblings, are a compound literal (C's (char *[]){ "sh", 0 } is (array / char / * pointer / 2), then sh, then 0).
 array:

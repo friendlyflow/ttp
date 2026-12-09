@@ -1,0 +1,635 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+V struct prog:
+  struct
+  data:
+    int
+    * pointer
+  at:
+    int
+    & reference
+    i:
+      int
+    comment
+      glibc-2.44 references.ii
+    line
+      tests/m1/references.cc
+      15
+    return
+      data
+        i
+      & address
+R struct prog:
+  struct
+  m_r:
+    int
+    & reference
+  m_f:
+    F
+    & reference
+  R struct prog:
+    r:
+      int
+      & reference
+    f:
+      F
+      & reference
+    comment
+      glibc-2.44 references.ii
+    line
+      tests/m1/references.cc
+      20
+    this
+      m_r
+    =
+    r
+    * pointer
+    & address
+    this
+      m_f
+    =
+    f
+    * pointer
+    & address
+  sum:
+    const
+    int
+    comment
+      glibc-2.44 references.ii
+    line
+      tests/m1/references.cc
+      21
+    return
+      this
+        m_r
+      * pointer
+      +
+      :
+        this
+          m_f
+        * pointer
+        .
+        get
+        .
+  bump:
+    void
+    comment
+      glibc-2.44 references.ii
+    line
+      tests/m1/references.cc
+      22
+    this
+      m_r
+    * pointer
+    ++
+F:
+  struct
+  m_fd:
+    int
+  F:
+    fd:
+      int
+    comment
+      glibc-2.44 references.ii
+    line
+      tests/m1/references.cc
+      7
+    m_fd
+    =
+    fd
+    printf
+      cast
+        char
+        * pointer
+      F %d\n
+      fd
+  ~F:
+    comment
+      glibc-2.44 references.ii
+    line
+      tests/m1/references.cc
+      8
+    printf
+      cast
+        char
+        * pointer
+      ~F %d\n
+      m_fd
+  get:
+    const
+    int
+    comment
+      glibc-2.44 references.ii
+    line
+      tests/m1/references.cc
+      9
+    return
+      m_fd
+main:
+  int
+  comment
+    glibc-2.44 references.ii
+  line
+    tests/m1/references.cc
+    56
+  line
+    58
+  a:
+    array
+      int
+      3
+    10
+    20
+    30
+  line
+    59
+  v:
+    V struct prog
+  line
+    60
+  v
+    data
+  =
+  a
+  line
+    61
+  f:
+    F
+    2
+  line
+    62
+  u:
+    int
+    use
+      v
+      & address
+      f
+      & address
+  line
+    63
+  printf
+    cast
+      char
+      * pointer
+    use %d a %d %d %d\n
+    u
+    a
+      0
+    a
+      1
+    a
+      2
+  line
+    64
+  x:
+    int
+    1
+  y:
+    int
+    2
+  line
+    65
+  swap
+    x
+    & address
+    y
+    & address
+  line
+    66
+  bigger
+    x
+    & address
+    y
+    & address
+  * pointer
+  =
+  9
+  line
+    67
+  q:
+    R struct prog
+    x
+    & address
+    f
+    & address
+  line
+    68
+  q
+    bump
+    .
+  line
+    69
+  inc
+    gr
+    * pointer
+    & address
+  line
+    70
+  printf
+    cast
+      char
+      * pointer
+    x %d y %d sum %d gn %d gr %d\n
+    x
+    y
+    q
+      sum
+      .
+    gn
+    gr
+    * pointer
+  line
+    71
+  return
+    u
+    +
+    x
+    +
+    gr
+    * pointer
+use:
+  int
+  v:
+    V struct prog
+    & reference
+  f:
+    F
+    & reference
+  comment
+    glibc-2.44 references.ii
+  line
+    tests/m1/references.cc
+    36
+  line
+    38
+  n:
+    int
+    1
+  line
+    39
+  r:
+    int
+    & reference
+    n
+    & address
+  line
+    40
+  inc
+    r
+    * pointer
+    & address
+  line
+    41
+  inc
+    n
+    & address
+  line
+    42
+  pick
+    :
+      v
+      * pointer
+      .
+      data
+    0
+  * pointer
+  =
+  r
+  * pointer
+  line
+    43
+  :
+    v
+    * pointer
+    .
+    at
+    1
+  * pointer
+  +=
+  5
+  line
+    44
+  c:
+    int
+    & reference
+    :
+      cast
+        int
+      7
+    & address
+  line
+    45
+  d:
+    long
+    & reference
+    :
+      cast
+        long
+      n
+    & address
+  line
+    46
+  h:
+    F
+    && moved
+    make
+      3
+    & address
+  line
+    47
+  k:
+    F
+    & reference
+    :
+      F
+      4
+    & address
+  line
+    48
+  printf
+    cast
+      char
+      * pointer
+    bound\n
+  line
+    49
+  p:
+    int
+    * pointer
+    r
+    * pointer
+    & address
+  line
+    50
+  p
+  * pointer
+  +=
+  1
+  line
+    51
+  s:
+    int
+    show
+      :
+        F
+        5
+      & address
+    +
+    show
+      f
+      * pointer
+      & address
+    +
+    take
+      make
+        6
+      & address
+    +
+    twice
+      :
+        cast
+          int
+        :
+          n
+          +
+          1
+      & address
+    +
+    twice
+      c
+      * pointer
+      & address
+  line
+    52
+  printf
+    cast
+      char
+      * pointer
+    n %d c %d d %d h %d k %d s %d same %d\n
+    n
+    c
+    * pointer
+    cast
+      int
+    d
+    * pointer
+    :
+      h
+      * pointer
+      .
+      get
+      .
+    :
+      k
+      * pointer
+      .
+      get
+      .
+    s
+    cast
+      int
+    :
+      sizeof
+        int
+      ==
+      sizeof
+        int
+  line
+    53
+  return
+    n
+    +
+    c
+    * pointer
+    +
+    :
+      h
+      * pointer
+      .
+      get
+      .
+    +
+    :
+      k
+      * pointer
+      .
+      get
+      .
+swap:
+  void
+  a:
+    int
+    & reference
+  b:
+    int
+    & reference
+  comment
+    glibc-2.44 references.ii
+  line
+    tests/m1/references.cc
+    33
+  t:
+    int
+    a
+    * pointer
+  a
+  * pointer
+  =
+  b
+  * pointer
+  b
+  * pointer
+  =
+  t
+bigger:
+  int
+  & reference
+  a:
+    int
+    & reference
+  b:
+    int
+    & reference
+  comment
+    glibc-2.44 references.ii
+  line
+    tests/m1/references.cc
+    34
+  if
+    a
+    * pointer
+    >
+    b
+    * pointer
+    return
+      a
+      * pointer
+      & address
+  return
+    b
+    * pointer
+    & address
+inc:
+  void
+  x:
+    int
+    & reference
+  comment
+    glibc-2.44 references.ii
+  line
+    tests/m1/references.cc
+    28
+  x
+  * pointer
+  ++
+gr:
+  int
+  & reference
+  gn
+  & address
+gn:
+  int
+  40
+pick:
+  int
+  & reference
+  a:
+    int
+    * pointer
+  i:
+    int
+  comment
+    glibc-2.44 references.ii
+  line
+    tests/m1/references.cc
+    29
+  return
+    a
+      i
+    & address
+make:
+  F
+  fd:
+    int
+  comment
+    glibc-2.44 references.ii
+  line
+    tests/m1/references.cc
+    11
+  return
+    F
+    fd
+show:
+  int
+  f:
+    F
+    & reference
+  comment
+    glibc-2.44 references.ii
+  line
+    tests/m1/references.cc
+    31
+  printf
+    cast
+      char
+      * pointer
+    show %d\n
+    :
+      f
+      * pointer
+      .
+      get
+      .
+  return
+    :
+      f
+      * pointer
+      .
+      get
+      .
+take:
+  int
+  f:
+    F
+    && moved
+  comment
+    glibc-2.44 references.ii
+  line
+    tests/m1/references.cc
+    32
+  printf
+    cast
+      char
+      * pointer
+    take %d\n
+    :
+      f
+      * pointer
+      .
+      get
+      .
+  return
+    :
+      f
+      * pointer
+      .
+      get
+      .
+twice:
+  int
+  x:
+    int
+    & reference
+  comment
+    glibc-2.44 references.ii
+  line
+    tests/m1/references.cc
+    30
+  return
+    x
+    * pointer
+    *
+    2

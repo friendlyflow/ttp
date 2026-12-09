@@ -820,6 +820,7 @@ static struct cs_ty *cs_declarator (struct node *d, struct cs_ty *t, struct cs_d
       struct cs_ty *p = cs_ptr_to (t);
       long i = 1;
       int at = 0;
+      if (cs_canon (t)->ref) cs_fail ("a pointer to a reference", d);
       while (i < d->count) {
         struct node *k = d->kids[i];
         if (cs_is (k, "const") || cs_is (k, "__const") || cs_is (k, "__const__")) p->q |= Q_CONST;
@@ -832,6 +833,18 @@ static struct cs_ty *cs_declarator (struct node *d, struct cs_ty *t, struct cs_d
       }
       t = p;
       if (at) { struct cs_ty *x = cs_ty_new (TY_ATOMIC); x->to = t; t = x; }
+      d = d->kids[0];
+      continue;
+    }
+    /* C++: a reference, T & or T && (question 4): an address underneath, a TY_PTR with its ref */
+    if ((cs_is (d, "&") || cs_is (d, "&&")) && d->count == 1) {
+      struct cs_ty *p = cs_ptr_to (t);
+      int k = cs_kind (t);
+      if (k == TY_PTR && cs_canon (t)->ref) cs_fail ("not yet: a reference to a reference", d);
+      if (k == TY_VOID) cs_fail ("a reference to void", d);
+      if (k == TY_FUNC || k == TY_ARRAY) cs_fail ("not yet: a reference to a function or an array", d);
+      p->ref = cs_is (d, "&") ? 1 : 2;
+      t = p;
       d = d->kids[0];
       continue;
     }
@@ -863,6 +876,7 @@ static struct cs_ty *cs_declarator (struct node *d, struct cs_ty *t, struct cs_d
           T->exdepth--;
         }
       }
+      if (cs_canon (t)->ref) cs_fail ("an array of references", d);
       t = cs_array_of (t, n);
       t->pq = pq;
       if (n == -2) { t->count = bytes; t->countx = countx; }
@@ -1098,6 +1112,13 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
     {
       long mark = T->out.n, k = 0, nl;
       unsigned char *later = 0;
+      if (T->cxx && cx_is_ref (t)) {
+        /* (C++: a reference is bound where it is declared, r: / int / & reference / n / & address) */
+        if (spc->autotype) cs_fail ("not yet: auto & or auto &&", id);
+        if (init && (cs_is (init, "{}") || cs_is (init, "{"))) cs_fail ("not yet: a reference bound in braces", id);
+        if (init) { e = cx_bind (t, cs_ex_of (init), init); cx_ref_decl (d, e, where, init); init = 0; }
+        else if (spc->sc != SC_EXTERN) cs_fail ("a reference declared without its object", id);
+      }
       if (init) {
         struct cs_ty *done;
         if (spc->autotype) { e = cs_rv (cs_ex_of (init)); d->t = cs_unqual (e->t); }
@@ -1276,6 +1297,7 @@ static struct cs_st *cs_stmt1 (struct node *n)
     if (n->count) {
       struct cs_ex *e = cs_ex_of (n->kids[0]);
       if (T->fnret && cs_is_void (T->fnret)) { if (!cs_is_void (e->t)) e = cs_ice (cs_rv (e), cs_basic (TY_VOID), CK_TOVOID); }
+      else if (T->fnret && T->cxx && cx_is_ref (T->fnret)) e = cx_bind (T->fnret, e, n->kids[0]);
       else if (T->fnret) e = cs_assign_conv (T->fnret, e);
       cs_dump_ex (e);
       s->e = e;
