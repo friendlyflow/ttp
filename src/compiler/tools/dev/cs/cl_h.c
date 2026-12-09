@@ -167,6 +167,9 @@ static char *cl_spdx (char *h)
       /* (Nettle's md2.c: after its license, the original license of the Python Cryptography Toolkit's code it came from,
          "Distribute and use freely; there are no restrictions", which the file's license covers now: kept in the header) */
       if (!id && nids && cl_ihas (blk, "Distribute and use freely; there are no restrictions")) continue;
+      /* (Nettle's serpent-*.c: after its license, a note that the file came from Libgcrypt's cipher/serpent.c,
+         "replacing libgcrypt with nettle in the license template": no license of its own, kept in the header) */
+      if (!id && nids && cl_ihas (blk, "replacing libgcrypt with nettle in the license template")) continue;
       if (!id) return 0;
       while (k < nids) { if (cl_eq (ids[k], id)) dup = 1; k++; }
       if (!dup && nids < 16) { ids[nids] = id; nids++; }
