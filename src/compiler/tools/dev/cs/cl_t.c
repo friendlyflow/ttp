@@ -956,6 +956,7 @@ static void cl_pass_tags (struct cs_decl *d, char *fk)
         cl_put_new (&C->rec, ownk, t);
         cl_put_new (&C->recunit, ownk, C->cu);
         cl_put (&C->ownfn, cl_cat3 (fk, "\t", key), ownk);
+        cl_put (&C->ownfnof, ownk, fk);
       } else if (cl_reg_rec (key, t)) {
         cl_anon_fields (t, nm);
         if (fk) cl_put (&C->recfn, key, fk);
@@ -1035,6 +1036,7 @@ static void cl_pass_one (struct cs_top *t)
           cl_put_new (&C->rec, ownk, o);
           cl_put_new (&C->recunit, ownk, C->cu);
           cl_put (&C->ownfn, cl_cat3 (f, "\t", key), ownk);
+          cl_put (&C->ownfnof, ownk, f);
           cl_put (&C->rec, key, r);
           cl_anon_fields (r, name);
           return;

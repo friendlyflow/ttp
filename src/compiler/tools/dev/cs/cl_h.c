@@ -164,6 +164,9 @@ static char *cl_spdx (char *h)
       /* (Nettle's knuth-lfib.c: after its license, a note on code copied from Knuth's TAoCP, that copying it "probably
          requires asking for the author's explicit permission": no license of its own, the note stays in the header) */
       if (!id && nids && cl_ihas (blk, "copied verbatim from Knuth")) continue;
+      /* (Nettle's md2.c: after its license, the original license of the Python Cryptography Toolkit's code it came from,
+         "Distribute and use freely; there are no restrictions", which the file's license covers now: kept in the header) */
+      if (!id && nids && cl_ihas (blk, "Distribute and use freely; there are no restrictions")) continue;
       if (!id) return 0;
       while (k < nids) { if (cl_eq (ids[k], id)) dup = 1; k++; }
       if (!dup && nids < 16) { ids[nids] = id; nids++; }

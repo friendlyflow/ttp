@@ -512,10 +512,18 @@ static void cl_types_all (void)
             while (nm[q]) { if (!cl_alpha (nm[q]) && !cl_digit (nm[q])) plain = 0; q++; }
             if (plain && fnm && cl_val (&C->treerec, fnm)) { i++; continue; }
           }
+          /* (a function's own record, libtasn1's struct vet { ...; struct vet *next, *prev; } in _asn1_ordering_set:
+             its fields' tags are that function's too, struct vet its own vet _asn1_ordering_set, not another
+             function's vet: ttpc "unknown name: next" through p_vet->prev->next) */
+          {
+          char *ofn = cl_get (&C->ownfnof, tag), *savefn = C->cur_fn;
+          if (ofn) C->cur_fn = ofn;
           if (cl_starts (tag, "enum ") && !r) { if (e) cl_enum_node (tag, e); }
           else if (r) cl_record_node (tag, r, cl_starts (tag, "union ") ? "union" : "struct");
           else if (cl_starts (tag, "struct ")) cl_record_node (tag, 0, "struct");
           else if (cl_starts (tag, "union ")) cl_record_node (tag, 0, "union");
+          C->cur_fn = savefn;
+          }
         }
         i++;
       }
