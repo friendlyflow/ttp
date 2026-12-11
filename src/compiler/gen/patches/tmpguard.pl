@@ -10,9 +10,8 @@
 # checks CC_tnext against the end after the body (fnbody, a compile-time
 # expression's, a pair's, an ifunc's) and stops: "the temporaries of a
 # function outgrew the room treserve kept for them". Only in the last pass
-# (2): the ABI's room (abiroomp, abixget) is what the first pass recorded,
-# so the first pass keeps none (x86_64's __acos, a call through a cast
-# ifunc's address, took 8 bytes past it there). Proof: the
+# (2), where all is final (it found fault 65 there: abiroomp's room, which
+# the first pass never kept and abixget never added, abixroom.pl). Proof: the
 # pre-tscanself.pl rule on progs/cselfret stops; glibc's reach programs
 # compile on 4 targets.
 our ($t, $tf); do "$ENV{PATCHLIB}" or die $@;
