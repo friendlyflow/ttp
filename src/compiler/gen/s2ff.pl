@@ -177,6 +177,8 @@ sub cfi {
     node($w, map { $k->[$_] ? leaf($o[$_] =~ s/^%//r) : leaf(num($o[$_])) } 0 .. $#o);
 }
 sub rel { node('rel', node($_[0])) }
+# a local label of GNU as: .L..., or a number's (1f, 2b)
+sub far_local { $_[0] =~ /^(?:\.L|\d+[fb]?$)/ }
 
 my %rtype = map { $_ => 1 } qw(add sub and or xor sll srl sra slt sltu addw subw sllw srlw sraw
     mul mulh mulhu mulhsu div divu rem remu mulw divw divuw remw remuw);
@@ -200,6 +202,12 @@ sub full {
     # (add, and, or, xor of an immediate: GNU as takes them for addi ...,
     # getcontext's add a2, a0, 40)
     return ins("${op}i", reverse @o) if $op =~ /^(add|and|or|xor)$/ && @o == 3 && $o[2] =~ /^-?(?:0x[0-9a-f]+|\d+)$/i;
+    # j and jal ra to a symbol, not a local label (.L..., 1f): tail and call,
+    # auipc and jalr, which reach a function anywhere (fault 62: a program of
+    # all of glibc, setjmp's j __sigjmp_save, __start_context's jal
+    # __setcontext and j exit, ttpc: "out of range: jal"; jal reaches 1 MiB)
+    return ins('tail', $o[0]) if $op eq 'j' && @o == 1 && !far_local($o[0]);
+    return ins('call', $o[-1]) if $op eq 'jal' && (@o == 1 || $o[0] eq 'ra') && !isnum($o[-1]) && !far_local($o[-1]);
     return ins($op, reverse @o) if $rtype{$op} || $itype{$op} || $macro{$op};
     # jal [rd,] target (rd ra where it is left out: setcontext's jal __setcontext)
     return ins('jal', rel($o[-1]), @o == 2 ? $o[0] : 'ra') if $op eq 'jal' && @o <= 2 && !isnum($o[-1]);

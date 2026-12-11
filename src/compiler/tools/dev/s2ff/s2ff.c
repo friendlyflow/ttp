@@ -307,6 +307,8 @@ static struct nd *ins3 (struct str *op, struct nd *a, struct nd *b, struct nd *c
 static struct nd *ins4 (struct str *op, struct nd *a, struct nd *b, struct nd *c, struct nd *d) { return nd_add (ins3 (op, a, b, c), d); }
 static struct nd *ins5 (struct str *op, struct nd *a, struct nd *b, struct nd *c, struct nd *d, struct nd *e) { return nd_add (ins4 (op, a, b, c, d), e); }
 static struct nd *rel (struct str *t) { return nd1 (s_of ("rel"), nd_new (t)); }
+/* a local label of GNU as: .L..., or a number's (1f, 2b) */
+static int far_local (struct str *t) { return m (t, "^(?:\\.L|\\d+[fb]?$)"); }
 /* ins(op, reverse @o) */
 static struct nd *ins_rev (struct str *op, struct vec *o)
 {
@@ -339,6 +341,11 @@ static struct nd *full (struct str *op, struct vec *o)
   if (m (op, "^(ecall|ebreak|fence\\.i)$") && !o->n) return ins0 (op);
   if (o->n && s_is (o->v[o->n - 1], "v0.t")) { o->n--; vm = 0; }
   if (m (op, "^(add|and|or|xor)$") && o->n == 3 && mf (o->v[2], "^-?(?:0x[0-9a-f]+|\\d+)$", "i")) { struct str *x = s_dup (op); s_cat (x, "i"); return ins_rev (x, o); }
+  /* j and jal ra to a symbol, not a local label (.L..., 1f): tail and call, auipc and jalr, which reach a
+     function anywhere (fault 62: a program of all of glibc, setjmp's j __sigjmp_save, __start_context's jal
+     __setcontext and j exit, ttpc: "out of range: jal"; jal reaches 1 MiB) */
+  if (op_is (op, "j") && o->n == 1 && !far_local (O (o, 0))) return ins1 (S ("tail"), LO (O (o, 0)));
+  if (op_is (op, "jal") && (o->n == 1 || s_is (O (o, 0), "ra")) && !isnum (O (o, -1)) && !far_local (O (o, -1))) return ins1 (S ("call"), LO (O (o, -1)));
   if (h_has (rtype, op) || h_has (itype, op) || h_has (macro, op)) return ins_rev (op, o);
   if (op_is (op, "jal") && o->n <= 2 && !isnum (O (o, -1))) return ins2 (op, rel (O (o, -1)), o->n == 2 ? LO (O (o, 0)) : LC ("ra"));
   if (op_is (op, "jalr")) {
