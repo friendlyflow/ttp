@@ -96,6 +96,7 @@ our %tdef;                 # the typedefs of the AST at hand
 our $typeof_depth = 0;     # (tstr through typeof_expr, at most 8 deep)
 our %typeof;               # what its typeof (expression) types are, where clang says
 our %declty;               # the types of its functions and globals, for typeof (name)
+our $curfn;                # the function fnorm is in (__PRETTY_FUNCTION__, gcc's: its name)
 our %errordecl;            # functions of gcc's error attribute declared in a function (by id): a call of one is none, as c2ff has it
 our %constint;             # glibc's side: the unit's const integer globals of a number, an array's count as c2ff takes them (tst-random's long rnd[nseq][nrnd])
 my %cls = ('char' => 'char', 'signed char' => 'i8', 'unsigned char' => 'u8', 'short' => 'i16', 'unsigned short' => 'u16',
@@ -370,6 +371,8 @@ sub E {
     if ($k eq 'FloatingLiteral' && FFold::ftype($n) eq 'float' && (my $v = FFold::fold($n))) { return fconst($v, 'float') }
     return '(flt ' . flt($n->{value}) . ')' if $k eq 'FloatingLiteral';
     return '(str ' . str($n->{value}) . ')' if $k eq 'StringLiteral';
+    # (__PRETTY_FUNCTION__ as gcc's in C, and csema's: the function's name, where clang's is its prototype)
+    return '(str ' . str('"' . $curfn . '"') . ')' if $k eq 'PredefinedExpr' && ($n->{name} // '') eq '__PRETTY_FUNCTION__' && defined $curfn;
     return E((kids($n))[0]) if $k eq 'PredefinedExpr';
     if ($k eq 'DeclRefExpr') {
         # (an enum constant in a global's items is its value, as c2ff writes it there)
@@ -1209,6 +1212,7 @@ sub const_ids {
 sub local_typedefs { my ($n) = @_; (($n->{kind} // '') eq 'TypedefDecl' ? ($n->{name} => $n->{type}{qualType}) : ()), map { local_typedefs($_) } kids($n) }
 sub fnorm {
     my ($fn) = @_;
+    local $curfn = $fn->{name};
     local %ltype = map { ($_->{name} => $_->{type}{qualType}) } grep { defined $_->{name} && $_->{type} } locals_decls($fn);
     local %labels = labels_of($fn);
     local %staticid = static_ids($fn) if $side eq 'glibc';

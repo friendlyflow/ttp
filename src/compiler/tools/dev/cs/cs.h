@@ -120,6 +120,7 @@ void cl_finish (void);
 void cl_options2 (char *program, char *indexf, int start, char **zero, long nzero, char **weak, long nweak, int keep_going);
 void cl_option_with (char *spec);
 void cl_statics_file (char *f);
+void cl_asm_names (char **v, long n);
 void cl_statics_out (char *f);
 void cl_tree (char *name, char *spdx, char *copying, char *build, int groups);
 void cl_tree_more (char *src, char *build, char *name, char *spdx, char *copying);

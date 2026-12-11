@@ -203,6 +203,18 @@ static void cl_reach (void)
       cl_out (v);
       continue;
     }
+    /* a data alias at an offset of a unit's top-level asm (cl_asm_absdefs): alias / T / K, T wanted */
+    if (cl_get (&C->asmoff, name)) {
+      struct cl_list *x = cl_l ();
+      struct node *t = cl_get (&C->asmoff, name);
+      cl_enter ((struct cl_unit *) cl_get (&C->asmoff, cl_cat (name, " unit")));
+      cl_w (x, "alias");
+      cl_w (x, cl_ffname (cl_own (cl_txt (t))));
+      cl_push (x, cl_n (cl_txt (t->kids[0])));
+      cl_out (cl_nl (cl_cat (cl_ffname (name), ":"), x));
+      cl_want (cl_own (cl_txt (t)));
+      continue;
+    }
     /* an absolute symbol of a unit's top-level asm (cl_asm_absdefs): a char of its value there */
     if (cl_get (&C->absdef, name)) {
       struct cl_list *x = cl_l ();
@@ -332,7 +344,7 @@ static void cl_enum_node (char *tag, struct cs_rec *d)
   if (!name) {
     /* its name, where no ctype gave it yet */
     char *nm = tag + 5;
-    if (cl_has (&C->var, nm) || cl_has (&C->fn, nm) || cl_has (&C->alias, nm) || cl_has (&C->enumval, nm) || cl_val (&C->localname, nm) || cl_is_fieldname (cl_ffname (nm)) || cl_val (&C->treedefs, cl_ffname (nm))) {
+    if (cl_has (&C->var, nm) || cl_has (&C->fn, nm) || cl_has (&C->alias, nm) || cl_has (&C->enumval, nm) || cl_val (&C->localname, nm) || cl_is_fieldname (cl_ffname (nm)) || cl_val (&C->treedefs, cl_ffname (nm)) || cl_val (&C->asmname, nm)) {
       name = cl_cat (nm, " enum");
       if (C->treedefs.count) name = cl_cat (name, " prog");
     }
@@ -803,6 +815,19 @@ void cl_finish (void)
     }
     i++;
   }
+  /* (in a program, a function of its own that the tree defines too is a root: glibc's code calls it, as ld takes the
+     program's for glibc's references; malloc's tst-interpose defines realloc, which only getdelim calls: left out,
+     glibc's realloc took the pointers of the program's malloc) */
+  if (C->indexf) {
+    long count = 0, j = 0;
+    char **keys = cl_keys (&C->fn, &count);
+    while (j < count) {
+      struct cs_decl *d = cl_get (&C->fn, keys[j]);
+      char *f = cl_get (&C->treefile, cl_ffname (keys[j]));
+      if (d && d->hasbody && d->sc != SC_STATIC && f && !cl_eq (f, "types.ff")) cl_want (keys[j]);
+      j++;
+    }
+  }
   cl_reach ();
   if (C->staticsout) cl_write_statics ();
   /* (an alias of what was left out is left out too: libgcc's __nehf2, of __eqhf2, a function of _Float16) */
@@ -989,6 +1014,7 @@ static void cl_read_index (void)
   }
 }
 void cl_statics_file (char *f) { C->staticsf = f; }
+void cl_asm_names (char **v, long n) { long i = 0; while (i < n) { cl_set (&C->asmname, v[i]); i++; } }
 void cl_statics_out (char *f) { C->staticsout = f; }
 void cl_tree_more (char *src, char *build, char *name, char *spdx, char *copying)
 {

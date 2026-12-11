@@ -389,6 +389,14 @@ for my $t (["pshufd", 0x0f, 0x70], ["palignr", 0x0f, 0x3a, 0x0f], ["pcmpistri", 
     my ($nm, @op) = @$t;
     legacy(nm => $nm, s => "l", pre => [0x66], op => \@op, kind => "RMI", rk => "x", mk => "x", ik => "u8", isz => 1, osfx => "i", rsfx => "i");
 }
+# pclmul's carry-less multiplication of two quadwords picked by imm8 (the
+# CRCs of xz, gnulib and coreutils), xmm <- xmm/m128
+legacy(nm => "pclmulqdq", s => "l", pre => [0x66], op => [0x0f, 0x3a, 0x44], kind => "RMI", rk => "x", mk => "x", ik => "u8", isz => 1, osfx => "i", rsfx => "i");
+# a dword or a qword into an xmm register at imm8's place (SSE4.1)
+legacy(nm => "pinsrd", s => "l", pre => [0x66], op => [0x0f, 0x3a, 0x22], kind => "RMI", rk => "x", mk => "l", ik => "u8", isz => 1, osfx => "i", rsfx => "i");
+legacy(nm => "pinsrq", s => "q", pre => [0x66], op => [0x0f, 0x3a, 0x22], kind => "RMI", rk => "x", mk => "q", ik => "u8", isz => 1, osfx => "i", rsfx => "i");
+# pblendvb: each byte from xmm/m128 where xmm0's byte has its top bit (SSE4.1)
+legacy(nm => "pblendvb", s => "l", pre => [0x66], op => [0x0f, 0x38, 0x10], kind => "RM", rk => "x", mk => "x");
 # (a word into an xmm register: gcc's way of loading a float16)
 legacy(nm => "pinsrw", s => "l", pre => [0x66], op => [0x0f, 0xc4], kind => "RMI", rk => "x", mk => "l", ik => "u8", isz => 1, osfx => "i", rsfx => "i");
 # byte shifts of the whole register, by an immediate
@@ -922,6 +930,7 @@ for my $t (["roundpd", 0x09], ["roundps", 0x08]) {
 }
 legacy(nm => "pextrw", s => "l", pre => [0x66], op => [0x0f, 0xc5], kind => "RMI", rk => "l", mk => "x", ik => "u8", isz => 1, osfx => "i", rsfx => "i", mem => 0);
 legacy(nm => "pextrd", s => "l", pre => [0x66], op => [0x0f, 0x3a, 0x16], kind => "MR", rk => "x", mk => "l", ik => "u8", isz => 1, osfx => "ri", rsfx => "i");
+legacy(nm => "pextrq", s => "q", pre => [0x66], op => [0x0f, 0x3a, 0x16], kind => "MR", rk => "x", mk => "q", ik => "u8", isz => 1, osfx => "ri", rsfx => "i");
 # shifts of each element by an immediate: [name, opcode, digit]
 for my $t (["pslld", 0x72, 6], ["psllq", 0x73, 6], ["psrad", 0x72, 4], ["psrld", 0x72, 2], ["psrlq", 0x73, 2]) {
     legacy(nm => $t->[0], s => "l", pre => [0x66], op => [0x0f, $t->[1]], kind => "MI", digit => $t->[2], mk => "x", ik => "u8", isz => 1, osfx => "i", mem => 0);

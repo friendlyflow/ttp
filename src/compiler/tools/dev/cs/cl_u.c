@@ -66,8 +66,10 @@ struct cl_state {
   struct cl_map treedefs, treerec, zero, forceweak, constint, recfn, ownfn;
   struct cl_map ownfnof;      /* a function's own tag (struct vet f) -> that function: its fields' tags its own too */
   struct cl_list rcpairs;      /* (b): the program's record, then the tree's, of each call copied between them (cl_rc_copy): their layouts compared at the end */
-  struct cl_map treerecn;
-  struct cl_map ainlown;       /* the units' own always_inline wrappers (cl_pass), own name to C name */      /* the tree's records (types.ff), name to node: a program's record that is the same uses its name (cl_tree_types) */
+  struct cl_map treerecn;      /* the tree's records (types.ff), name to node: a program's record that is the same uses its name (cl_tree_types) */
+  struct cl_map ainlown;       /* the units' own always_inline wrappers (cl_pass), own name to C name */
+  struct cl_map asmname;       /* -X: the names the asm defines (a tag of one takes its kind word) */
+  struct cl_map asmoff;        /* a top-level asm's .globl N and .set N, T + K: N is T's address and K bytes, alias / T / K (cl_asm_absdefs); "N unit" its unit */
   struct cl_map absdef;        /* a top-level asm's .globl N and .set N, V (or N = V): N defined there, its unit (glibc's _nl_current_LC_*_used) */
   /* the units */
   struct cl_unit *cu;          /* (c2ff.pl's $cur_unit, 0 for none) */

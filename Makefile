@@ -154,6 +154,8 @@ patch:
 #   PC_STEPS some of the steps only (with what they need first), e.g.
 #            make ports-check PC_STEPS="compiler-check floats-roundtrip"
 #   PC_NOCACHE=1  every step runs, none taken from the cache (below)
+#   PC_WHOLE=1  reachall-check on riscv64, aarch64 and arm too (whole-<t>;
+#            x86_64's always, the csema programs on all four always)
 # The cache of results (src/compiler/gen/pccache.sh, PCCACHE): a step of
 # PC_CACHED whose inputs are byte for byte those of one that passed (in any
 # worktree) is not run again: "PASS <step> cached (<key>)". Its key is
@@ -191,7 +193,8 @@ PC_STEPS := bootstrap tools compiler-check asm-riscv64 units-riscv64 $(foreach m
 	units-x86_64 $(foreach m,$(PC_X64),$(m)-x86_64 $(m)-roundtrip-x86_64) generic-x86_64 asm-x86_64 libgcc-x86_64 csema-x86_64 \
 	units-arm $(foreach m,$(PC_ARM),$(m)-arm $(m)-roundtrip-arm) asm-arm libgcc-arm csema-arm \
 	check-O-riscv64 check-O-aarch64 check-O-x86_64 check-O-arm \
-	$(foreach t,riscv64 aarch64 x86_64 arm,stdbit-$(t) textcount-$(t) roundnames-$(t) cpp-$(t) textnames-$(t))
+	$(foreach t,riscv64 aarch64 x86_64 arm,stdbit-$(t) textcount-$(t) roundnames-$(t) cpp-$(t) textnames-$(t)) \
+	whole-riscv64 whole-aarch64 whole-x86_64 whole-arm
 # $(call pc_step,name,command): the step, PASS or FAIL in CHECKLOG/name.result,
 # with its time and how much of it its commands waited for a slot
 pc_step = @s=$$(date +%s); if TTP_SLOTLOG=$(CHECKLOG)/$(1).slots $(2) > $(CHECKLOG)/$(1).log 2>&1; then r=PASS; else r=FAIL; fi; \
@@ -335,6 +338,22 @@ pc-libgcc-arm: pc-units-arm
 	$(call pc_step,libgcc-arm,$(call PC_GLIBC,arm) libgcc-licenses libgcc-asmcfi-check)
 pc-asm-arm: pc-bootstrap pc-tools pc-gbuild
 	$(call pc_cstep,asm-arm,arm,asmcfi-check)
+# all of glibc in ff (glibc.ff, its index), on each target: the csema
+# programs of ALLPROGS (src/glibc's PC_CSPROGS) against gcc's output, and
+# reachall-check, a program that takes the address of every root, so ttpc
+# compiles every function and global of it: the milestones translate only
+# what their roots reach, and csema's typelocal gap (a call through a
+# renamed parameter, tsearch's) passed two ports-checks while every program
+# of the whole tree stopped. Always on all four targets (each translates all
+# of its glibc first); reachall-check always on x86_64 (rel32 calls reach
+# all of it), on riscv64, aarch64 and arm only with PC_WHOLE=1 (riscv64's
+# jal does not reach across all of glibc: fault 62).
+PC_CSPROGS := $(shell sed -n 's/^PC_CSPROGS := //p' src/glibc/Makefile)
+define pc_whole
+pc-whole-$(1): pc-compiler-check pc-units-$(1)
+	$$(call pc_step,whole-$(1),$$(call PC_GLIBC,$(filter-out riscv64,$(1))) $$(if $$(or $$(PC_WHOLE),$$(filter x86_64,$(1))),reachall-check) $$(PC_CSPROGS:%=%-check))
+endef
+$(foreach t,riscv64 aarch64 x86_64 arm,$(eval $(call pc_whole,$(t))))
 # -O (ttpc's peephole): each target's milestones built with -O, after
 # their checks (src/glibc's check-O)
 pc-check-O-riscv64: $(PC_MS:%=pc-%-check)

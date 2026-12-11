@@ -85,6 +85,8 @@ static char *stdc[] = {
   "s bit_floor", "s bit_ceil", "r rotate_left", "r rotate_right", 0
 };
 static char *utypes[] = { "unsigned char", "unsigned short", "unsigned int", "unsigned long", "unsigned long long", 0 };
+/* (and unsigned __int128 where ttpc has it: stdbit128.ff.txt; arm none) */
+static char *utypes128[] = { "unsigned char", "unsigned short", "unsigned int", "unsigned long", "unsigned long long", "unsigned __int128", 0 };
 static char *pick (int c, char *a, char *b) { if (c) return a; return b; }
 static void put (unsigned char *b, long *n, char *s, int target)
 {
@@ -153,14 +155,15 @@ static void one_unit (char *file, char *name, int target, int mode)
   i = 0;
   while (stdc[i]) {
     long j = 0;
-    while (utypes[j]) {
+    char **ut = target == 3 ? utypes : utypes128;
+    while (ut[j]) {
       char *s = stdc[i];
       put (buf, &n, "extern ", 0);
-      if (s[0] == 'u') put (buf, &n, "unsigned int", 0); else if (s[0] == 'b') put (buf, &n, "_Bool", 0); else put (buf, &n, utypes[j], 0);
+      if (s[0] == 'u') put (buf, &n, "unsigned int", 0); else if (s[0] == 'b') put (buf, &n, "_Bool", 0); else put (buf, &n, ut[j], 0);
       put (buf, &n, " __builtin_stdc_", 0);
       put (buf, &n, s + 2, 0);
       put (buf, &n, " (", 0);
-      put (buf, &n, utypes[j], 0);
+      put (buf, &n, ut[j], 0);
       if (s[0] == 'r') put (buf, &n, ", unsigned int", 0);
       put (buf, &n, ") __attribute__ ((__overloadable__));\n", 0);
       j++;
@@ -223,8 +226,8 @@ int csema_main (int argc0, char **argv0)
   char **argv = expand_args (argc0, argv0, &argc);
   int target = 0, mode = 0;
   char *page = "glibc", *gsrc = 0, *lsrc = 0, *shared = 0, *iname = 0, *program = 0, *indexf = 0, *staticsf = 0, *staticsout = 0;
-  char **zero = alloc (argc * sizeof (char *)), **weak = alloc (argc * sizeof (char *));
-  long nzero = 0, nweak = 0, nwith = 0, wi;
+  char **zero = alloc (argc * sizeof (char *)), **weak = alloc (argc * sizeof (char *)), **asmn = alloc (argc * sizeof (char *));
+  long nzero = 0, nweak = 0, nasmn = 0, nwith = 0, wi;
   char **with = alloc (argc * sizeof (char *));
   int start = 0, keep_going = 0, pagegiven = 0;
   char *tree = 0, *tree_spdx = 0, *tree_copying = 0, *tree_build = 0;
@@ -260,6 +263,9 @@ int csema_main (int argc0, char **argv0)
     }
     else if (same ((unsigned char *) argv[a], 2, "-Z") && a + 1 < argc) { a++; zero[nzero] = argv[a]; nzero++; }
     else if (same ((unsigned char *) argv[a], 2, "-W") && a + 1 < argc) { a++; weak[nweak] = argv[a]; nweak++; }
+    /* (-X name: a name the asm defines, which csema reads none of: a tag of that name takes its kind word, struct flock's
+       flock struct beside syscall-template's flock) */
+    else if (same ((unsigned char *) argv[a], 2, "-X") && a + 1 < argc) { a++; asmn[nasmn] = argv[a]; nasmn++; }
     else if (same ((unsigned char *) argv[a], 2, "-t") && a + 1 < argc) {
       char *t = argv[++a];
       long tl = cstrlen (t);
@@ -282,6 +288,7 @@ int csema_main (int argc0, char **argv0)
     if (dd == argc) {
       cl_options (page, gsrc, lsrc, shared, argv + a + 1, argc - a - 1);
       cl_options2 (program, indexf, start, zero, nzero, weak, nweak, keep_going);
+      cl_asm_names (asmn, nasmn);
       for (wi = 0; wi < nwith; wi++) cl_option_with (with[wi]);
       cl_statics_file (staticsf);
       cl_statics_out (staticsout);
@@ -294,6 +301,7 @@ int csema_main (int argc0, char **argv0)
       int object = 0;
       cl_options (page, gsrc, lsrc, shared, argv + dd + 1, argc - dd - 1);
       cl_options2 (program, indexf, start, zero, nzero, weak, nweak, keep_going);
+      cl_asm_names (asmn, nasmn);
       for (wi = 0; wi < nwith; wi++) cl_option_with (with[wi]);
       cl_statics_file (staticsf);
       cl_statics_out (staticsout);

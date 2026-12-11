@@ -959,6 +959,12 @@ predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftra
 -__STDC_UTF_16__
 -__STDC_UTF_32__
 -__STDC_VERSION__
+predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE -fasynchronous-unwind-tables
++#define __PIE__ 2
++#define __pie__ 2
+predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE -fno-pie
+-__PIC__
+-__pic__
 sysdir 1 /nix/store/gj65apvfkwibdimflysmk1g1sb59m5yb-aarch64-unknown-linux-gnu-gcc-16.2.0/lib/gcc/aarch64-unknown-linux-gnu/16.2.0/include
 sysdir 1 /nix/store/gj65apvfkwibdimflysmk1g1sb59m5yb-aarch64-unknown-linux-gnu-gcc-16.2.0/lib/gcc/aarch64-unknown-linux-gnu/16.2.0/include-fixed
 sysdir 1 /nix/store/gj65apvfkwibdimflysmk1g1sb59m5yb-aarch64-unknown-linux-gnu-gcc-16.2.0/lib/gcc/aarch64-unknown-linux-gnu/16.2.0/../../../../aarch64-unknown-linux-gnu/sys-include
@@ -1007,6 +1013,8 @@ has builtin __builtin_stdc_trailing_zeros 1
 has extension __attribute_deprecated_with_message__ 1
 has extension c_generic_selections 1
 target -O2 -O2 -fPIC -fbuilding-libgcc -fno-stack-protector -fPIC -fvisibility=hidden	o ("-fno-harden-control-flow-redundancy")
+target -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE	o ("O0")
+-__OPTIMIZE__
 target -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fno-math-errno -fPIE -mcpu=generic+sve -march=armv8-a+sve -mtune=neoverse-v1	t ("+nothing+bf16+nosimd")
 +#define __ARM_FEATURE_BF16 1
 +#define __ARM_FEATURE_BF16_SCALAR_ARITHMETIC 1

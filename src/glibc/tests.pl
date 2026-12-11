@@ -25,7 +25,9 @@
 #       result: "equal: ..." where every run exits with the same status
 #       and prints the same (stdout and stderr), else "differ: ..."
 #       (an address printed, 0x and 6 hex digits or more, compares as any
-#       other, and so does one of 5 in a line where the other side has one:
+#       other, and so does one of 5 in a line where the other side has one,
+#       or on riscv64 (qemu-riscv64) where both sides have one there, code
+#       addresses of programs that low: tst-sigcontext-get_pc's backtrace:
 #       where a build puts its stack or heap is its own; the
 #       program's name, test.ref or test-prog, as the test's; a temporary
 #       file's random XXXXXX in a line that differs only there; in string
@@ -50,9 +52,28 @@ if ($cmd eq 'mk') {
     $re =~ s/\*/[^\/\\s]*/g;
     $re =~ s/\?/[^\/\\s]/g;
     my $o = qr{(?:\Q$obj\E|\Q$real\E)};
-    my (%tests, %objs, %files, %libs, %broken);
+    my (%tests, %objs, %files, %libs, %broken, %made);
     open my $log, '<', "$obj/$area.log" or die "tests: cannot open $obj/$area.log: $!\n";
-    while (my $l = <$log>) {
+    my @lines = <$log>;
+    close $log;
+    # (an object the area's log or build.log makes of others, not of a source: a
+    # relocatable link, gcc -r -o csu/crt1-2.0.o csu/start.o ..., its inputs;
+    # strip -o libio/stdio-stripped.o libio/stdio.o, its input: a test's
+    # objects are theirs (libio's tst-stderr-compat, tst-fopen-compat,
+    # tst-stdio-static), glibc's startup (csu/) left out as crt1's)
+    my @made = @lines;
+    if (open my $b, '<', "$obj/build.log") { push @made, <$b>; close $b }
+    for my $l (@made) {
+        if ($l =~ m{ -r -o $o/(\S+)\.o } && $l !~ / -c /) {
+            my $x = $1;
+            $made{$x} = [map { m{^$o/(.*)\.os?$} ? ($1) : () } grep { !/^-/ } split ' ', ($l =~ m{ -r -o \S+ (.*)$})[0]];
+        } elsif ($l =~ m{^(?:\S*-)?strip\b.* -o $o/(\S+)\.o $o/(\S+)\.o\s*$}) {
+            $made{$1} = [$2];
+        }
+    }
+    my $expand;
+    $expand = sub { my ($x) = @_; return ($x) unless $made{$x}; map { m{^csu/} ? () : $expand->($_) } @{ $made{$x} } };
+    for my $l (@lines) {
         # make's own word for a test it could not make: its program or object
         if ($l =~ m{^make\S*: \*\*\* \[\S+: $o/\Q$area\E/($re?)(?:\.o)?\] Error}) { $broken{$1} = 1; next }
         next if $l =~ / -c /;
@@ -64,7 +85,7 @@ if ($cmd eq 'mk') {
         for my $w (split ' ', $l) {
             next unless $w =~ s{^$o/}{};
             next if $w =~ m{^csu/(?:S?crt1|crti|crtn|rcrt1|grcrt1)\.o$} || $w eq "$area/$t";
-            if ($w =~ /^(.*)\.o$/) { push @o, $1; push @f, $w }
+            if ($w =~ /^(.*)\.o$/) { push @o, $expand->($1); push @f, $w }
             # a shared module of the test's own (tst-x-mod.so): its object,
             # x.os, linked in
             elsif ($w =~ m{^(.*/(?!lib)[^/]+)\.so$} && -e "$obj/$1.os") { push @o, $1; push @f, "$1.os" }
@@ -81,7 +102,6 @@ if ($cmd eq 'mk') {
         $files{$t} = \@f;
         $libs{$t} = \@a;
     }
-    close $log;
     delete $broken{$_} for keys %tests;
     my @support = map { chomp; s/\.oS$//; "support/$_" } `ar t $obj/support/libsupport_nonshared.a`;
     $? == 0 or die "tests: no libsupport_nonshared.a in $obj/support\n";
@@ -114,10 +134,15 @@ if ($cmd eq 'why') {
 }
 
 sub slurp { my ($f) = @_; open my $h, '<:raw', $f or return ''; local $/; my $c = <$h>; defined $c ? $c : '' }
-sub unaddr { my ($s) = @_; $s =~ s/\b0x[0-9a-f]{6,}\b/0x.../gr }
+# (and one printed without 0x, %016lx's 16 digits of a 48-bit address: aarch64's tst-sme-* print tpidr2 so)
+sub unaddr { my ($s) = @_; $s =~ s/\b0x[0-9a-f]{6,}\b/0x.../gr =~ s/\b0000[1-9a-f][0-9a-f]{11}\b/0x.../gr }
 # (in a line where one side printed an address, a 5-digit one of the other's
 # too: gcc's static program has its data low, tst-makecontext2's 0xe0018)
 sub unaddr5 { my ($s) = @_; $s =~ s/\b0x[0-9a-f]{5}\b/0x.../gr }
+# (and on riscv64 a 5-digit one on both sides: gcc's static program's code and
+# ttpc's both below 0x100000, tst-sigcontext-get_pc's backtrace)
+my $low5 = 0;
+sub has5 { $_[0] =~ /\b0x[0-9a-f]{5}\b/ }
 # (and the program's own name, its argv[0], test.ref or test-prog, as test)
 sub norm { my ($s, $t) = @_; unaddr($s) =~ s/\Q$t\E(?:\.ref|-prog)\b/$t/gr }
 # (and a temporary file's name, mkstemp's or tmpnam's: a path's part whose
@@ -140,7 +165,7 @@ sub same {
     return 0 unless @a == @b;
     for my $i (0 .. $#a) {
         next if $a[$i] eq $b[$i] || tmpname($a[$i]) eq tmpname($b[$i]) || implhead($a[$i], $b[$i]);
-        return 0 unless "$a[$i]$b[$i]" =~ /0x\.\.\./ && unaddr5($a[$i]) eq unaddr5($b[$i]);
+        return 0 unless ("$a[$i]$b[$i]" =~ /0x\.\.\./ || $low5 && has5($a[$i]) && has5($b[$i])) && unaddr5($a[$i]) eq unaddr5($b[$i]);
     }
     1;
 }
@@ -168,6 +193,7 @@ if ($cmd eq 'run') {
     push @slot, shift @ARGV while @ARGV && $ARGV[0] ne '--';
     shift @ARGV;
     my ($qemu, @cpus) = @ARGV;
+    $low5 = $qemu eq 'qemu-riscv64';
     # (the slot command by its full path: each run is in a folder of its own)
     @slot = map { -e $_ ? Cwd::abs_path($_) : $_ } @slot;
     my $run = "$dir/$t.run";

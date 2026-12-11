@@ -1,0 +1,5 @@
+exit 0
+vla 2 32
+vla 47 72
+vla 5 32
+inst 42

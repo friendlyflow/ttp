@@ -41,6 +41,10 @@ static char *cl_ffname (char *n)
 static char *cl_dn (struct cs_decl *d) { return cl_copy (d->name, d->nlen); }
 /* (inside an always_inline wrapper, its own name is the external's, as gnu_inline has it: open's calls __open_alias,
    but a wrapper that calls its name calls the tree's) */
+/* (cl_x.c's: the one return of a function's body; an always_inline wrapper of more, fcntl2.h's open (__va_arg_pack_len,
+   __open_too_many_args) or error.h's error, is skipped as before: the tree's function is called, which gcc's inlining
+   reaches too where the wrapper's checks pass) */
+static struct cs_st *cl_only_return (struct cs_decl *d);
 static char *cl_own (char *n) { char *o = cl_get (&C->own, n); if (o && C->cur_fn && cl_eq (C->cur_fn, o) && cl_get (&C->ainlown, o)) return n; if (o) return o; o = cl_get (&C->extown, n); if (o) return o; return n; }
 static void cl_want (char *n)
 {
@@ -166,6 +170,16 @@ static void cl_anon_fields (struct cs_rec *r, char *rname)
         char *key = cl_anon_key (in), *kind = cl_rec_kind (last);
         char *name = cl_cat3 (rname, " ", cl_copy (i->f->name, i->f->nlen));
         /* (the same place defined otherwise, a skeleton included for another type: by the record it is in) */
+        /* (a program's, of a name its tree has: its own, name prog, as its record's (cl_tree_types takes the tree's
+           where the same): fts.h's FTS fts_cycle, whose state is a cycle_check_state struct prog of no fields, was
+           arm's tree's FTS fts_cycle too, and fts.c's leave_dir read chdir_counter in it: io's tst-fts on arm) */
+        if (C->program && C->treedefs.count && cl_val (&C->treedefs, cl_ffname (name))) name = cl_cat (name, " prog");
+        /* (a name another unit's record of other fields has already, at another place: this unit's own, named with
+           it, as its typedef's (csround9's own __mbstate_t of c.c beside stdio.h's of a.c: its __value was a.c's)) */
+        if (C->cu && last->k != TY_ENUM) {
+          struct cs_rec *o2 = cl_get (&C->rec, cl_cat3 (cl_rec_kind (last), " ", name));
+          if (o2 && o2 != last && !cl_same_def (last, o2)) name = cl_cat3 (name, " ", cl_unit_name ());
+        }
         char *atag = cl_get (&C->anon_tag, key);
         struct cs_rec *first = atag ? cl_get (&C->rec, atag) : 0;
         /* (an anonymous enum of a field, another unit's of that name otherwise (liblzma's stream coders, each its
@@ -319,9 +333,10 @@ static char *cl_tag (struct cs_rec *r)
         return f;
       }
     }
-    /* (a unit's own definition of the tag, reg_rec) */
+    /* (a unit's own definition of the tag, reg_rec; not the typedef's record whose name the own tag has) */
     if (C->cu) {
       char *ownk = cl_get (&C->ownrec, key);
+      if (ownk && !r->tag) { struct cs_rec *ow = cl_get (&C->rec, ownk); if (ow && ow->tag) ownk = 0; }
       if (ownk) {
         cl_set (&C->wanttag, ownk);
         f = cl_get (&C->tagname, ownk);
@@ -334,7 +349,7 @@ static char *cl_tag (struct cs_rec *r)
     cl_set (&C->wanttag, key);
     f = cl_get (&C->tagname, key);
     if (f) return f;
-    if (cl_has (&C->var, nm) || cl_has (&C->fn, nm) || cl_has (&C->alias, nm) || cl_has (&C->enumval, nm) || cl_val (&C->localname, nm) || cl_is_fieldname (cl_ffname (nm)) || cl_val (&C->treedefs, cl_ffname (nm))) {
+    if (cl_has (&C->var, nm) || cl_has (&C->fn, nm) || cl_has (&C->alias, nm) || cl_has (&C->enumval, nm) || cl_val (&C->localname, nm) || cl_is_fieldname (cl_ffname (nm)) || cl_val (&C->treedefs, cl_ffname (nm)) || cl_val (&C->asmname, nm)) {
       f = cl_cat3 (nm, " ", kind);
       if (C->treedefs.count) f = cl_cat (f, " prog");
     }
@@ -639,6 +654,28 @@ static void cl_asm_absdefs (char *s)
       while (s[q] == ' ' || s[q] == '\t') q++;
       if (s[q] == '=') { q++; nm = w; v = cl_asm_word (s, &q); p = q; }
     }
+    /* (.set N, T + K of a .globl N, T a name: a data alias at an offset, vtables.c's _IO_wfile_jumps of
+       __io_vtables + 840 (declare_object_symbol_alias): N: / alias / T / K; libio's tst-vtables-interposed) */
+    if (nm && v && v[0] && !cl_digit (v[0]) && cl_val (&globl, nm)) {
+      long q = p;
+      char *k;
+      while (s[q] == ' ' || s[q] == '\t') q++;
+      if (s[q] == '+') {
+        q++;
+        k = cl_asm_word (s, &q);
+        while (s[q] == ' ' || s[q] == '\t') q++;
+        if (k[0] && cl_digit (k[0]) && q == e) {
+          long d = 0, okk = 1;
+          while (k[d]) { if (!cl_digit (k[d])) okk = 0; d++; }
+          if (okk) {
+            struct cl_list *x = cl_l ();
+            cl_push (x, cl_n (k));
+            cl_put (&C->asmoff, nm, cl_nl (v, x));
+            cl_put (&C->asmoff, cl_cat (nm, " unit"), (void *) C->cu);
+          }
+        }
+      }
+    }
     if (nm && v && v[0] && cl_digit (v[0]) && cl_val (&globl, nm)) {
       long q = 0, ok = 1;
       while (v[q]) { if (!cl_digit (v[q])) ok = 0; q++; }
@@ -786,8 +823,10 @@ static char *cl_own_asm (char *name, struct cs_decl *d)
 {
   char *a;
   if (C->program && d->sp && d->sp->asmlabel && !cl_eq (d->sp->asmlabel, name) && !cl_starts (d->sp->asmlabel, "__GI_")) return d->sp->asmlabel;
-  /* (the label is on the header's declaration, the definition after it has none of its own) */
-  a = cl_get (&C->asml, name);
+  /* (the label is on the header's declaration, the definition after it has none of its own; the unit's own
+     declaration: arm's support/timespec.h labels timespec_sub timespec_sub_time64 in the -time64 units, and
+     timespec-sub.c's timespec_sub, of a unit of none, took that name: misc's tst-adjtimex ... unknown function) */
+  a = cl_get (&C->asml, cl_cat3 (name, " ", cl_unit_name ()));
   if (a && d->sc != SC_STATIC) return a;
   return name;
 }
@@ -1042,6 +1081,13 @@ static void cl_pass_one (struct cs_top *t)
           return;
         }
       }
+      /* (a tag that a typedef of an anonymous record names too, of other fields: in C two names, here both struct X
+         (the typedef's record is its tag): the tag the unit's own, named with it; nptl's tst-guard1's struct stack_t
+         beside signal.h's typedef struct { ... } stack_t) */
+      {
+        struct cs_rec *o = cl_get (&C->rec, key);
+        if (o && o != r && !o->tag && o->td && !cl_same_def (r, o)) { cl_rec_own (key, r); cl_anon_fields (r, name); return; }
+      }
       if (cl_reg_rec (key, r)) cl_anon_fields (r, name);
     }
     return;
@@ -1098,7 +1144,7 @@ static void cl_pass_one (struct cs_top *t)
     }
   }
   /* a program's function C names by another asm name: the unit's calls are of that name (not glibc's __GI_ names) */
-  if ((t->k == TOP_FN || (t->k == TOP_VAR && d->k == DK_VAR && d->sc != SC_REGISTER)) && C->program && d->sp && d->sp->asmlabel && !cl_eq (d->sp->asmlabel, name) && !cl_starts (d->sp->asmlabel, "__GI_")) { cl_put (&C->own, name, d->sp->asmlabel); if (d->sc != SC_STATIC) cl_put (&C->asml, name, d->sp->asmlabel); }
+  if ((t->k == TOP_FN || (t->k == TOP_VAR && d->k == DK_VAR && d->sc != SC_REGISTER)) && C->program && d->sp && d->sp->asmlabel && !cl_eq (d->sp->asmlabel, name) && !cl_starts (d->sp->asmlabel, "__GI_")) { cl_put (&C->own, name, d->sp->asmlabel); if (d->sc != SC_STATIC) cl_put (&C->asml, cl_cat3 (name, " ", cl_unit_name ()), d->sp->asmlabel); }
   if (d->sc == SC_REGISTER && d->sp && d->sp->asmlabel) { cl_put (&C->regvar, name, d->sp->asmlabel); return; }
   if ((d->k == DK_VAR || d->k == DK_FUNC) && ((d->sp && (d->sp->weak || d->sp->err)) || cl_val (&C->pragma_weak, name) || cl_val (&C->forceweak, name))) cl_put_new (&C->weak, name, d);
   /* (a weak reference: a name the unit declares weak and does not define, cl_wref) */
@@ -1111,7 +1157,7 @@ static void cl_pass_one (struct cs_top *t)
     /* (an always_inline extern inline of a program's header that its tree defines, the fortify wrappers of bits/stdio2.h
        and their kin: sprintf calling __builtin___sprintf_chk: gcc always inlines it, so the unit's calls of the name are
        its body's, which is the unit's own function, named with the unit as a static; the external's is the tree's) */
-    if (d->body && C->program && C->treedefs.count && cl_extern_inline (d) && d->sp && d->sp->ainl && cl_val (&C->treedefs, cl_ffname (name))) {
+    if (d->body && C->program && C->treedefs.count && cl_extern_inline (d) && d->sp && d->sp->ainl && cl_val (&C->treedefs, cl_ffname (name)) && cl_only_return (d)) {
       char *k = cl_cat3 (name, " ", cl_unit_name ());
       cl_put (&C->own, name, k);
       cl_put (&C->ainlown, k, name);
