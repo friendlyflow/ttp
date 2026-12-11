@@ -359,7 +359,7 @@ main:
       abc
     kind char * pointer
       buf
-    kind u64
+    kind unsigned long
       UL
       3
     kind double
@@ -413,7 +413,7 @@ main:
       char
       * pointer
     sz %d %d, many %d %d %d\n
-    sz u64
+    sz unsigned long
       sizeof
         array
           int
@@ -648,7 +648,7 @@ kind char * pointer:
         0
       -
       97
-kind u64:
+kind unsigned long:
   int
   u:
     u64
@@ -709,7 +709,7 @@ ref const int & reference:
     * pointer
     +
     1000
-sz u64:
+sz unsigned long:
   int
   n:
     u64

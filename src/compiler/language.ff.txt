@@ -901,16 +901,20 @@ ff, the language ttpc compiles
       the tree names the overload: the C++ name, then each parameter's type words as a type run writes them, joined by spaces; a call names it as it names a function
         add (int, int) is add int int:, add (double, double) add double double:, add (int) add int:; a call: add int int / 1 / 2
         f (const char *) is f const char * pointer: (const a word before its base type), f (const int &) f const int & reference:, f (S &&) f S && moved:, f (int, ...) f int ...:
-        an array parameter is its * pointer (f (int a[3]) is f int * pointer:), a typedef its type (size_t is u64: f u64:), a parameter's own const no word (f (const int) is f int:)
-        bool is f bool:, as C++ says it; a class is its tree name (put V struct prog & reference:)
+        an array parameter is its * pointer (f (int a[3]) is f int * pointer:), a typedef its type (size_t is f unsigned long:), a parameter's own const no word (f (const int) is f int:)
+        an integer type is C++'s words, the same on every target: f unsigned long:, f long long:, f signed char:, f unsigned int:; bool is f bool:; a class is its tree name (put V struct prog & reference:)
+        a function's address spells the function's type out, its result's words, then its parameters' in parentheses: apply (int (*) (int, int), int) is apply int (int int) * pointer int:,
+          apply (const char *(*) (int)) apply const char * pointer (int) * pointer:, apply (int (*) (const char *, ...)) apply int (const char * pointer ...) * pointer:, apply (void (*) (void)) apply void () * pointer:
       a method's const after its parameters is the word const last: get () const is get const:, const first under it as before; a call on a const object names it (c / * pointer / . / get const / .)
       a constructor's overloads are the struct's name with their parameters' types (S:, S int:, S int int: under S); ttpc takes a child named as its struct, a space and more as a constructor
         a local's constructor is called by that name (t / S int / 5), so is a field's in a constructor (a / S int / 3); the destructor has no overloads
       a function without overloads keeps its plain name (a lone one, add' if it is an instruction's), so does an extern "C" one (its C name, puts, c_add) and the overload without parameters (S:, get:)
-        whether a name has overloads is decided over the program csema reads, every unit of it, and the program's C names (glibc's puts: a C++ puts (int) is puts int:)
+        the overloads of a name are its declarations in one scope: a static's unit (a lone static of a name the tree or another unit has is named with its unit, as a C static is: plus scopes.ii:),
+        an external's program (every unit csema reads, so its name is the same in each); a C function counts where a C++ unit declares it (stdio.h's puts: a C++ puts (int) there is puts int:)
       the name is a node's, at most 255 bytes: a longer one stops csema (not yet), and so does a method's key over 255 in ttpc (S::get const)
       the name is the function's in -g too; g++'s mangled names only for what is linked from outside (later)
-      not yet (csema stops): a parameter of a function's address (examples for the user first), of a volatile or a const address under an address; a method's & or && after its parameters;
+      not yet (csema stops): two overloads of the same words (f (long, long) and f (long long)); a function's type among a function's address's types (examples for the user first);
+        a parameter of a volatile type, or of a const address under an address; a method's & or && after its parameters;
         an overloaded name not called (its address); a global or a class's value built by one of overloaded constructors with parameters; default arguments (question 12); templates
       example
         c_add:

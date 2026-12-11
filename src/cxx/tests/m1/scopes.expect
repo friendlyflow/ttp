@@ -1,0 +1,4 @@
+exit 0
+plus 5, index 12, sq 25 2, triple 21
+puts 8
+C's puts

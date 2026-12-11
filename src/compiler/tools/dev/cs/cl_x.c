@@ -32,39 +32,50 @@ static char *cl_structor_name (struct cs_decl *d)
 }
 /* ---- C++: overloads' names (Q5, the user's choices of 2026-12-11) ---- */
 static char *cl_txt (struct node *n);
-/* a parameter's type words in a variant's name: the tree's type run's, joined by spaces; const a word before its base
-   type, bool C++'s word; a typedef as its type; the parameter's own const is none of them */
+/* a parameter's type words in a variant's name (the user's, 2026-12-11): the tree's type run's, joined by spaces, but an
+   integer type's C++ words (unsigned long, long long, signed char: the same on every target), bool C++'s word; const a
+   word before its base type; a function's type its result's words, then its parameters' in parentheses (apply int
+   (int int) * pointer int); a typedef as its type; the parameter's own const is none of them */
+static char *cl_vwords (struct cs_ty *t);
+static int cl_vfnin;   /* (in a function type's words: cl_vfull starts it at 0, as -k may leave it) */
+static char *cl_vbase (struct cs_ty *c)
+{
+  static char *iw[] = { "bool", "char", "signed char", "unsigned char", "short", "unsigned short", "int", "unsigned int", "long", "unsigned long", "long long", "unsigned long long", "__int128", "unsigned __int128" };
+  struct cl_list *old;
+  if (c->k >= TY_BOOL && c->k <= TY_UINT128) return iw[c->k - TY_BOOL];
+  if (c->k == TY_FUNC) {
+    char *s;
+    long i = 0;
+    /* (a function's type in a function's type: the user sees examples first, 2026-12-11) */
+    if (cl_vfnin) cl_fail ("an overload's parameter of a function's address whose own types have one (examples for the user first)", 0);
+    cl_vfnin = 1;
+    s = cl_cat (cl_vwords (c->to), " (");
+    while (i < c->np) { s = cl_cat3 (s, i ? " " : "", cl_vwords (c->ps[i])); i++; }
+    if (c->var) s = cl_cat (s, c->np ? " ..." : "...");
+    cl_vfnin = 0;
+    return cl_cat (s, ")");
+  }
+  old = cl_ct (c);
+  if (old->n != 1 || old->v[0]->count) cl_fail ("an overload's parameter of that type:", cl_txt (old->v[0]));
+  return cl_txt (old->v[0]);
+}
 static char *cl_vwords (struct cs_ty *t)
 {
   struct cs_ty *c = cs_canon (cs_unqual (t)), *b = c;
-  struct cl_list *old;
   char *s, *post = "";
-  long i = 0;
   int cnst = 0;
   while (b->k == TY_PTR) {
     struct cs_ty *to = cs_canon (b->to);
     int q = cs_quals (b->to) & (Q_CONST | Q_VOLATILE);
-    if (to->k == TY_FUNC) cl_fail ("an overload with a parameter of a function's address (examples for the user first)", 0);
     if (q & Q_VOLATILE) cl_fail ("an overload with a parameter of a volatile type", 0);
     if (q && to->k == TY_PTR) cl_fail ("an overload with a parameter of a const address under an address", 0);
+    post = cl_cat3 (" ", b->ref == 1 ? C->w_lref : b->ref == 2 ? C->w_rref : C->w_ptr, post);
     cnst = q & Q_CONST;
     b = to;
   }
-  if (b == c) {
-    int q = cs_quals (c) & (Q_CONST | Q_VOLATILE);
-    if (q) cl_fail ("an overload's parameter of a qualified type", 0);
-  }
-  old = cl_ct (cs_unqual (t));
-  while (i < old->n - 1) {
-    char *w = cl_txt (old->v[i]);
-    if (old->v[i]->count) cl_fail ("an overload's parameter of that type:", w);
-    if (cl_eq (w, "address")) w = C->w_ptr;
-    else if (!cl_eq (w, C->w_lref) && !cl_eq (w, C->w_rref)) cl_fail ("an overload's parameter of that type:", w);
-    post = cl_cat3 (" ", w, post);
-    i++;
-  }
-  if (old->v[i]->count) cl_fail ("an overload's parameter of that type:", cl_txt (old->v[i]));
-  s = b->k == TY_BOOL ? "bool" : cl_txt (old->v[i]);
+  if (b == c && (cs_quals (c) & (Q_CONST | Q_VOLATILE))) cl_fail ("an overload's parameter of a qualified type", 0);
+  if (b->k == TY_ARRAY) cl_fail ("an overload's parameter of an address of an array", 0);
+  s = cl_vbase (cs_canon (cs_unqual (b)));
   if (cnst) s = cl_cat ("const ", s);
   return cl_cat (s, post);
 }
@@ -74,6 +85,7 @@ static char *cl_vfull (char *base, struct cs_decl *d)
   struct cs_ty *f = cs_canon (d->t);
   char *s = base;
   long i = 0;
+  cl_vfnin = 0;
   while (i < f->np) { s = cl_cat3 (s, " ", cl_vwords (f->ps[i])); i++; }
   if (f->var) s = cl_cat (s, " ...");
   if (d->mconst) s = cl_cat (s, " const");
@@ -86,12 +98,12 @@ static char *cl_vfull (char *base, struct cs_decl *d)
   }
   return s;
 }
-/* a free function's name of its key: the plain name where the program has no other function of that name (a lone
-   one), else with its types */
+/* a free function's name of its key: with its types where its scope has other functions of its name (a static's
+   unit, cl_v_unit took the key of a lone one; an external's program, its C++ units' declarations), else plain */
 static char *cl_vfree (struct cs_decl *d)
 {
   char *base = cl_copy (d->name, d->nlen);
-  if (!cl_val (&C->vmany, base) && !cl_val (&C->vplain, base) && !cl_has (&C->fn, base) && !cl_has (&C->var, base) && !cl_val (&C->treedefs, cl_ffname (base))) return cl_ffname (base);
+  if (d->sc != SC_STATIC && !cl_val (&C->vmany, base) && !cl_val (&C->vplain, base)) return cl_ffname (base);
   return cl_vfull (base, d);
 }
 /* a method's or constructor's name, as a child of its struct and in a path: its own, with its types where its class has

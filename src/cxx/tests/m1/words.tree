@@ -1,0 +1,397 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+fn182:
+  function
+  int
+  p1:
+    int
+  p2:
+    int
+fn183:
+  function
+  int
+  p1:
+    int
+fn184:
+  function
+  char
+  * pointer
+  p1:
+    int
+fn185:
+  function
+  int
+  p1:
+    char
+    * pointer
+  p2:
+    int
+fn186:
+  function
+  int
+  p1:
+    char
+    * pointer
+  ...
+fn187:
+  function
+  void
+main:
+  int
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    29
+  line
+    31
+  printf
+    cast
+      char
+      * pointer
+    apply %d %d %d %d %d %d\n
+    apply int (int int) * pointer int
+      plus words.ii
+      & address
+      3
+    apply int (int) * pointer int
+      neg
+      & address
+      4
+    apply const char * pointer (int) * pointer
+      name words.ii
+      & address
+    apply int (const char * pointer int) * pointer
+      say
+      & address
+    apply int (const char * pointer ...) * pointer
+      pr
+      & address
+    apply void () * pointer
+      none words.ii
+      & address
+  line
+    32
+  printf
+    cast
+      char
+      * pointer
+    f %d %d %d %d %d %d %d %d\n
+    f unsigned long
+      UL
+      1
+    f unsigned long long
+      ULL
+      1
+    f signed char
+      cast
+        i8
+      1
+    f unsigned int
+      U
+      1
+    f char
+      99
+    f unsigned char
+      cast
+        u8
+      1
+    f short
+      cast
+        short
+      1
+    f long long
+      LL
+      1
+  line
+    33
+  return
+    0
+apply int (int int) * pointer int:
+  int
+  f:
+    fn182
+    * pointer
+  x:
+    int
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    13
+  return
+    f
+      x
+      x
+plus words.ii:
+  int
+  a:
+    int
+  b:
+    int
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    6
+  return
+    a
+    +
+    b
+apply int (int) * pointer int:
+  int
+  f:
+    fn183
+    * pointer
+  x:
+    int
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    14
+  return
+    f
+      x
+neg:
+  int
+  a:
+    int
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    7
+  return
+    :
+      -
+      a
+apply const char * pointer (int) * pointer:
+  int
+  f:
+    fn184
+    * pointer
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    15
+  return
+    :
+      f
+        1
+      +
+      0
+    * pointer
+text 100001:
+  array
+    char
+    5
+  122
+  101
+  114
+  111
+  0
+name words.ii:
+  char
+  * pointer
+  k:
+    int
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    8
+  return
+    k
+    ?
+    cast
+      char
+      * pointer
+    one
+    :
+    text 100001
+      0
+    & address
+apply int (const char * pointer int) * pointer:
+  int
+  f:
+    fn185
+    * pointer
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    16
+  return
+    f
+      cast
+        char
+        * pointer
+      a
+      2
+say:
+  int
+  s:
+    char
+    * pointer
+  n:
+    int
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    9
+  return
+    s
+      0
+    +
+    n
+apply int (const char * pointer ...) * pointer:
+  int
+  f:
+    fn186
+    * pointer
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    17
+  return
+    f
+      cast
+        char
+        * pointer
+      ab
+      2
+pr:
+  int
+  f:
+    char
+    * pointer
+  ...
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    10
+  return
+    f
+      1
+apply void () * pointer:
+  int
+  f:
+    fn187
+    * pointer
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    18
+  f
+    .
+  return
+    5
+none words.ii:
+  void
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    11
+  printf
+    cast
+      char
+      * pointer
+    none\n
+f unsigned long:
+  int
+  a:
+    u64
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    20
+  return
+    1
+f unsigned long long:
+  int
+  a:
+    u64
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    21
+  return
+    2
+f signed char:
+  int
+  a:
+    i8
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    22
+  return
+    3
+f unsigned int:
+  int
+  a:
+    u32
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    23
+  return
+    4
+f char:
+  int
+  a:
+    char
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    24
+  return
+    5
+f unsigned char:
+  int
+  a:
+    u8
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    25
+  return
+    6
+f short:
+  int
+  a:
+    short
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    26
+  return
+    7
+f long long:
+  int
+  a:
+    i64
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    27
+  return
+    8

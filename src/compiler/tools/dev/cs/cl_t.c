@@ -1129,12 +1129,6 @@ static void cl_pass_one (struct cs_top *t)
   }
   name = cl_dn (d);
   d->unit = C->cu;
-  /* (C++: the free functions' names of keys and the plain ones, over the program: which have overloads, Q5) */
-  if (T->cxx && t->k == TOP_FN && d->k == DK_FUNC && !d->cls) {
-    char *b = cl_copy (d->name, d->nlen);
-    if (d->mkey) { char *f = cl_get (&C->vfirst, b); if (!f) cl_put (&C->vfirst, b, d->mkey); else if (!cl_eq (f, d->mkey)) cl_set (&C->vmany, b); }
-    else cl_set (&C->vplain, b);
-  }
   cl_def_text (t);
   if (d->k == DK_VAR || d->k == DK_FUNC) cl_put (&C->lastdecl, name, d);
   if (d->k == DK_VAR && C->lastanon) {
@@ -1237,6 +1231,32 @@ static void cl_unit_weak (void)
     i++;
   }
 }
+/* (C++, Q5: the overloads of a name are its declarations in one scope (the master, 2026-12-11). A static's scope is
+   its unit: one without another of its name there keeps its plain name (its key goes before the unit's names are
+   taken, so a static of another unit's name is named with its unit, as before), one with them its types. An
+   external's scope is the program's: its name, and whether the unit has others of it, noted for cl_vfree; a C
+   function's name counts where a C++ unit declares it (extern "C"), not where only another unit or the tree has it) */
+static void cl_v_unit (void)
+{
+  struct cs_top *t = T->top1;
+  int ext = 0;
+  if (!T->cxx) return;
+  for (;;) {
+    if (!t) { if (ext) return; ext = 1; t = T->ext1; continue; }
+    if (t->k == TOP_FN && t->d && t->d->k == DK_FUNC && !t->d->cls) {
+      struct cs_decl *d = t->d, *head = cs_lookup (d->name, d->nlen, 0);
+      int more = head && head->k == DK_FUNC && cx_has_overloads (head);
+      char *b = cl_copy (d->name, d->nlen);
+      if (d->sc == SC_STATIC) { if (!more) d->mkey = 0; }
+      else {
+        if (more) cl_set (&C->vmany, b);
+        if (d->mkey) { char *f = cl_get (&C->vfirst, b); if (!f) cl_put (&C->vfirst, b, d->mkey); else if (!cl_eq (f, d->mkey)) cl_set (&C->vmany, b); }
+        else cl_set (&C->vplain, b);
+      }
+    }
+    t = t->nxt;
+  }
+}
 static void cl_pass (void)
 {
   struct cs_top *t;
@@ -1285,6 +1305,7 @@ static void cl_pass (void)
   C->lastdecl.count = 0;
   C->pragma_weak.tab = 0;
   C->pragma_weak.count = 0;
+  cl_v_unit ();
   t = T->top1;
   while (t) { cl_pass_one (t); t = t->nxt; }
   t = T->ext1;
