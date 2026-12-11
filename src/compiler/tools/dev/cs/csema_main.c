@@ -241,7 +241,7 @@ int csema_main (int argc0, char **argv0)
     else if (same ((unsigned char *) argv[a], 2, "-l")) mode = 2;
     else if (same ((unsigned char *) argv[a], 2, "-p") && a + 1 < argc) { page = argv[++a]; pagegiven = 1; }
     else if (same ((unsigned char *) argv[a], 2, "-B") && a + 1 < argc) tree_build = argv[++a];
-    else if (same ((unsigned char *) argv[a], 2, "-X") && a + 5 < argc) { xi = 1; while (xi <= 5) { xt[nxt] = argv[a + xi]; nxt++; xi++; } a += 5; }
+    else if (cstrlen (argv[a]) == 6 && same ((unsigned char *) argv[a], 6, "--tree") && a + 5 < argc) { xi = 1; while (xi <= 5) { xt[nxt] = argv[a + xi]; nxt++; xi++; } a += 5; }
     else if (same ((unsigned char *) argv[a], 2, "-N") && a + 3 < argc) { tree = argv[a + 1]; tree_spdx = argv[a + 2]; tree_copying = argv[a + 3]; a += 3; }
     else if (same ((unsigned char *) argv[a], 2, "-s") && a + 1 < argc) gsrc = argv[++a];
     else if (same ((unsigned char *) argv[a], 2, "-g") && a + 1 < argc) lsrc = argv[++a];
@@ -277,7 +277,7 @@ int csema_main (int argc0, char **argv0)
     /* csema -l [-t target] [-p page] [-n name.i] -s GLIBC_SRC [-g LIBGCC_SRC] -S shared.ff file.i root ...: the C layer of what the roots reach from one unit;
        csema -l ... [-O] file.i[=name.i] ... -- root ...: from many, as c2ff.pl's tu.json=tu.i ... -- root ... (-O: the next is an object, its constructors roots);
        -N name spdx copying: the files under -s are of the tree name (a program's: sed-4.10), spdx and copying a file's of no header of its own; -B dir: its build's folder, the files it makes (shown as build/...);
-       -X src build name spdx copying: another tree the units come from too (a port this program builds on: nettle's GMP), its files shown under its src or build/, named name, of license spdx (copying) where a file has no header;
+       --tree src build name spdx copying: another tree the units come from too (a port this program builds on: nettle's GMP), its files shown under its src or build/, named name, of license spdx (copying) where a file has no header;
        -p page with -P: a program's definitions in groups by folder, page folder:, each with its files' headers, as a page's (the root's license is the caller's) */
     long dd = a, i;
     if (a + 1 >= argc || !shared) { err_str ("usage: csema -l [-t target] [-p page] [-n name.i] -s glibc-src [-g libgcc-src] -S shared.ff file.i root ...\n"); cp_exit (2); }

@@ -358,7 +358,7 @@ static int cl_is_gcc_file (char *p)
   if (!C->libgcc_src || (C->glibc_src && cl_starts (p, cl_cat (C->glibc_src, "/")))) return 0;
   return cl_starts (p, cl_cat (C->libgcc_src, "/"));
 }
-/* the -X tree a path is in (its src or its build folder), or -1 */
+/* the --tree tree a path is in (its src or its build folder), or -1 */
 static long cl_xtree (char *p)
 {
   long i = 0;

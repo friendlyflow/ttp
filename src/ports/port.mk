@@ -281,8 +281,8 @@ ff: $(NAMES:%=$(PFF)/%)
 $(DEPUNITS): %/ff/units.same:
 	$(SUBMAKE) -C $(CURDIR)/../$(notdir $(patsubst %/$(GTARGET),%,$*)) GTARGET=$(GTARGET) units
 # (PKG_DEPTREE_<name>: a PKG_DEPS port's tree name, license and license
-# file for csema -X: its sources and build are another tree of the units)
-XTREES = $(foreach d,$(PKG_DEPS),-X $(call DEPPB,$(d))/src $(call DEPPB,$(d))/ref $(PKG_DEPTREE_$(d)))
+# file for csema --tree: its sources and build are another tree of the units)
+XTREES = $(foreach d,$(PKG_DEPS),--tree $(call DEPPB,$(d))/src $(call DEPPB,$(d))/ref $(PKG_DEPTREE_$(d)))
 DEPSED = $(foreach d,$(PKG_DEPS),-e 's|^@$(d)/\(.*\)$$|$(call DEPPB,$(d))/ff/i/\1.i=$(d)/\1.i|')
 $(PFF)/%.ff: $(PFF)/units.same $(DEPUNITS) $(PFF)/%.units $(GBF)/ff/glibc/index.ff $(CSEMA) $(CURDIR)/license.ff.txt
 	ln -sfn $(GBF)/ff/glibc $(PFF)/glibc

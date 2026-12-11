@@ -1019,7 +1019,7 @@ void cl_statics_out (char *f) { C->staticsout = f; }
 void cl_tree_more (char *src, char *build, char *name, char *spdx, char *copying)
 {
   long i = C->nxt;
-  if (i >= 8) { err_str ("csema: more than 8 trees of -X\n"); cp_exit (2); }
+  if (i >= 8) { err_str ("csema: more than 8 trees of --tree\n"); cp_exit (2); }
   C->xt_src[i] = src; C->xt_build[i] = build; C->xt_name[i] = name; C->xt_spdx[i] = spdx; C->xt_copying[i] = copying;
   C->nxt = i + 1;
 }

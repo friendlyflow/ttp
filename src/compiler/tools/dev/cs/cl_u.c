@@ -59,7 +59,7 @@ struct cl_state {
   int start;
   /* -N: the tree the files under -s are of (a program's: its name, the SPDX of a file of no header, its license file); -p with -P: the program's definitions in groups, as a page's */
   char *tree, *tree_spdx, *tree_copying, *tree_build;
-  /* (-X src build name spdx copying: another tree the program links units of, a port it builds on (nettle's GMP):
+  /* (--tree src build name spdx copying: another tree the program links units of, a port it builds on (nettle's GMP):
      its files shown under its src or build/, its name, its license for a file of no header) */
   char *xt_src[8], *xt_build[8], *xt_name[8], *xt_spdx[8], *xt_copying[8]; long nxt;   /* (-B: its build folder, of files the build makes: shown as build/...) */
   int groups;
