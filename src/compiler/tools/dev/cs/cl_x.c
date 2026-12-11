@@ -1587,7 +1587,15 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   if (c->k == E_MEM || c->k == E_IDX) {
     struct cl_list *p = cl_ex (c);
     if (p->n != 1 || !p->v[0]->count) cl_fail ("a call through a path that is not one node", 0);
-    if (na) cl_add_all (p->v[0], cl_args (n, 1)); else nd_add (p->v[0], cl_n ("."));
+    if (na) cl_add_all (p->v[0], cl_args (n, 1));
+    else {
+      /* (without arguments, a path from a value, : / x / . / f, the field read in a : of its own and then called,
+         : / (: / x / . / f) / .: its own . after the path's, OpenSSL's (&s->ssl)->method->get_timeout (), ttpc "a leaf of
+         C names no value: ."; as callmem's) */
+      struct node *h = cl_cutok (p->v[0]);
+      if (h != p->v[0]) { p = cl_l (); cl_push (p, h); }
+      nd_add (h, cl_n ("."));
+    }
     cl_append (o, p);
     return;
   }

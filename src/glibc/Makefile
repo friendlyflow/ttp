@@ -1242,7 +1242,7 @@ textnames-check:
 # its digest, kind and reason), and fails naming each new one and each
 # listed one that no longer differs. Needs all of glibc in ff: a target of
 # its own, run before ports goes into main (the root's make datacheck).
-#   make GTARGET=x86_64 BUILD=... datacheck [DCFF=another build's FF] csround12-check
+#   make GTARGET=x86_64 BUILD=... datacheck [DCFF=another build's FF] csround12-check dotcall-check
 DCFF ?= $(FF)
 DCDIR ?= $(BUILD)/datacheck
 DCKNOWN ?= dcknown-$(GTARGET).txt
@@ -2622,6 +2622,9 @@ tests-crosscheck: | $(TESTST)
 #   ownrec  two functions' own struct vet of one tag, a list through next and
 #           prev (libtasn1's coding.c): each record's fields its own vet
 #
+#   dotcall a call without arguments through a field reached from an address,
+#           (&s->ssl)->method->get_timeout () (OpenSSL's ssl_sess.c)
+#
 #   athreads two threads alloca at once (fault 53: alloca on the machine
 #           stack, allocasp.pl; the shared page's one region was not per
 #           thread)
@@ -2656,13 +2659,14 @@ tests-crosscheck: | $(TESTST)
 #           value, address, path, argument, sizeof, assignment, a call
 #
 #   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check asmtag-check csround8-check csround9-check csround10-check csround11-check tlsalign-check csround15-check ownenum-check tdenum-check prefetch-check bodyroom-check progenum-check callmem-check unioninit-check vecinl-check fieldenum-check withalias-check svmlentry-check athreads-check alongjmp-check allocadepth-check atomshr-check atomneg-check typelocal-check vecinit-check iatext-check simdpcl-check typecall-check typeuse-check ownrec-check
-ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield asmtag csround8 csround9 csround10 csround11 csround12 tlsalign csround15 ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum withalias svmlentry athreads alongjmp allocadepth atomshr atomneg typelocal vecinit iatext simdpcl typecall typeuse ownrec
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield asmtag csround8 csround9 csround10 csround11 csround12 tlsalign csround15 ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum withalias svmlentry athreads alongjmp allocadepth atomshr atomneg typelocal vecinit iatext simdpcl typecall typeuse ownrec dotcall
 ALLPROG_prefetch := prefetch
 ALLPROG_callmem := callmem
 ALLPROG_unioninit := unioninit
 ALLPROG_vecinl := vecinl
 ALLPROG_fieldenum := fieldenum-a fieldenum-b
 ALLPROG_ownrec := ownrec
+ALLPROG_dotcall := dotcall
 ALLPROG_progenum := progenum-a progenum-b
 ALLPROG_bodyroom := bodyroom
 ALLPROG_regnames := regnames
