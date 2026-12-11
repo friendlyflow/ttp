@@ -646,6 +646,7 @@ static int cx_is_ref (struct cs_ty *t);
 static struct cs_ex *cx_deref (struct cs_ex *e);
 static struct cs_ex *cx_bind (struct cs_ty *rt, struct cs_ex *a, struct node *where);
 static void cx_ref_decl (struct cs_decl *d, struct cs_ex *e, int where, struct node *at);
+static struct cs_st *cx_locals (struct cs_decl *fn, struct cs_st *body);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

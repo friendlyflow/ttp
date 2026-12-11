@@ -904,6 +904,8 @@ static char *cl_lname (char *n)
 {
   char *f = cl_ffname (n);
   if (cl_ends (f, "'")) return f;
+  /* (C++: returned is csema's own local of a return's value, cx_locals: a local of that name is returned') */
+  if (T->cxx && cl_eq (f, "returned")) return cl_cat (f, "'");
   if (cl_has (&C->rec, cl_cat ("struct ", n)) || cl_has (&C->rec, cl_cat ("union ", n)) || cl_has (&C->enumd, cl_cat ("enum ", n))
       || cl_val (&C->typedefs, n) || cl_tree_type (f)) return cl_cat (f, "'");
   return f;
@@ -2754,7 +2756,7 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
        also an array, apply_irel's __rela_iplt_start and __rela_iplt_end: ttpc's weak / name of an array is its address, where
        ttpc places it, else 0, fault 28) */
     if (d->k == DK_VAR && d->sc == SC_EXTERN && cl_wref (nm)) { cl_push (o, cl_n1 ("weak", cl_n (cl_ffname (nm)))); return; }
-    cl_push (o, cl_n (d->k == DK_PARAM || (d->k == DK_VAR && d->local) ? cl_lname (nm) : cl_ffname (nm)));
+    cl_push (o, cl_n (d->cxdone == 2 ? nm : d->k == DK_PARAM || (d->k == DK_VAR && d->local) ? cl_lname (nm) : cl_ffname (nm)));
     return;
   }
   if (k == E_OFFSETOF) { cl_offsetof (n, o); return; }
@@ -3257,7 +3259,7 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
   struct cs_ex *init = 0;
   char *j, *nm;
   struct cs_ty *vc = cs_canon (v->t);
-  if (name) nm = name; else nm = global ? cl_ffname (cl_dn (v)) : cl_lname (cl_dn (v));
+  if (name) nm = name; else if (v->cxdone == 2) nm = cl_dn (v); else nm = global ? cl_ffname (cl_dn (v)) : cl_lname (cl_dn (v));
   long long vcv;
   if (!global && vc->k == TY_ARRAY && vc->n == -2 && vc->count && !cl_vla_const (vc, &vcv)) {
     struct cl_list *c = cl_l (), *x = cl_l ();
@@ -3286,6 +3288,8 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
     }
   }
   cl_want_structors (v->t);
+  /* (C++: a class's local is built and destroyed by the calls cx_locals writes, Q5's 1B) */
+  if (!global && v->local && v->sc != SC_STATIC && v->sc != SC_EXTERN && cx_class_with (v->t, 0) && !v->cxdone) cl_fail ("not yet: a local of a class with a constructor or destructor here (in a statement expression?):", nm);
   if (!global && !i->n && init && cl_strip (init)->k == E_INIT) cl_push (i, cl_n (":"));
   if (global && i->n > 1 && init && cl_strip (init)->k != E_INIT && !cl_bare_string (init)) {
     struct node *h = cl_nl (":", i);

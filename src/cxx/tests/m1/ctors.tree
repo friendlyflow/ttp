@@ -151,19 +151,27 @@ use:
     22
   f:
     F
+  f
+    F
     3
   line
     23
   g:
     G
+  g
+    G
+    .
   line
     24
   h:
     F
+  h
+    F
     4
   line
     25
-  return
+  returned:
+    int
     f
       m_fd
     +
@@ -174,3 +182,14 @@ use:
     h
       get
       .
+  h
+    ~F
+    .
+  g
+    ~G
+    .
+  f
+    ~F
+    .
+  return
+    returned

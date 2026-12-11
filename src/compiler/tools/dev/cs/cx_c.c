@@ -387,11 +387,11 @@ static void cx_method_body (struct cs_decl *d)
     struct cs_st *b = cs_st_new (S_BLOCK, body), *in;
     long j = 0;
     if (d->mkind == 2) cx_ctor_inits (d, b);
-    in = cs_stmt (body);
+    in = cx_locals (d, cs_stmt (body));
     while (j < in->nk) { cs_st_add (b, in->kid[j]); j++; }
     if (d->mkind == 3) cx_dtor_fields (d, b);
     d->body = b;
-  } else d->body = cs_stmt (body);
+  } else d->body = cx_locals (d, cs_stmt (body));
   T->depth--;
   T->fn = sfn;
   T->cls = scls;
@@ -552,4 +552,230 @@ static void cx_ref_decl (struct cs_decl *d, struct cs_ex *e, int where, struct n
   if (b && (b->k == E_CONSTRUCT || b->k == E_CALL) && cs_is_rec (b->t) && (where == 0 || d->sc == SC_STATIC))
     cs_fail ("not yet: a global or static reference bound to a class's temporary", at);
   if (cx_ntemps (e) != bound) cs_fail ("not yet: a reference declared with temporaries other than the one it binds", at);
+}
+/* C++'s locals of a class with a constructor or destructor (the user's choice, Q5's 1B, 2026-12-09): the declaration
+   only reserves the local (t: / S); its constructor is a statement of its own after it, the method-call shape
+   (t / S / 5, t / S / .), and its destructor is called at every exit of its block, newest first (t / ~S / .): its
+   end, a return (after its value is taken), a break or continue out of it, a goto out of it */
+struct cx_live { struct cs_decl *d; long blk; };
+struct cx_lab { unsigned char *name; long nlen; long lk; long *blks; long nb; };
+struct cx_lv {
+  struct cx_live live[256]; long n;
+  long brk, cont;               /* the height of live at the innermost loop or switch (break) and loop (continue); -1 none */
+  long blks[64]; long nblk; long nextblk;
+  struct cx_lab labs[256]; long nlabs;
+  struct cs_decl *fn; long nret;
+};
+static struct cx_lv *CXL;
+/* the call of the method d on the object o, the arguments a (na, converted already) */
+static struct cs_ex *cx_call_ex (struct cs_ex *o, struct cs_decl *d, struct cs_ex **a, long na)
+{
+  struct cs_ex *m = cs_mk1 (E_MEM, d->t, 0, o), *e;
+  struct cs_ty *ft = cs_canon (d->t);
+  long i = 0;
+  m->name = d->name;
+  m->nlen = d->nlen;
+  m->d = d;
+  e = cs_mk (E_CALL, cs_unqual (ft->to), 0);
+  cs_add (e, cs_rv (m));
+  while (i < na) { cs_add (e, a[i]); i++; }
+  return e;
+}
+/* a local that cx_locals takes: of a class with a constructor or destructor, not static, not extern */
+static int cx_local_obj (struct cs_decl *d)
+{
+  return d->k == DK_VAR && d->local && d->sc != SC_STATIC && d->sc != SC_EXTERN && cx_class_with (d->t, 0);
+}
+/* the labels of a function and the blocks around each (a pre-pass, its blocks numbered as cx_lw numbers them) */
+static void cx_labs (struct cs_st *s)
+{
+  long i = 0;
+  if (!s) return;
+  if (s->k == S_BLOCK) {
+    if (CXL->nblk == 64) cs_fail ("not yet: blocks nested more than 64 deep with a class's locals", s->src);
+    CXL->blks[CXL->nblk++] = CXL->nextblk++;
+    while (i < s->nk) { cx_labs (s->kid[i]); i++; }
+    CXL->nblk--;
+    return;
+  }
+  if (s->k == S_LABEL) {
+    struct cx_lab *l;
+    long j = 0;
+    if (CXL->nlabs == 256) cs_fail ("not yet: more than 256 labels in a function with a class's locals", s->src);
+    l = &CXL->labs[CXL->nlabs++];
+    l->name = s->name; l->nlen = s->nlen; l->lk = s->lk; l->nb = CXL->nblk;
+    l->blks = alloc ((CXL->nblk + 1) * sizeof (long));
+    while (j < CXL->nblk) { l->blks[j] = CXL->blks[j]; j++; }
+  }
+  cx_labs (s->a);
+  cx_labs (s->b);
+}
+/* the destructor calls of live[from..] into out, newest first */
+static void cx_dtors (long from, struct cs_st *out, struct cs_st *at)
+{
+  long i = CXL->n;
+  while (i > from) {
+    struct cs_decl *d = CXL->live[i - 1].d, *x = cx_structor_of (cs_canon (d->t)->rec, 3);
+    cs_st_add (out, cx_st_of (cx_call_ex (cs_ref (d), x, 0, 0), at->src, at->off));
+    i--;
+  }
+}
+static int cx_jumps (struct cs_st *s) { return s && (s->k == S_RETURN || s->k == S_BREAK || s->k == S_CONTINUE || s->k == S_GOTO); }
+static void cx_lw (struct cs_st *s, struct cs_st *out);
+/* s, a statement under another (an if's, a loop's, a label's): one statement, or a block of what cx_lw made */
+static struct cs_st *cx_lw1 (struct cs_st *s)
+{
+  struct cs_st *b;
+  if (!s) return 0;
+  if (s->k == S_DECL && s->dl && s->dl->kind == 0 && cx_local_obj (s->dl->d)) cs_fail ("not yet: a class's local declared as a label's, a case's or a loop's statement", s->src);
+  b = cs_st_new (S_BLOCK, s->src);
+  b->off = s->off;
+  cx_lw (s, b);
+  if (b->nk == 1) return b->kid[0];
+  return b;
+}
+static void cx_lw (struct cs_st *s, struct cs_st *out)
+{
+  long i = 0, h = CXL->n, oldb, oldc;
+  if (s->k == S_BLOCK) {
+    struct cs_st *b = cs_st_new (S_BLOCK, s->src);
+    long id = CXL->nextblk++;
+    b->off = s->off;
+    while (i < s->nk) {
+      struct cs_st *k = s->kid[i];
+      if (k->k == S_DECL) {
+        struct cs_dl *l = k->dl;
+        cs_st_add (b, k);
+        while (l) {
+          struct cs_decl *d = l->d;
+          if (l->kind == 0 && d && cx_local_obj (d)) {
+            if (cs_canon (d->t)->k != TY_STRUCT && cs_canon (d->t)->k != TY_UNION) cs_fail ("not yet: a class's local of that type", k->src);
+            if (d->ctor) cs_st_add (b, cx_st_of (cx_call_ex (cs_ref (d), d->ctor, d->cargs, d->ncargs), k->src, k->off));
+            d->ctor = 0;
+            d->ncargs = 0;
+            d->cxdone = 1;
+            if (cx_structor_of (cs_canon (d->t)->rec, 3)) {
+              if (CXL->n == 256) cs_fail ("not yet: more than 256 live locals of classes with destructors", k->src);
+              CXL->live[CXL->n].d = d;
+              CXL->live[CXL->n].blk = id;
+              CXL->n++;
+            }
+          }
+          l = l->nxt;
+        }
+      } else cx_lw (k, b);
+      i++;
+    }
+    if (CXL->n > h && !(b->nk && cx_jumps (b->kid[b->nk - 1]))) cx_dtors (h, b, s);
+    CXL->n = h;
+    cs_st_add (out, b);
+    return;
+  }
+  switch (s->k) {
+  case S_RETURN:
+    if (CXL->n) {
+      if (s->e && !cs_is_void (s->e->t)) {
+        long long v;
+        if (cs_is_rec (s->e->t)) cs_fail ("not yet: a return of a class's value from where a class's local has a destructor", s->src);
+        if (!cs_eval (s->e, &v)) {
+          /* (its value first, in a local of the function's result type, then the destructors) */
+          struct cs_decl *r = alloc (sizeof (struct cs_decl));
+          struct cs_st *ds = cs_st_new (S_DECL, s->src);
+          struct cs_dl *l = alloc (sizeof (struct cs_dl));
+          struct cs_buf nb;
+          cs_b_init (&nb);
+          cs_b_str (&nb, "returned");
+          CXL->nret++;
+          if (CXL->nret > 1) { cs_b_byte (&nb, ' '); cs_b_ll (&nb, CXL->nret); }
+          r->k = DK_VAR;
+          r->name = nb.p;
+          r->nlen = nb.n;
+          r->t = T->fnret;
+          r->local = 1;
+          r->cxdone = 2;
+          r->init = s->e;
+          r->hasinit = 1;
+          r->off = s->off;
+          cs_fn_local (r);
+          l->d = r;
+          ds->dl = l;
+          ds->off = s->off;
+          cs_st_add (out, ds);
+          s->e = cs_rv (cs_ref (r));
+        }
+      }
+      cx_dtors (0, out, s);
+    }
+    cs_st_add (out, s);
+    return;
+  case S_BREAK:
+    if (CXL->brk >= 0) cx_dtors (CXL->brk, out, s);
+    cs_st_add (out, s);
+    return;
+  case S_CONTINUE:
+    if (CXL->cont >= 0) cx_dtors (CXL->cont, out, s);
+    cs_st_add (out, s);
+    return;
+  case S_GOTO: {
+    long j = 0, from = CXL->n;
+    struct cx_lab *l = 0;
+    while (j < CXL->nlabs) { if (cs_eqb (CXL->labs[j].name, CXL->labs[j].nlen, s->name, s->nlen) && CXL->labs[j].lk == s->lk) l = &CXL->labs[j]; j++; }
+    if (!l && CXL->n) cs_fail ("not yet: a goto to a label csema does not find, past a class's locals", s->src);
+    while (l && from > 0) {
+      long q = 0, in = 0;
+      while (q < l->nb) { if (l->blks[q] == CXL->live[from - 1].blk) in = 1; q++; }
+      if (in) break;
+      from--;
+    }
+    if (l) cx_dtors (from, out, s);
+    cs_st_add (out, s);
+    return;
+  }
+  case S_IGOTO:
+    if (CXL->n) cs_fail ("not yet: a computed goto past a class's locals", s->src);
+    cs_st_add (out, s);
+    return;
+  case S_IF:
+    s->a = cx_lw1 (s->a);
+    s->b = cx_lw1 (s->b);
+    cs_st_add (out, s);
+    return;
+  case S_WHILE: case S_DO: case S_FOR:
+    if (s->k == S_FOR && s->a && s->a->k == S_DECL && s->a->dl && s->a->dl->kind == 0 && cx_local_obj (s->a->dl->d)) cs_fail ("not yet: a class's local declared in a for", s->src);
+    oldb = CXL->brk; oldc = CXL->cont;
+    CXL->brk = CXL->n; CXL->cont = CXL->n;
+    if (s->k == S_FOR) s->b = cx_lw1 (s->b); else s->a = cx_lw1 (s->a);
+    CXL->brk = oldb; CXL->cont = oldc;
+    cs_st_add (out, s);
+    return;
+  case S_SWITCH:
+    oldb = CXL->brk;
+    CXL->brk = CXL->n;
+    s->a = cx_lw1 (s->a);
+    CXL->brk = oldb;
+    cs_st_add (out, s);
+    return;
+  case S_CASE: case S_DEFAULT: case S_LABEL:
+    s->a = cx_lw1 (s->a);
+    cs_st_add (out, s);
+    return;
+  }
+  cs_st_add (out, s);
+}
+/* a function's or method's body, after it is read: its class locals' calls written (cx_lw) */
+static struct cs_st *cx_locals (struct cs_decl *fn, struct cs_st *body)
+{
+  struct cx_lv *saved = CXL;
+  struct cs_st *out;
+  if (!T->cxx || !body) return body;
+  CXL = alloc (sizeof (struct cx_lv));
+  CXL->brk = -1;
+  CXL->cont = -1;
+  CXL->fn = fn;
+  cx_labs (body);
+  CXL->nextblk = 0;
+  out = cs_st_new (S_BLOCK, body->src);
+  cx_lw (body, out);
+  CXL = saved;
+  return out->kid[0];
 }

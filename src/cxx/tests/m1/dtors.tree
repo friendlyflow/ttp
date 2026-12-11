@@ -94,6 +94,8 @@ use:
     15
   f:
     F
+  f
+    F
     100
     +
     k
@@ -103,6 +105,9 @@ use:
     k
     ==
     0
+    f
+      ~F
+      .
     return
       1
   line
@@ -120,6 +125,8 @@ use:
       18
     g:
       F
+    g
+      F
       200
       +
       i
@@ -129,6 +136,9 @@ use:
       i
       ==
       1
+      g
+        ~F
+        .
       continue
     line
       20
@@ -136,6 +146,9 @@ use:
       i
       ==
       2
+      g
+        ~F
+        .
       break
     line
       21
@@ -145,12 +158,19 @@ use:
         * pointer
       round %d\n
       i
+    line
+      17
+    g
+      ~F
+      .
   line
     23
   :
     line
       24
     h:
+      F
+    h
       F
       300
     line
@@ -159,6 +179,9 @@ use:
       k
       >
       3
+      h
+        ~F
+        .
       goto
         out
     line
@@ -168,6 +191,11 @@ use:
         char
         * pointer
       no goto\n
+    line
+      23
+    h
+      ~F
+      .
   line
     28
   out:
@@ -210,10 +238,16 @@ use:
     m
   line
     32
-  return
+  returned:
+    int
     n
     +
     m
+  f
+    ~F
+    .
+  return
+    returned
 make:
   F
   fd:

@@ -1104,6 +1104,11 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
     cs_bind (dinf.name, dinf.nlen, 0, d);
     /* (C++: a variable of a class with a constructor or destructor runs its constructor, F f (3), G g, F h = 4;
        T x (v) of another type is T x = v) */
+    if (T->cxx) {
+      struct cs_ty *e = cs_canon (t);
+      while (e->k == TY_ARRAY) e = cs_canon (e->to);
+      if (e != cs_canon (t) && cx_class_with (e, 0)) cs_fail ("not yet: an array of a class with a constructor or destructor", id);
+    }
     if (T->cxx && cx_class_with (t, 0)) { cx_decl_ctor (d, init, cargs, id, where); init = 0; cargs = 0; }
     if (cargs) {
       if (cargs->count != 1) cs_fail ("not yet: T x (args) of a type that is no class with a constructor", id);
@@ -1532,7 +1537,7 @@ static void cs_fundef (struct node *n)
   T->depth++;
   T->labels = 0;
   T->labcount = 0;
-  d->body = cs_stmt (body);
+  d->body = cx_locals (d, cs_stmt (body));
   T->depth--;
   T->fn = 0;
   T->fnret = 0;

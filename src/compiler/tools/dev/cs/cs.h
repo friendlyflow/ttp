@@ -85,6 +85,9 @@ struct cs_decl {
   struct cs_rec *cls; int mkind, mconst; struct node *mdef; struct cs_decl *thisd; char *mkey; void *mnode;
   /* C++: a variable of a class with a constructor: the constructor it runs and its arguments (F f (3), G g) */
   struct cs_decl *ctor; struct cs_ex **cargs; long ncargs;
+  /* C++: a local of a class with a constructor or destructor whose calls cx_locals wrote (Q5's 1B): 1; 2 cx_locals' own
+     local of a return's value (returned, never renamed) */
+  int cxdone;
 };
 struct cs_ex {
   int k;                /* E_ */

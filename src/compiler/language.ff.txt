@@ -692,18 +692,21 @@ ff, the language ttpc compiles
             p
               twice
               .
-    constructors and destructors (C++, the user's choices of 2026-12-05/06: Q2 a, a, a, a, no type run; Q3 a, a, a)
+    constructors and destructors (C++, the user's choices of 2026-12-05/06: Q2 a, a, a, a, no type run; Q3 a, a, a; locals: Q5's 1B, 2026-12-09)
       a constructor is a struct's child named as the struct (F: under F), its destructor one named ~ and the struct's name (~F: under F): methods, after the fields
       they have no type run: their parameters (name: and a type run) and their statements follow the name; ttpc knows them by the name; an empty one is F: / :
       a constructor's first statements build the struct's fields, each once, in the order the struct declares them: what C++'s init list names, else the field's default member initializer, else a field's own constructor without parameters
         csema writes them, ttpc adds none: a field whose struct has a constructor by that constructor called on it as a method (a / F / 1), a scalar or a C struct by an assignment (m_fd / = / fd)
       a default member initializer (C++'s int m_uses = 7; in the class) is no item of the field: the field stays name: and its type run; csema writes it into each constructor that does not name the field
       a destructor's statements are its body, then the fields' destructors in the reverse of their order, written by csema (b / ~F / . then a / ~F / .)
-      a declaration of a struct that has a constructor runs it on the new local, its items the arguments: f: / F / 3 is C++'s F f (3) (F f = 3 the same); without items the constructor without parameters (g: / G)
-      a local of a struct that has a destructor is destroyed at every exit of its block, as cleanup / f is: its end, a return (after its value is worked out), a break or continue out of it, a goto out of it, and unwinding; newest first
+      a local of a struct that has a constructor or a destructor is only reserved where it is declared (f: / F); csema writes its building and its destroying, ttpc adds none:
+        its constructor is the statement right after it, the method-call shape: f / F / 3 is C++'s F f (3) (F f = 3 the same), g / G / . the constructor without parameters
+        its destructor is called at every exit of its block, newest first: f / ~F / . at the block's end, before a break or continue out of it, before a goto out of it, before a return
+        a return's value is worked out first, into a local returned: of the function's result type (returned 2 ... for more), unless it is a constant: returned: / int / f / get / ., the destructors, return / returned
+        not yet: unwinding (an exception, M4) does not call them; a local in a statement expression, a for's or a case's own declaration, an array of such a struct
       a struct name as a value, then as many items as its constructor's parameters, is a temporary its constructor builds (F / fd, return / F / fd): the compound literal's form, its items the arguments
       a temporary of a struct with a destructor (a struct value its constructor builds, a call's struct result) is destroyed at the end of its full expression, newest first:
-        an expression statement's, a declaration's (before the local's own destructor counts), a return's after its value is worked out; its destructor runs as an exit action of its block
+        an expression statement's, a declaration's, a return's after its value is worked out; its destructor runs as an exit action of its block (ttpc's, as a cleanup's)
         a return's value itself is the caller's: not destroyed where it was made
         one made in an operand of ? :, && or || is destroyed at that operand's end, only where it was made (not yet at the full expression's end, as C++); such an operand whose value is a struct with a destructor stops ttpc
         a : holding a constructor's temporary (csema's F, 7 before a path: : / F / 7 / . / get / .) is a group in place: its temporary is the full expression's
@@ -767,13 +770,27 @@ ff, the language ttpc compiles
           int
           f:
             F
+          f
+            F
             3
           g:
             G
-          return
+          g
+            G
+            .
+          returned:
+            int
             f
               get
               .
+          g
+            ~G
+            .
+          f
+            ~F
+            .
+          return
+            returned
     references (C++, the user's choices of 2026-12-06: Q4 1a, 2b, 3b, & reference and && moved)
       a reference type is a postfix in a type run, as * pointer is: int / & reference is C++'s int &, F / && moved is F &&; T & of a pointer is char / * pointer / & reference
       it is an address underneath, of the target's size and alignment (as the Itanium C++ ABI passes and returns one), in a parameter, a result, a field, a local or a global

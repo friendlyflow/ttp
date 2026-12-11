@@ -42,7 +42,7 @@ static int use (V &v, const F &f)
   pick (v.data, 0) = r;
   v.at (1) += 5;
   const int &c = 7;
-  const long &d = n;
+  const double &d = n;
   F &&h = make (3);
   const F &k = F (4);
   printf ("bound\n");

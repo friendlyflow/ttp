@@ -158,6 +158,8 @@ main:
     61
   f:
     F
+  f
+    F
     2
   line
     62
@@ -211,6 +213,8 @@ main:
     67
   q:
     R struct prog
+  q
+    R struct prog
     x
     & address
     f
@@ -243,13 +247,19 @@ main:
     * pointer
   line
     71
-  return
+  returned:
+    int
     u
     +
     x
     +
     gr
     * pointer
+  f
+    ~F
+    .
+  return
+    returned
 use:
   int
   v:
@@ -323,11 +333,13 @@ use:
   line
     45
   d:
-    long
+    double
     & reference
     :
       cast
-        long
+        double
+      cast
+        double
       n
     & address
   line
