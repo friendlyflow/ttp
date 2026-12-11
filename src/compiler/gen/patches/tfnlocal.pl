@@ -14,7 +14,8 @@
 # tfnroom of each node of the items and their descendants. And a function's
 # own name without children, its address called where it stands (`: / cast
 # void / 0 / cb_r_s20 / & address / . / 9`), counts the room of its result
-# (FRF). And tscan adds tfnroom's room as it returns (s8), where it added
+# (FRF; a definition of the function being compiled, from wfn_node to its
+# last descendant, is one of its locals, whatever kind says: cstructarg's orig). And tscan adds tfnroom's room as it returns (s8), where it added
 # it as it began: its paths for a definition's or a global's size set s5,
 # so a call through a function's address whose result is a struct lost it
 # (abi's cb_r_s20 on arm, 4 bytes short). tfnroom's room is rounded up
@@ -41,6 +42,24 @@ edit(\$t, 'cc/tfnroom',
     bne rel:FR9 t0 a0
     lbu NODE_children_len s4 t0
     bnez FR9 t0
+    la wfn_node t0
+    ld 0 t0 t1
+    beqz FRG t1
+    bltu rel:FRG t1 s5
+    mv t1 t2
+FRL:
+    lbu NODE_children_len t2 t3
+    beqz FRE t3
+    ld NODE_children t2 t4
+    addi -1 t3 t3
+    slli 3 t3 t3
+    add t3 t4 t4
+    ld 0 t4 t2
+    j FRL
+FRE:
+    bltu rel:FRG s5 t2
+    j FR9
+FRG:
     call abion
     beqz FR9 t0
     lbu NODE_children_len s5 t0
