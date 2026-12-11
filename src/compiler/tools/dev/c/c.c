@@ -1590,10 +1590,22 @@ static struct node *block (void)
    declarations are the unit's own (c_parse skips the braces); extern "L" decl:
    decl with extern (none before a typedef or static). C's names, C++'s the same
    while C++ has no overloading here (M0) */
+/* (C++, Q5: a declaration of C's linkage has the leaf extern "C" last among its specifiers, so that csema keeps
+   its plain name; c_linkc is the linkage of the braces now open, 1 C's, c_link1 that of the next declaration) */
+static int c_linkc, c_link1, c_links[64], c_nlinks;
 static int linkage_spec (void)
 {
+  int isc;
   if (!(c_cxx && same (tk (0)->p, tk (0)->len, "extern") && tk (1)->kind == T_STR)) return 0;
-  if (isp (2, P_LBRACE)) { S->at += 3; return 1; }
+  isc = same (tk (1)->p, tk (1)->len, "\"C\"");
+  if (isp (2, P_LBRACE)) {
+    if (c_nlinks == 64) perr ("extern \"C\" { nested more than 64 deep");
+    c_links[c_nlinks++] = c_linkc;
+    c_linkc = isc;
+    S->at += 3;
+    return 1;
+  }
+  c_link1 = isc ? 1 : 2;
   if (kw (2) == K_TYPEDEF || same (tk (2)->p, tk (2)->len, "static")) { S->at += 2; return 0; }
   S->toks[S->at + 1] = S->toks[S->at];
   S->at++;
@@ -1624,10 +1636,13 @@ static struct node *external (void)
   if (k == K_EXT) { next (); return nd1 ("__extension__", external ()); }
   if (k == K_ASM) { struct node *a = asm_stmt (); expect (P_SEMI); return a; }
   {
-    int f = 0;
+    int f = 0, lc = c_link1 ? c_link1 == 1 : c_linkc;
     unsigned char *at = tk (0)->p;
-    struct node *s = decl_specs (&f);
+    struct node *s;
+    c_link1 = 0;
+    s = decl_specs (&f);
     mark_off (s, at);
+    if (lc) nd_add (s, nd ("extern \"C\""));
     return decl_rest (s, f, 0);
   }
 }
@@ -1676,11 +1691,12 @@ struct node *c_parse (unsigned char *src, long n, char *name)
   keywords ();
   lex (src, n);
   S->at = 0;
+  c_linkc = 0; c_link1 = 0; c_nlinks = 0;
   {
     long open = 0;
     while (tk (0)->kind != T_EOF) {
       if (linkage_spec ()) { open++; continue; }
-      if (open && isp (0, P_RBRACE)) { next (); open--; continue; }
+      if (open && isp (0, P_RBRACE)) { next (); open--; c_linkc = c_links[--c_nlinks]; continue; }
       nd_add (root, external ());
     }
     if (open) perr ("an extern \"C\" { without its }");

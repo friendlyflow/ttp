@@ -343,6 +343,8 @@ static struct cs_ex *cs_ref (struct cs_decl *d)
   e->name = d->name;
   e->nlen = d->nlen;
   e->d = d;
+  /* (C++: a name of overloads means one only where it is called, Q5) */
+  if (T->cxx && d->k == DK_FUNC && d->prev) e->ovl = cx_has_overloads (d);
   /* (C++: a reference's use is the object it names, r / * pointer) */
   if (T->cxx && (d->k == DK_VAR || d->k == DK_PARAM) && cx_is_ref (d->t)) return cx_deref (e);
   return e;
@@ -524,7 +526,8 @@ static struct cs_ex *cs_call (struct node *n)
     int form = cs_atomic_form (c->text, c->len);
     if (form) return cs_atomic_call (n, form);
   }
-  if (cs_is_ident (c) && !cs_lookup (c->text, c->len, 0) && !same (c->text, c->len, "__func__")) {
+  /* (C++: no implicit declaration; a method named alone inside a method is this object's, cx_member_named) */
+  if (cs_is_ident (c) && !cs_lookup (c->text, c->len, 0) && !same (c->text, c->len, "__func__") && !(T->cxx && T->cls && cx_member_named (c))) {
     /* C89's implicit declaration, int f (), which clang makes too (a builtin of gcc's it has not) */
     struct cs_decl *idecl = alloc (sizeof (struct cs_decl));
     struct cs_ty *ityp = cs_ty_new (TY_FUNC);
@@ -535,6 +538,8 @@ static struct cs_ex *cs_call (struct node *n)
   i = 0;
   while (i < na) { args[i] = cs_ex_of (n->kids[i + 1]); i++; }
   f = cs_ex_of (c);
+  /* (C++: of overloads, the one the arguments mean, Q5) */
+  if (T->cxx) f = cx_call_pick (f, args, na, c);
   if (f->k == E_REF && f->d && f->d->k == DK_FUNC && f->d->prev && na > 0 && f->nlen > 15 && same (f->name, 15, "__builtin_stdc_")) {
     f->d = cs_overload (f->d, args[0]);
     f->t = f->d->t;

@@ -1,0 +1,787 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+W:
+  struct
+  a:
+    S struct prog
+  b:
+    S struct prog
+  W:
+    comment
+      glibc-2.44 overloads.ii
+    line
+      tests/m1/overloads.cc
+      37
+    a
+      S struct prog int
+      3
+    b
+      S struct prog
+      .
+  ~W:
+    comment
+      glibc-2.44 overloads.ii
+    line
+      tests/m1/overloads.cc
+      38
+    printf
+      cast
+        char
+        * pointer
+      ~W\n
+    b
+      ~S struct prog
+      .
+    a
+      ~S struct prog
+      .
+V struct prog:
+  struct
+  x:
+    int
+S struct prog:
+  struct
+  n:
+    int
+  S struct prog:
+    comment
+      glibc-2.44 overloads.ii
+    line
+      tests/m1/overloads.cc
+      23
+    n
+    =
+    0
+  S struct prog int:
+    k:
+      int
+    comment
+      glibc-2.44 overloads.ii
+    line
+      tests/m1/overloads.cc
+      24
+    n
+    =
+    k
+  S struct prog int int:
+    k:
+      int
+    m:
+      int
+    comment
+      glibc-2.44 overloads.ii
+    line
+      tests/m1/overloads.cc
+      25
+    n
+    =
+    k
+    *
+    m
+  ~S struct prog:
+    comment
+      glibc-2.44 overloads.ii
+    line
+      tests/m1/overloads.cc
+      26
+    printf
+      cast
+        char
+        * pointer
+      ~S %d\n
+      n
+  get:
+    int
+    comment
+      glibc-2.44 overloads.ii
+    line
+      tests/m1/overloads.cc
+      27
+    return
+      n
+  get const:
+    const
+    int
+    comment
+      glibc-2.44 overloads.ii
+    line
+      tests/m1/overloads.cc
+      28
+    return
+      n
+      +
+      100
+  twice:
+    const
+    int
+    comment
+      glibc-2.44 overloads.ii
+    line
+      tests/m1/overloads.cc
+      29
+    return
+      get const
+      *
+      2
+  put int & reference:
+    void
+    x:
+      int
+      & reference
+    comment
+      glibc-2.44 overloads.ii
+    line
+      tests/m1/overloads.cc
+      30
+    x
+    * pointer
+    =
+    n
+  put int && moved:
+    void
+    x:
+      int
+      && moved
+    comment
+      glibc-2.44 overloads.ii
+    line
+      tests/m1/overloads.cc
+      31
+    printf
+      cast
+        char
+        * pointer
+      put && %d\n
+      x
+      * pointer
+      +
+      n
+  put V struct prog & reference:
+    void
+    v:
+      V struct prog
+      & reference
+    comment
+      glibc-2.44 overloads.ii
+    line
+      tests/m1/overloads.cc
+      32
+    :
+      v
+      * pointer
+      .
+      x
+    =
+    n
+    +
+    2
+main:
+  int
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    61
+  line
+    63
+  s:
+    S struct prog
+  t:
+    S struct prog
+  u:
+    S struct prog
+  s
+    S struct prog
+    .
+  t
+    S struct prog int
+    5
+  u
+    S struct prog int int
+    2
+    3
+  line
+    64
+  c:
+    S struct prog
+    & reference
+    s
+    & address
+  line
+    65
+  p:
+    S struct prog
+    * pointer
+    t
+    & address
+  line
+    66
+  v:
+    int
+    0
+  x:
+    int
+    4
+  two:
+    array
+      int
+      2
+    3
+    4
+  line
+    67
+  cx:
+    int
+    9
+  line
+    68
+  buf:
+    array
+      char
+      4
+    100
+    111
+    103
+  line
+    69
+  w:
+    V struct prog
+    0
+  line
+    70
+  s
+    put int & reference
+    v
+    & address
+  line
+    71
+  s
+    put int && moved
+    :
+      cast
+        int
+      :
+        v
+        +
+        1
+    & address
+  line
+    72
+  t
+    put V struct prog & reference
+    w
+    & address
+  line
+    73
+  printf
+    cast
+      char
+      * pointer
+    add %d %d %d %d, c_add %d, lone %d\n
+    add int int
+      1
+      2
+    cast
+      int
+    add double double
+      0x1.8p+0
+      0x1.4p+1
+    add int
+      3
+    add'
+    c_add
+      1
+      1
+    lone
+      4
+  line
+    74
+  printf
+    cast
+      char
+      * pointer
+    get %d %d %d %d, twice %d, v %d, w.x %d\n
+    s
+      get
+      .
+    :
+      c
+      * pointer
+      .
+      get const
+      .
+    p
+      get
+      .
+    u
+      get
+      .
+    t
+      twice
+      .
+    v
+    w
+      x
+  line
+    75
+  printf
+    cast
+      char
+      * pointer
+    tag %d %d\n
+    tag long
+      L
+      7
+    tag char
+      120
+  line
+    76
+  printf
+    cast
+      char
+      * pointer
+    kind %d %d %d %d %d %d %d %d %d\n
+    kind bool
+      1
+    kind int
+      3
+    kind int
+      cast
+        short
+      3
+    kind const char * pointer
+      cast
+        char
+        * pointer
+      abc
+    kind char * pointer
+      buf
+    kind u64
+      UL
+      3
+    kind double
+      cast
+        double
+      0x1.8p+0f
+    kind bool
+      :
+        x
+        >
+        3
+        !=
+        0
+    kind double
+      0x1p+1
+  line
+    78
+  r1:
+    int
+    ref int & reference
+      x
+      & address
+  r2:
+    int
+    ref const int & reference
+      :
+        cast
+          int
+        5
+      & address
+  r3:
+    int
+    ref const int & reference
+      cx
+      & address
+  line
+    79
+  printf
+    cast
+      char
+      * pointer
+    ref %d %d %d, x %d\n
+    r1
+    r2
+    r3
+    x
+  line
+    80
+  printf
+    cast
+      char
+      * pointer
+    sz %d %d, many %d %d %d\n
+    sz u64
+      sizeof
+        array
+          int
+          2
+    sz const int * pointer
+      two
+    many int ...
+      1
+    many int ...
+      2
+      3
+      4
+    many double
+      0x1.4p+1
+  line
+    81
+  puts int
+    6
+  line
+    82
+  puts
+    cast
+      char
+      * pointer
+    C's puts
+  line
+    83
+  :
+    line
+      84
+    o:
+      W
+    o
+      W
+      .
+    line
+      85
+    printf
+      cast
+        char
+        * pointer
+      W %d %d\n
+      o
+        a
+        get
+        .
+      o
+        b
+        get
+        .
+    line
+      83
+    o
+      ~W
+      .
+  line
+    87
+  u
+    ~S struct prog
+    .
+  t
+    ~S struct prog
+    .
+  s
+    ~S struct prog
+    .
+  return
+    0
+add int int:
+  int
+  a:
+    int
+  b:
+    int
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    9
+  return
+    a
+    +
+    b
+add double double:
+  double
+  a:
+    double
+  b:
+    double
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    10
+  return
+    a
+    +
+    b
+add int:
+  int
+  a:
+    int
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    11
+  return
+    a
+    +
+    1
+add':
+  int
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    12
+  return
+    7
+c_add:
+  int
+  a:
+    int
+  b:
+    int
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    7
+  return
+    a
+    +
+    b
+lone:
+  int
+  k:
+    int
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    14
+  return
+    k
+    *
+    2
+tag long:
+  int
+  p1:
+    long
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    41
+  return
+    1
+tag char:
+  int
+  p1:
+    char
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    42
+  return
+    2
+kind bool:
+  int
+  b:
+    u8
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    44
+  return
+    b
+    ?
+    10
+    :
+    11
+kind int:
+  int
+  i:
+    int
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    45
+  return
+    20
+    +
+    i
+kind const char * pointer:
+  int
+  s:
+    char
+    * pointer
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    46
+  return
+    30
+    +
+    :
+      s
+        0
+      -
+      97
+kind char * pointer:
+  int
+  s:
+    char
+    * pointer
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    47
+  return
+    40
+    +
+    :
+      s
+        0
+      -
+      97
+kind u64:
+  int
+  u:
+    u64
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    48
+  return
+    50
+    +
+    cast
+      int
+    u
+kind double:
+  int
+  d:
+    double
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    49
+  return
+    60
+    +
+    cast
+      int
+    d
+ref int & reference:
+  int
+  x:
+    int
+    & reference
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    52
+  x
+  * pointer
+  ++
+  return
+    x
+    * pointer
+ref const int & reference:
+  int
+  x:
+    int
+    & reference
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    51
+  return
+    x
+    * pointer
+    +
+    1000
+sz u64:
+  int
+  n:
+    u64
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    55
+  return
+    cast
+      int
+    n
+sz const int * pointer:
+  int
+  a:
+    int
+    * pointer
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    56
+  return
+    a
+      0
+    +
+    a
+      1
+many int ...:
+  int
+  n:
+    int
+  ...
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    58
+  return
+    n
+many double:
+  int
+  d:
+    double
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    59
+  return
+    cast
+      int
+    :
+      d
+      *
+      cast
+        double
+      2
+puts int:
+  int
+  k:
+    int
+  comment
+    glibc-2.44 overloads.ii
+  line
+    tests/m1/overloads.cc
+    17
+  printf
+    cast
+      char
+      * pointer
+    puts %d\n
+    k
+  return
+    k

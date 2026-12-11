@@ -55,6 +55,7 @@ struct cs_spec {
   /* (T3c) the attributes the C layer takes */
   long long alnmax; int hasaln; int weak, ctor, err, pcs, used, ainl; long long ctorprio;
   char *aliasee, *ifunc, *section, *cleanup, *asmlabel;
+  int linkc;            /* C++: declared in extern "C" (cparse's leaf extern "C" among the specifiers) */
 };
 
 struct cs_lab { unsigned char *p; long n; long k; struct cs_lab *up; };   /* a __label__ in scope; or (labcount) how many of a name so far */
@@ -647,6 +648,10 @@ static struct cs_ex *cx_deref (struct cs_ex *e);
 static struct cs_ex *cx_bind (struct cs_ty *rt, struct cs_ex *a, struct node *where);
 static void cx_ref_decl (struct cs_decl *d, struct cs_ex *e, int where, struct node *at);
 static struct cs_st *cx_locals (struct cs_decl *fn, struct cs_st *body);
+static struct cs_decl *cx_overload_of (struct cs_decl *old, struct cs_ty *ft);
+static void cx_fn_named (struct cs_decl *d, struct cs_decl *was, struct node *where);
+static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, struct node *where);
+static int cx_has_overloads (struct cs_decl *d);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

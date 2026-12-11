@@ -29,25 +29,330 @@ static struct cs_decl *cx_find_meth (struct cs_rec *r, unsigned char *p, long n,
   }
   return 0;
 }
-/* the key of a method among the C layer's functions: its class's tag, ::, its name (never written in a tree) */
-static char *cx_key (struct cs_rec *r, unsigned char *p, long n)
+/* ---- overloads' keys (Q5) ---- */
+/* the signature of a type in a key (never written): its kinds, const and volatile, a record by its tag */
+static void cx_sig (struct cs_buf *b, struct cs_ty *t)
+{
+  struct cs_ty *c = cs_canon (t);
+  int q = cs_quals (t) & (Q_CONST | Q_VOLATILE);
+  if (c->k == TY_ARRAY) q = 0;
+  if (q & Q_CONST) cs_b_byte (b, 'K');
+  if (q & Q_VOLATILE) cs_b_byte (b, 'V');
+  if (c->k == TY_PTR) { cs_b_byte (b, c->ref == 1 ? 'R' : c->ref == 2 ? 'O' : 'P'); cx_sig (b, c->to); return; }
+  if (c->k == TY_FUNC) {
+    long i = 0;
+    cs_b_byte (b, 'F');
+    cx_sig (b, c->to);
+    while (i < c->np) { cs_b_byte (b, ','); cx_sig (b, cs_unqual (c->ps[i])); i++; }
+    if (c->var) cs_b_str (b, ",...");
+    cs_b_byte (b, 'E');
+    return;
+  }
+  if (c->k == TY_STRUCT || c->k == TY_UNION || c->k == TY_ENUM) {
+    cs_b_byte (b, 's');
+    if (c->rec->tag) cs_b_bytes (b, c->rec->tag, c->rec->tlen); else cs_b_bytes (b, c->rec->loc, c->rec->llen);
+    cs_b_byte (b, ';');
+    return;
+  }
+  cs_b_byte (b, 'k');
+  cs_b_ll (b, c->k);
+  if (c->k == TY_ARRAY || c->k == TY_VECTOR || c->k == TY_BITINT || c->k == TY_UBITINT) { cs_b_byte (b, '_'); cs_b_ll (b, c->n); }
+  if (c->to) { cs_b_byte (b, '_'); cx_sig (b, c->to); }
+}
+/* a function's key among the C layer's functions (never written in a tree: cl_vname writes its name): its class's tag and
+   :: for a method, its name, then byte 1, its parameters' signatures, ;K for a const method, byte 2 */
+static char *cx_vkey (struct cs_rec *r, unsigned char *p, long n, struct cs_ty *ft, int cnst)
 {
   struct cs_buf b;
+  struct cs_ty *c = cs_canon (ft);
+  long i = 0;
   cs_b_init (&b);
-  cs_b_bytes (&b, r->tag, r->tlen);
-  cs_b_str (&b, "::");
+  if (r) { cs_b_bytes (&b, r->tag, r->tlen); cs_b_str (&b, "::"); }
   cs_b_bytes (&b, p, n);
+  cs_b_byte (&b, 1);
+  while (i < c->np) { if (i) cs_b_byte (&b, ','); cx_sig (&b, cs_unqual (c->ps[i])); i++; }
+  if (c->var) cs_b_str (&b, ",...");
+  if (cnst) cs_b_str (&b, ";K");
+  cs_b_byte (&b, 2);
   cs_b_byte (&b, 0);
   return (char *) b.p;
 }
-/* a method declared or defined in r's body, or defined outside it (defn: its fun def) */
+/* two function types of the same parameters, as C++ tells overloads apart (each one's own const aside) */
+static int cx_same_ps (struct cs_ty *a, struct cs_ty *b)
+{
+  long i = 0;
+  a = cs_canon (a);
+  b = cs_canon (b);
+  if (a->np != b->np || a->var != b->var) return 0;
+  while (i < a->np) { if (!cs_same_ty (cs_unqual (a->ps[i]), cs_unqual (b->ps[i]))) return 0; i++; }
+  return 1;
+}
+/* r's method (kind 1) of the name p, or its constructor (kind 2), of ft's parameters and that const; 0 if none */
+static struct cs_decl *cx_find_sig (struct cs_rec *r, unsigned char *p, long n, int kind, struct cs_ty *ft, int cnst)
+{
+  long i = 0;
+  while (r && i < r->nmeth) {
+    struct cs_decl *d = r->meth[i];
+    if (d->mkind == kind && (kind != 1 || cs_eqb (d->name, d->nlen, p, n)) && d->mconst == cnst && cx_same_ps (d->t, ft)) return d;
+    i++;
+  }
+  return 0;
+}
+/* ---- overloads: the one a call means (Q5, the user's choices of 2026-12-09/11: C++'s ranking; a tie stops) ---- */
+/* an argument's conversion to a parameter (C++'s implicit conversion sequence): ok, its rank (0 exact, 1 a promotion,
+   2 a conversion, 3 an ellipsis's), qual 1 where it adds a qualifier (T * to const T *), refb the reference it binds
+   (1 a T &, 2 a T &&, 3 a method's object), cvr the qualifiers of what that refers to, tobool a pointer's to bool */
+struct cx_ics { int ok, rank, qual, refb, cvr, tobool; };
+/* an argument's type as C++ has it: a comparison's or a logical operator's bool, a string literal's const char array */
+static struct cs_ty *cx_arg_type (struct cs_ex *x)
+{
+  static char *bools[] = { "==", "!=", "<", ">", "<=", ">=", "&&", "||", 0 };
+  long i = 0;
+  if (x->k == E_BIN && x->name) while (bools[i]) { if (same (x->name, x->nlen, bools[i])) return cs_basic (TY_BOOL); i++; }
+  if (x->k == E_UN && x->name && same (x->name, x->nlen, "!")) return cs_basic (TY_BOOL);
+  if (x->k == E_STR && cs_canon (x->t)->k == TY_ARRAY) return cs_array_of (cs_qual (cs_canon (x->t)->to, Q_CONST), cs_canon (x->t)->n);
+  return x->t;
+}
+static void cx_ics_none (struct cx_ics *s) { s->ok = 0; s->rank = 0; s->qual = 0; s->refb = 0; s->cvr = 0; s->tobool = 0; }
+/* the conversion of x (of the type at) to a value of the type pt */
+static void cx_value_ics (struct cs_ex *x, struct cs_ty *at, struct cs_ty *pt, struct cx_ics *s)
+{
+  struct cs_ty *ac = cs_canon (at), *pc = cs_canon (cs_unqual (pt));
+  int pk = pc->k, ak;
+  cx_ics_none (s);
+  /* (an object's transformations, exact: an array's first element's address, a function's address, its value) */
+  if (ac->k == TY_ARRAY) ac = cs_ptr_to (ac->to);
+  else if (ac->k == TY_FUNC) ac = cs_ptr_to (ac);
+  ac = cs_canon (cs_unqual (ac));
+  ak = ac->k;
+  if (cs_same_ty (ac, pc)) { s->ok = 1; return; }
+  if (ak == TY_PTR && pk == TY_PTR) {
+    struct cs_ty *f = cs_canon (ac->to), *g = cs_canon (pc->to);
+    int fq = cs_quals (ac->to) & (Q_CONST | Q_VOLATILE), gq = cs_quals (pc->to) & (Q_CONST | Q_VOLATILE);
+    if (ac->ref || pc->ref || (fq & ~gq)) return;
+    if (cs_same_ty (cs_unqual (f), cs_unqual (g))) { s->ok = 1; s->qual = fq != gq; return; }
+    if (g->k == TY_VOID && f->k != TY_FUNC) { s->ok = 1; s->rank = 2; }
+    return;
+  }
+  if (pk == TY_PTR) { if (!pc->ref && cs_is_npc (x)) { s->ok = 1; s->rank = 2; } return; }
+  if (pk == TY_BOOL && (ak == TY_PTR || cs_k_int (ak) || cs_is_flt (ac))) { s->ok = 1; s->rank = 2; s->tobool = ak == TY_PTR; return; }
+  if ((cs_k_int (ak) || cs_is_flt (ac)) && (cs_k_int (pk) || cs_is_flt (pc)) && pk != TY_ENUM && ak != TY_BITINT && ak != TY_UBITINT && pk != TY_BITINT && pk != TY_UBITINT) {
+    s->ok = 1;
+    s->rank = 2;
+    if (pk == TY_INT && (ak == TY_BOOL || ak == TY_CHAR || ak == TY_SCHAR || ak == TY_UCHAR || ak == TY_SHORT || ak == TY_USHORT)) s->rank = 1;
+    if (ak == TY_ENUM && cs_same_ty (ac->rec->promo ? ac->rec->promo : cs_basic (TY_INT), pc)) s->rank = 1;
+    if (pk == TY_DOUBLE && ak == TY_FLOAT) s->rank = 1;
+  }
+}
+/* the conversion of the argument a to the parameter type pt */
+static void cx_ics (struct cs_ex *a, struct cs_ty *pt, struct cx_ics *s)
+{
+  struct cs_ty *pc = cs_canon (pt), *at, *rt;
+  struct cs_ex *x = a;
+  struct cx_ics v;
+  int rq, aq, alike;
+  while (x->k == E_PAREN && x->nk) x = x->kid[0];
+  at = cx_arg_type (x);
+  if (pc->k != TY_PTR || !pc->ref) { cx_value_ics (x, at, pt, s); return; }
+  rt = pc->to;
+  rq = cs_quals (rt) & (Q_CONST | Q_VOLATILE);
+  aq = cs_quals (at) & (Q_CONST | Q_VOLATILE);
+  alike = cs_same_ty (cs_unqual (cs_canon (rt)), cs_unqual (cs_canon (at)));
+  cx_ics_none (s);
+  s->refb = pc->ref;
+  s->cvr = rq;
+  /* (an object of its type, a bitfield aside, binds a T & directly; a const T & or a T && binds a value's temporary) */
+  if (x->lv && alike && pc->ref == 1 && !(aq & ~rq) && !(x->k == E_MEM && x->fd && x->fd->width >= 0)) { s->ok = 1; return; }
+  if (pc->ref == 1 && rq != Q_CONST) return;
+  if (pc->ref == 2 && x->lv) return;
+  if (cs_is_rec (rt)) { if (alike) s->ok = 1; return; }
+  cx_value_ics (x, at, cs_unqual (rt), &v);
+  if (!v.ok) return;
+  s->ok = 1;
+  s->rank = v.rank;
+  s->tobool = v.tobool;
+}
+/* 1 if s1 is the better conversion, -1 if s2 is, else 0 */
+static int cx_ics_cmp (struct cx_ics *s1, struct cx_ics *s2)
+{
+  if (s1->rank != s2->rank) return s1->rank < s2->rank ? 1 : -1;
+  if (s1->rank == 0 && s1->qual != s2->qual) return s1->qual ? -1 : 1;
+  if (s1->refb && s2->refb) {
+    /* (a T && bound to a value is better than a T &; then the reference to the less qualified) */
+    if (s1->refb != 3 && s2->refb != 3 && s1->refb != s2->refb) return s1->refb == 2 ? 1 : -1;
+    if (s1->cvr != s2->cvr) {
+      if (!(s1->cvr & ~s2->cvr)) return 1;
+      if (!(s2->cvr & ~s1->cvr)) return -1;
+    }
+  }
+  if (s1->rank == 2 && s1->tobool != s2->tobool) return s1->tobool ? -1 : 1;
+  return 0;
+}
+/* whether the candidate c takes the arguments a (na; a method's object of the qualifiers oq when obj): its
+   conversions into s (s[0] the object's, s[1 + i] the argument i's) */
+static int cx_viable (struct cs_decl *c, int obj, int oq, struct cs_ex **a, long na, struct cx_ics *s)
+{
+  struct cs_ty *ft = cs_canon (c->t);
+  long i = 0;
+  cx_ics_none (&s[0]);
+  s[0].ok = 1;
+  if (na < ft->np || (na > ft->np && !ft->var)) return 0;
+  if (obj) {
+    if ((oq & Q_CONST) && !c->mconst) return 0;
+    s[0].refb = 3;
+    s[0].cvr = c->mconst ? Q_CONST : 0;
+  }
+  while (i < na) {
+    if (i < ft->np) cx_ics (a[i], ft->ps[i], &s[i + 1]);
+    else { cx_ics_none (&s[i + 1]); s[i + 1].ok = 1; s[i + 1].rank = 3; }
+    if (!s[i + 1].ok) return 0;
+    i++;
+  }
+  return 1;
+}
+/* the one of the n candidates c that a call with the arguments a (na) means: each of its conversions as good as any
+   other viable one's and one better; csema stops where none takes them, or where two tie (ambiguous, as g++) */
+static struct cs_decl *cx_best (struct cs_decl **c, long n, int obj, int oq, struct cs_ex **a, long na, struct node *where)
+{
+  struct cx_ics *s = alloc (n * (na + 1) * sizeof (struct cx_ics));
+  int *ok = alloc (n * sizeof (int));
+  long i = 0, j, k, nok = 0;
+  while (i < n) { ok[i] = cx_viable (c[i], obj, oq, a, na, &s[i * (na + 1)]); nok += ok[i]; i++; }
+  if (!nok) cs_fail ("no overload of the name takes these arguments", where);
+  i = 0;
+  while (i < n) {
+    int best = ok[i];
+    j = 0;
+    while (best && j < n) {
+      if (j != i && ok[j]) {
+        int more = 0, less = 0;
+        k = 0;
+        while (k <= na) {
+          int r = cx_ics_cmp (&s[i * (na + 1) + k], &s[j * (na + 1) + k]);
+          if (r > 0) more = 1;
+          if (r < 0) less = 1;
+          k++;
+        }
+        if (less || !more) best = 0;
+      }
+      j++;
+    }
+    if (best) return c[i];
+    i++;
+  }
+  cs_fail ("a call of an overloaded name that is ambiguous (two overloads take its arguments equally well)", where);
+  return 0;
+}
+/* the declaration of the overloads of old (old, its prev, ...) with ft's parameters; 0 if none */
+static struct cs_decl *cx_overload_of (struct cs_decl *old, struct cs_ty *ft)
+{
+  struct cs_decl *x = old;
+  while (x) { if (x->k == DK_FUNC && cx_same_ps (x->t, ft)) return x; x = x->prev; }
+  return 0;
+}
+/* the distinct overloads of d's name (d, its prev, ...: one of each parameters, the newest), into c (room 256) */
+static long cx_overloads (struct cs_decl *d, struct cs_decl **c, struct node *where)
+{
+  long n = 0, i;
+  while (d) {
+    if (d->k == DK_FUNC) {
+      i = 0;
+      while (i < n && !cx_same_ps (c[i]->t, d->t)) i++;
+      if (i == n) { if (n == 256) cs_fail ("not yet: more than 256 overloads of one name", where); c[n++] = d; }
+    }
+    d = d->prev;
+  }
+  return n;
+}
+static int cx_has_overloads (struct cs_decl *d)
+{
+  struct cs_decl *x = d->prev;
+  if (!T->cxx || d->k != DK_FUNC || d->builtin) return 0;
+  while (x) { if (x->k == DK_FUNC && !cx_same_ps (x->t, d->t)) return 1; x = x->prev; }
+  return 0;
+}
+/* a C++ function's key (Q5): one of C's linkage (extern "C", an asm label, main, a builtin) keeps its plain name, so
+   does one without parameters; any other is keyed by its parameters (cx_vkey), and cl_vname writes its name */
+static void cx_fn_named (struct cs_decl *d, struct cs_decl *was, struct node *where)
+{
+  struct cs_ty *c = cs_canon (d->t);
+  struct cs_decl *x;
+  d->clink = (d->sp && (d->sp->linkc || d->sp->asmlabel)) || (was && was->clink) || same (d->name, d->nlen, "main") || d->builtin;
+  if (!d->clink && (c->np || c->var)) d->mkey = cx_vkey (0, d->name, d->nlen, d->t, 0);
+  if (d->mkey || (d->sp && d->sp->asmlabel)) return;
+  /* (two overloads that both keep the plain name: an extern "C" one and one without parameters, two extern "C" ones) */
+  x = d->prev;
+  while (x) {
+    if (x->k == DK_FUNC && !x->mkey && !(x->sp && x->sp->asmlabel) && !cx_same_ps (x->t, d->t))
+      cs_fail ("not yet: two overloads of one name that both keep the plain name (extern \"C\" ones, or one without parameters)", where);
+    x = x->prev;
+  }
+}
+/* the constructor of r that the arguments a (na) mean; 0 if r has none */
+static struct cs_decl *cx_pick_ctor (struct cs_rec *r, struct cs_ex **a, long na, struct node *where)
+{
+  struct cs_decl *c[256];
+  long n = 0, i = 0;
+  while (i < r->nmeth) {
+    if (r->meth[i]->mkind == 2) { if (n == 256) cs_fail ("not yet: more than 256 constructors of one class", where); c[n++] = r->meth[i]; }
+    i++;
+  }
+  if (n < 2) return n ? c[0] : 0;
+  return cx_best (c, n, 0, 0, a, na, where);
+}
+/* 1 if the method or constructor d has a name with its parameters' types (one of overloads, not the one without) */
+static int cx_named_by_types (struct cs_decl *d)
+{
+  struct cs_ty *ft = cs_canon (d->t);
+  long i = 0, n = 0;
+  while (i < d->cls->nmeth) {
+    struct cs_decl *m = d->cls->meth[i];
+    if (m->mkind == d->mkind && (d->mkind != 1 || cs_eqb (m->name, m->nlen, d->name, d->nlen))) n++;
+    i++;
+  }
+  return n > 1 && (ft->np || ft->var || d->mconst);
+}
+/* the call of f (a function's name, or a method named on an object) with the arguments a (na): of overloads, the one
+   that they mean (f's declaration then that one) */
+static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, struct node *where)
+{
+  struct cs_decl *c[256], *d;
+  long n = 0, i = 0;
+  if (f->k == E_REF && f->d && f->d->k == DK_FUNC && !f->d->builtin) {
+    f->ovl = 0;
+    n = cx_overloads (f->d, c, where);
+    if (n < 2) return f;
+    d = cx_best (c, n, 0, 0, a, na, where);
+    f->d = d;
+    f->t = d->t;
+    return f;
+  }
+  if (f->k == E_MEM && f->d && f->d->cls && f->d->mkind == 1) {
+    struct cs_rec *r = f->d->cls;
+    struct cs_ex *o = f->kid[0];
+    int oq;
+    while (i < r->nmeth) {
+      struct cs_decl *m = r->meth[i];
+      if (m->mkind == 1 && cs_eqb (m->name, m->nlen, f->d->name, f->d->nlen)) { if (n == 256) cs_fail ("not yet: more than 256 overloads of one method", where); c[n++] = m; }
+      i++;
+    }
+    if (n < 2) return f;
+    oq = f->arrow ? cs_quals (cs_canon (o->t)->to) : cs_quals (o->t);
+    d = cx_best (c, n, 1, oq, a, na, where);
+    f->d = d;
+    f->t = d->t;
+  }
+  return f;
+}
+/* a method declared or defined in r's body, or defined outside it (defn: its fun def; outside: there, so its class
+   declares it); a method of another method's name whose parameters or const differ is an overload (Q5) */
 static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, struct cs_ty *t, struct cs_dinfo *dinf, struct node *defn, struct node *where)
 {
-  struct cs_decl *d = cx_find_meth (r, dinf->name, dinf->nlen, 1);
+  struct cs_decl *d = cx_find_sig (r, dinf->name, dinf->nlen, 1, t, T->dconst);
   if (spc->sc == SC_STATIC) cs_fail ("not yet: a static method (question 13)", where);
   if (spc->istypedef) cs_fail ("not yet: a typedef in a class", where);
   if (d) {
-    if (!cs_compatible (d->t, t) || d->mconst != T->dconst) cs_fail ("not yet: two methods of one name (overloading, question 5)", where);
+    if (!cs_compatible (d->t, t)) cs_fail ("a method declared again with another result type", where);
     if (defn && d->mdef) cs_fail ("a method defined twice", where);
   } else {
     if (!r->tag) cs_fail ("not yet: a method of a class without a name", where);
@@ -59,7 +364,7 @@ static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, stru
     d->cls = r;
     d->mkind = 1;
     d->mconst = T->dconst;
-    d->mkey = cx_key (r, dinf->name, dinf->nlen);
+    d->mkey = cx_vkey (r, dinf->name, dinf->nlen, t, T->dconst);
     d->sp = alloc (sizeof (struct cs_spec));
     *d->sp = *spc;
     cx_add_meth (r, d);
@@ -82,14 +387,14 @@ static struct cs_rec *cx_class_with (struct cs_ty *t, int kind)
 /* a constructor (ctor) or the destructor (dtor) of r, in its class or outside it (F::F, F::~F): a function of
    no type of its own (void), named as the class (~ and the class for the destructor), its parameters, its body
    read when the class is complete (cx_class_done) or where it is defined outside it (Q2, 2026-12-05) */
-static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n)
+static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outside)
 {
   int kind = cs_is (n, "ctor") ? 2 : 3;
   struct node *pl = n->kids[1], *fn = nd ("()"), *last = n->kids[n->count - 1], *sp = nd ("specs");
   struct cs_dinfo dinf;
   struct cs_spec spc;
   struct cs_ty *t;
-  struct cs_decl *d = cx_structor_of (r, kind);
+  struct cs_decl *d;
   int hasbody = cs_is (last, "block");
   long i = 0;
   if (!r->tag) cs_fail ("not yet: a constructor or destructor of a class without a name", n);
@@ -100,10 +405,12 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n)
   dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0; dinf.where = 0;
   T->dqual = 0; T->dconst = 0;
   t = cs_declarator (fn, spc.t, &dinf, &spc);
+  /* (constructors of other parameters are overloads (Q5); the destructor is one) */
+  d = kind == 2 ? cx_find_sig (r, 0, 0, 2, t, 0) : cx_structor_of (r, 3);
   if (d) {
-    if (!cs_compatible (d->t, t)) cs_fail ("not yet: two constructors of one class (overloading, question 5)", n);
     if (hasbody && d->mdef) cs_fail ("a constructor or destructor defined twice", n);
   } else {
+    if (outside) cs_fail ("a constructor or destructor its class does not declare", n);
     d = alloc (sizeof (struct cs_decl));
     d->k = DK_FUNC;
     d->t = t;
@@ -118,7 +425,7 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n)
       d->name = w;
       d->nlen = r->tlen + 1;
     }
-    d->mkey = cx_key (r, d->name, d->nlen);
+    d->mkey = cx_vkey (r, d->name, d->nlen, t, 0);
     d->sp = alloc (sizeof (struct cs_spec));
     *d->sp = spc;
     cx_add_meth (r, d);
@@ -137,12 +444,20 @@ static void cx_outside_structor (struct node *n)
   r = cs_lookup (q->kids[0]->text, q->kids[0]->len, 1);
   if (!r || !r->complete) cs_fail ("a constructor of no class", q->kids[0]);
   if (!cx_structor_of (r, cs_is (n, "ctor") ? 2 : 3)) cs_fail ("a constructor or destructor its class does not declare", q);
-  d = cx_structor (r, n);
+  d = cx_structor (r, n, 1);
   cx_method_body (d);
 }
-/* the call of method d on the object o (an lvalue of its class, this one's member or a variable), the argument
-   nodes a (na of them), converted to its parameters' types: o / F / 1 (a constructor), b / ~F / . */
-static struct cs_ex *cx_call_on (struct cs_ex *o, struct cs_decl *d, struct node **a, long na, struct node *where)
+/* the arguments of the nodes a (na of them), each read once */
+static struct cs_ex **cx_args_of (struct node **a, long na)
+{
+  struct cs_ex **x = alloc ((na + 1) * sizeof (struct cs_ex *));
+  long i = 0;
+  while (i < na) { x[i] = cs_ex_of (a[i]); i++; }
+  return x;
+}
+/* the call of method d on the object o (an lvalue of its class, this one's member or a variable), the arguments
+   a (na of them), converted to its parameters' types: o / F / 1 (a constructor), b / ~F / . */
+static struct cs_ex *cx_call_on (struct cs_ex *o, struct cs_decl *d, struct cs_ex **a, long na, struct node *where)
 {
   struct cs_ex *m = cs_mk1 (E_MEM, d->t, 0, o), *e;
   struct cs_ty *ft = cs_canon (d->t);
@@ -153,7 +468,7 @@ static struct cs_ex *cx_call_on (struct cs_ex *o, struct cs_decl *d, struct node
   if (na != ft->np) cs_fail ("not yet: a constructor's arguments not one for each parameter (default arguments, question 12)", where);
   e = cs_mk (E_CALL, cs_unqual (ft->to), 0);
   cs_add (e, cs_rv (m));
-  while (i < na) { cs_add (e, cs_param_conv (ft->ps[i], cs_ex_of (a[i]))); i++; }
+  while (i < na) { cs_add (e, cs_param_conv (ft->ps[i], a[i])); i++; }
   return e;
 }
 /* this object's field named by nm, written alone (bare) unless a local or parameter has its name (this / fd) */
@@ -227,8 +542,9 @@ static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
       continue;
     }
     if (fr) {
-      struct cs_decl *c = cx_structor_of (fr, 2);
-      cs_st_add (b, cx_st_of (cx_call_on (cx_this_field (nm), c, a, na, v ? v : d->mdef), v ? v : d->mdef, in ? cx_off_in (in->kids[0]) : v ? cx_off_in (v) : d->off));
+      struct cs_ex **xs = cx_args_of (a, na);
+      struct cs_decl *c = cx_pick_ctor (fr, xs, na, v ? v : d->mdef);
+      cs_st_add (b, cx_st_of (cx_call_on (cx_this_field (nm), c, xs, na, v ? v : d->mdef), v ? v : d->mdef, in ? cx_off_in (in->kids[0]) : v ? cx_off_in (v) : d->off));
     } else if (v) {
       struct cs_ex *l = cx_this_field (nm), *r;
       struct node *zero = 0;
@@ -258,12 +574,12 @@ static void cx_dtor_fields (struct cs_decl *d, struct cs_st *b)
   }
 }
 /* the arguments a (na) converted to the constructor c's parameters' types, into x (room for na) */
-static void cx_ctor_args (struct cs_decl *c, struct node **a, long na, struct cs_ex *first, struct cs_ex **x, struct node *where)
+static void cx_ctor_args (struct cs_decl *c, struct cs_ex **a, long na, struct cs_ex **x, struct node *where)
 {
   struct cs_ty *ft = cs_canon (c->t);
   long i = 0;
   if (na != ft->np) cs_fail ("not yet: a constructor's arguments not one for each parameter (default arguments, question 12)", where);
-  while (i < na) { x[i] = cs_param_conv (ft->ps[i], i == 0 && first ? first : cs_ex_of (a[i])); i++; }
+  while (i < na) { x[i] = cs_param_conv (ft->ps[i], a[i]); i++; }
 }
 /* a variable d of a class with a constructor or a destructor (Q2): F f (3) and F h = 4 run F's constructor
    with those arguments, G g the one without (written f: / F / 3, g: / G: ttpc calls it, and the destructor) */
@@ -272,8 +588,8 @@ static void cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *car
   struct cs_rec *r = cx_class_with (d->t, 0);
   struct cs_decl *c = cx_structor_of (r, 2);
   struct node **a = 0;
-  struct cs_ex *first = 0;
-  long na = 0;
+  struct cs_ex *first = 0, **xs;
+  long na = 0, i = 0;
   if (d->sc == SC_STATIC && at != 0) cs_fail ("not yet: a static local of a class with a constructor or destructor", where);
   if (d->tls) cs_fail ("not yet: a thread-local object of a class with a constructor or destructor", where);
   if (cargs) { a = cargs->kids; na = cargs->count; }
@@ -288,10 +604,15 @@ static void cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *car
     if (na) cs_fail ("an object of a class without a constructor given arguments", where);
     return;
   }
+  xs = alloc ((na + 1) * sizeof (struct cs_ex *));
+  while (i < na) { xs[i] = i == 0 && first ? first : cs_ex_of (a[i]); i++; }
+  c = cx_pick_ctor (r, xs, na, where);
+  /* (a global's constructor is ttpc's to call, by the class's name alone: of overloaded ones the one without parameters) */
+  if (at == 0 && cx_named_by_types (c)) cs_fail ("not yet: a global built by one of overloaded constructors that has parameters (a question for the user)", where);
   d->ctor = c;
   d->ncargs = na;
   d->cargs = alloc ((na + 1) * sizeof (struct cs_ex *));
-  cx_ctor_args (c, a, na, first, d->cargs, where);
+  cx_ctor_args (c, xs, na, d->cargs, where);
 }
 /* T (args): of a class with a constructor a temporary it builds (F (fd), Q2's value form F / fd); of another
    type its functional cast, (T) x as C has it */
@@ -311,12 +632,19 @@ static struct cs_ex *cx_construct (struct node *n)
     return cs_cast (c);
   }
   if (!cx_structor_of (r, 2)) cs_fail ("T (args) of a class without a constructor", n);
-  e = cs_mk (E_CONSTRUCT, cs_unqual (t), 0);
-  e->d = cx_structor_of (r, 2);
-  e->nk = args->count;
-  e->room = args->count + 1;
-  e->kid = alloc ((args->count + 1) * sizeof (struct cs_ex *));
-  cx_ctor_args (e->d, args->kids, args->count, 0, e->kid, n);
+  {
+    struct cs_ex **xs = cx_args_of (args->kids, args->count);
+    struct cs_decl *c = cx_pick_ctor (r, xs, args->count, n);
+    /* (the class value form names the class alone, so ttpc calls its constructor by that: of overloaded ones the one
+       without parameters (a question for the user)) */
+    if (cx_named_by_types (c)) cs_fail ("not yet: a class's value built by one of overloaded constructors that has parameters (a question for the user)", n);
+    e = cs_mk (E_CONSTRUCT, cs_unqual (t), 0);
+    e->d = c;
+    e->nk = args->count;
+    e->room = args->count + 1;
+    e->kid = alloc ((args->count + 1) * sizeof (struct cs_ex *));
+    cx_ctor_args (e->d, xs, args->count, e->kid, n);
+  }
   e->src = n;
   return e;
 }
@@ -327,7 +655,7 @@ static int cx_member (struct node *m, struct cs_rec *r)
   struct cs_spec spc;
   struct cs_dinfo dinf;
   struct cs_ty *t;
-  if (cs_is (m, "ctor") || cs_is (m, "dtor")) { cx_structor (r, m); return 1; }
+  if (cs_is (m, "ctor") || cs_is (m, "dtor")) { cx_structor (r, m, 0); return 1; }
   if (cs_is (m, "fun def")) {
     cs_type_of_specs (m->kids[0], &spc);
     dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0; dinf.where = 0;
@@ -439,7 +767,7 @@ static int cx_outside_def (struct node *n)
   t = cs_declarator (n->kids[1], spc.t, &dinf, &spc);
   r = cs_lookup (q->kids[0]->text, q->kids[0]->len, 1);
   if (!r || !r->complete) cs_fail ("a method of no class", q->kids[0]);
-  if (!cx_find_meth (r, dinf.name, dinf.nlen, 1)) cs_fail ("a method its class does not declare", q->kids[1]);
+  if (!cx_find_sig (r, dinf.name, dinf.nlen, 1, t, T->dconst)) cs_fail ("a method its class does not declare", q->kids[1]);
   d = cx_method_of (r, &spc, t, &dinf, n, q);
   cx_method_body (d);
   return 1;

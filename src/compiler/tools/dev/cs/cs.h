@@ -88,6 +88,8 @@ struct cs_decl {
   /* C++: a local of a class with a constructor or destructor whose calls cx_locals wrote (Q5's 1B): 1; 2 cx_locals' own
      local of a return's value (returned, never renamed) */
   int cxdone;
+  /* C++: a function of C's linkage (extern "C", an asm label, main, a builtin): its plain name, no overloads' (Q5) */
+  int clink;
 };
 struct cs_ex {
   int k;                /* E_ */
@@ -108,6 +110,7 @@ struct cs_ex {
   long lk;              /* && of a label: as cs_st's */
   int bare;             /* C++: a member named alone in a method (n for this->n) */
   struct cs_ty **tys;   /* _Generic: each association's type, 0 for its default; val the one selected, its kids x and then their values */
+  int ovl;              /* C++: a function's name that has overloads, not yet called (cs_call picks one) */
 };
 /* a statement (T3c) */
 enum { S_BLOCK, S_EXPR, S_IF, S_WHILE, S_DO, S_FOR, S_SWITCH, S_CASE, S_DEFAULT, S_LABEL, S_GOTO, S_IGOTO, S_RETURN, S_ASM, S_BREAK, S_CONTINUE, S_NULL, S_DECL };

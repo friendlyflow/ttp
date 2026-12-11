@@ -49,6 +49,7 @@ static void p_specs (struct node *s)
   while (i < s->count) {
     struct node *k = s->kids[i];
     if (nd_is (k, "__attribute__") || nd_is (k, "[[]]")) p_attr (k);
+    else if (nd_is (k, "extern \"C\"")) ;
     else if (nd_leaf (k)) { p_leaf (k); out_str (" "); }
     else if (is_kw (k, "struct", "union", "enum", 0, 0)) {
       long j = 0;

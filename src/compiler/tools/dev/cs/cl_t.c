@@ -33,12 +33,19 @@ static void cl_reserve (void)
     i++;
   }
 }
+static char *cl_vname_key (char *k);
 static char *cl_ffname (char *n)
 {
+  /* (C++: a function's key, of its parameters, is written as its name, Q5) */
+  if (C->vready) { char *v = cl_vname_key (n); if (v) return v; }
   if (!cl_val (&C->reserved, n)) return n;
   return cl_cat (n, "'");
 }
-static char *cl_dn (struct cs_decl *d) { if (d->mkey) return d->mkey; return cl_copy (d->name, d->nlen); }
+static char *cl_dn (struct cs_decl *d)
+{
+  if (d->mkey) { if (!cl_has (&C->vdecl, d->mkey)) cl_put (&C->vdecl, d->mkey, d); return d->mkey; }
+  return cl_copy (d->name, d->nlen);
+}
 /* (inside an always_inline wrapper, its own name is the external's, as gnu_inline has it: open's calls __open_alias,
    but a wrapper that calls its name calls the tree's) */
 /* (cl_x.c's: the one return of a function's body; an always_inline wrapper of more, fcntl2.h's open (__va_arg_pack_len,
@@ -1122,6 +1129,12 @@ static void cl_pass_one (struct cs_top *t)
   }
   name = cl_dn (d);
   d->unit = C->cu;
+  /* (C++: the free functions' names of keys and the plain ones, over the program: which have overloads, Q5) */
+  if (T->cxx && t->k == TOP_FN && d->k == DK_FUNC && !d->cls) {
+    char *b = cl_copy (d->name, d->nlen);
+    if (d->mkey) { char *f = cl_get (&C->vfirst, b); if (!f) cl_put (&C->vfirst, b, d->mkey); else if (!cl_eq (f, d->mkey)) cl_set (&C->vmany, b); }
+    else cl_set (&C->vplain, b);
+  }
   cl_def_text (t);
   if (d->k == DK_VAR || d->k == DK_FUNC) cl_put (&C->lastdecl, name, d);
   if (d->k == DK_VAR && C->lastanon) {

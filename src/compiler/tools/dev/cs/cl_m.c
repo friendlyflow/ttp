@@ -803,6 +803,8 @@ void cl_finish (void)
 {
   struct cl_list *all = cl_l ();
   long i = 0, nt, nout;
+  /* (every unit read: C++'s overloads' names can be written, Q5) */
+  C->vready = 1;
   /* (an object's constructors and destructors are roots) */
   while (i < C->nunits) {
     if (C->units[i]->object) {

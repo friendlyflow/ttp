@@ -86,6 +86,11 @@ struct cl_state {
   char *w_ptr, *w_addr, *w_lref, *w_rref;   /* (made, not written: gen/Words.pm takes a text of these for a tree in the words of now) */
   struct cl_map word, recw;
   int scoped;
+  /* C++'s overloads (Q5): a variant's key (cx_vkey) to its declaration and to its name written; the names of free functions
+     with keys (vfirst: the first key; vmany: two keys or more) and with the plain name (vplain), over every unit; vready: the
+     units read, the names can be written */
+  struct cl_map vdecl, vname, vfirst, vmany, vplain, vtaken;
+  int vready;
 };
 static struct cl_state *C;
 static void cl_fail (char *what, char *more)

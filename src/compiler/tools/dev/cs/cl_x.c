@@ -30,13 +30,111 @@ static char *cl_structor_name (struct cs_decl *d)
   if (d->mkind == 3) return cl_cat ("~", c);
   return c;
 }
-/* (C++: a class's constructor and destructor wanted, where an object of it is made) */
-static void cl_want_structors (struct cs_ty *t)
+/* ---- C++: overloads' names (Q5, the user's choices of 2026-12-11) ---- */
+static char *cl_txt (struct node *n);
+/* a parameter's type words in a variant's name: the tree's type run's, joined by spaces; const a word before its base
+   type, bool C++'s word; a typedef as its type; the parameter's own const is none of them */
+static char *cl_vwords (struct cs_ty *t)
+{
+  struct cs_ty *c = cs_canon (cs_unqual (t)), *b = c;
+  struct cl_list *old;
+  char *s, *post = "";
+  long i = 0;
+  int cnst = 0;
+  while (b->k == TY_PTR) {
+    struct cs_ty *to = cs_canon (b->to);
+    int q = cs_quals (b->to) & (Q_CONST | Q_VOLATILE);
+    if (to->k == TY_FUNC) cl_fail ("an overload with a parameter of a function's address (examples for the user first)", 0);
+    if (q & Q_VOLATILE) cl_fail ("an overload with a parameter of a volatile type", 0);
+    if (q && to->k == TY_PTR) cl_fail ("an overload with a parameter of a const address under an address", 0);
+    cnst = q & Q_CONST;
+    b = to;
+  }
+  if (b == c) {
+    int q = cs_quals (c) & (Q_CONST | Q_VOLATILE);
+    if (q) cl_fail ("an overload's parameter of a qualified type", 0);
+  }
+  old = cl_ct (cs_unqual (t));
+  while (i < old->n - 1) {
+    char *w = cl_txt (old->v[i]);
+    if (old->v[i]->count) cl_fail ("an overload's parameter of that type:", w);
+    if (cl_eq (w, "address")) w = C->w_ptr;
+    else if (!cl_eq (w, C->w_lref) && !cl_eq (w, C->w_rref)) cl_fail ("an overload's parameter of that type:", w);
+    post = cl_cat3 (" ", w, post);
+    i++;
+  }
+  if (old->v[i]->count) cl_fail ("an overload's parameter of that type:", cl_txt (old->v[i]));
+  s = b->k == TY_BOOL ? "bool" : cl_txt (old->v[i]);
+  if (cnst) s = cl_cat ("const ", s);
+  return cl_cat (s, post);
+}
+/* a variant's name: base, then each parameter's type words, ... for more arguments, const for a const method */
+static char *cl_vfull (char *base, struct cs_decl *d)
+{
+  struct cs_ty *f = cs_canon (d->t);
+  char *s = base;
+  long i = 0;
+  while (i < f->np) { s = cl_cat3 (s, " ", cl_vwords (f->ps[i])); i++; }
+  if (f->var) s = cl_cat (s, " ...");
+  if (d->mconst) s = cl_cat (s, " const");
+  if (cstrlen (s) > 255) cl_fail ("a name of an overload over 255 bytes:", s);
+  /* (two overloads whose types have the same words on this target: unsigned long and unsigned long long are u64) */
+  {
+    char *at = cl_cat3 (d->cls ? cl_copy (d->cls->tag, d->cls->tlen) : "", "\t", s), *k = cl_get (&C->vtaken, at);
+    if (k && !cl_eq (k, d->mkey)) cl_fail ("two overloads of one name whose types' words are the same on this target:", s);
+    cl_put (&C->vtaken, at, d->mkey);
+  }
+  return s;
+}
+/* a free function's name of its key: the plain name where the program has no other function of that name (a lone
+   one), else with its types */
+static char *cl_vfree (struct cs_decl *d)
+{
+  char *base = cl_copy (d->name, d->nlen);
+  if (!cl_val (&C->vmany, base) && !cl_val (&C->vplain, base) && !cl_has (&C->fn, base) && !cl_has (&C->var, base) && !cl_val (&C->treedefs, cl_ffname (base))) return cl_ffname (base);
+  return cl_vfull (base, d);
+}
+/* a method's or constructor's name, as a child of its struct and in a path: its own, with its types where its class has
+   overloads of it (not the one without parameters) */
+static char *cl_vmeth (struct cs_decl *d)
+{
+  char *base = d->mkind >= 2 ? cl_structor_name (d) : cl_copy (d->name, d->nlen);
+  if (!cx_named_by_types (d)) return d->mkind >= 2 ? base : cl_ffname (base);
+  return cl_vfull (base, d);
+}
+/* the name written for a key of cx_vkey (and what follows it: a unit's name of a static), 0 for another name */
+static char *cl_vname_key (char *k)
+{
+  long i = 0, e;
+  char *pre, *w;
+  struct cs_decl *d;
+  while (k[i] && k[i] != 1) i++;
+  if (!k[i]) return 0;
+  e = i;
+  while (k[e] && k[e] != 2) e++;
+  if (!k[e]) return 0;
+  pre = cl_copy ((unsigned char *) k, e + 1);
+  w = cl_get (&C->vname, pre);
+  if (!w) {
+    d = cl_get (&C->vdecl, pre);
+    if (!d) cl_fail ("a function's key of no declaration:", cl_copy ((unsigned char *) k, i));
+    if (d->cls) w = cl_cat3 (cl_copy (d->cls->tag, d->cls->tlen), "::", cx_named_by_types (d) ? cl_vfull (cl_copy (d->name, d->nlen), d) : cl_copy (d->name, d->nlen));
+    else w = cl_vfree (d);
+    cl_put (&C->vname, pre, w);
+  }
+  if (k[e + 1]) return cl_cat (w, k + e + 1);
+  return w;
+}
+/* (C++: a class's destructor wanted, where an object of it is made, and the constructor c (0: the class's only one)) */
+static void cl_want_structors (struct cs_ty *t, struct cs_decl *c)
 {
   struct cs_rec *r = cx_class_with (t, 0);
-  struct cs_decl *c;
   if (!r) return;
-  c = cx_structor_of (r, 2);
+  if (!c) {
+    long i = 0, n = 0;
+    while (i < r->nmeth) { if (r->meth[i]->mkind == 2) { c = r->meth[i]; n++; } i++; }
+    if (n != 1) c = 0;
+  }
   if (c) cl_want (c->mkey);
   c = cx_structor_of (r, 3);
   if (c) cl_want (c->mkey);
@@ -2400,6 +2498,8 @@ static void cl_testx (struct cs_ex *e, struct cl_list *o)
 static void cl_expr (struct cs_ex *n, struct cl_list *o)
 {
   int k = n->k;
+  /* (C++: a name of overloads that is not called means one by the type it goes to: Q5 has no choice of it yet) */
+  if (k == E_REF && n->ovl) cl_fail ("the name of overloaded functions not called (its address):", cl_name_of (n));
   /* (C's complex values: their conversions and operators of their parts) */
   if ((k == E_ICE || k == E_CAST) && cl_cx_conv (n, o)) return;
   if (k == E_UN && cl_name_is (n, "!") && cl_cx_is (cl_k (n, 0)->t)) { cl_push (o, cl_n ("!")); cl_cx_truth (cl_k (n, 0), o); return; }
@@ -2848,7 +2948,7 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
     for (;;) {
       if (base->k == E_MEM) {
         struct cs_ex *from = cl_strip (cl_k (base, 0));
-        if (base->nlen) { struct cl_list *one = cl_l (); cl_push (one, cl_n (base->d && base->d->mkind >= 2 ? cl_structor_name (base->d) : cl_ffname (cl_name_of (base)))); cl_unshift (path, one); }
+        if (base->nlen) { struct cl_list *one = cl_l (); cl_push (one, cl_n (base->d && base->d->cls ? cl_vmeth (base->d) : cl_ffname (cl_name_of (base)))); cl_unshift (path, one); }
         /* (C++: a method named on an object is written by its name, the method itself wanted; a member named
            alone in a method is written alone, the path from it as its children: n, a / x) */
         if (base->d && base->d->cls) cl_want (base->d->mkey);
@@ -2981,8 +3081,8 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
     struct cl_list *a = cl_l ();
     long q = 0;
     while (q < n->nk) { cl_arg (cl_k (n, q), a); q++; }
-    cl_want_structors (n->t);
-    { struct cl_list *one = cl_l (); cl_push (one, cl_n (cl_structor_name (n->d))); cl_unshift (a, one); }
+    cl_want_structors (n->t, n->d);
+    { struct cl_list *one = cl_l (); cl_push (one, cl_n (cl_vmeth (n->d))); cl_unshift (a, one); }
     cl_push (o, cl_nl ("construct", a));
     return;
   }
@@ -3287,7 +3387,7 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
       q++;
     }
   }
-  cl_want_structors (v->t);
+  cl_want_structors (v->t, v->ctor);
   /* (C++: a class's local is built and destroyed by the calls cx_locals writes, Q5's 1B) */
   if (!global && v->local && v->sc != SC_STATIC && v->sc != SC_EXTERN && cx_class_with (v->t, 0) && !v->cxdone) cl_fail ("not yet: a local of a class with a constructor or destructor here (in a statement expression?):", nm);
   if (!global && !i->n && init && cl_strip (init)->k == E_INIT) cl_push (i, cl_n (":"));
@@ -4501,7 +4601,6 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   if (d->cls && d->mconst) cl_push (ps, cl_n ("const"));
   cl_append (ps, head);
   cl_append (ps, st);
-  if (d->cls && d->mkind >= 2) return cl_nl (cl_cat (cl_structor_name (d), ":"), ps);
-  if (d->cls) return cl_nl (cl_cat (cl_ffname (cl_copy (d->name, d->nlen)), ":"), ps);
+  if (d->cls) return cl_nl (cl_cat (cl_vmeth (d), ":"), ps);
   return cl_nl (cl_cat (cl_ffname (name), ":"), ps);
 }

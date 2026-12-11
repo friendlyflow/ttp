@@ -375,7 +375,7 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
   spc->t = 0; spc->sc = SC_NONE; spc->istypedef = 0; spc->inl = 0; spc->noret = 0; spc->algn = 0; spc->mode = 0;
   spc->vec = 0; spc->packed = 0; spc->transparent = 0; spc->thr = 0; spc->defined_rec = 0; spc->autotype = 0;
   spc->alnmax = 0; spc->hasaln = 0; spc->weak = 0; spc->ctor = 0; spc->err = 0; spc->ctorprio = -1; spc->pcs = 0; spc->used = 0; spc->ainl = 0;
-  spc->aliasee = 0; spc->ifunc = 0; spc->section = 0; spc->cleanup = 0; spc->asmlabel = 0;
+  spc->aliasee = 0; spc->ifunc = 0; spc->section = 0; spc->cleanup = 0; spc->asmlabel = 0; spc->linkc = 0;
   alone = T->alone;
   T->alone = 0;
   while (i < s->count) {
@@ -398,6 +398,7 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
       else if (same (p, n, "__seg_fs")) q |= Q_FS;
       else if (same (p, n, "__seg_gs")) q |= Q_GS;
       else if (same (p, n, "__extension__") || same (p, n, "constexpr")) ;
+      else if (same (p, n, "extern \"C\"")) spc->linkc = 1;
       else if (same (p, n, "void")) cnt[6] = 1;
       else if (same (p, n, "char")) cnt[1] = 1;
       else if (same (p, n, "short")) cnt[2] = 1;
@@ -976,13 +977,21 @@ static void cs_sp_inherit (struct cs_spec *sp, struct cs_decl *old)
   if (!sp->section) sp->section = o->section;
   if (!sp->hasaln && o->hasaln) { sp->hasaln = 1; sp->alnmax = o->alnmax; }
 }
+/* (the declaration a function's declaration redeclares, its attributes inherited; 0 a new function) */
+static struct cs_decl *cs_fn_was;
 static struct cs_decl *cs_declare_fn (unsigned char *name, long nlen, struct cs_ty *t, int sc, struct cs_spec *spc)
 {
-  struct cs_decl *old = cs_lookup (name, nlen, 0), *d = alloc (sizeof (struct cs_decl));
+  struct cs_decl *old = cs_lookup (name, nlen, 0), *d = alloc (sizeof (struct cs_decl)), *head = 0;
   d->k = DK_FUNC;
   d->name = name;
   d->nlen = nlen;
   d->sc = sc;
+  /* (C++: a declaration of the name whose parameters differ from each one's before is an overload, a function of
+     its own (Q5): it joins the name's chain (prev); one with the parameters of one in the chain redeclares that) */
+  if (T->cxx && old && old->k == DK_FUNC && !old->builtin && cs_canon (t)->proto) {
+    struct cs_decl *m = cx_overload_of (old, t);
+    if (m != old) { head = old; old = m; }
+  }
   /* (C11 6.2.2: a function declared with no storage class, or extern, after a static declaration of it
      has its internal linkage: glibc's as_logd of e_lgamma_r.c and of e_gamma_r.c, each static by its
      prototype, defined as double as_logd (...); taken for one external, lgamma called tgamma's) */
@@ -1000,6 +1009,8 @@ static struct cs_decl *cs_declare_fn (unsigned char *name, long nlen, struct cs_
       d->hasbody = old->hasbody;
     }
   } else { d->t = t; d->builtin = T->builtins; }
+  if (head) d->prev = head;
+  cs_fn_was = old && old->k == DK_FUNC ? old : 0;
   cs_bind (name, nlen, 0, d);
   return d;
 }
@@ -1070,11 +1081,11 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
     return;
   }
   if (cs_canon (t)->k == TY_FUNC) {
-    struct cs_decl *was = cs_lookup (dinf.name, dinf.nlen, 0);
-    struct cs_decl *d = cs_declare_fn (dinf.name, dinf.nlen, t, spc->sc, &da);
+    struct cs_decl *d = cs_declare_fn (dinf.name, dinf.nlen, t, spc->sc, &da), *was = cs_fn_was;
     d->sp = alloc (sizeof (struct cs_spec));
     *d->sp = da;
-    if (was && was->k == DK_FUNC) cs_sp_inherit (d->sp, was);
+    if (was) cs_sp_inherit (d->sp, was);
+    if (T->cxx) cx_fn_named (d, was, id);
     d->ps = dinf.ps;
     d->np = dinf.np;
     d->off = c_off_of (dinf.where);
@@ -1505,12 +1516,14 @@ static void cs_fundef (struct node *n)
     }
   }
   {
-    struct cs_decl *was = cs_lookup (dinf.name, dinf.nlen, 0);
+    struct cs_decl *was;
     d = cs_declare_fn (dinf.name, dinf.nlen, t, spc.sc, &da);
+    was = cs_fn_was;
     d->hasbody = 1;
     d->sp = alloc (sizeof (struct cs_spec));
     *d->sp = da;
-    if (was && was->k == DK_FUNC) cs_sp_inherit (d->sp, was);
+    if (was) cs_sp_inherit (d->sp, was);
+    if (T->cxx) cx_fn_named (d, was, n->kids[1]);
   }
   d->inl = spc.inl;
   d->ps = dinf.ps;

@@ -794,7 +794,7 @@ ff, the language ttpc compiles
     references (C++, the user's choices of 2026-12-06: Q4 1a, 2b, 3b, & reference and && moved)
       a reference type is a postfix in a type run, as * pointer is: int / & reference is C++'s int &, F / && moved is F &&; T & of a pointer is char / * pointer / & reference
       it is an address underneath, of the target's size and alignment (as the Itanium C++ ABI passes and returns one), in a parameter, a result, a field, a local or a global
-        & reference and && moved make the same code; they differ only for overloading (not yet)
+        & reference and && moved make the same code; they differ only for overloads (put int & reference, put int && moved)
       every use of a reference is written out: the object it names is r / * pointer, read, written, its address (r / * pointer / & address is C++'s &r), as a pointer's is
         so is a call's result of a reference type (pick / a / 1, then * pointer) and a field that is one (m_r / * pointer)
       every binding is written out, the object's address: n / & address at a declaration (C++'s int &r = n;), at a call that passes to a reference parameter (inc / (n / & address)),
@@ -895,6 +895,188 @@ ff, the language ttpc compiles
               .
               get
               .
+    overloads (C++, the user's choices of 2026-12-09/11: Q5 1, 2, 3; the names frozen 2026-12-11)
+      several functions of one name whose parameters differ are overloads; csema picks the one a call means by C++'s ranking of the conversions of its arguments
+        (exact, then a promotion, then a conversion, then an ellipsis's; & reference binds an object, && moved a value; a const method is the one of a const object); a tie stops csema (ambiguous)
+      the tree names the overload: the C++ name, then each parameter's type words as a type run writes them, joined by spaces; a call names it as it names a function
+        add (int, int) is add int int:, add (double, double) add double double:, add (int) add int:; a call: add int int / 1 / 2
+        f (const char *) is f const char * pointer: (const a word before its base type), f (const int &) f const int & reference:, f (S &&) f S && moved:, f (int, ...) f int ...:
+        an array parameter is its * pointer (f (int a[3]) is f int * pointer:), a typedef its type (size_t is u64: f u64:), a parameter's own const no word (f (const int) is f int:)
+        bool is f bool:, as C++ says it; a class is its tree name (put V struct prog & reference:)
+      a method's const after its parameters is the word const last: get () const is get const:, const first under it as before; a call on a const object names it (c / * pointer / . / get const / .)
+      a constructor's overloads are the struct's name with their parameters' types (S:, S int:, S int int: under S); ttpc takes a child named as its struct, a space and more as a constructor
+        a local's constructor is called by that name (t / S int / 5), so is a field's in a constructor (a / S int / 3); the destructor has no overloads
+      a function without overloads keeps its plain name (a lone one, add' if it is an instruction's), so does an extern "C" one (its C name, puts, c_add) and the overload without parameters (S:, get:)
+        whether a name has overloads is decided over the program csema reads, every unit of it, and the program's C names (glibc's puts: a C++ puts (int) is puts int:)
+      the name is a node's, at most 255 bytes: a longer one stops csema (not yet), and so does a method's key over 255 in ttpc (S::get const)
+      the name is the function's in -g too; g++'s mangled names only for what is linked from outside (later)
+      not yet (csema stops): a parameter of a function's address (examples for the user first), of a volatile or a const address under an address; a method's & or && after its parameters;
+        an overloaded name not called (its address); a global or a class's value built by one of overloaded constructors with parameters; default arguments (question 12); templates
+      example
+        c_add:
+          int
+          a:
+            int
+          b:
+            int
+          return
+            a
+            +
+            b
+        add int int:
+          int
+          a:
+            int
+          b:
+            int
+          return
+            a
+            +
+            b
+        add double double:
+          double
+          a:
+            double
+          b:
+            double
+          return
+            a
+            +
+            b
+        add int:
+          int
+          a:
+            int
+          return
+            a
+            +
+            1
+        S:
+          struct
+          n:
+            int
+          S:
+            n
+            =
+            0
+          S int:
+            k:
+              int
+            n
+            =
+            k
+          get:
+            int
+            return
+              n
+          get const:
+            const
+            int
+            return
+              n
+              +
+              100
+          put int & reference:
+            void
+            x:
+              int
+              & reference
+            x
+            * pointer
+            =
+            n
+          put int && moved:
+            void
+            x:
+              int
+              && moved
+            x
+            * pointer
+            =
+            n
+            +
+            1
+        tag long:
+          int
+          x:
+            long
+          return
+            1
+        tag char:
+          int
+          x:
+            char
+          return
+            2
+        use:
+          int
+          s:
+            S
+          s
+            S
+            .
+          t:
+            S
+          t
+            S int
+            5
+          c:
+            S
+            & reference
+            s
+            & address
+          v:
+            int
+            0
+          s
+            put int & reference
+            v
+            & address
+          s
+            put int && moved
+            :
+              cast
+                int
+              :
+                v
+                +
+                1
+            & address
+          return
+            add int int
+              1
+              2
+            +
+            cast
+              int
+            add double double
+              0x1.8p+0
+              0x1.4p+1
+            +
+            add int
+              3
+            +
+            s
+              get
+              .
+            +
+            :
+              c
+              * pointer
+              .
+              get const
+              .
+            +
+            tag long
+              L
+              7
+            +
+            tag char
+              120
+            +
+            c_add
+              1
+              1
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)
