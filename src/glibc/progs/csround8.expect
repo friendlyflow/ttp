@@ -1,0 +1,5 @@
+exit 0
+literals 65
+union 1 5 6 4
+alignof char2 2, sizeof 1
+overflow 1 1705032704, 0, 1 1

@@ -50268,6 +50268,591 @@ x86_64 forms:
         imm:u8
         disp:d32
         rd:x.lo
+    pclmulqdq.i
+      pclmulqdq $<imm>, <rs>, <rd>
+      params
+        imm:u8
+        rs:x.hi
+        rd:x.any
+    pclmulqdq.m0i
+      pclmulqdq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bm0
+        rd:x.hi
+    pclmulqdq.m8i
+      pclmulqdq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:bm
+        rd:x.hi
+    pclmulqdq.m32i
+      pclmulqdq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:bm
+        rd:x.hi
+    pclmulqdq.s0i
+      pclmulqdq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bs
+        rd:x.hi
+    pclmulqdq.s8i
+      pclmulqdq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:bs
+        rd:x.hi
+    pclmulqdq.s32i
+      pclmulqdq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:bs
+        rd:x.hi
+    pclmulqdq.x0i
+      pclmulqdq $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bx0
+        index:index
+        scale:scale
+        rd:x.hi
+    pclmulqdq.x8i
+      pclmulqdq $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:base
+        index:index
+        scale:scale
+        rd:x.hi
+    pclmulqdq.x32i
+      pclmulqdq $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:base
+        index:index
+        scale:scale
+        rd:x.hi
+    pclmulqdq.pi
+      pclmulqdq $<imm>, <target>(%rip), <rd>
+      params
+        imm:u8
+        target:label
+        rd:x.hi
+    pclmulqdq.a32i
+      pclmulqdq $<imm>, <disp>, <rd>
+      params
+        imm:u8
+        disp:d32
+        rd:x.hi
+    pclmulqdq.n.i
+      pclmulqdq $<imm>, <rs>, <rd>
+      params
+        imm:u8
+        rs:x.lo
+        rd:x.lo
+    pclmulqdq.n.m0i
+      pclmulqdq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bm0.lo
+        rd:x.lo
+    pclmulqdq.n.m8i
+      pclmulqdq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:bm.lo
+        rd:x.lo
+    pclmulqdq.n.m32i
+      pclmulqdq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:bm.lo
+        rd:x.lo
+    pclmulqdq.n.s0i
+      pclmulqdq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bs.lo
+        rd:x.lo
+    pclmulqdq.n.s8i
+      pclmulqdq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:bs.lo
+        rd:x.lo
+    pclmulqdq.n.s32i
+      pclmulqdq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:bs.lo
+        rd:x.lo
+    pclmulqdq.n.x0i
+      pclmulqdq $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bx0.lo
+        index:index.lo
+        scale:scale
+        rd:x.lo
+    pclmulqdq.n.x8i
+      pclmulqdq $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:base.lo
+        index:index.lo
+        scale:scale
+        rd:x.lo
+    pclmulqdq.n.x32i
+      pclmulqdq $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:base.lo
+        index:index.lo
+        scale:scale
+        rd:x.lo
+    pclmulqdq.n.pi
+      pclmulqdq $<imm>, <target>(%rip), <rd>
+      params
+        imm:u8
+        target:label
+        rd:x.lo
+    pclmulqdq.n.a32i
+      pclmulqdq $<imm>, <disp>, <rd>
+      params
+        imm:u8
+        disp:d32
+        rd:x.lo
+    pinsrd.i
+      pinsrd $<imm>, <rs>, <rd>
+      params
+        imm:u8
+        rs:l.hi
+        rd:x.any
+    pinsrd.m0i
+      pinsrd $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bm0
+        rd:x.hi
+    pinsrd.m8i
+      pinsrd $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:bm
+        rd:x.hi
+    pinsrd.m32i
+      pinsrd $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:bm
+        rd:x.hi
+    pinsrd.s0i
+      pinsrd $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bs
+        rd:x.hi
+    pinsrd.s8i
+      pinsrd $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:bs
+        rd:x.hi
+    pinsrd.s32i
+      pinsrd $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:bs
+        rd:x.hi
+    pinsrd.x0i
+      pinsrd $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bx0
+        index:index
+        scale:scale
+        rd:x.hi
+    pinsrd.x8i
+      pinsrd $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:base
+        index:index
+        scale:scale
+        rd:x.hi
+    pinsrd.x32i
+      pinsrd $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:base
+        index:index
+        scale:scale
+        rd:x.hi
+    pinsrd.pi
+      pinsrd $<imm>, <target>(%rip), <rd>
+      params
+        imm:u8
+        target:label
+        rd:x.hi
+    pinsrd.a32i
+      pinsrd $<imm>, <disp>, <rd>
+      params
+        imm:u8
+        disp:d32
+        rd:x.hi
+    pinsrd.n.i
+      pinsrd $<imm>, <rs>, <rd>
+      params
+        imm:u8
+        rs:l.lo
+        rd:x.lo
+    pinsrd.n.m0i
+      pinsrd $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bm0.lo
+        rd:x.lo
+    pinsrd.n.m8i
+      pinsrd $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:bm.lo
+        rd:x.lo
+    pinsrd.n.m32i
+      pinsrd $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:bm.lo
+        rd:x.lo
+    pinsrd.n.s0i
+      pinsrd $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bs.lo
+        rd:x.lo
+    pinsrd.n.s8i
+      pinsrd $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:bs.lo
+        rd:x.lo
+    pinsrd.n.s32i
+      pinsrd $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:bs.lo
+        rd:x.lo
+    pinsrd.n.x0i
+      pinsrd $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bx0.lo
+        index:index.lo
+        scale:scale
+        rd:x.lo
+    pinsrd.n.x8i
+      pinsrd $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:base.lo
+        index:index.lo
+        scale:scale
+        rd:x.lo
+    pinsrd.n.x32i
+      pinsrd $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:base.lo
+        index:index.lo
+        scale:scale
+        rd:x.lo
+    pinsrd.n.pi
+      pinsrd $<imm>, <target>(%rip), <rd>
+      params
+        imm:u8
+        target:label
+        rd:x.lo
+    pinsrd.n.a32i
+      pinsrd $<imm>, <disp>, <rd>
+      params
+        imm:u8
+        disp:d32
+        rd:x.lo
+    pinsrq.i
+      pinsrq $<imm>, <rs>, <rd>
+      params
+        imm:u8
+        rs:q.hi
+        rd:x.any
+    pinsrq.m0i
+      pinsrq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bm0
+        rd:x.hi
+    pinsrq.m8i
+      pinsrq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:bm
+        rd:x.hi
+    pinsrq.m32i
+      pinsrq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:bm
+        rd:x.hi
+    pinsrq.s0i
+      pinsrq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bs
+        rd:x.hi
+    pinsrq.s8i
+      pinsrq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:bs
+        rd:x.hi
+    pinsrq.s32i
+      pinsrq $<imm>, <disp>(<base>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:bs
+        rd:x.hi
+    pinsrq.x0i
+      pinsrq $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d0
+        base:bx0
+        index:index
+        scale:scale
+        rd:x.hi
+    pinsrq.x8i
+      pinsrq $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d8
+        base:base
+        index:index
+        scale:scale
+        rd:x.hi
+    pinsrq.x32i
+      pinsrq $<imm>, <disp>(<base>,<index>,<scale>), <rd>
+      params
+        imm:u8
+        disp:d32
+        base:base
+        index:index
+        scale:scale
+        rd:x.hi
+    pinsrq.pi
+      pinsrq $<imm>, <target>(%rip), <rd>
+      params
+        imm:u8
+        target:label
+        rd:x.hi
+    pinsrq.a32i
+      pinsrq $<imm>, <disp>, <rd>
+      params
+        imm:u8
+        disp:d32
+        rd:x.hi
+    pblendvb
+      pblendvb <rs>, <rd>
+      params
+        rs:x.hi
+        rd:x.any
+    pblendvb.m0
+      pblendvb <disp>(<base>), <rd>
+      params
+        disp:d0
+        base:bm0
+        rd:x.hi
+    pblendvb.m8
+      pblendvb <disp>(<base>), <rd>
+      params
+        disp:d8
+        base:bm
+        rd:x.hi
+    pblendvb.m32
+      pblendvb <disp>(<base>), <rd>
+      params
+        disp:d32
+        base:bm
+        rd:x.hi
+    pblendvb.s0
+      pblendvb <disp>(<base>), <rd>
+      params
+        disp:d0
+        base:bs
+        rd:x.hi
+    pblendvb.s8
+      pblendvb <disp>(<base>), <rd>
+      params
+        disp:d8
+        base:bs
+        rd:x.hi
+    pblendvb.s32
+      pblendvb <disp>(<base>), <rd>
+      params
+        disp:d32
+        base:bs
+        rd:x.hi
+    pblendvb.x0
+      pblendvb <disp>(<base>,<index>,<scale>), <rd>
+      params
+        disp:d0
+        base:bx0
+        index:index
+        scale:scale
+        rd:x.hi
+    pblendvb.x8
+      pblendvb <disp>(<base>,<index>,<scale>), <rd>
+      params
+        disp:d8
+        base:base
+        index:index
+        scale:scale
+        rd:x.hi
+    pblendvb.x32
+      pblendvb <disp>(<base>,<index>,<scale>), <rd>
+      params
+        disp:d32
+        base:base
+        index:index
+        scale:scale
+        rd:x.hi
+    pblendvb.p
+      pblendvb <target>(%rip), <rd>
+      params
+        target:label
+        rd:x.hi
+    pblendvb.a32
+      pblendvb <disp>, <rd>
+      params
+        disp:d32
+        rd:x.hi
+    pblendvb.n
+      pblendvb <rs>, <rd>
+      params
+        rs:x.lo
+        rd:x.lo
+    pblendvb.n.m0
+      pblendvb <disp>(<base>), <rd>
+      params
+        disp:d0
+        base:bm0.lo
+        rd:x.lo
+    pblendvb.n.m8
+      pblendvb <disp>(<base>), <rd>
+      params
+        disp:d8
+        base:bm.lo
+        rd:x.lo
+    pblendvb.n.m32
+      pblendvb <disp>(<base>), <rd>
+      params
+        disp:d32
+        base:bm.lo
+        rd:x.lo
+    pblendvb.n.s0
+      pblendvb <disp>(<base>), <rd>
+      params
+        disp:d0
+        base:bs.lo
+        rd:x.lo
+    pblendvb.n.s8
+      pblendvb <disp>(<base>), <rd>
+      params
+        disp:d8
+        base:bs.lo
+        rd:x.lo
+    pblendvb.n.s32
+      pblendvb <disp>(<base>), <rd>
+      params
+        disp:d32
+        base:bs.lo
+        rd:x.lo
+    pblendvb.n.x0
+      pblendvb <disp>(<base>,<index>,<scale>), <rd>
+      params
+        disp:d0
+        base:bx0.lo
+        index:index.lo
+        scale:scale
+        rd:x.lo
+    pblendvb.n.x8
+      pblendvb <disp>(<base>,<index>,<scale>), <rd>
+      params
+        disp:d8
+        base:base.lo
+        index:index.lo
+        scale:scale
+        rd:x.lo
+    pblendvb.n.x32
+      pblendvb <disp>(<base>,<index>,<scale>), <rd>
+      params
+        disp:d32
+        base:base.lo
+        index:index.lo
+        scale:scale
+        rd:x.lo
+    pblendvb.n.p
+      pblendvb <target>(%rip), <rd>
+      params
+        target:label
+        rd:x.lo
+    pblendvb.n.a32
+      pblendvb <disp>, <rd>
+      params
+        disp:d32
+        rd:x.lo
     pinsrw.i
       pinsrw $<imm>, <rs>, <rd>
       params
@@ -51241,6 +51826,7 @@ x86_64 forms:
         index:index
         scale:scale
         rd:x.hi
+  33:
     addss.x8
       addss <disp>(<base>,<index>,<scale>), <rd>
       params
@@ -51769,7 +52355,6 @@ x86_64 forms:
         index:index.lo
         scale:scale
         rd:x.lo
-  33:
     subsd.n.x32
       subsd <disp>(<base>,<index>,<scale>), <rd>
       params
@@ -52841,6 +53426,7 @@ x86_64 forms:
         disp:d32
         base:bm
         rd:x.hi
+  34:
     divsd.s0
       divsd <disp>(<base>), <rd>
       params
@@ -53367,7 +53953,6 @@ x86_64 forms:
         disp:d0
         base:bs.lo
         rd:x.lo
-  34:
     divps.n.s8
       divps <disp>(<base>), <rd>
       params
@@ -54444,6 +55029,7 @@ x86_64 forms:
       params
         disp:d32
         rd:x.lo
+  35:
     minps
       minps <rs>, <rd>
       params
@@ -54970,7 +55556,6 @@ x86_64 forms:
         disp:d0
         base:bm0.lo
         rd:x.lo
-  35:
     maxpd.n.m8
       maxpd <disp>(<base>), <rd>
       params
@@ -56050,6 +56635,7 @@ x86_64 forms:
       params
         target:label
         rd:x.lo
+  36:
     orps.n.a32
       orps <disp>, <rd>
       params
@@ -56577,7 +57163,6 @@ x86_64 forms:
         disp:d8
         base:bm.lo
         rd:x.lo
-  36:
     movss.n.m32
       movss <disp>(<base>), <rd>
       params
@@ -57656,6 +58241,7 @@ x86_64 forms:
         index:index.lo
         scale:scale
         rd:x.lo
+  37:
     ucomisd.n.p
       ucomisd <target>(%rip), <rd>
       params
@@ -58181,7 +58767,6 @@ x86_64 forms:
       params
         rs:x.lo
         rd:x.lo
-  37:
     unpcklpd.n.m0
       unpcklpd <disp>(<base>), <rd>
       params
@@ -59250,6 +59835,7 @@ x86_64 forms:
         disp:d32
         base:bm.lo
         rd:x.lo
+  38:
     paddq.n.s0
       paddq <disp>(<base>), <rd>
       params
@@ -59778,7 +60364,6 @@ x86_64 forms:
         rs:x.hi
         disp:d32
         base:bs
-  38:
     movss.x0r
       movss <rs>, <disp>(<base>,<index>,<scale>)
       params
@@ -60960,6 +61545,7 @@ x86_64 forms:
         imm:u8
         target:label
         rd:x.hi
+  39:
     cmppd.a32i
       cmppd $<imm>, <disp>, <rd>
       params
@@ -61523,7 +62109,6 @@ x86_64 forms:
         disp:d0
         base:bm0.lo
         rd:l.lo
-  39:
     cvttsd2sil.n.m8
       cvttsd2si <disp>(<base>), <rd>
       params
@@ -62689,6 +63274,7 @@ x86_64 forms:
         base:bs
         vs:y.any
         rd:y.any
+  40:
     vpsubb.256.vex3.s8
       {vex3} vpsubb <disp>(<base>), <vs>, <rd>
       params
@@ -63309,7 +63895,6 @@ x86_64 forms:
         rs:y.any
         vs:y.any
         rd:y.any
-  40:
     vpandn.256.vex3.m0
       {vex3} vpandn <disp>(<base>), <vs>, <rd>
       params
@@ -64567,6 +65152,7 @@ x86_64 forms:
         base:bs.lo
         vs:y.any
         rd:y.any
+  41:
     vpcmpeqd.256.vex2.x0
       vpcmpeqd <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -65187,7 +65773,6 @@ x86_64 forms:
         base:bm.lo
         vs:y.any
         rd:y.any
-  41:
     vpminub.256.vex2.m32
       vpminub <disp>(<base>), <vs>, <rd>
       params
@@ -66379,6 +66964,7 @@ x86_64 forms:
         rs:x.any
         disp:d32
         base:bs
+  42:
     vmovdqa.128.vex3.x0r
       {vex3} vmovdqa <rs>, <disp>(<base>,<index>,<scale>)
       params
@@ -66915,7 +67501,6 @@ x86_64 forms:
         rs:x.any
         disp:d8
         base:bm
-  42:
     vmovdqu.128.vex3.m32r
       {vex3} vmovdqu <rs>, <disp>(<base>)
       params
@@ -68003,6 +68588,7 @@ x86_64 forms:
         base:bx0.lo
         index:index.lo
         scale:scale
+  43:
     vmovups.128.vex2.x8r
       vmovups <rs>, <disp>(<base>,<index>,<scale>)
       params
@@ -68549,7 +69135,6 @@ x86_64 forms:
       params
         target:label
         rd:x.any
-  43:
     vpbroadcastb.256.vex3
       {vex3} vpbroadcastb <rs>, <rd>
       params
@@ -69652,6 +70237,7 @@ x86_64 forms:
         is:x.any
         vs:x.any
         rd:x.any
+  44:
     kmovd.vex2.tok
       kmovd <rs>, <rd>
       params
@@ -70224,7 +70810,6 @@ x86_64 forms:
         base:bm0
         vs:q.any
         rd:q.any
-  44:
     andnq.vex3.m8
       {vex3} andn <disp>(<base>), <vs>, <rd>
       params
@@ -71428,6 +72013,7 @@ x86_64 forms:
         rs:z.ev
         rd:z.ev
         mk:k.any
+  45:
     vmovdqu64.512.evex.rev.kz
       {evex} {store} vmovdqu64 <rs>, <rd>{<mk>}{z}
       params
@@ -72011,7 +72597,6 @@ x86_64 forms:
         rs:x.ev
         rd:x.ev
         mk:k.any
-  45:
     vmovdqu32.128.evex.kz.m0
       {evex} vmovdqu32 <disp>(<base>), <rd>{<mk>}{z}
       params
@@ -73200,6 +73785,7 @@ x86_64 forms:
         base:bm
         rd:x.ev
         mk:k.any
+  46:
     vmovdqu8.128.evex.kz.s0
       {evex} vmovdqu8 <disp>(<base>), <rd>{<mk>}{z}
       params
@@ -73781,7 +74367,6 @@ x86_64 forms:
         rs:x.ev
         disp:d8x16
         base:bm
-  46:
     vmovdqu8.128.evex.m32r
       {evex} vmovdqu8 <rs>, <disp>(<base>)
       params
@@ -74967,6 +75552,7 @@ x86_64 forms:
         rs:x.ev
         disp:d8x16
         base:bs
+  47:
     vmovdqa64.128.evex.s32r
       {evex} vmovdqa64 <rs>, <disp>(<base>)
       params
@@ -75556,7 +76142,6 @@ x86_64 forms:
         base:bs
         rd:x.ev
         mk:k.any
-  47:
     vmovdqa32.128.evex.kz.x0
       {evex} vmovdqa32 <disp>(<base>,<index>,<scale>), <rd>{<mk>}{z}
       params
@@ -76751,6 +77336,7 @@ x86_64 forms:
         scale:scale
         rd:x.ev
         mk:k.any
+  48:
     vmovups.128.evex.kz.p
       {evex} vmovups <target>(%rip), <rd>{<mk>}{z}
       params
@@ -77324,7 +77910,6 @@ x86_64 forms:
         base:base
         index:index
         scale:scale
-  48:
     vmovups.128.evex.x32r
       {evex} vmovups <rs>, <disp>(<base>,<index>,<scale>)
       params
@@ -78512,6 +79097,7 @@ x86_64 forms:
         disp:d0
         base:bm0
         mk:k.any
+  49:
     vmovaps.128.evex.k.m8r
       {evex} vmovaps <rs>, <disp>(<base>){<mk>}
       params
@@ -79081,7 +79667,6 @@ x86_64 forms:
         rs:x.ev
         disp:d0
         base:bm0
-  49:
     vmovq.evex.m8fromx
       {evex} vmovq <rs>, <disp>(<base>)
       params
@@ -80374,6 +80959,7 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
+  50:
     vptestmb.128.evex
       {evex} vptestmb <rs>, <vs>, <rd>
       params
@@ -81029,7 +81615,6 @@ x86_64 forms:
         vs:x.ev
         rd:k.any
         mk:k.any
-  50:
     vptestmd.128.evex.k.x0
       {evex} vptestmd <disp>(<base>,<index>,<scale>), <vs>, <rd>{<mk>}
       params
@@ -82374,6 +82959,7 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
+  51:
     vptestnmd.512.evex.k.m8
       {evex} vptestnmd <disp>(<base>), <vs>, <rd>{<mk>}
       params
@@ -83036,7 +83622,6 @@ x86_64 forms:
         scale:scale
         vs:x.ev
         rd:k.any
-  51:
     vpcmpleb.128.evex.x32
       {evex} vpcmpleb <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -84382,6 +84967,7 @@ x86_64 forms:
         base:bm
         vs:z.ev
         rd:k.any
+  52:
     vpcmpnltb.512.evex.s0
       {evex} vpcmpnltb <disp>(<base>), <vs>, <rd>
       params
@@ -85047,7 +85633,6 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
-  52:
     vpcmpequb.128.evex
       {evex} vpcmpequb <rs>, <vs>, <rd>
       params
@@ -86387,6 +86972,7 @@ x86_64 forms:
         vs:y.ev
         rd:k.any
         mk:k.any
+  53:
     vpcmpleub.256.evex.k.s32
       {evex} vpcmpleub <disp>(<base>), <vs>, <rd>{<mk>}
       params
@@ -87047,7 +87633,6 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
-  53:
     vpcmpnequb.512.evex.k.m8
       {evex} vpcmpnequb <disp>(<base>), <vs>, <rd>{<mk>}
       params
@@ -88393,6 +88978,7 @@ x86_64 forms:
         scale:scale
         vs:y.ev
         rd:k.any
+  54:
     vpcmpltd.256.evex.x8
       {evex} vpcmpltd <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -89055,7 +89641,6 @@ x86_64 forms:
         base:bm
         vs:z.ev
         rd:k.any
-  54:
     vpcmpled.512.evex.s0
       {evex} vpcmpled <disp>(<base>), <vs>, <rd>
       params
@@ -90406,6 +90991,7 @@ x86_64 forms:
         vs:x.ev
         rd:k.any
         mk:k.any
+  55:
     vpcmpnled.128.evex.k.p
       {evex} vpcmpnled <target>(%rip), <vs>, <rd>{<mk>}
       params
@@ -91060,7 +91646,6 @@ x86_64 forms:
         vs:y.ev
         rd:k.any
         mk:k.any
-  55:
     vpcmpequd.256.evex.k.s32
       {evex} vpcmpequd <disp>(<base>), <vs>, <rd>{<mk>}
       params
@@ -92405,6 +92990,7 @@ x86_64 forms:
         vs:x.ev
         rd:k.any
         mk:k.any
+  56:
     vpcmpnequd.128.evex.k.m0
       {evex} vpcmpnequd <disp>(<base>), <vs>, <rd>{<mk>}
       params
@@ -93066,7 +93652,6 @@ x86_64 forms:
         scale:scale
         vs:y.ev
         rd:k.any
-  56:
     vpcmpnltud.256.evex.x8
       {evex} vpcmpnltud <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -94425,6 +95010,7 @@ x86_64 forms:
         base:bm
         vs:z.ev
         rd:z.ev
+  57:
     vpminub.512.evex.m32
       {evex} vpminub <disp>(<base>), <vs>, <rd>
       params
@@ -95101,7 +95687,6 @@ x86_64 forms:
         vs:y.ev
         rd:y.ev
         mk:k.any
-  57:
     vpmaxub.256.evex.k.p
       {evex} vpmaxub <target>(%rip), <vs>, <rd>{<mk>}
       params
@@ -96473,6 +97058,7 @@ x86_64 forms:
         vs:x.ev
         rd:x.ev
         mk:k.any
+  58:
     vpaddb.128.evex.kz.s8
       {evex} vpaddb <disp>(<base>), <vs>, <rd>{<mk>}{z}
       params
@@ -97144,7 +97730,6 @@ x86_64 forms:
         vs:x.ev
         rd:x.ev
         mk:k.any
-  58:
     vpsubb.128.evex.k.m0
       {evex} vpsubb <disp>(<base>), <vs>, <rd>{<mk>}
       params
@@ -98518,6 +99103,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  59:
     vpxorq.512.evex.k.x0
       {evex} vpxorq <disp>(<base>,<index>,<scale>), <vs>, <rd>{<mk>}
       params
@@ -99197,7 +99783,6 @@ x86_64 forms:
         base:bm
         vs:z.ev
         rd:z.ev
-  59:
     vpxord.512.evex.m32
       {evex} vpxord <disp>(<base>), <vs>, <rd>
       params
@@ -100569,6 +101154,7 @@ x86_64 forms:
         scale:scale
         vs:y.ev
         rd:y.ev
+  60:
     vpandq.256.evex.x32
       {evex} vpandq <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -101245,7 +101831,6 @@ x86_64 forms:
         vs:x.ev
         rd:x.ev
         mk:k.any
-  60:
     vpandnq.128.evex.kz.s8
       {evex} vpandnq <disp>(<base>), <vs>, <rd>{<mk>}{z}
       params
@@ -102624,6 +103209,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  61:
     vpternlogd.128.evex
       {evex} vpternlogd $<imm>, <rs>, <vs>, <rd>
       params
@@ -103374,7 +103960,6 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
-  61:
     vpternlogd.512.evex.k.x0
       {evex} vpternlogd $<imm>, <disp>(<base>,<index>,<scale>), <vs>, <rd>{<mk>}
       params
@@ -104611,6 +105196,7 @@ x86_64 forms:
         base:bm0
         rd:y.ev
         mk:k.any
+  62:
     vpbroadcastd.256.evex.kz.m8
       {evex} vpbroadcastd <disp>(<base>), <rd>{<mk>}{z}
       params
@@ -105200,7 +105786,6 @@ x86_64 forms:
         index:index
         scale:scale
         rd:z.ev
-  62:
     vbroadcastss.512.evex.x32
       {evex} vbroadcastss <disp>(<base>,<index>,<scale>), <rd>
       params
@@ -106189,6 +106774,7 @@ x86_64 forms:
         base:base.hi
         index:index
         scale:scale
+  63:
     fstpl.n.m0
       fstpl <disp>(<base>)
       params
@@ -106649,7 +107235,6 @@ x86_64 forms:
       params
         disp:d0
         base:bs.lo
-  63:
     fildll.n.s8
       fildll <disp>(<base>)
       params
@@ -107589,6 +108174,7 @@ x86_64 forms:
       params
         disp:d0
         base:bs.hi
+  64:
     fmull.s8
       fmull <disp>(<base>)
       params
@@ -108053,7 +108639,6 @@ x86_64 forms:
         base:base.hi
         index:index
         scale:scale
-  64:
     fcompl.x32
       fcompl <disp>(<base>,<index>,<scale>)
       params
@@ -108996,6 +109581,7 @@ x86_64 forms:
       fdivrl <target>(%rip)
       params
         target:label
+  65:
     fdivrl.n.a32
       fdivrl <disp>
       params
@@ -109455,7 +110041,6 @@ x86_64 forms:
       params
         disp:d32
         base:bm.hi
-  65:
     fldenv.s0
       fldenv <disp>(<base>)
       params
@@ -110257,6 +110842,7 @@ x86_64 forms:
       params
         disp:d0
         base:bm0.hi
+  66:
     fxrstor.m8
       fxrstor <disp>(<base>)
       params
@@ -110717,7 +111303,6 @@ x86_64 forms:
       params
         disp:d8
         base:bs.hi
-  66:
     ldmxcsr.s32
       ldmxcsr <disp>(<base>)
       params
@@ -111653,6 +112238,7 @@ x86_64 forms:
       params
         disp:d0
         base:bm0.hi
+  67:
     pushq.m8
       pushq <disp>(<base>)
       params
@@ -112154,7 +112740,6 @@ x86_64 forms:
         disp:d0
         base:bm0
         rd:q.hi
-  67:
     movbeq.m8
       movbe <disp>(<base>), <rd>
       params
@@ -113188,6 +113773,7 @@ x86_64 forms:
         disp:d32
         base:bs.lo
         rd:x.lo
+  68:
     pmuludq.n.x0
       pmuludq <disp>(<base>,<index>,<scale>), <rd>
       params
@@ -113713,7 +114299,6 @@ x86_64 forms:
         disp:d32
         base:bs
         rd:x.hi
-  68:
     psrlq.x0
       psrlq <disp>(<base>,<index>,<scale>), <rd>
       params
@@ -114788,6 +115373,7 @@ x86_64 forms:
         index:index
         scale:scale
         rd:x.hi
+  69:
     cmpltps.p
       cmpltps <target>(%rip), <rd>
       params
@@ -115313,7 +115899,6 @@ x86_64 forms:
         index:index.lo
         scale:scale
         rd:x.lo
-  69:
     cmpunordpd.n.p
       cmpunordpd <target>(%rip), <rd>
       params
@@ -116379,6 +116964,7 @@ x86_64 forms:
       params
         rs:x.hi
         rd:x.any
+  70:
     cmpordpd.m0
       cmpordpd <disp>(<base>), <rd>
       params
@@ -116934,7 +117520,6 @@ x86_64 forms:
         index:index
         scale:scale
         rd:x.hi
-  70:
     roundps.x32i
       roundps $<imm>, <disp>(<base>,<index>,<scale>), <rd>
       params
@@ -117228,6 +117813,93 @@ x86_64 forms:
       params
         imm:u8
         rs:x.lo
+        disp:d32
+    pextrq.i
+      pextrq $<imm>, <rs>, <rd>
+      params
+        imm:u8
+        rs:x.hi
+        rd:q.any
+    pextrq.m0ri
+      pextrq $<imm>, <rs>, <disp>(<base>)
+      params
+        imm:u8
+        rs:x.hi
+        disp:d0
+        base:bm0
+    pextrq.m8ri
+      pextrq $<imm>, <rs>, <disp>(<base>)
+      params
+        imm:u8
+        rs:x.hi
+        disp:d8
+        base:bm
+    pextrq.m32ri
+      pextrq $<imm>, <rs>, <disp>(<base>)
+      params
+        imm:u8
+        rs:x.hi
+        disp:d32
+        base:bm
+    pextrq.s0ri
+      pextrq $<imm>, <rs>, <disp>(<base>)
+      params
+        imm:u8
+        rs:x.hi
+        disp:d0
+        base:bs
+    pextrq.s8ri
+      pextrq $<imm>, <rs>, <disp>(<base>)
+      params
+        imm:u8
+        rs:x.hi
+        disp:d8
+        base:bs
+    pextrq.s32ri
+      pextrq $<imm>, <rs>, <disp>(<base>)
+      params
+        imm:u8
+        rs:x.hi
+        disp:d32
+        base:bs
+    pextrq.x0ri
+      pextrq $<imm>, <rs>, <disp>(<base>,<index>,<scale>)
+      params
+        imm:u8
+        rs:x.hi
+        disp:d0
+        base:bx0
+        index:index
+        scale:scale
+    pextrq.x8ri
+      pextrq $<imm>, <rs>, <disp>(<base>,<index>,<scale>)
+      params
+        imm:u8
+        rs:x.hi
+        disp:d8
+        base:base
+        index:index
+        scale:scale
+    pextrq.x32ri
+      pextrq $<imm>, <rs>, <disp>(<base>,<index>,<scale>)
+      params
+        imm:u8
+        rs:x.hi
+        disp:d32
+        base:base
+        index:index
+        scale:scale
+    pextrq.pri
+      pextrq $<imm>, <rs>, <target>(%rip)
+      params
+        imm:u8
+        rs:x.hi
+        target:label
+    pextrq.a32ri
+      pextrq $<imm>, <rs>, <disp>
+      params
+        imm:u8
+        rs:x.hi
         disp:d32
     pslld.i
       pslld $<imm>, <rd>
@@ -118074,6 +118746,7 @@ x86_64 forms:
         scale:scale
         vs:x.any
         rd:x.any
+  71:
     vsubpd.128.vex3.x32
       {vex3} vsubpd <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -118778,7 +119451,6 @@ x86_64 forms:
         base:bs.lo
         vs:y.any
         rd:y.any
-  71:
     vmulpd.256.vex2.s32
       vmulpd <disp>(<base>), <vs>, <rd>
       params
@@ -119953,6 +120625,7 @@ x86_64 forms:
         target:label
         vs:x.any
         rd:x.any
+  72:
     vminpd.128.vex3
       {vex3} vminpd <rs>, <vs>, <rd>
       params
@@ -120658,7 +121331,6 @@ x86_64 forms:
         scale:scale
         vs:x.any
         rd:x.any
-  72:
     vmaxpd.128.vex3.x8
       {vex3} vmaxpd <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -121830,6 +122502,7 @@ x86_64 forms:
         base:bm0.lo
         vs:x.any
         rd:x.any
+  73:
     vandnpd.128.vex2.m8
       vandnpd <disp>(<base>), <vs>, <rd>
       params
@@ -122540,7 +123213,6 @@ x86_64 forms:
         scale:scale
         vs:x.any
         rd:x.any
-  73:
     vorpd.128.vex2.p
       vorpd <target>(%rip), <vs>, <rd>
       params
@@ -123708,6 +124380,7 @@ x86_64 forms:
         base:bm
         vs:y.any
         rd:y.any
+  74:
     vxorps.256.vex3.s0
       {vex3} vxorps <disp>(<base>), <vs>, <rd>
       params
@@ -124416,7 +125089,6 @@ x86_64 forms:
         rs:x.lo
         vs:x.any
         rd:x.any
-  74:
     vunpckhpd.128.vex2.m0
       vunpckhpd <disp>(<base>), <vs>, <rd>
       params
@@ -125586,6 +126258,7 @@ x86_64 forms:
         base:bs.lo
         vs:y.any
         rd:y.any
+  75:
     vpaddq.256.vex2.s32
       vpaddq <disp>(<base>), <vs>, <rd>
       params
@@ -126294,7 +126967,6 @@ x86_64 forms:
         base:bm
         vs:y.any
         rd:y.any
-  75:
     vpsubq.256.vex3.m32
       {vex3} vpsubq <disp>(<base>), <vs>, <rd>
       params
@@ -127466,6 +128138,7 @@ x86_64 forms:
         scale:scale
         vs:y.any
         rd:y.any
+  76:
     vpunpckldq.256.vex3.x8
       {vex3} vpunpckldq <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -128172,7 +128845,6 @@ x86_64 forms:
         base:bs
         vs:x.any
         rd:x.any
-  76:
     vpminsd.128.vex3.s8
       {vex3} vpminsd <disp>(<base>), <vs>, <rd>
       params
@@ -129348,6 +130020,7 @@ x86_64 forms:
         scale:scale
         vs:y.any
         rd:y.any
+  77:
     vfmadd231ps.256.vex3.p
       {vex3} vfmadd231ps <target>(%rip), <vs>, <rd>
       params
@@ -130050,7 +130723,6 @@ x86_64 forms:
         base:bs
         vs:x.any
         rd:x.any
-  77:
     vfmsub231pd.128.vex3.x0
       {vex3} vfmsub231pd <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -131224,6 +131896,7 @@ x86_64 forms:
         rs:y.any
         vs:y.any
         rd:y.any
+  78:
     vfnmadd231ps.256.vex3.m0
       {vex3} vfnmadd231ps <disp>(<base>), <vs>, <rd>
       params
@@ -131932,7 +132605,6 @@ x86_64 forms:
         scale:scale
         vs:y.any
         rd:y.any
-  78:
     vfnmsub213ps.256.vex3.x32
       {vex3} vfnmsub213ps <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -133146,6 +133818,7 @@ x86_64 forms:
         base:bm.lo
         vs:y.any
         rd:y.any
+  79:
     vcmpge_oqpd.256.vex2.m32
       vcmpge_oqpd <disp>(<base>), <vs>, <rd>
       params
@@ -133855,7 +134528,6 @@ x86_64 forms:
         target:label
         vs:y.any
         rd:y.any
-  79:
     vcmplepd.256.vex3
       {vex3} vcmplepd <rs>, <vs>, <rd>
       params
@@ -135024,6 +135696,7 @@ x86_64 forms:
         base:bs
         vs:x.any
         rd:x.any
+  80:
     vcmpneqpd.128.vex3.s8
       {vex3} vcmpneqpd <disp>(<base>), <vs>, <rd>
       params
@@ -135732,7 +136405,6 @@ x86_64 forms:
         base:bm0.lo
         vs:y.any
         rd:y.any
-  80:
     vcmpngt_uqpd.256.vex2.m8
       vcmpngt_uqpd <disp>(<base>), <vs>, <rd>
       params
@@ -136902,6 +137574,7 @@ x86_64 forms:
         base:bs.lo
         vs:x.any
         rd:x.any
+  81:
     vcmpnlt_uqpd.128.vex2.x0
       vcmpnlt_uqpd <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -137610,7 +138283,6 @@ x86_64 forms:
         base:bm
         vs:x.any
         rd:x.any
-  81:
     vcmpunordpd.128.vex3.s0
       {vex3} vcmpunordpd <disp>(<base>), <vs>, <rd>
       params
@@ -138828,6 +139500,7 @@ x86_64 forms:
         scale:scale
         vs:y.any
         rd:y.any
+  82:
     vcmpge_oqps.256.vex3.x32
       {vex3} vcmpge_oqps <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -139532,7 +140205,6 @@ x86_64 forms:
         base:bs.lo
         vs:x.any
         rd:x.any
-  82:
     vcmple_oqps.128.vex2.s32
       vcmple_oqps <disp>(<base>), <vs>, <rd>
       params
@@ -140707,6 +141379,7 @@ x86_64 forms:
         target:label
         vs:y.any
         rd:y.any
+  83:
     vcmpneqps.256.vex3
       {vex3} vcmpneqps <rs>, <vs>, <rd>
       params
@@ -141412,7 +142085,6 @@ x86_64 forms:
         scale:scale
         vs:y.any
         rd:y.any
-  83:
     vcmpngt_uqps.256.vex3.x8
       {vex3} vcmpngt_uqps <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -142584,6 +143256,7 @@ x86_64 forms:
         base:bm0.lo
         vs:y.any
         rd:y.any
+  84:
     vcmpnlt_uqps.256.vex2.m8
       vcmpnlt_uqps <disp>(<base>), <vs>, <rd>
       params
@@ -143294,7 +143967,6 @@ x86_64 forms:
         scale:scale
         vs:y.any
         rd:y.any
-  84:
     vcmpunordps.256.vex2.p
       vcmpunordps <target>(%rip), <vs>, <rd>
       params
@@ -144313,6 +144985,7 @@ x86_64 forms:
         rs:x.any
         disp:d0
         base:bm0
+  85:
     vmovupd.128.vex3.m8r
       {vex3} vmovupd <rs>, <disp>(<base>)
       params
@@ -144934,7 +145607,6 @@ x86_64 forms:
         rs:x.any
         disp:d8
         base:bs.lo
-  85:
     vmovss.vex2.s32r
       vmovss <rs>, <disp>(<base>)
       params
@@ -145957,6 +146629,7 @@ x86_64 forms:
       params
         target:label
         rd:x.any
+  86:
     vcvtdq2ps.256.vex2
       vcvtdq2ps <rs>, <rd>
       params
@@ -146566,7 +147239,6 @@ x86_64 forms:
         index:index.lo
         scale:scale
         rd:y.any
-  86:
     vrsqrtps.256.vex2.x8
       vrsqrtps <disp>(<base>,<index>,<scale>), <rd>
       params
@@ -147752,6 +148424,7 @@ x86_64 forms:
         imm:u8
         rs:x.lo
         vd:x.any
+  87:
     vpsrld.128.vex3.i
       {vex3} vpsrld $<imm>, <rs>, <vd>
       params
@@ -148493,7 +149166,6 @@ x86_64 forms:
         rs:x.any
         vs:x.any
         rd:x.any
-  87:
     vblendvps.128.vex3.m0
       {vex3} vblendvps <is>, <disp>(<base>), <vs>, <rd>
       params
@@ -149655,6 +150327,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  88:
     vaddpd.512.evex.k.b.x32
       {evex} vaddpd <disp>(<base>,<index>,<scale>){1to8}, <vs>, <rd>{<mk>}
       params
@@ -150414,7 +151087,6 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
-  88:
     vaddps.512.evex.kz.b.s8
       {evex} vaddps <disp>(<base>){1to16}, <vs>, <rd>{<mk>}{z}
       params
@@ -151666,6 +152338,7 @@ x86_64 forms:
         rs:z.ev
         vs:z.ev
         rd:z.ev
+  89:
     vmulpd.512.evex.ru
       vmulpd {ru-sae}, <rs>, <vs>, <rd>
       params
@@ -152412,7 +153085,6 @@ x86_64 forms:
         scale:scale
         vs:z.ev
         rd:z.ev
-  89:
     vmulps.512.evex.b.p
       {evex} vmulps <target>(%rip){1to16}, <vs>, <rd>
       params
@@ -153658,6 +154330,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  90:
     vdivps.512.evex.k.s0
       {evex} vdivps <disp>(<base>), <vs>, <rd>{<mk>}
       params
@@ -154437,7 +155110,6 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
-  90:
     vminpd.512.evex.kz.x32
       {evex} vminpd <disp>(<base>,<index>,<scale>), <vs>, <rd>{<mk>}{z}
       params
@@ -155708,6 +156380,7 @@ x86_64 forms:
         base:bm
         vs:z.ev
         rd:z.ev
+  91:
     vmaxps.512.evex.b.s0
       {evex} vmaxps <disp>(<base>){1to16}, <vs>, <rd>
       params
@@ -156486,7 +157159,6 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
-  91:
     vandpd.512.evex.kz.m32
       {evex} vandpd <disp>(<base>), <vs>, <rd>{<mk>}{z}
       params
@@ -157770,6 +158442,7 @@ x86_64 forms:
         base:bs
         vs:z.ev
         rd:z.ev
+  92:
     vandnps.512.evex.b.s8
       {evex} vandnps <disp>(<base>){1to16}, <vs>, <rd>
       params
@@ -158551,7 +159224,6 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
-  92:
     vorpd.512.evex.kz.s32
       {evex} vorpd <disp>(<base>), <vs>, <rd>{<mk>}{z}
       params
@@ -159834,6 +160506,7 @@ x86_64 forms:
         scale:scale
         vs:z.ev
         rd:z.ev
+  93:
     vxorps.512.evex.b.x8
       {evex} vxorps <disp>(<base>,<index>,<scale>){1to16}, <vs>, <rd>
       params
@@ -160604,7 +161277,6 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
-  93:
     vscalefpd.512.evex.kz.rn
       vscalefpd {rn-sae}, <rs>, <vs>, <rd>{<mk>}{z}
       params
@@ -161876,6 +162548,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  94:
     vpaddd.512.evex.kz.b.x8
       {evex} vpaddd <disp>(<base>,<index>,<scale>){1to16}, <vs>, <rd>{<mk>}{z}
       params
@@ -162644,7 +163317,6 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
-  94:
     vpsubd.512.evex.k.x32
       {evex} vpsubd <disp>(<base>,<index>,<scale>), <vs>, <rd>{<mk>}
       params
@@ -163944,6 +164616,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  95:
     vpandq.512.evex.b.m0
       {evex} vpandq <disp>(<base>){1to8}, <vs>, <rd>
       params
@@ -164720,7 +165393,6 @@ x86_64 forms:
         base:bm
         vs:z.ev
         rd:z.ev
-  95:
     vpandnq.512.evex.b.s0
       {evex} vpandnq <disp>(<base>){1to8}, <vs>, <rd>
       params
@@ -166014,6 +166686,7 @@ x86_64 forms:
         scale:scale
         vs:z.ev
         rd:z.ev
+  96:
     vpxorq.512.evex.b.p
       {evex} vpxorq <target>(%rip){1to8}, <vs>, <rd>
       params
@@ -166788,7 +167461,6 @@ x86_64 forms:
         base:bm0
         vs:z.ev
         rd:z.ev
-  96:
     vpmullq.512.evex.b.m8
       {evex} vpmullq <disp>(<base>){1to8}, <vs>, <rd>
       params
@@ -168077,6 +168749,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  97:
     vpminsd.512.evex.kz.m32
       {evex} vpminsd <disp>(<base>), <vs>, <rd>{<mk>}{z}
       params
@@ -168850,7 +169523,6 @@ x86_64 forms:
         base:bs
         vs:z.ev
         rd:z.ev
-  97:
     vpermt2ps.512.evex.b.s8
       {evex} vpermt2ps <disp>(<base>){1to16}, <vs>, <rd>
       params
@@ -170142,6 +170814,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  98:
     vpermi2ps.512.evex.kz.s32
       {evex} vpermi2ps <disp>(<base>), <vs>, <rd>{<mk>}{z}
       params
@@ -170914,7 +171587,6 @@ x86_64 forms:
         scale:scale
         vs:z.ev
         rd:z.ev
-  98:
     vpermps.512.evex.b.x8
       {evex} vpermps <disp>(<base>,<index>,<scale>){1to16}, <vs>, <rd>
       params
@@ -172211,6 +172883,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  99:
     vblendmps.512.evex.kz.x32
       {evex} vblendmps <disp>(<base>,<index>,<scale>), <vs>, <rd>{<mk>}{z}
       params
@@ -172961,7 +173634,6 @@ x86_64 forms:
         base:bs
         vs:z.ev
         rd:z.ev
-  99:
     vfmadd132ps.512.evex.s8
       {evex} vfmadd132ps <disp>(<base>), <vs>, <rd>
       params
@@ -174210,6 +174882,7 @@ x86_64 forms:
         base:bm
         vs:z.ev
         rd:z.ev
+  100:
     vfmadd213ps.512.evex.b.s0
       {evex} vfmadd213ps <disp>(<base>){1to16}, <vs>, <rd>
       params
@@ -174967,7 +175640,6 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
-  100:
     vfmadd231pd.512.evex.k.p
       {evex} vfmadd231pd <target>(%rip), <vs>, <rd>{<mk>}
       params
@@ -176223,6 +176895,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  101:
     vfmsub132pd.512.evex.k.b.x32
       {evex} vfmsub132pd <disp>(<base>,<index>,<scale>){1to8}, <vs>, <rd>{<mk>}
       params
@@ -176982,7 +177655,6 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
-  101:
     vfmsub132ps.512.evex.kz.b.s8
       {evex} vfmsub132ps <disp>(<base>){1to16}, <vs>, <rd>{<mk>}{z}
       params
@@ -178234,6 +178906,7 @@ x86_64 forms:
         rs:z.ev
         vs:z.ev
         rd:z.ev
+  102:
     vfmsub231pd.512.evex.ru
       vfmsub231pd {ru-sae}, <rs>, <vs>, <rd>
       params
@@ -178980,7 +179653,6 @@ x86_64 forms:
         scale:scale
         vs:z.ev
         rd:z.ev
-  102:
     vfmsub231ps.512.evex.b.p
       {evex} vfmsub231ps <target>(%rip){1to16}, <vs>, <rd>
       params
@@ -180226,6 +180898,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  103:
     vfnmadd132ps.512.evex.k.s0
       {evex} vfnmadd132ps <disp>(<base>), <vs>, <rd>{<mk>}
       params
@@ -180990,7 +181663,6 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
-  103:
     vfnmadd213pd.512.evex.kz.rz
       vfnmadd213pd {rz-sae}, <rs>, <vs>, <rd>{<mk>}{z}
       params
@@ -182246,6 +182918,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  104:
     vfnmadd231pd.512.evex.kz.x32
       {evex} vfnmadd231pd <disp>(<base>,<index>,<scale>), <vs>, <rd>{<mk>}{z}
       params
@@ -182996,7 +183669,6 @@ x86_64 forms:
         base:bs
         vs:z.ev
         rd:z.ev
-  104:
     vfnmsub132pd.512.evex.s8
       {evex} vfnmsub132pd <disp>(<base>), <vs>, <rd>
       params
@@ -184245,6 +184917,7 @@ x86_64 forms:
         base:bm
         vs:z.ev
         rd:z.ev
+  105:
     vfnmsub213pd.512.evex.b.s0
       {evex} vfnmsub213pd <disp>(<base>){1to8}, <vs>, <rd>
       params
@@ -185002,7 +185675,6 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
-  105:
     vfnmsub213ps.512.evex.k.p
       {evex} vfnmsub213ps <target>(%rip), <vs>, <rd>{<mk>}
       params
@@ -186258,6 +186930,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  106:
     vfnmsub231ps.512.evex.k.b.x32
       {evex} vfnmsub231ps <disp>(<base>,<index>,<scale>){1to16}, <vs>, <rd>{<mk>}
       params
@@ -187101,7 +187774,6 @@ x86_64 forms:
         base:bs
         vs:z.ev
         rd:z.ev
-  106:
     vpternlogd.512.evex.b.x0
       {evex} vpternlogd $<imm>, <disp>(<base>,<index>,<scale>){1to16}, <vs>, <rd>
       params
@@ -188547,6 +189219,7 @@ x86_64 forms:
         scale:scale
         vs:z.ev
         rd:z.ev
+  107:
     vrangeps.512.evex.x8
       {evex} vrangeps $<imm>, <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -189411,7 +190084,6 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
-  107:
     vrangepd.512.evex.k.b.s32
       {evex} vrangepd $<imm>, <disp>(<base>){1to8}, <vs>, <rd>{<mk>}
       params
@@ -190750,6 +191422,7 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
+  108:
     vcmpgt_oqpd.512.evex
       {evex} vcmpgt_oqpd <rs>, <vs>, <rd>
       params
@@ -191496,7 +192169,6 @@ x86_64 forms:
         base:bs
         vs:z.ev
         rd:k.any
-  108:
     vcmple_oqpd.512.evex.x0
       {evex} vcmple_oqpd <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -192750,6 +193422,7 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
+  109:
     vcmpneqpd.512.evex.k.b.m8
       {evex} vcmpneqpd <disp>(<base>){1to8}, <vs>, <rd>{<mk>}
       params
@@ -193512,7 +194185,6 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
-  109:
     vcmpngt_uqpd.512.evex.k.b.p
       {evex} vcmpngt_uqpd <target>(%rip){1to8}, <vs>, <rd>{<mk>}
       params
@@ -194750,6 +195422,7 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
+  110:
     vcmpnlt_uqpd.512.evex.k.m32
       {evex} vcmpnlt_uqpd <disp>(<base>), <vs>, <rd>{<mk>}
       params
@@ -195511,7 +196184,6 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
-  110:
     vcmpunordpd.512.evex.k.b.m0
       {evex} vcmpunordpd <disp>(<base>){1to8}, <vs>, <rd>{<mk>}
       params
@@ -196801,6 +197473,7 @@ x86_64 forms:
         base:bs
         vs:z.ev
         rd:k.any
+  111:
     vcmpgt_oqps.512.evex.b.s32
       {evex} vcmpgt_oqps <disp>(<base>){1to16}, <vs>, <rd>
       params
@@ -197555,7 +198228,6 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
-  111:
     vcmple_oqps.512.evex.k.m8
       {evex} vcmple_oqps <disp>(<base>), <vs>, <rd>{<mk>}
       params
@@ -198810,6 +199482,7 @@ x86_64 forms:
         base:bs
         vs:z.ev
         rd:k.any
+  112:
     vcmpnge_uqps.512.evex.x0
       {evex} vcmpnge_uqps <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -199563,7 +200236,6 @@ x86_64 forms:
         base:bs
         vs:z.ev
         rd:k.any
-  112:
     vcmpnleps.512.evex.b.s8
       {evex} vcmpnleps <disp>(<base>){1to16}, <vs>, <rd>
       params
@@ -200826,6 +201498,7 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
+  113:
     vcmpnlt_uqps.512.evex.k.b.p
       {evex} vcmpnlt_uqps <target>(%rip){1to16}, <vs>, <rd>{<mk>}
       params
@@ -201573,7 +202246,6 @@ x86_64 forms:
         base:bs
         vs:z.ev
         rd:k.any
-  113:
     vpcmpgtd.512.evex.x0
       {evex} vpcmpgtd <disp>(<base>,<index>,<scale>), <vs>, <rd>
       params
@@ -202845,6 +203517,7 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
+  114:
     vpcmpd.512.evex
       {evex} vpcmpd $<imm>, <rs>, <vs>, <rd>
       params
@@ -203686,7 +204359,6 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
-  114:
     vpcmpltd.512.evex.k.b.m32
       {evex} vpcmpltd <disp>(<base>){1to16}, <vs>, <rd>{<mk>}
       params
@@ -204945,6 +205617,7 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
+  115:
     vpcmpneqq.512.evex.k.s32
       {evex} vpcmpneqq <disp>(<base>), <vs>, <rd>{<mk>}
       params
@@ -205721,7 +206394,6 @@ x86_64 forms:
         vs:z.ev
         rd:k.any
         mk:k.any
-  115:
     vpcmpnled.512.evex.k.b.p
       {evex} vpcmpnled <target>(%rip){1to16}, <vs>, <rd>{<mk>}
       params
@@ -206874,6 +207546,7 @@ x86_64 forms:
         base:bs
         rd:z.ev
         mk:k.any
+  116:
     vrcp14ps.512.evex.kz.x0
       {evex} vrcp14ps <disp>(<base>,<index>,<scale>), <rd>{<mk>}{z}
       params
@@ -207551,7 +208224,6 @@ x86_64 forms:
         index:index
         scale:scale
         rd:z.ev
-  116:
     vrsqrt14ps.512.evex.b.x32
       {evex} vrsqrt14ps <disp>(<base>,<index>,<scale>){1to16}, <rd>
       params
@@ -208676,6 +209348,7 @@ x86_64 forms:
         base:bm
         rd:z.ev
         mk:k.any
+  117:
     vrcp28ps.512.evex.kz.s0
       {evex} vrcp28ps <disp>(<base>), <rd>{<mk>}{z}
       params
@@ -209350,7 +210023,6 @@ x86_64 forms:
         disp:d0
         base:bm0
         rd:z.ev
-  117:
     vgetexpps.512.evex.b.m8
       {evex} vgetexpps <disp>(<base>){1to16}, <rd>
       params
@@ -210483,6 +211155,7 @@ x86_64 forms:
         scale:scale
         rd:z.ev
         mk:k.any
+  118:
     vgetmantpd.512.evex.k.x8
       {evex} vgetmantpd $<imm>, <disp>(<base>,<index>,<scale>), <rd>{<mk>}
       params
@@ -211264,7 +211937,6 @@ x86_64 forms:
         base:bs
         rd:z.ev
         mk:k.any
-  118:
     vgetmantps.512.evex.kz.b.s32
       {evex} vgetmantps $<imm>, <disp>(<base>){1to16}, <rd>{<mk>}{z}
       params
@@ -212532,6 +213204,7 @@ x86_64 forms:
         imm:u8
         target:label
         rd:z.ev
+  119:
     vrndscalepd.512.evex.k
       {evex} vrndscalepd $<imm>, <rs>, <rd>{<mk>}
       params
@@ -213308,7 +213981,6 @@ x86_64 forms:
         base:bs
         rd:z.ev
         mk:k.any
-  119:
     vrndscaleps.512.evex.kz.x0
       {evex} vrndscaleps $<imm>, <disp>(<base>,<index>,<scale>), <rd>{<mk>}{z}
       params
@@ -214432,6 +215104,7 @@ x86_64 forms:
       params
         rs:y.ev
         rd:z.ev
+  120:
     vpmovzxdq.512.evex.m0
       {evex} vpmovzxdq <disp>(<base>), <rd>
       params
@@ -215150,7 +215823,6 @@ x86_64 forms:
         scale:scale
         vd:z.ev
         mk:k.any
-  120:
     vpsllq.512.evex.k.x32i
       {evex} vpsllq $<imm>, <disp>(<base>,<index>,<scale>), <vd>{<mk>}
       params
@@ -216471,6 +217143,7 @@ x86_64 forms:
         vs:z.ev
         rd:z.ev
         mk:k.any
+  121:
     vinsertf32x8.512.evex.k.m32
       {evex} vinsertf32x8 $<imm>, <disp>(<base>), <vs>, <rd>{<mk>}
       params
@@ -217262,7 +217935,6 @@ x86_64 forms:
         target:label
         rd:z.ev
         mk:k.any
-  121:
     vpbroadcastq.512.evex.kz
       {evex} vpbroadcastq <rs>, <rd>{<mk>}{z}
       params
@@ -218337,6 +219009,7 @@ x86_64 forms:
       params
         imm:i32
         rd:l
+  122:
     adcl.i8
       {rex} adcl $<imm>, <rd>
       params
@@ -218955,7 +219628,6 @@ x86_64 forms:
         rs:q
         disp:disp
         base:base
-  122:
     andq.mi
       {disp32} {rex} andq $<imm>, <disp>(<base>,%riz,1)
       params
@@ -219981,6 +220653,7 @@ x86_64 forms:
       params
         rs:l
         target:label
+  123:
     movq
       {rex} movq <rs>, <rd>
       params
@@ -220575,7 +221248,6 @@ x86_64 forms:
       {rex} incq <rd>
       params
         rd:q
-  123:
     incq.m
       {disp32} {rex} incq <disp>(<base>,%riz,1)
       params
@@ -221438,6 +222110,7 @@ x86_64 forms:
         base:base
         index:index
         scale:scale
+  124:
     rorw.xi
       {disp32} {rex} rorw $<imm>, <disp>(<base>,<index>,<scale>)
       params
@@ -221981,7 +222654,6 @@ x86_64 forms:
       params
         disp:disp
         base:base
-  124:
     shlb.mi
       {disp32} {rex} shlb $<imm>, <disp>(<base>,%riz,1)
       params
@@ -222941,6 +223613,7 @@ x86_64 forms:
       params
         rs:w
         rd:w
+  125:
     btsw.i
       {rex} btsw $<imm>, <rd>
       params
@@ -223549,7 +224222,6 @@ x86_64 forms:
       params
         rs:q
         rd:q
-  125:
     tzcntq.m
       {disp32} {rex} tzcntq <disp>(<base>,%riz,1), <rd>
       params
@@ -224307,6 +224979,7 @@ x86_64 forms:
         base:base
         index:index
         scale:scale
+  126:
     setnl
       {rex} setnl <rd>
       params
@@ -224906,7 +225579,6 @@ x86_64 forms:
         index:index
         scale:scale
         rd:l
-  126:
     cmovnsq
       {rex} cmovnsq <rs>, <rd>
       params
@@ -225712,6 +226384,7 @@ x86_64 forms:
         base:base
         index:index
         scale:scale
+  127:
     fldl.m
       {disp32} {rex} fldl <disp>(<base>,%riz,1)
       params
@@ -226234,7 +226907,6 @@ x86_64 forms:
         disp:disp
         base:base
         rd:l
-  127:
     cvttss2sil.x
       {disp32} {rex} cvttss2si <disp>(<base>,<index>,<scale>), <rd>
       params

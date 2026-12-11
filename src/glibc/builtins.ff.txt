@@ -537,6 +537,72 @@ builtins:
       <
       b
   comment
+    __builtin_mul_overflow of an unsigned int by an int into an unsigned int (dl-open on arm, misc's tst-fd_to_filename's check_ranges): the exact product in an i64, cut to an unsigned int, and whether it is below 0 or past what an unsigned int holds.
+  __builtin_mul_overflow u32 int u32:
+    int
+    a:
+      u32
+    b:
+      int
+    r:
+      u32
+      * pointer
+    s:
+      i64
+      cast
+        i64
+      a
+      *
+      cast
+        i64
+      b
+    r
+    * pointer
+    =
+    cast
+      u32
+    s
+    return
+      :
+        s
+        <
+        0
+      ||
+      :
+        s
+        >
+        4294967295
+  comment
+    __builtin_add_overflow of an unsigned int and an int into a word (dirent's tst-getdents64, large_buffer_checks): the exact sum in an i64, as a word, and whether it is below 0.
+  __builtin_add_overflow u32 int u64:
+    int
+    a:
+      u32
+    b:
+      int
+    r:
+      u64
+      * pointer
+    s:
+      i64
+      cast
+        i64
+      a
+      +
+      cast
+        i64
+      b
+    r
+    * pointer
+    =
+    cast
+      u64
+    s
+    return
+      s
+      <
+      0
+  comment
     __builtin_add_overflow on a word and an int into an unsigned int (dl-open): the sum, and whether it is below 0 or more than an unsigned int holds.
   __builtin_add_overflow u64 int u32:
     int

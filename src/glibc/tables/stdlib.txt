@@ -1,5 +1,5 @@
 # glibc's stdlib tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane (2026-11-28), tree 9e9f360 (ports b882762 merged; csema (a): a program's record the same as the tree's takes its name, (b): imaxdiv copied); src/glibc make tests-ref AREA=stdlib TESTS_PATTERN='*'. The reasons last.
+# The tests4 lane: every test's latest result as of 2026-12-02 (rounds up to 11; tree 3e7b2f7 and before; tests in ff); src/glibc make tests-ref AREA=stdlib TESTS_PATTERN='*'. The reasons last.
 
 tests-ref stdlib (riscv64): 144 tests, 135 equal, 3 differ, 6 not yet
   bug-fmtmsg1                   equal: exit 1 (FAIL)
@@ -588,10 +588,10 @@ tests-ref stdlib (arm): 144 tests, 135 equal, 3 differ, 6 not yet
 #   isomac, test-as-const-ucontext_i: not yet: no tests: a build tool (gcc's static link of it fails) and a build step's program
 #   tst-uimaxabs: not yet: gcc's static link fails: uimaxabs@GLIBC_2.42 is a symbol of the shared libc only
 #   tst-tls-atexit, tst-tls-atexit-nodelete: not yet: dlopen tests (a module of their own): ttpc: unknown function _r_debug, which a static glibc in ff zeroes
-#   tst-stdbit-builtins: not yet: csema has no __builtin_stdc_* of unsigned __int128 (stdbit.ff.txt, mkstdbit.pl, covers 8 to 64 bits; ttpc's i128 on x86_64 and aarch64 only)
 #   tst-qsort4 (riscv64, aarch64, arm), tst-getenv-signal (riscv64, arm): differ: timeout under qemu (ttpc's program slower than gcc's -O2 one); equal natively (x86_64)
 #   tst-secure-getenv (riscv64, aarch64, arm): differ: both fail: the test copies /proc/self/exe as a set-group-ID program, which under qemu is qemu's (only part copied); equal natively
 #   tst-arc4random-thread (x86_64): differ: the number of results the threads see varies from run to run (82724 against 82745); both PASS
-#   tst-makecontext-align (x86_64): not yet: fault 39 (ttpcbugs3): the test's struct aligned is a type of its page, and glibc's x86_64 __strcspn_sse42 assigns its local aligned first under a label (start_unaligned:): ttpc takes the leaf for the type there (cannot compile: =)
 #   fixed in this round (tests4, 2026-11-28), now equal:
 #     testdiv (4 targets): d = div (10, 3) took the call as d's first item: the program's div_t was csema's copy div_t struct prog; now the tree's record where the same (b45230e, 9e9f360), and imaxdiv, glibc's alias of ldiv (lldiv on arm), copied through a temporary of ldiv_t (1033f8d); src/glibc/progs/structval
+#   tst-stdbit-builtins (4 targets): not yet: C23's _BitInt (no ff type for its kind; the user's: not yet); the u128 bit functions it takes too are in since 458e9b1
+#   tst-makecontext-align (x86_64): not yet: fault 39 (merged with b67faf4, rerun in round 12)

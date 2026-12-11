@@ -10,8 +10,8 @@ __spawni	39b582e7fdad	false alarm	the addresses of asm __execve and C __execvpex
 __spawni_child	c19a55eca75a	false alarm	an asm function's value is a long in ff, so C converts the other arm of its ?: or % to long; same value (__getpgid in a ?:)
 __strftime_internal_time_wcsftime_l	0a0243d5d060	false alarm	== and != against wide literals of an unsigned wchar_t, int in ff, and L'0' + d stored as a wchar_t: read all 114 places, no value changes, none relational
 __uselocale	7c2fed5b9b29	false alarm	records of one layout with two names (__locale_struct and its unit's own): a ?: of their addresses goes through void *: the same address
-__vfscanf_internal	d3ed7eb418f9	false alarm	a[(u8) c] in C, a + c written back: the promotion of c to int changes no value
-__vfwscanf_internal	452b737b1b89	false alarm	L'0' + n of an unsigned wchar_t: int + int converted to u32, not u32 + u32: the same bits
+__vfscanf_internal	d48378972d0a	false alarm	a[(u8) c] in C, a + c written back: the promotion of c to int changes no value
+__vfwscanf_internal	e2b41e1dc1ab	false alarm	L'0' + n of an unsigned wchar_t: int + int converted to u32, not u32 + u32: the same bits
 arch_fork	b9cde7e6bf57	false alarm	a comma of two statement expressions, a seq in ff, blocks in C: the same statements
 bindresvport	19475625ee9a	false alarm	an asm function's value is a long in ff, so C converts the other arm of its ?: or % to long; same value (__getpid () % 600)
 dirname	0ea09fb97ec3	false alarm	strrchr's result against a null of void * or char *: the same compare
@@ -21,10 +21,10 @@ file locale_newlocale	-	clang refuses	assigns __locale_struct and its unit's own
 file nss_getgrgid_r	-	clang refuses	passes struct group of two units, one layout, by value; ttpc takes that (tested)
 file nss_getgrnam_r	-	clang refuses	passes struct group of two units, one layout, by value; ttpc takes that (tested)
 internal_fnwmatch	66669bc97f24	false alarm	L'/' : L'\0' of an unsigned wchar_t is int in ff, then converted to u32: no value changes
-printf_positional_stdio_common_vfwprintf_internal	68b1f9f7f610	false alarm	pad == L' ' of an unsigned wchar_t: the literal is int in ff; == of a value and a small literal: the same
+printf_positional_stdio_common_vfwprintf_internal	1c195fc21e22	false alarm	pad == L' ' of an unsigned wchar_t: the literal is int in ff; == of a value and a small literal: the same
 restore_initial_cwd	259990701802	false alarm	an asm function's value is a long in ff, so C converts the other arm of its ?: or % to long; same value (__fchdir in a ?:)
-str_to_mpn_wcsmbs_wcstod_l	6c503ecd99f5	false alarm	x - L'0' with x a u64: the literal of 48 widened from int, not u32: the same
-str_to_mpn_wcsmbs_wcstof_l	af7e528a8c0f	false alarm	x - L'0' with x a u64: the literal of 48 widened from int, not u32: the same
-str_to_mpn_wcsmbs_wcstold_l	9e6d19bb94a3	false alarm	x - L'0' with x a u64: the literal of 48 widened from int, not u32: the same
+str_to_mpn_wcsmbs_wcstod_l	371a17365652	false alarm	x - L'0' with x a u64: the literal of 48 widened from int, not u32: the same
+str_to_mpn_wcsmbs_wcstof_l	e1863e77d82d	false alarm	x - L'0' with x a u64: the literal of 48 widened from int, not u32: the same
+str_to_mpn_wcsmbs_wcstold_l	ae3081329d36	false alarm	x - L'0' with x a u64: the literal of 48 widened from int, not u32: the same
 cmd	f23d838e6673	false alarm	enum constants as a u8 field's items (res_hconf.c's cmd[], a char name[11], a uint8_t cb, an unsigned int) written as their numbers under a cast to u8: the same values
 per_database_defaults	4609e3d2348b	false alarm	enum constants as items of a char array (nss_database.c's per_database_defaults) written as their numbers, of type char (csema; ttpc reads such a leaf as text, charitem.pl): the same values

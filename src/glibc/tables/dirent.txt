@@ -1,0 +1,68 @@
+# glibc's dirent tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-02 (rounds up to 11; tree 3e7b2f7 and before; tests in ff); src/glibc make tests-ref AREA=dirent TESTS_PATTERN='*'. The reasons last.
+
+tests-ref dirent (riscv64): 14 tests, 14 equal, 0 differ, 0 not yet
+  bug-readdir1            equal: exit 0 (PASS)
+  list                    equal: exit 0 (PASS)
+  opendir-tst1            equal: exit 0 (PASS)
+  tst-closedir-leaks      equal: exit 0 (PASS)
+  tst-fdopendir           equal: exit 0 (PASS)
+  tst-fdopendir2          equal: exit 0 (PASS)
+  tst-getdents64          equal: exit 0 (PASS)
+  tst-readdir-long        equal: exit 77 (UNSUPPORTED)
+  tst-readdir-zero-inode  equal: exit 77 (UNSUPPORTED)
+  tst-readdir64-compat    equal: exit 0 (PASS)
+  tst-rewinddir           equal: exit 77 (UNSUPPORTED)
+  tst-scandir             equal: exit 0 (PASS)
+  tst-scandir64           equal: exit 0 (PASS)
+  tst-seekdir             equal: exit 0 (PASS)
+
+tests-ref dirent (x86_64): 14 tests, 14 equal, 0 differ, 0 not yet
+  bug-readdir1            equal: exit 0 (PASS)
+  list                    equal: exit 0 (PASS)
+  opendir-tst1            equal: exit 0 (PASS)
+  tst-closedir-leaks      equal: exit 0 (PASS)
+  tst-fdopendir           equal: exit 0 (PASS)
+  tst-fdopendir2          equal: exit 0 (PASS)
+  tst-getdents64          equal: exit 0 (PASS)
+  tst-readdir-long        equal: exit 0 (PASS)
+  tst-readdir-zero-inode  equal: exit 0 (PASS)
+  tst-readdir64-compat    equal: exit 0 (PASS)
+  tst-rewinddir           equal: exit 0 (PASS)
+  tst-scandir             equal: exit 0 (PASS)
+  tst-scandir64           equal: exit 0 (PASS)
+  tst-seekdir             equal: exit 0 (PASS)
+
+tests-ref dirent (aarch64): 14 tests, 14 equal, 0 differ, 0 not yet
+  bug-readdir1            equal: exit 0 (PASS)
+  list                    equal: exit 0 (PASS)
+  opendir-tst1            equal: exit 0 (PASS)
+  tst-closedir-leaks      equal: exit 0 (PASS)
+  tst-fdopendir           equal: exit 0 (PASS)
+  tst-fdopendir2          equal: exit 0 (PASS)
+  tst-getdents64          equal: exit 0 (PASS)
+  tst-readdir-long        equal: exit 77 (UNSUPPORTED)
+  tst-readdir-zero-inode  equal: exit 77 (UNSUPPORTED)
+  tst-readdir64-compat    equal: exit 0 (PASS)
+  tst-rewinddir           equal: exit 77 (UNSUPPORTED)
+  tst-scandir             equal: exit 0 (PASS)
+  tst-scandir64           equal: exit 0 (PASS)
+  tst-seekdir             equal: exit 0 (PASS)
+
+tests-ref dirent (arm): 14 tests, 14 equal, 0 differ, 0 not yet
+  bug-readdir1            equal: exit 0 (PASS)
+  list                    equal: exit 1 (FAIL)
+  opendir-tst1            equal: exit 0 (PASS)
+  tst-closedir-leaks      equal: exit 1 (FAIL)
+  tst-fdopendir           equal: exit 0 (PASS)
+  tst-fdopendir2          equal: exit 0 (PASS)
+  tst-getdents64          equal: exit 0 (PASS)
+  tst-readdir-long        equal: exit 77 (UNSUPPORTED)
+  tst-readdir-zero-inode  equal: exit 77 (UNSUPPORTED)
+  tst-readdir64-compat    equal: exit 0 (PASS)
+  tst-rewinddir           equal: exit 77 (UNSUPPORTED)
+  tst-scandir             equal: exit 1 (FAIL)
+  tst-scandir64           equal: exit 0 (PASS)
+  tst-seekdir             equal: exit 0 (PASS)
+# reasons of what is not equal
+#   fixed in round 9: tst-getdents64 (riscv64, aarch64, x86_64): __builtin_add_overflow u32 int u64 (caebfe9); all equal on 4 targets
