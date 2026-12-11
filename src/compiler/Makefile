@@ -57,7 +57,7 @@ X86GNU := x86_64gnu.ff
 WHOLE := $(TTPC1_FF) $(PROGS:%=progs/riscv64/%.ff)
 TREES := $(WHOLE) $(SHARED) ttpc.defs.ff $(TTPC_FF) $(TTPC2_SRC) $(TTPC3_SRC) $(filter-out $(WHOLE) progs/clazylib/never.ff,$(wildcard progs/*/*.ff)) $(wildcard tools/*.ff) $(wildcard isa/*.ff) $(CPROGS:%=progs/%.ff) progs/cnowfail.ff progs/creserved.ff progs/cmisplaced.ff progs/cgfoldfail.ff \
 	progs/cws.ff progs/cinclude.ff progs/cwsnofile.ff progs/cwsplace.ff progs/cincludelate.ff \
-	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff progs/caliasoffdefs.ff progs/caliasofffail1.ff progs/caliasofffail2.ff progs/casmsavedefs.ff progs/callocaaddr.ff progs/cptrdecldefs.ff progs/cleafdot.ff progs/cleafpc.ff progs/cstructargdefs.ff
+	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff progs/caliasoffdefs.ff progs/caliasofffail1.ff progs/caliasofffail2.ff progs/casmsavedefs.ff progs/callocaaddr.ff progs/cptrdecldefs.ff progs/cleafdot.ff progs/cleafpc.ff progs/cstructargdefs.ff progs/cjcfadefs.ff
 P := $(BUILD)/progs
 
 # The trees as the frozen ttpcs read them (stage0 and the seeds of the
@@ -371,6 +371,7 @@ ctime: $(P)/cnow.celf $(P)/cct.celf $(P)/ctasm.celf $(P)/ctmix.celf $(P)/cmanyty
 	for t in riscv64 $(TARGETS); do \
 	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/cleafdot.ff $(P)/cleafdot.$$t.celf 2> $(P)/cleafdot.$$t.err || exit 1; \
 	    grep -q "a leaf of C names no value (pc, a register of the host, a word with no body): \.$$" $(P)/cleafdot.$$t.err || exit 1; done
+	$(QEMU) $(BOOT)/stage2 -j0 --target x86_64 $(SHARED) progs/cjcfa.ff $(P)/cjcfa.j0.celf > $(P)/cjcfa.j0.lst
 	for t in riscv64 x86_64 aarch64; do \
 	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/cleafpc.ff $(P)/cleafpc.$$t.celf 2> $(P)/cleafpc.$$t.err || exit 1; \
 	    grep -q "a leaf of C names no value (pc, a register of the host, a word with no body): pc$$" $(P)/cleafpc.$$t.err || exit 1; done
@@ -468,7 +469,7 @@ CSKIP_arm := cgnu
 CSKIP_x86_64 := cldlit cldneg chexinf ccomplex
 # C tests of one target only, beside the portable ones
 CONLY_aarch64 := ctlsa64 ci128 cf16
-CONLY_x86_64 := ci128 cf16 ctlsx64 cfsx64 cfsrun cvecx64 cldlitx87 cldnegx87 chexinfx87 ccomplexx87
+CONLY_x86_64 := cjcfa ci128 cf16 ctlsx64 cfsx64 cfsrun cvecx64 cldlitx87 cldnegx87 chexinfx87 ccomplexx87
 CONLY_arm := ctlsarm cwgate cctldarm cthumbitem
 
 # clazy includes the folder progs/clazylib (its index.ff and a file per

@@ -985,7 +985,7 @@ ASMHDR = $(or $(ASMHDR_$(GTARGET)),$(error asm-check: no ASMHDR_$(GTARGET) yet))
 # (x86_64's s2ff also reads isa/x86_64.dec.ff, both x86_64gnu.ff)
 $(I)/%.asmok: $(I)/%.dump $(I)/%.bin $(S2FFDEPS) $(SHARED) $(TTPC) | $(FFTEXTT)
 	@rm -f $@; a=$(I)/$*; \
-	{ $(S2FF) --facts $$a.facts $$a$(SSRC) $$a.dump && printf '_start:\n  $(ASMTRAP)\n' && \
+	{ $(S2FF) $(if $(filter riscv64,$(GTARGET)),--near) --facts $$a.facts $$a$(SSRC) $$a.dump && printf '_start:\n  $(ASMTRAP)\n' && \
 	  $(XPRE)objdump -t $$a.ref.o | awk '/\*UND\*/ { printf "%s:\n  $(ASMTRAP)\n", $$NF }'; } > $$a.asm.ff.txt || exit 1; \
 	$(FFTEXT) ff $$a.asm.ff.txt > $$a.asm.ff; \
 	$(RUN) -n -t 60 $(TTPC_RUN) $(SHARED) $$a.asm.ff $$a.asm > $$a.asm.lst || exit 1; \
@@ -1253,16 +1253,13 @@ DCKNOWN ?= dcknown-$(GTARGET).txt
 # function, a leaf of C that names no value) stops it, where only programs
 # that reach it would (tsearch's trecurse, "unknown function: action", which
 # no milestone reached: csema's typelocal gap passed two ports-checks).
-# ports-check's whole-<target> step (x86_64; the others with PC_WHOLE=1:
-# riscv64's jal does not reach across all of glibc, fault 62).
+# ports-check's whole-<target> step, every target.
 $(FF)/reachall-prog.ff: reachall.pl $(FF)/glibc/index.ff $(FF)/glibc.roots | $(FFTEXTT)
 	$(FFTEXT) txt $(FF)/glibc/index.ff > $(FF)/glibc-index.ff.txt
 	perl reachall.pl $(FF)/glibc.roots $(FF)/glibc-index.ff.txt > $(FF)/reachall-prog.ff.txt
 	$(FFTEXT) ff $(FF)/reachall-prog.ff.txt > $@
-# (-j1: with -j4 ttpc's passes disagree on all of glibc, "the second pass
-# does not meet the state the first recorded", fault 63)
 $(FF)/reachall: $(FF)/reachall-prog.ff $(FF)/glibc/index.ff $(TTPC) $(SHARED)
-	$(RUN) -t 3600 $(subst -j$(TTPCJ),-j1,$(TTPC_RUN)) $(SHARED) $< $@ > $@.lst
+	$(RUN) -t 3600 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
 reachall-check: $(FF)/reachall
 	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $(FF)/reachall > $(FF)/reachall.out || s=$$?; \
 	test $$s -eq 0 || { echo "reachall-check: exit status $$s, not 0"; exit 1; }; \

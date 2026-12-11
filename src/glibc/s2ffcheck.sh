@@ -53,6 +53,7 @@ for a in "$@"; do
         echo "s2ff-crosscheck: differs: --facts $a"; bad=$((bad + 1))
     fi
     same --items "$a$s" "$a.dump" $then
+    if test "$t" = riscv64; then same --near "$a$s" "$a.dump" $then; fi
     same --size "$a$s" "$a.dump" $then
     same "$a$s" "$a.dump" $then
     same --items $zo "$a$s" "$a.dump" $then
