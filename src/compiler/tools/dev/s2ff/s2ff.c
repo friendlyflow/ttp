@@ -308,6 +308,7 @@ static struct nd *ins4 (struct str *op, struct nd *a, struct nd *b, struct nd *c
 static struct nd *ins5 (struct str *op, struct nd *a, struct nd *b, struct nd *c, struct nd *d, struct nd *e) { return nd_add (ins4 (op, a, b, c, d), e); }
 static struct nd *rel (struct str *t) { return nd1 (s_of ("rel"), nd_new (t)); }
 /* a local label of GNU as: .L..., or a number's (1f, 2b) */
+static int o_near; /* --near (riscv64): j and jal to a symbol as GNU as has them (asm-check's bytes) */
 static int far_local (struct str *t) { return m (t, "^(?:\\.L|\\d+[fb]?$)"); }
 /* ins(op, reverse @o) */
 static struct nd *ins_rev (struct str *op, struct vec *o)
@@ -344,8 +345,8 @@ static struct nd *full (struct str *op, struct vec *o)
   /* j and jal ra to a symbol, not a local label (.L..., 1f): tail and call, auipc and jalr, which reach a
      function anywhere (fault 62: a program of all of glibc, setjmp's j __sigjmp_save, __start_context's jal
      __setcontext and j exit, ttpc: "out of range: jal"; jal reaches 1 MiB) */
-  if (op_is (op, "j") && o->n == 1 && !far_local (O (o, 0))) return ins1 (S ("tail"), LO (O (o, 0)));
-  if (op_is (op, "jal") && (o->n == 1 || s_is (O (o, 0), "ra")) && !isnum (O (o, -1)) && !far_local (O (o, -1))) return ins1 (S ("call"), LO (O (o, -1)));
+  if (op_is (op, "j") && o->n == 1 && !o_near && !far_local (O (o, 0))) return ins1 (S ("tail"), LO (O (o, 0)));
+  if (op_is (op, "jal") && (o->n == 1 || s_is (O (o, 0), "ra")) && !o_near && !isnum (O (o, -1)) && !far_local (O (o, -1))) return ins1 (S ("call"), LO (O (o, -1)));
   if (h_has (rtype, op) || h_has (itype, op) || h_has (macro, op)) return ins_rev (op, o);
   if (op_is (op, "jal") && o->n <= 2 && !isnum (O (o, -1))) return ins2 (op, rel (O (o, -1)), o->n == 2 ? LO (O (o, 0)) : LC ("ra"));
   if (op_is (op, "jalr")) {
@@ -1056,6 +1057,7 @@ int s2ff_main (int argc, char **argv)
     if (is_opt (a, "--items")) { o_items = 1; continue; }
     if (is_opt (a, "--header")) { o_header = 1; continue; }
     if (is_opt (a, "--align")) { o_align = 1; continue; }
+    if (is_opt (a, "--near")) { o_near = 1; continue; }
     if (is_opt (a, "--facts")) { facts_f = i < argc ? s_of (argv[i++]) : 0; continue; }
     if (is_opt (a, "--zero")) { if (i < argc) v_push (zero_v, s_of (argv[i++])); continue; }
     if (is_opt (a, "--plt")) { h_set (aplt, i < argc ? s_of (argv[i++]) : s_of (""), 1); continue; }
