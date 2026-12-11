@@ -10,9 +10,12 @@
 # each. Now tscan passes over a definition inside the function being
 # compiled (wfn_node: from it to its last descendant, the tree's nodes in
 # order; tlocal) whose type is larger than 32 bytes, as tscanglob.pl does a
-# global's: a smaller one keeps its room, which a long double's or a
-# complex value's operations take their temporaries from in a function that
-# does not name the type (ccomplexq's conj, ~ z of a complex float128
+# global's, or neither wide nor complex (va_list, a small struct) and not
+# named in a : (tlast, set by tscan for each child: a statement
+# expression's value, cvalrec's ({ struct pt t = q; ...; t; }), is copied
+# out through a temporary): a complex or wide one keeps its room, which a
+# long double's or a complex value's operations take their temporaries from
+# in a function that does not name the type (ccomplexq's conj, ~ z of a complex float128
 # parameter: "a value of a type in memory ... conj:"). Test:
 # progs/cstructarg with progs/cstructargdefs; ccomplexq.
 our ($t, $tf); do "$ENV{PATCHLIB}" or die $@;
@@ -22,12 +25,20 @@ edit(\$t, 'cc/tscan', "        L11:\n          mv\n            s6\n            a
     call tlocal
     bnez L2 a0
 ") . "          mv\n            s6\n            a0\n          call\n            kind\n");
+edit(\$t, 'cc/tscan', "        L32:\n          ld\n            0\n            s6\n            a0\n          call\n            tscan\n" =>
+    "        L32:\n" . asm(10, "
+    mv s4 a0
+    mv s6 a1
+    mv s7 a2
+    call tlastset
+") . "          ld\n            0\n            s6\n            a0\n          call\n            tscan\n");
 {
     my ($from, $to) = find(\$t, 'cc/wlist');
     substr($t, $to, 0) = fn('tlocal', "
     # a0 a definition: 1 where it is inside the function being compiled
     # (wfn_node .. its last descendant) and its type is larger than 32
-    # bytes, else 0
+    # bytes, or neither wide nor complex (cx_nodes' cxn_f ... cxn_q) and not
+    # a statement expression's value (tlast), else 0
     enter1
     mv a0 s4
     la wfn_node t0
@@ -61,14 +72,54 @@ TL2:
     addi -1 t4 t4
     sd 0 t4 t3
     bltz TL0 a0
+    mv a0 s4
     call tsize
     li 32 t0
-    bge rel:TL0 a0 t0
+    blt rel:TLS a0 t0
+    la tlast t0
+    ld 0 t0 t0
+    bnez TL0 t0
+    mv s4 a0
+    call fwidev
+    bnez TL0 a0
+    mv s4 a0
+    call isstruct
+    beqz TLS a0
+    ld TY_base s4 t1
+    la cxn_f t0
+    beq rel:TL0 t0 t1
+    la cxn_d t0
+    beq rel:TL0 t0 t1
+    la cxn_l t0
+    beq rel:TL0 t0 t1
+    la cxn_h t0
+    beq rel:TL0 t0 t1
+    la cxn_q t0
+    beq rel:TL0 t0 t1
+TLS:
     li 1 a0
     leave1
 TL0:
     li 0 a0
     leave1
+", 6) . fn('tlastset', "
+    # tscan's child a1 (an item pointer, a2 the end) of the node a0: tlast 1
+    # where it is an item of a : (a statement expression's: a local of a
+    # record type its value is copied out, into a temporary), else 0
+    la tlast t0
+    sd 0 zero t0
+    lbu NODE_content_len a0 t1
+    li 1 t2
+    bne rel:TQ9 t2 t1
+    ld NODE_content a0 t1
+    lbu 0 t1 t1
+    li 58 t2
+    bne rel:TQ9 t2 t1
+    li 1 t1
+    sd 0 t1 t0
+TQ9:
+    ret
 ", 6);
 }
+once(\$t, "  opt_on:\n", "  tlast:\n    reserve\n      8\n  opt_on:\n", 'opt_on');
 save();
