@@ -1523,44 +1523,76 @@ static struct cs_st *cl_only_return (struct cs_decl *d)
   }
   return r;
 }
-/* the size of the object a pointer expression points into, from where it points, where csema sees it (a variable of
-   the function or a global: an array, & of a variable, & of an array's element at a constant index); -1 if not */
-static long long cl_objsize (struct cs_ex *e)
+/* the object an lvalue is, in a variable of the function or a global: the variable, its byte offset there and the
+   size of the innermost subobject from there (a member's, an array's rest); 0 where csema cannot tell */
+static int cl_objlv (struct cs_ex *x, struct cs_decl **var, long long *off, long long *sub)
 {
-  long long ix = 0;
+  while (x->k == E_PAREN) x = cl_k (x, 0);
+  if (x->k == E_REF && x->d && x->d->k == DK_VAR) {
+    struct cs_ty *c = cs_canon (x->d->t);
+    long long z;
+    if (c->k == TY_ARRAY && c->n < 0) return 0;
+    z = cs_ty_size (c);
+    if (z <= 0) return 0;
+    *var = x->d; *off = 0; *sub = z;
+    return 1;
+  }
+  if (x->k == E_MEM && !x->arrow && x->fd && x->fd->width < 0) {
+    struct cs_ty *c = cs_canon (x->t);
+    long long z;
+    if (!cl_objlv (cl_k (x, 0), var, off, sub)) return 0;
+    if (c->k == TY_ARRAY && c->n < 0) return 0;
+    z = cs_ty_size (c);
+    *off = *off + x->fd->off / 8;
+    *sub = z;
+    return 1;
+  }
+  if (x->k == E_IDX) {
+    struct cs_ex *b = cl_strip (cl_k (x, 0));
+    long long ix, z = cs_ty_size (cs_canon (x->t));
+    if (z <= 0 || !cl_int_const (cl_k (x, 1), &ix)) return 0;
+    if (b->k == E_ICE && b->op == CK_ARRAYTOPOINTERDECAY) b = cl_strip (cl_k (b, 0));
+    if (cs_canon (b->t)->k != TY_ARRAY || !cl_objlv (b, var, off, sub)) return 0;
+    if (ix < 0 || ix * z > *sub) return 0;
+    *off = *off + ix * z;
+    *sub = *sub - ix * z;
+    return 1;
+  }
+  return 0;
+}
+/* the size of the object a pointer expression points into, from where it points, where csema sees it (gcc's
+   __builtin_object_size of type TY): the variable's rest for types 0 and 2, the innermost subobject's (a member's
+   array) for 1 and 3; through an array's decay, & of an lvalue, and + or - a constant (debug's tst-fortify: buf + 9,
+   a.buf1 + (O + 6)); -1 if not */
+static long long cl_objsize (struct cs_ex *e, long long ty)
+{
+  struct cs_decl *var = 0;
+  long long off = 0, sub = 0, adj = 0, whole;
   for (;;) {
-    { struct cs_ex *a = cl_inl_arg (cl_strip (e)); if (a && cl_inl_now->tmp[cl_inl_index (cl_strip (e))]) return -1; if (a) { struct cl_inl *up = cl_inl_now; long long z; cl_inl_now = up->up; z = cl_objsize (a); cl_inl_now = up; return z; } }
+    { struct cs_ex *a = cl_inl_arg (cl_strip (e)); if (a && cl_inl_now->tmp[cl_inl_index (cl_strip (e))]) return -1; if (a) { struct cl_inl *up = cl_inl_now; long long z; cl_inl_now = up->up; z = cl_objsize (a, ty); cl_inl_now = up; if (z < 0) return -1; z = z - adj; return z < 0 ? 0 : z; } }
     while (e->k == E_PAREN || ((e->k == E_ICE || e->k == E_CAST) && (e->op == CK_NOOP || e->op == CK_BITCAST))) e = cl_k (e, 0);
-    if (e->k == E_ICE && e->op == CK_ARRAYTOPOINTERDECAY) { e = cl_k (e, 0); break; }
-    if (e->k == E_UN && cl_name_is (e, "&")) {
-      e = cl_strip (cl_k (e, 0));
-      if (e->k == E_IDX) {
-        struct cs_ex *b = cl_strip (cl_k (e, 0));
-        if (!cl_int_const (cl_k (e, 1), &ix)) return -1;
-        if (b->k == E_ICE && b->op == CK_ARRAYTOPOINTERDECAY) b = cl_strip (cl_k (b, 0));
-        if (b->k != E_REF || !b->d || b->d->k != DK_VAR) return -1;
-        {
-          struct cs_ty *c = cs_canon (b->d->t);
-          long long z;
-          if (c->k != TY_ARRAY || c->n < 0) return -1;
-          z = cl_csize (c->to);
-          if (!z || ix < 0 || ix > c->n) return -1;
-          return (c->n - ix) * z;
-        }
-      }
-      break;
+    if (e->k == E_BIN && e->nk == 2 && (cl_name_is (e, "+") || cl_name_is (e, "-"))) {
+      struct cs_ty *pt = cs_canon (cl_k (e, 0)->t);
+      long long c, z;
+      if (pt->k != TY_PTR || !cl_int_const (cl_k (e, 1), &c)) return -1;
+      z = cs_ty_size (cs_canon (pt->to));
+      if (z <= 0) return -1;
+      adj = adj + (cl_name_is (e, "+") ? c : -c) * z;
+      e = cl_k (e, 0);
+      continue;
     }
+    if (e->k == E_ICE && e->op == CK_ARRAYTOPOINTERDECAY) { if (!cl_objlv (cl_strip (cl_k (e, 0)), &var, &off, &sub)) return -1; break; }
+    if (e->k == E_UN && cl_name_is (e, "&")) { if (!cl_objlv (cl_strip (cl_k (e, 0)), &var, &off, &sub)) return -1; break; }
     return -1;
   }
-  e = cl_strip (e);
-  if (e->k != E_REF || !e->d || e->d->k != DK_VAR) return -1;
   {
-    struct cs_ty *c = cs_canon (e->d->t);
-    long long z;
-    if (c->k == TY_ARRAY) { if (c->n < 0) return -1; z = cl_csize (c->to); return z ? c->n * z : -1; }
-    z = cl_csize (c);
-    return z ? z : -1;
+    struct cs_ty *c = cs_canon (var->t);
+    whole = cs_ty_size (c);
   }
+  if (adj < 0) return -1;
+  if (ty & 1) { sub = sub - adj; return sub < 0 ? 0 : sub; }
+  whole = whole - off - adj;
+  return whole < 0 ? 0 : whole;
 }
 /* (a function's type, or a pointer to one) */
 static int cl_fn_or_fnptr (struct cs_ty *t)
@@ -1738,7 +1770,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     long long ty = 0, sz = -1;
     struct cl_list *t = cl_ct (n->t), *v = cl_l ();
     (void) cl_int_const (cl_k (n, 2), &ty);
-    sz = cl_objsize (cl_k (n, 1));
+    sz = cl_objsize (cl_k (n, 1), ty);
     if (sz < 0) sz = (ty & 2) ? 0 : -1;
     cl_push (v, cl_n (cl_num (sz)));
     cl_push (o, cl_cast_node (t, v));
