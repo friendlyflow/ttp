@@ -1,0 +1,18 @@
+
+jfar.o:     file format elf64-littleriscv
+
+
+Disassembly of section .text:
+
+0000000000000000 <jfar>:
+   0:	00050c63          	beqz	a0,18 <.L1>
+   4:	0040006f          	j	8 <.L1^B1>
+
+0000000000000008 <.L1^B1>:
+   8:	00150513          	addi	a0,a0,1
+   c:	ff5ff0ef          	jal	0 <jfar>
+  10:	ff1ff0ef          	jal	0 <jfar>
+  14:	fedff06f          	j	0 <jfar>
+
+0000000000000018 <.L1>:
+  18:	00008067          	ret
