@@ -1,0 +1,168 @@
+# glibc's rt tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-11 (rounds 18-19, tree 2d84a38); src/glibc make tests-ref AREA=rt TESTS_PATTERN='*'. The reasons last.
+
+tests-ref rt (riscv64): 36 tests, 26 equal, 10 differ, 0 not yet
+  tst-aio               equal: exit 0 (PASS)
+  tst-aio10             equal: exit 0 (PASS)
+  tst-aio2              equal: exit 0 (PASS)
+  tst-aio3              equal: exit 0 (PASS)
+  tst-aio4              equal: exit 0 (PASS)
+  tst-aio5              equal: exit 0 (PASS)
+  tst-aio6              equal: exit 0 (PASS)
+  tst-aio64             equal: exit 0 (PASS)
+  tst-aio7              equal: exit 0 (PASS)
+  tst-aio8              equal: exit 0 (PASS)
+  tst-aio9              equal: exit 0 (PASS)
+  tst-bz28213           equal: exit 1 (FAIL)
+  tst-clock_nanosleep2  differ: ttpc's on rv64: exit 0, gcc's 1
+  tst-cpuclock2         differ: ttpc's on rv64: other output
+  tst-cputimer1         differ: ttpc's on rv64: other output
+  tst-cputimer2         differ: ttpc's on rv64: other output
+  tst-cputimer3         differ: ttpc's on rv64: other output
+  tst-mqueue1           equal: exit 0 (PASS)
+  tst-mqueue10          equal: exit 0 (PASS)
+  tst-mqueue2           equal: exit 0 (PASS)
+  tst-mqueue3           differ: ttpc's on rv64: other output
+  tst-mqueue4           equal: exit 0 (PASS)
+  tst-mqueue5           equal: exit 1 (FAIL)
+  tst-mqueue6           differ: ttpc's on rv64: other output
+  tst-mqueue7           equal: exit 1 (FAIL)
+  tst-mqueue8           equal: exit 0 (PASS)
+  tst-mqueue8x          equal: exit 0 (PASS)
+  tst-mqueue9           equal: exit 0 (PASS)
+  tst-shm               equal: exit 0 (PASS)
+  tst-shm-cancel        equal: exit 0 (PASS)
+  tst-timer             differ: ttpc's on rv64: other output
+  tst-timer-sigmask     equal: exit 0 (PASS)
+  tst-timer2            equal: exit 0 (PASS)
+  tst-timer3            equal: exit 0 (PASS)
+  tst-timer4            differ: ttpc's on rv64: other output
+  tst-timer5            differ: ttpc's on rv64: other output
+
+tests-ref rt (x86_64): 36 tests, 29 equal, 7 differ, 0 not yet
+  tst-aio               equal: exit 0 (PASS)
+  tst-aio10             equal: exit 0 (PASS)
+  tst-aio2              equal: exit 0 (PASS)
+  tst-aio3              equal: exit 0 (PASS)
+  tst-aio4              equal: exit 0 (PASS)
+  tst-aio5              equal: exit 0 (PASS)
+  tst-aio6              equal: exit 0 (PASS)
+  tst-aio64             equal: exit 0 (PASS)
+  tst-aio7              equal: exit 0 (PASS)
+  tst-aio8              equal: exit 0 (PASS)
+  tst-aio9              equal: exit 0 (PASS)
+  tst-bz28213           equal: exit 0 (PASS)
+  tst-clock_nanosleep2  differ: ttpc's on native: other output
+  tst-cpuclock2         differ: ttpc's on native: other output
+  tst-cputimer1         differ: ttpc's on native: other output
+  tst-cputimer2         differ: ttpc's on native: other output
+  tst-cputimer3         equal: exit 0 (PASS)
+  tst-mqueue1           equal: exit 0 (PASS)
+  tst-mqueue10          equal: exit 0 (PASS)
+  tst-mqueue2           equal: exit 0 (PASS)
+  tst-mqueue3           equal: exit 0 (PASS)
+  tst-mqueue4           equal: exit 0 (PASS)
+  tst-mqueue5           equal: exit 0 (PASS)
+  tst-mqueue6           equal: exit 0 (PASS)
+  tst-mqueue7           equal: exit 1 (FAIL)
+  tst-mqueue8           equal: exit 0 (PASS)
+  tst-mqueue8x          equal: exit 0 (PASS)
+  tst-mqueue9           equal: exit 0 (PASS)
+  tst-shm               equal: exit 0 (PASS)
+  tst-shm-cancel        equal: exit 0 (PASS)
+  tst-timer             differ: ttpc's on native: other output
+  tst-timer-sigmask     equal: exit 0 (PASS)
+  tst-timer2            equal: exit 0 (PASS)
+  tst-timer3            equal: exit 0 (PASS)
+  tst-timer4            differ: ttpc's on native: other output
+  tst-timer5            differ: ttpc's on native: other output
+
+tests-ref rt (aarch64): 36 tests, 26 equal, 10 differ, 0 not yet
+  tst-aio               equal: exit 0 (PASS)
+  tst-aio10             equal: exit 0 (PASS)
+  tst-aio2              equal: exit 0 (PASS)
+  tst-aio3              equal: exit 0 (PASS)
+  tst-aio4              equal: exit 0 (PASS)
+  tst-aio5              equal: exit 0 (PASS)
+  tst-aio6              equal: exit 0 (PASS)
+  tst-aio64             equal: exit 0 (PASS)
+  tst-aio7              equal: exit 0 (PASS)
+  tst-aio8              equal: exit 0 (PASS)
+  tst-aio9              equal: exit 0 (PASS)
+  tst-bz28213           equal: exit 1 (FAIL)
+  tst-clock_nanosleep2  differ: ttpc's on max: other output
+  tst-cpuclock2         differ: ttpc's on max: other output
+  tst-cputimer1         differ: ttpc's on max: other output
+  tst-cputimer2         differ: ttpc's on max: other output
+  tst-cputimer3         differ: ttpc's on max: other output
+  tst-mqueue1           equal: exit 0 (PASS)
+  tst-mqueue10          equal: exit 0 (PASS)
+  tst-mqueue2           equal: exit 0 (PASS)
+  tst-mqueue3           differ: ttpc's on max: other output
+  tst-mqueue4           equal: exit 0 (PASS)
+  tst-mqueue5           equal: exit 1 (FAIL)
+  tst-mqueue6           differ: ttpc's on max: other output
+  tst-mqueue7           equal: exit 1 (FAIL)
+  tst-mqueue8           equal: exit 0 (PASS)
+  tst-mqueue8x          equal: exit 0 (PASS)
+  tst-mqueue9           equal: exit 0 (PASS)
+  tst-shm               equal: exit 0 (PASS)
+  tst-shm-cancel        equal: exit 0 (PASS)
+  tst-timer             differ: ttpc's on max: other output
+  tst-timer-sigmask     equal: exit 0 (PASS)
+  tst-timer2            equal: exit 0 (PASS)
+  tst-timer3            equal: exit 0 (PASS)
+  tst-timer4            differ: ttpc's on max: other output
+  tst-timer5            differ: ttpc's on max: other output
+
+tests-ref rt (arm): 45 tests, 32 equal, 13 differ, 0 not yet
+  tst-aio                      equal: exit 0 (PASS)
+  tst-aio10                    equal: exit 0 (PASS)
+  tst-aio2                     equal: exit 0 (PASS)
+  tst-aio3                     equal: exit 0 (PASS)
+  tst-aio4                     equal: exit 0 (PASS)
+  tst-aio5                     equal: exit 0 (PASS)
+  tst-aio6                     equal: exit 0 (PASS)
+  tst-aio6-time64              equal: exit 0 (PASS)
+  tst-aio64                    equal: exit 0 (PASS)
+  tst-aio7                     equal: exit 0 (PASS)
+  tst-aio8                     equal: exit 0 (PASS)
+  tst-aio9                     equal: exit 0 (PASS)
+  tst-bz28213                  equal: exit 1 (FAIL)
+  tst-clock_nanosleep2         differ: ttpc's on max: other output
+  tst-clock_nanosleep2-time64  differ: ttpc's on max: other output
+  tst-cpuclock2                differ: ttpc's on max: other output
+  tst-cpuclock2-time64         differ: ttpc's on max: other output
+  tst-cputimer1                differ: ttpc's on max: other output
+  tst-cputimer2                differ: ttpc's on max: other output
+  tst-cputimer3                differ: ttpc's on max: other output
+  tst-mqueue1                  equal: exit 0 (PASS)
+  tst-mqueue1-time64           equal: exit 0 (PASS)
+  tst-mqueue10                 equal: exit 0 (PASS)
+  tst-mqueue10-time64          equal: exit 0 (PASS)
+  tst-mqueue2                  equal: exit 0 (PASS)
+  tst-mqueue2-time64           equal: exit 0 (PASS)
+  tst-mqueue3                  differ: ttpc's on max: other output
+  tst-mqueue4                  equal: exit 0 (PASS)
+  tst-mqueue4-time64           equal: exit 0 (PASS)
+  tst-mqueue5                  equal: exit 1 (FAIL)
+  tst-mqueue6                  differ: ttpc's on max: other output
+  tst-mqueue7                  equal: exit 1 (FAIL)
+  tst-mqueue8                  equal: exit 0 (PASS)
+  tst-mqueue8-time64           equal: exit 0 (PASS)
+  tst-mqueue8x                 equal: exit 0 (PASS)
+  tst-mqueue9                  equal: exit 0 (PASS)
+  tst-shm                      equal: exit 0 (PASS)
+  tst-shm-cancel               equal: exit 0 (PASS)
+  tst-timer                    differ: ttpc's on max: other output
+  tst-timer-sigmask            equal: exit 0 (PASS)
+  tst-timer2                   equal: exit 0 (PASS)
+  tst-timer3                   equal: exit 0 (PASS)
+  tst-timer4                   differ: ttpc's on max: other output
+  tst-timer4-time64            differ: ttpc's on max: other output
+  tst-timer5                   differ: ttpc's on max: other output
+
+# reasons of what is not equal
+#   tst-timer, tst-timer4, tst-timer5, tst-cpuclock2, tst-cputimer1, tst-cputimer2, tst-cputimer3, tst-clock_nanosleep2 and their -time64 variants (arm) (4 targets; tst-cputimer3 not on x86_64): differ: other output only: the clock values and times slept they print vary run to run (tst-timer: how often signal_func runs too); riscv64's tst-clock_nanosleep2: gcc's fails (exit 1) on a sleep that took longer than asked under qemu, ttpc's passed
+#   tst-mqueue3, tst-mqueue6 (riscv64, aarch64, arm): differ: both time out under qemu (mq_notify, SIGEV_THREAD), the runs' times printed; x86_64 equal
+#   fixed in round 19 (368b81f, csema: a VLA counted by a field, char buf[attr.mq_msgsize]): tst-mqueue3 builds (x86_64 equal; under qemu as above)

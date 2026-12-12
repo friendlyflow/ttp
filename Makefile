@@ -154,8 +154,6 @@ patch:
 #   PC_STEPS some of the steps only (with what they need first), e.g.
 #            make ports-check PC_STEPS="compiler-check floats-roundtrip"
 #   PC_NOCACHE=1  every step runs, none taken from the cache (below)
-#   PC_WHOLE=1  reachall-check on riscv64, aarch64 and arm too (whole-<t>;
-#            x86_64's always, the csema programs on all four always)
 # The cache of results (src/compiler/gen/pccache.sh, PCCACHE): a step of
 # PC_CACHED whose inputs are byte for byte those of one that passed (in any
 # worktree) is not run again: "PASS <step> cached (<key>)". Its key is
@@ -344,14 +342,14 @@ pc-asm-arm: pc-bootstrap pc-tools pc-gbuild
 # compiles every function and global of it: the milestones translate only
 # what their roots reach, and csema's typelocal gap (a call through a
 # renamed parameter, tsearch's) passed two ports-checks while every program
-# of the whole tree stopped. Always on all four targets (each translates all
-# of its glibc first); reachall-check always on x86_64 (rel32 calls reach
-# all of it), on riscv64, aarch64 and arm only with PC_WHOLE=1 (riscv64's
-# jal does not reach across all of glibc: fault 62).
+# of the whole tree stopped. Always, on all four targets (each translates
+# all of its glibc first: riscv64's reach program 14 MB, x86_64's 19 MB,
+# aarch64's 12 MB, arm's 13 MB, within bl's 128 and 32 MiB; riscv64's jal
+# to another function is tail or call, fault 62).
 PC_CSPROGS := $(shell sed -n 's/^PC_CSPROGS := //p' src/glibc/Makefile)
 define pc_whole
 pc-whole-$(1): pc-compiler-check pc-units-$(1)
-	$$(call pc_step,whole-$(1),$$(call PC_GLIBC,$(filter-out riscv64,$(1))) $$(if $$(or $$(PC_WHOLE),$$(filter x86_64,$(1))),reachall-check) $$(PC_CSPROGS:%=%-check))
+	$$(call pc_step,whole-$(1),$$(call PC_GLIBC,$(filter-out riscv64,$(1))) reachall-check $$(PC_CSPROGS:%=%-check))
 endef
 $(foreach t,riscv64 aarch64 x86_64 arm,$(eval $(call pc_whole,$(t))))
 # -O (ttpc's peephole): each target's milestones built with -O, after
