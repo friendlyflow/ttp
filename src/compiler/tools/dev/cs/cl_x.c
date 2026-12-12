@@ -3193,6 +3193,16 @@ static void cl_vla_count (struct node *p, struct cs_ex *ce, struct cl_list *o)
     cl_vla_count (p->kids[1], ce, y);
     if (y->n == 1) cl_append (ix, y); else cl_push (ix, cl_nl (":", y));
     cl_push (x, cl_nl (cl_txt (b->v[0]), ix));
+  } else if ((cs_is (p, ".") || cs_is (p, "->")) && p->count == 2 && p->kids[0]->count == 0 && cl_alpha (p->kids[0]->text[0]) && !c_parens_of (p->kids[0]) && p->kids[1]->count == 0 && cl_alpha (p->kids[1]->text[0])) {
+    /* (a field of a record, or of what a pointer points to, by their names, attr.mq_msgsize (rt's tst-mqueue3 fct):
+       the path, the name with the field under it, as ff reads both: attr / mq_msgsize) */
+    struct cs_ex *r = cl_count_ref (ce, nd_cstr (p->kids[0]));
+    struct cl_list *b = cl_l (), *f = cl_l ();
+    if (!r) cl_fail ("the count of a variable-length array: no such name", nd_cstr (p->kids[0]));
+    cl_expr (r, b);
+    if (b->n != 1 || b->v[0]->count) cl_fail ("the count of a variable-length array: a field of", nd_cstr (p->kids[0]));
+    cl_push (f, cl_n (cl_ffname (nd_cstr (p->kids[1]))));
+    cl_push (x, cl_nl (cl_txt (b->v[0]), f));
   } else cl_fail ("the count of a variable-length array of that form", nd_cstr (p));
   while (par > 0) { struct node *h = cl_nl (":", x); x = cl_l (); cl_push (x, h); par--; }
   cl_append (o, x);
