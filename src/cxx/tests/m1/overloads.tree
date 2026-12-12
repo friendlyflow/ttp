@@ -66,7 +66,7 @@ S struct prog:
     n
     =
     k
-  S struct prog int int:
+  S struct prog int, int:
     k:
       int
     m:
@@ -200,7 +200,7 @@ main:
     S struct prog int
     5
   u
-    S struct prog int int
+    S struct prog int, int
     2
     3
   line
@@ -281,12 +281,12 @@ main:
       char
       * pointer
     add %d %d %d %d, c_add %d, lone %d\n
-    add int int
+    add int, int
       1
       2
     cast
       int
-    add double double
+    add double, double
       0x1.8p+0
       0x1.4p+1
     add int
@@ -420,9 +420,9 @@ main:
           2
     sz const int * pointer
       two
-    many int ...
+    many int, ...
       1
-    many int ...
+    many int, ...
       2
       3
       4
@@ -482,7 +482,7 @@ main:
     .
   return
     0
-add int int:
+add int, int:
   int
   a:
     int
@@ -497,7 +497,7 @@ add int int:
     a
     +
     b
-add double double:
+add double, double:
   double
   a:
     double
@@ -738,7 +738,7 @@ sz const int * pointer:
     +
     a
       1
-many int ...:
+many int, ...:
   int
   n:
     int

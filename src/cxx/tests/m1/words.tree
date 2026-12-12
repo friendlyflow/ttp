@@ -39,47 +39,58 @@ fn186:
 fn187:
   function
   void
+fn188:
+  function
+  void
+  p1:
+    fn189
+    * pointer
+fn189:
+  function
+  void
+  p1:
+    int
 main:
   int
   comment
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    29
+    35
   line
-    31
+    37
   printf
     cast
       char
       * pointer
     apply %d %d %d %d %d %d\n
-    apply int (int int) * pointer int
+    apply int (int, int) * pointer, int
       plus words.ii
       & address
       3
-    apply int (int) * pointer int
+    apply int (int) * pointer, int
       neg
       & address
       4
     apply const char * pointer (int) * pointer
       name words.ii
       & address
-    apply int (const char * pointer int) * pointer
+    apply int (const char * pointer, int) * pointer
       say
       & address
-    apply int (const char * pointer ...) * pointer
+    apply int (const char * pointer, ...) * pointer
       pr
       & address
     apply void () * pointer
       none words.ii
       & address
   line
-    32
+    38
   printf
     cast
       char
       * pointer
-    f %d %d %d %d %d %d %d %d\n
+    f %d %d %d %d %d %d %d %d %d\n
     f unsigned long
       UL
       1
@@ -106,11 +117,31 @@ main:
     f long long
       LL
       1
+    f long, long
+      L
+      1
+      L
+      2
   line
-    33
+    39
+  e:
+    int
+    apply void (void (int) * pointer) * pointer
+      each
+      & address
+  line
+    40
+  printf
+    cast
+      char
+      * pointer
+    each %d\n
+    e
+  line
+    41
   return
     0
-apply int (int int) * pointer int:
+apply int (int, int) * pointer, int:
   int
   f:
     fn182
@@ -121,7 +152,7 @@ apply int (int int) * pointer int:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    13
+    17
   return
     f
       x
@@ -136,12 +167,12 @@ plus words.ii:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    6
+    8
   return
     a
     +
     b
-apply int (int) * pointer int:
+apply int (int) * pointer, int:
   int
   f:
     fn183
@@ -152,7 +183,7 @@ apply int (int) * pointer int:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    14
+    18
   return
     f
       x
@@ -164,7 +195,7 @@ neg:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    7
+    9
   return
     :
       -
@@ -178,7 +209,7 @@ apply const char * pointer (int) * pointer:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    15
+    19
   return
     :
       f
@@ -204,7 +235,7 @@ name words.ii:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    8
+    10
   return
     k
     ?
@@ -216,7 +247,7 @@ name words.ii:
     text 100001
       0
     & address
-apply int (const char * pointer int) * pointer:
+apply int (const char * pointer, int) * pointer:
   int
   f:
     fn185
@@ -225,7 +256,7 @@ apply int (const char * pointer int) * pointer:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    16
+    20
   return
     f
       cast
@@ -244,13 +275,13 @@ say:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    9
+    11
   return
     s
       0
     +
     n
-apply int (const char * pointer ...) * pointer:
+apply int (const char * pointer, ...) * pointer:
   int
   f:
     fn186
@@ -259,7 +290,7 @@ apply int (const char * pointer ...) * pointer:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    17
+    21
   return
     f
       cast
@@ -277,7 +308,7 @@ pr:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    10
+    12
   return
     f
       1
@@ -290,7 +321,7 @@ apply void () * pointer:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    18
+    22
   f
     .
   return
@@ -301,7 +332,7 @@ none words.ii:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    11
+    13
   printf
     cast
       char
@@ -315,7 +346,7 @@ f unsigned long:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    20
+    25
   return
     1
 f unsigned long long:
@@ -326,7 +357,7 @@ f unsigned long long:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    21
+    26
   return
     2
 f signed char:
@@ -337,7 +368,7 @@ f signed char:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    22
+    27
   return
     3
 f unsigned int:
@@ -348,7 +379,7 @@ f unsigned int:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    23
+    28
   return
     4
 f char:
@@ -359,7 +390,7 @@ f char:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    24
+    29
   return
     5
 f unsigned char:
@@ -370,7 +401,7 @@ f unsigned char:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    25
+    30
   return
     6
 f short:
@@ -381,7 +412,7 @@ f short:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    26
+    31
   return
     7
 f long long:
@@ -392,6 +423,61 @@ f long long:
     glibc-2.44 words.ii
   line
     tests/m1/words.cc
-    27
+    32
   return
     8
+f long, long:
+  int
+  a:
+    long
+  b:
+    long
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    33
+  return
+    9
+apply void (void (int) * pointer) * pointer:
+  int
+  f:
+    fn188
+    * pointer
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    23
+  f
+    tick
+    & address
+  return
+    6
+each:
+  void
+  g:
+    fn189
+    * pointer
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    15
+  g
+    3
+tick:
+  void
+  k:
+    int
+  comment
+    glibc-2.44 words.ii
+  line
+    tests/m1/words.cc
+    14
+  printf
+    cast
+      char
+      * pointer
+    tick %d\n
+    k

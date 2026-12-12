@@ -34,10 +34,10 @@ static char *cl_structor_name (struct cs_decl *d)
 static char *cl_txt (struct node *n);
 /* a parameter's type words in a variant's name (the user's, 2026-12-11): the tree's type run's, joined by spaces, but an
    integer type's C++ words (unsigned long, long long, signed char: the same on every target), bool C++'s word; const a
-   word before its base type; a function's type its result's words, then its parameters' in parentheses (apply int
-   (int int) * pointer int); a typedef as its type; the parameter's own const is none of them */
+   word before its base type; a function's type its result's words, then its parameters' in parentheses, a comma between
+   two, nested as they come (apply int (int, int) * pointer, int); a typedef as its type; the parameter's own const is
+   none of them */
 static char *cl_vwords (struct cs_ty *t);
-static int cl_vfnin;   /* (in a function type's words: cl_vfull starts it at 0, as -k may leave it) */
 static char *cl_vbase (struct cs_ty *c)
 {
   static char *iw[] = { "bool", "char", "signed char", "unsigned char", "short", "unsigned short", "int", "unsigned int", "long", "unsigned long", "long long", "unsigned long long", "__int128", "unsigned __int128" };
@@ -46,13 +46,9 @@ static char *cl_vbase (struct cs_ty *c)
   if (c->k == TY_FUNC) {
     char *s;
     long i = 0;
-    /* (a function's type in a function's type: the user sees examples first, 2026-12-11) */
-    if (cl_vfnin) cl_fail ("an overload's parameter of a function's address whose own types have one (examples for the user first)", 0);
-    cl_vfnin = 1;
     s = cl_cat (cl_vwords (c->to), " (");
-    while (i < c->np) { s = cl_cat3 (s, i ? " " : "", cl_vwords (c->ps[i])); i++; }
-    if (c->var) s = cl_cat (s, c->np ? " ..." : "...");
-    cl_vfnin = 0;
+    while (i < c->np) { s = cl_cat3 (s, i ? ", " : "", cl_vwords (c->ps[i])); i++; }
+    if (c->var) s = cl_cat (s, c->np ? ", ..." : "...");
     return cl_cat (s, ")");
   }
   old = cl_ct (c);
@@ -79,15 +75,15 @@ static char *cl_vwords (struct cs_ty *t)
   if (cnst) s = cl_cat ("const ", s);
   return cl_cat (s, post);
 }
-/* a variant's name: base, then each parameter's type words, ... for more arguments, const for a const method */
+/* a variant's name: base, then each parameter's type words, a comma between two (the user's, 2026-12-11: f long, long
+   is not f long long), ... for more arguments, const for a const method */
 static char *cl_vfull (char *base, struct cs_decl *d)
 {
   struct cs_ty *f = cs_canon (d->t);
   char *s = base;
   long i = 0;
-  cl_vfnin = 0;
-  while (i < f->np) { s = cl_cat3 (s, " ", cl_vwords (f->ps[i])); i++; }
-  if (f->var) s = cl_cat (s, " ...");
+  while (i < f->np) { s = cl_cat3 (s, i ? ", " : " ", cl_vwords (f->ps[i])); i++; }
+  if (f->var) s = cl_cat (s, f->np ? ", ..." : " ...");
   if (d->mconst) s = cl_cat (s, " const");
   if (cstrlen (s) > 255) cl_fail ("a name of an overload over 255 bytes:", s);
   /* (two overloads whose types have the same words on this target: unsigned long and unsigned long long are u64) */
