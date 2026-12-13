@@ -1081,6 +1081,148 @@ ff, the language ttpc compiles
             c_add
               1
               1
+    operators (C++, the user's choices of 2026-12-12: Q6 1a, 2a)
+      an operator on a class operand is a call of its operator function, written out: a method in the path shape (Q1), a free function as a call
+        a + b is a / operator+ / b, d[1] d / operator[] / 1, d (3) d / operator() / 3, -a a / operator- / ., ++d d / operator++ / .; 2 * c (a free one) operator* / 2 / c
+        the operands are its arguments, a reference parameter's bound as any (b / & address); a reference result is written out as any call's (d / operator[] / 1 then * pointer)
+      an operator function is named as C++ names it: operator and its sign, one name (operator+:, operator[]:, operator():, operator==:), a child of its struct or a function of the page
+        overloads of one are named by their parameters' types as any (Q5): operator+ const V struct prog & reference const:, operator+ int const:
+        the postfix ++ and -- have an int parameter more (operator++ int:), and d++ passes it 0: d / operator++ int / 0; the prefix one keeps the plain name (operator++:)
+      csema picks the operator function as an overload: of the left operand's struct's methods of that name and the functions of that name in scope, by C++'s ranking
+        (a method's object counts as its first argument); =, [] and () only among the methods
+      C's own operators stay infix: on ints, doubles, pointers (1 + 2, n < 3), and on a struct where no operator function is declared: a = b (C's copy), a , b, & a
+        on an enum's operands an operator function of exact parameters is called (E1 | E4 is operator| / E1 / E4); else C's own (E1 + E2)
+      a local declared with a call's value of its struct, or a struct value, is that value (C++17's, the user's choice of 2026-12-12): C's declared-with-value form
+        c: / V struct prog / (a / operator+ / b): no constructor runs; the destructor is called at the block's exits as any local's (c / ~V struct prog / .), the call's result is no temporary of its own
+      the operator function's name is its name in -g too
+      not yet (csema stops): conversion operators (operator bool, question 7), operator new and delete (question 10), an implicit operator= that a field's operator= makes (question 8),
+        an overloaded &&, || or , or unary &, -> of a struct (operator->), && or || of a struct, a literal operator; a copy from an object (V old = *this, question 8);
+        a method's struct result bound to a reference (c += a + b, Q4's), a global or static declared with a call's struct value
+      example
+        V struct prog:
+          struct
+          x:
+            int
+          y:
+            int
+          V struct prog:
+            a:
+              int
+            b:
+              int
+            x
+            =
+            a
+            y
+            =
+            b
+          operator+:
+            const
+            V struct prog
+            o:
+              V struct prog
+              & reference
+            return
+              V struct prog
+              x
+              +
+              :
+                o
+                * pointer
+                .
+                x
+              y
+              +
+              :
+                o
+                * pointer
+                .
+                y
+          operator[]:
+            int
+            & reference
+            i:
+              int
+            return
+              i
+              ?
+              y
+              & address
+              :
+              x
+              & address
+          operator++ int:
+            V struct prog
+            p1:
+              int
+            old:
+              V struct prog
+            old
+              V struct prog
+              x
+              y
+            x
+            ++
+            return
+              old
+        operator*:
+          V struct prog
+          k:
+            int
+          v:
+            V struct prog
+            & reference
+          return
+            V struct prog
+            k
+            *
+            :
+              v
+              * pointer
+              .
+              x
+            k
+            *
+            :
+              v
+              * pointer
+              .
+              y
+        use:
+          int
+          a:
+            V struct prog
+          b:
+            V struct prog
+          c:
+            V struct prog
+            a
+              operator+
+              b
+              & address
+          d:
+            V struct prog
+            operator*
+              2
+              c
+              & address
+          d
+            operator[]
+            1
+          * pointer
+          =
+          7
+          d
+            operator++ int
+            0
+          return
+            d
+              x
+            +
+            :
+              1
+              +
+              2
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

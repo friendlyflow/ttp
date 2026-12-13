@@ -641,7 +641,7 @@ static struct cs_ex *cx_member_named (struct node *n);
 static struct cs_ex *cx_method_ref (struct cs_ex *b, int arrow, struct cs_rec *r, struct node *nm);
 static void cx_outside_structor (struct node *n);
 static struct cs_rec *cx_class_with (struct cs_ty *t, int kind);
-static void cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where, int at);
+static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where, int at);
 static struct cs_ex *cx_construct (struct node *n);
 static int cx_is_ref (struct cs_ty *t);
 static struct cs_ex *cx_deref (struct cs_ex *e);
@@ -652,6 +652,8 @@ static struct cs_decl *cx_overload_of (struct cs_decl *old, struct cs_ty *ft);
 static void cx_fn_named (struct cs_decl *d, struct cs_decl *was, struct node *where);
 static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, struct node *where);
 static int cx_has_overloads (struct cs_decl *d);
+static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex **a, long na, int post, struct node *where);
+static int cx_op_kind (struct cs_ex *x);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

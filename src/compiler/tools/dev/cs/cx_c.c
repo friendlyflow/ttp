@@ -212,14 +212,21 @@ static int cx_viable (struct cs_decl *c, int obj, int oq, struct cs_ex **a, long
 }
 /* the one of the n candidates c that a call with the arguments a (na) means: each of its conversions as good as any
    other viable one's and one better; csema stops where none takes them, or where two tie (ambiguous, as g++) */
+static struct cs_decl *cx_rank (struct cs_decl **c, long n, long na, struct cx_ics *s, int *ok, struct node *where);
 static struct cs_decl *cx_best (struct cs_decl **c, long n, int obj, int oq, struct cs_ex **a, long na, struct node *where)
 {
   struct cx_ics *s = alloc (n * (na + 1) * sizeof (struct cx_ics));
   int *ok = alloc (n * sizeof (int));
-  long i = 0, j, k, nok = 0;
+  long i = 0, nok = 0;
   while (i < n) { ok[i] = cx_viable (c[i], obj, oq, a, na, &s[i * (na + 1)]); nok += ok[i]; i++; }
   if (!nok) cs_fail ("no overload of the name takes these arguments", where);
-  i = 0;
+  return cx_rank (c, n, na, s, ok, where);
+}
+/* of the n candidates c, each viable one's (ok) conversions s (na + 1 a candidate), the best: each of its conversions as
+   good as any other viable one's and one better; a tie stops */
+static struct cs_decl *cx_rank (struct cs_decl **c, long n, long na, struct cx_ics *s, int *ok, struct node *where)
+{
+  long i = 0, j, k;
   while (i < n) {
     int best = ok[i];
     j = 0;
@@ -583,7 +590,7 @@ static void cx_ctor_args (struct cs_decl *c, struct cs_ex **a, long na, struct c
 }
 /* a variable d of a class with a constructor or a destructor (Q2): F f (3) and F h = 4 run F's constructor
    with those arguments, G g the one without (written f: / F / 3, g: / G: ttpc calls it, and the destructor) */
-static void cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where, int at)
+static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where, int at)
 {
   struct cs_rec *r = cx_class_with (d->t, 0);
   struct cs_decl *c = cx_structor_of (r, 2);
@@ -596,13 +603,21 @@ static void cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *car
   else if (init) {
     if (cs_is (init, "{}") || cs_is (init, "{")) cs_fail ("not yet: an object of a class with a constructor initialized in braces", where);
     first = cs_ex_of (init);
-    if (cs_is_rec (first->t) && cs_canon (first->t)->rec == r) cs_fail ("not yet: an object of a class with a constructor or destructor initialized by a copy (question 8)", where);
+    if (cs_is_rec (first->t) && cs_canon (first->t)->rec == r) {
+      /* (a call's class result or a class value: the object itself, C++17's, written with C's declared-with-value form,
+         c: / V struct prog / (a / operator+ / b): no constructor runs, the destructor at exit as any (the user, 2026-12-12)) */
+      struct cs_ex *x = first;
+      while (x->k == E_PAREN && x->nk) x = x->kid[0];
+      if (x->k != E_CALL && x->k != E_CONSTRUCT) cs_fail ("not yet: an object of a class with a constructor or destructor initialized by a copy (question 8)", where);
+      if (at == 0 || d->sc == SC_STATIC) cs_fail ("not yet: a global or static object initialized by a call's class result or a class value", where);
+      return first;
+    }
     a = &init;
     na = 1;
   }
   if (!c) {
     if (na) cs_fail ("an object of a class without a constructor given arguments", where);
-    return;
+    return 0;
   }
   xs = alloc ((na + 1) * sizeof (struct cs_ex *));
   while (i < na) { xs[i] = i == 0 && first ? first : cs_ex_of (a[i]); i++; }
@@ -613,6 +628,7 @@ static void cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *car
   d->ncargs = na;
   d->cargs = alloc ((na + 1) * sizeof (struct cs_ex *));
   cx_ctor_args (c, xs, na, d->cargs, where);
+  return 0;
 }
 /* T (args): of a class with a constructor a temporary it builds (F (fd), Q2's value form F / fd); of another
    type its functional cast, (T) x as C has it */
@@ -818,6 +834,12 @@ static struct cs_ex *cx_deref (struct cs_ex *e)
   struct cs_ex *x = cs_mk1 (E_UN, c->to, 1, e->lv ? cs_rv (e) : e);
   return cs_named (x, "*");
 }
+/* an arm of a ? : that is an object (its value taken by C's lvalue conversion only), or 0 */
+static struct cs_ex *cx_object_of (struct cs_ex *x)
+{
+  if (x->k == E_ICE && x->op == CK_LVALUETORVALUE && x->nk && x->kid[0]->lv) return x->kid[0];
+  return 0;
+}
 /* a reference of type rt bound to a (an object: its address; a value bound to a const T & or a T &&: the address
    of a temporary that holds it, C's compound literal (: / (cast / int) / 7) / & address, or the class value's
    (: / F / 3) / & address) (the master, 2026-12-08: no new meaning of & address) */
@@ -829,7 +851,17 @@ static struct cs_ex *cx_bind (struct cs_ty *rt, struct cs_ex *a, struct node *wh
   while (a->k == E_PAREN && a->nk) a = a->kid[0];
   at = cs_unqual (cs_canon (a->t));
   same = cs_same_ty (cs_unqual (cs_canon (r)), at);
-  if (!a->lv && a->k == E_COND && !cs_is_rec (r)) cs_fail ("not yet: a reference bound to a ? : (C++'s ? : of two objects is an object)", where);
+  if (!a->lv && a->k == E_COND && !cs_is_rec (r)) {
+    /* (C++'s ? : of two objects of one type is an object: bound as the ? : of the two bindings, i / ? / y / & address /
+       : / x / & address, Q6's example) */
+    struct cs_ex *oa = cx_object_of (a->kid[1]), *ob = cx_object_of (a->kid[2]);
+    if (!oa || !ob || !cs_same_ty (oa->t, ob->t)) cs_fail ("not yet: a reference bound to a ? : of values (or of objects of two types)", where);
+    x = cs_mk (E_COND, rt, 0);
+    cs_add (x, a->kid[0]);
+    cs_add (x, cx_bind (rt, oa, where));
+    cs_add (x, cx_bind (rt, ob, where));
+    return x;
+  }
   if (a->lv && c->ref == 2) cs_fail ("not yet: an rvalue reference bound to an object (std::move, question 11)", where);
   if (a->lv && cs_kind (a->t) == TY_FUNC) cs_fail ("not yet: a reference to a function", where);
   if (a->lv && same && !(a->k == E_MEM && a->fd && a->fd->width >= 0)) {
@@ -1106,4 +1138,136 @@ static struct cs_st *cx_locals (struct cs_decl *fn, struct cs_st *body)
   cx_lw (body, out);
   CXL = saved;
   return out->kid[0];
+}
+/* ---- operators (Q6, the user's 1a and 2a of 2026-12-12): an operator on a class operand is a call of its operator
+   function, named as C++ names it (operator+, operator[], operator(), operator++): a method in the path shape
+   (a / operator+ / b), a free function as a call (operator* / 2 / c); postfix ++ and -- pass 0; C's own operators on
+   ints, doubles and pointers stay infix ---- */
+/* 2 for an operand of a class, 1 of an enum, else 0 */
+static int cx_op_kind (struct cs_ex *x)
+{
+  struct cs_ty *c;
+  if (!x || !x->t) return 0;
+  c = cs_canon (x->t);
+  if (c->k == TY_STRUCT || c->k == TY_UNION) return 2;
+  if (c->k == TY_ENUM) return 1;
+  return 0;
+}
+/* whether a class's = of its own class is C's copy (no field of a class whose = is a method of its own) */
+static int cx_plain_assign (struct cs_rec *r)
+{
+  struct cs_field *f = r->first;
+  while (f) {
+    struct cs_ty *c = cs_canon (f->t);
+    while (c->k == TY_ARRAY) c = cs_canon (c->to);
+    if ((c->k == TY_STRUCT || c->k == TY_UNION) && c->rec) {
+      if (cx_find_meth (c->rec, (unsigned char *) "operator=", 9, 1) || !cx_plain_assign (c->rec)) return 0;
+    }
+    f = f->nxt;
+  }
+  return 1;
+}
+/* the operator sign (slen bytes) on the operands a (na: one for a unary operator, two for a binary one, the object and
+   its arguments for [] and ()); post: a postfix ++ or --, which passes an int 0 too: the call of the operator function
+   it means, or 0 where it is C's own operator. The candidates: the left operand's class's methods of that name, and
+   but for =, [] and () the functions of that name in scope; the best by Q5's ranking, the method's object as its first */
+static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex **a, long na, int post, struct node *where)
+{
+  struct cs_decl *c[256], *d;
+  int isobj[256], kind = 0, mem, *ok;
+  long n = 0, i = 0, nops = na + (post ? 1 : 0), nok = 0, nl = 8 + slen;
+  struct cs_ex **ops, *e;
+  struct cx_ics *s;
+  struct cs_ty *ft;
+  unsigned char *name;
+  char *op = "operator";
+  if (!T->cxx) return 0;
+  mem = same (sign, slen, "=") || same (sign, slen, "[]") || same (sign, slen, "()");
+  if (mem) kind = cx_op_kind (a[0]) == 2 ? 2 : 0;
+  else while (i < na) { int k = cx_op_kind (a[i]); if (k > kind) kind = k; i++; }
+  if (!kind) return 0;
+  if (kind == 2 && (same (sign, slen, "&&") || same (sign, slen, "||")))
+    cs_fail ("not yet: && or || of a class operand (an overloaded && or ||, or a conversion to bool, question 7)", where);
+  name = alloc (nl + 1);
+  i = 0;
+  while (i < 8) { name[i] = op[i]; i++; }
+  while (i < nl) { name[i] = sign[i - 8]; i++; }
+  ops = alloc ((nops + 1) * sizeof (struct cs_ex *));
+  i = 0;
+  while (i < na) { ops[i] = a[i]; i++; }
+  if (post) ops[na] = cs_ex_of (nd_text ((unsigned char *) "0", 1));
+  if (cx_op_kind (a[0]) == 2) {
+    struct cs_rec *r = cs_canon (a[0]->t)->rec;
+    i = 0;
+    while (r && i < r->nmeth) {
+      struct cs_decl *m = r->meth[i];
+      if (m->mkind == 1 && cs_eqb (m->name, m->nlen, name, nl)) { if (n == 256) cs_fail ("not yet: more than 256 operator functions of one operator", where); isobj[n] = 1; c[n++] = m; }
+      i++;
+    }
+  }
+  if (!mem) {
+    struct cs_decl *f = cs_lookup (name, nl, 0), *fns[256];
+    if (f && f->k == DK_FUNC) {
+      long nf = cx_overloads (f, fns, where), j = 0;
+      while (j < nf) { if (n == 256) cs_fail ("not yet: more than 256 operator functions of one operator", where); isobj[n] = 0; c[n++] = fns[j]; j++; }
+    }
+  }
+  s = alloc ((n + 1) * (nops + 1) * sizeof (struct cx_ics));
+  ok = alloc ((n + 1) * sizeof (int));
+  i = 0;
+  while (i < n) {
+    struct cx_ics *ics = &s[i * (nops + 1)];
+    if (isobj[i]) {
+      cx_ics_none (&ics[0]);
+      ics[0].ok = 1;
+      ok[i] = cx_viable (c[i], 1, cs_quals (ops[0]->t), ops + 1, nops - 1, ics + 1);
+    } else ok[i] = cx_viable (c[i], 0, 0, ops, nops, ics);
+    nok += ok[i];
+    i++;
+  }
+  if (!nok) {
+    /* (C's own: an enum's, a class's , and unary &, and a class's = where it is C's copy) */
+    if (kind == 1 || same (sign, slen, ",") || (na == 1 && same (sign, slen, "&"))) return 0;
+    if (same (sign, slen, "=")) {
+      if (!cx_plain_assign (cs_canon (a[0]->t)->rec)) cs_fail ("not yet: an implicit operator= that calls a field's (question 8)", where);
+      return 0;
+    }
+    cs_fail ("not yet: an operator on a class operand that no operator function takes (a conversion, question 7)", where);
+  }
+  if (same (sign, slen, ",") || same (sign, slen, "&&") || same (sign, slen, "||")) cs_fail ("not yet: an overloaded , && or || (its operands lose C's order)", where);
+  if (na == 1 && same (sign, slen, "&")) cs_fail ("not yet: an overloaded unary &", where);
+  d = cx_rank (c, n, nops, s, ok, where);
+  i = 0;
+  while (c[i] != d) i++;
+  if (kind == 1) {
+    /* (an enum's operand: C's own operator competes, by a promotion; an operator function of exact matches wins) */
+    long k = 1;
+    while (k <= nops) { if (s[i * (nops + 1) + k].rank) cs_fail ("not yet: an operator function on an enum operand that C's own operator competes with", where); k++; }
+  }
+  if (same (sign, slen, "=") && cs_same_ty (cs_unqual (cs_canon (ops[1]->t)), cs_unqual (cs_canon (ops[0]->t)))) {
+    /* (an operator= of the class's own type beside one C++ makes itself: question 8's) */
+    struct cs_ty *pt0 = cs_canon (cs_canon (d->t)->ps[0]);
+    if (pt0->k == TY_PTR) pt0 = cs_canon (pt0->to);
+    if (!cs_same_ty (cs_unqual (pt0), cs_unqual (cs_canon (ops[0]->t)))) cs_fail ("not yet: an implicit operator= beside the class's own (question 8)", where);
+  }
+  ft = cs_canon (d->t);
+  e = cs_mk (E_CALL, cs_unqual (ft->to), 0);
+  if (isobj[i]) {
+    struct cs_ex *m = cs_mk1 (E_MEM, d->t, 0, ops[0]);
+    m->name = d->name;
+    m->nlen = d->nlen;
+    m->d = d;
+    cs_add (e, cs_rv (m));
+    i = 0;
+    while (i < nops - 1) { cs_add (e, cs_param_conv (ft->ps[i], ops[i + 1])); i++; }
+  } else {
+    struct cs_ex *f = cs_ref (d);
+    f->ovl = 0;
+    cs_add (e, cs_rv (f));
+    i = 0;
+    while (i < nops) { cs_add (e, cs_param_conv (ft->ps[i], ops[i])); i++; }
+  }
+  e->src = where;
+  if (cx_is_ref (e->t)) return cx_deref (e);
+  return e;
 }

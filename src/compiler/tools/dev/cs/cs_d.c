@@ -776,6 +776,8 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
       if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("enumerator"); cs_o_name (d->name, d->nlen); cs_o_ty (d->t); cs_o_str ("\n"); if (inits[j]) cs_dump_in (inits[j]); }
       j++;
     }
+    /* (C++: an enumerator is of its enum's type once the enum is complete, so that an operator on it is the enum's, Q6) */
+    if (T->cxx) { struct cs_ty *et = cs_rec_ty (r); j = 0; while (j < ne) { enums[j]->t = et; j++; } }
     if (!tag) spc->defined_rec = 1;
   }
   return cs_rec_ty (r);
@@ -1120,7 +1122,7 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
       while (e->k == TY_ARRAY) e = cs_canon (e->to);
       if (e != cs_canon (t) && cx_class_with (e, 0)) cs_fail ("not yet: an array of a class with a constructor or destructor", id);
     }
-    if (T->cxx && cx_class_with (t, 0)) { cx_decl_ctor (d, init, cargs, id, where); init = 0; cargs = 0; }
+    if (T->cxx && cx_class_with (t, 0)) { e = cx_decl_ctor (d, init, cargs, id, where); init = 0; cargs = 0; }
     if (cargs) {
       if (cargs->count != 1) cs_fail ("not yet: T x (args) of a type that is no class with a constructor", id);
       init = cargs->kids[0];

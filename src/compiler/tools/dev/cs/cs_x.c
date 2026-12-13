@@ -538,6 +538,14 @@ static struct cs_ex *cs_call (struct node *n)
   i = 0;
   while (i < na) { args[i] = cs_ex_of (n->kids[i + 1]); i++; }
   f = cs_ex_of (c);
+  /* (C++: a call of a class's object, d (3), is its operator() (Q6)) */
+  if (T->cxx && cx_op_kind (f) == 2) {
+    struct cs_ex *ops[65];
+    ops[0] = f;
+    i = 0;
+    while (i < na) { ops[i + 1] = args[i]; i++; }
+    return cx_operator ((unsigned char *) "()", 2, ops, na + 1, 0, c);
+  }
   /* (C++: of overloads, the one the arguments mean, Q5) */
   if (T->cxx) f = cx_call_pick (f, args, na, c);
   if (f->k == E_REF && f->d && f->d->k == DK_FUNC && f->d->prev && na > 0 && f->nlen > 15 && same (f->name, 15, "__builtin_stdc_")) {
@@ -646,6 +654,7 @@ static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm)
   struct cs_field *path[17], *f;
   long np = 0, i = 0;
   int q, lv;
+  if (arrow && T->cxx && cx_op_kind (b) == 2) cs_fail ("not yet: -> of a class's object (its operator->)", nm);
   if (arrow) { b = cs_rv (b); rty = cs_canon (cs_canon (b->t)->to); lv = 1; }
   else { rty = cs_canon (b->t); lv = b->lv; }
   if (rty->k != TY_STRUCT && rty->k != TY_UNION) cs_fail ("a member of what is not a struct", nm);
@@ -822,6 +831,14 @@ static struct cs_ex *cs_unary (struct node *n)
   long len = n->len;
   if (same (t, len, "&&")) { e = cs_mk (E_ADDRLABEL, T->vptr, 0); e->name = n->kids[0]->text; e->nlen = n->kids[0]->len; e->lk = cs_label_k (e->name, e->nlen); return e; }
   o = cs_ex_of (n->kids[0]);
+  /* (C++: an operator on a class or enum operand: its operator function's call, Q6) */
+  if (T->cxx && cx_op_kind (o)) {
+    struct cs_ex *x = 0;
+    if (same (t, len, "post ++") || same (t, len, "post --")) x = cx_operator (t + 5, 2, &o, 1, 1, n);
+    else if (same (t, len, "&") || same (t, len, "*") || same (t, len, "+") || same (t, len, "-") || same (t, len, "~") || same (t, len, "!")
+             || same (t, len, "++") || same (t, len, "--")) x = cx_operator (t, len, &o, 1, 0, n);
+    if (x) return x;
+  }
   if (same (t, len, "&")) { e = cs_mk1 (E_UN, cs_ptr_to (o->t), 0, o); return cs_named (e, "&"); }
   if (same (t, len, "*")) {
     struct cs_ty *p;
@@ -968,8 +985,11 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
   if (same (t, len, ".") && c == 2) return cs_member (n, 0);
   if (same (t, len, "->") && c == 2) return cs_member (n, 1);
   if (same (t, len, "[]") && c == 2) {
-    struct cs_ex *l0 = cs_ex_of (n->kids[0]), *l, *r = cs_rv (cs_ex_of (n->kids[1])), *e;
+    struct cs_ex *l0 = cs_ex_of (n->kids[0]), *l, *r = cs_ex_of (n->kids[1]), *e;
     struct cs_ty *et;
+    /* (C++: [] of a class's object, d[1], is its operator[] (Q6)) */
+    if (T->cxx && cx_op_kind (l0) == 2) { struct cs_ex *ops[2]; ops[0] = l0; ops[1] = r; return cx_operator ((unsigned char *) "[]", 2, ops, 2, 0, n); }
+    r = cs_rv (r);
     /* (GNU C's subscript of a vector, sincosf_poly.h's p->s2c3[0]: its element, the vector as it is, as clang has it) */
     if (cs_kind (l0->t) == TY_VECTOR) {
       e = cs_mk (E_IDX, cs_canon (l0->t)->to, l0->lv);
@@ -1034,18 +1054,21 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
   }
   if (c == 2 && !(same (t, len, "&&") && cs_is (n, "&&") && 0)) {
     struct cs_ex *l, *r;
-    if (same (t, len, "=")) {
-      l = cs_ex_of (n->kids[0]);
-      r = cs_assign_conv (l->t, cs_ex_of (n->kids[1]));
-      return cs_bin ("=", cs_unqual (l->t), l, r);
-    }
-    if (len >= 2 && t[len - 1] == '=' && !same (t, len, "==") && !same (t, len, "!=") && !same (t, len, "<=") && !same (t, len, ">=")) {
-      l = cs_ex_of (n->kids[0]);
-      r = cs_ex_of (n->kids[1]);
-      return cs_cassign (n, l, r);
-    }
     l = cs_ex_of (n->kids[0]);
     r = cs_ex_of (n->kids[1]);
+    /* (C++: an operator on a class or enum operand: its operator function's call, Q6) */
+    if (T->cxx && (cx_op_kind (l) || cx_op_kind (r))) {
+      struct cs_ex *ops[2], *x;
+      ops[0] = l;
+      ops[1] = r;
+      x = cx_operator (t, len, ops, 2, 0, n);
+      if (x) return x;
+    }
+    if (same (t, len, "=")) {
+      r = cs_assign_conv (l->t, r);
+      return cs_bin ("=", cs_unqual (l->t), l, r);
+    }
+    if (len >= 2 && t[len - 1] == '=' && !same (t, len, "==") && !same (t, len, "!=") && !same (t, len, "<=") && !same (t, len, ">=")) return cs_cassign (n, l, r);
     {
       static char *ops[] = { "*", "/", "%", "+", "-", "<<", ">>", "<", ">", "<=", ">=", "==", "!=", "&", "^", "|", "&&", "||", ",", 0 };
       char *op = 0;

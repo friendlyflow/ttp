@@ -649,6 +649,37 @@ static struct node *initializer (void);
 static struct node *block (void);
 static int starts_type (long k);
 
+/* C++: an operator function's name (Q6, the user's 2a of 2026-12-12): the keyword operator and the operator's sign,
+   one name as C++ writes it (operator+, operator[], operator(), operator++); is_opname: tk (k) is that keyword */
+static int is_opname (long k) { return c_cxx && kw (k) == K_CXX && iskw (k, "operator"); }
+static struct node *op_name (struct sym **sy)
+{
+  unsigned char *at = tk (0)->p, *b;
+  char *sign = 0, *op = "operator";
+  long n, i = 0, j = 0;
+  struct tok *t;
+  struct node *r;
+  next ();
+  t = tk (0);
+  if (isp (0, P_LPAR) && isp (1, P_RPAR)) { sign = "()"; next (); }
+  else if (isp (0, P_LBRACK) && isp (1, P_RBRACK)) { sign = "[]"; next (); }
+  else if (t->kind == T_P && (t->id == P_ARROWSTAR || (t->id < P_N && t->id != P_ELL && t->id != P_HASHHASH && t->id != P_LBRACK && t->id != P_RBRACK
+           && t->id != P_LPAR && t->id != P_RPAR && t->id != P_LBRACE && t->id != P_RBRACE && t->id != P_DOT && t->id != P_QUEST
+           && t->id != P_COLON && t->id != P_SEMI && t->id != P_HASH && t->id != P_AT))) sign = ptext[t->id];
+  else if (iskw (0, "new") || iskw (0, "delete")) perr ("not yet: operator new and operator delete (question 10)");
+  else if (t->kind == T_STR) perr ("not yet: a literal operator (operator \"\")");
+  else perr ("not yet: a conversion operator (question 7)");
+  next ();
+  n = 8 + cstrlen (sign);
+  b = alloc (n);
+  while (i < 8) { b[i] = op[i]; i++; }
+  while (sign[j]) { b[i++] = sign[j++]; }
+  r = nd_text (b, n);
+  mark_off (r, at);
+  if (sy) *sy = intern (b, n);
+  return r;
+}
+
 static struct node *postfix (struct node *e)
 {
   for (;;) {
@@ -664,7 +695,8 @@ static struct node *postfix (struct node *e)
       char *k = isp (0, P_DOT) ? "." : "->";
       next ();
       if (tk (0)->kind != T_ID) perr ("expected a field name");
-      e = nd2 (k, e, take ());
+      /* (C++: a.operator+ (b), an operator function named on its object) */
+      e = nd2 (k, e, is_opname (0) ? op_name (0) : take ());
     }
     else if (isp (0, P_INC)) { next (); e = nd1 ("post ++", e); }
     else if (isp (0, P_DEC)) { next (); e = nd1 ("post --", e); }
@@ -751,6 +783,8 @@ static struct node *primary (void)
     return c;
   }
   if (t->kind == T_ID && k == K_NONE) return take ();
+  /* C++: operator+ (a, b), an operator function called by its name (Q6) */
+  if (is_opname (0)) return op_name (0);
   /* C++'s this: a leaf */
   if (k == K_CXX && same (t->p, t->len, "this")) return take ();
   /* C++'s true, false, nullptr: the leaves C23's are (csema: bool's 1 and 0, void *'s 0) */
@@ -1079,16 +1113,21 @@ static void exception_spec (void)
 static struct node *direct (struct dinfo *dinf, int abstract)
 {
   struct node *d = 0;
-  int named = 0;
+  int named = 0, isop = 0;
   if (c_cxx && tk (0)->kind == T_ID && isp (1, P_SCOPE) && tk (2)->kind == T_ID && abstract != 1) {
-    /* C++: S::name, a member defined outside its class (the node :: holding S and name) */
+    /* C++: S::name, a member defined outside its class (the node :: holding S and name; S::operator+ too) */
     unsigned char *at = tk (0)->p;
     struct node *c = take ();
     next ();
-    dinf->name = tk (0)->sym;
-    d = nd2 ("::", c, take ());
+    if (is_opname (0)) { d = nd2 ("::", c, op_name (&dinf->name)); isop = 1; }
+    else { dinf->name = tk (0)->sym; d = nd2 ("::", c, take ()); }
     mark_off (d, at);
     named = 1;
+  } else if (is_opname (0) && abstract != 1) {
+    /* C++: operator+, an operator function's name (Q6) */
+    d = op_name (&dinf->name);
+    named = 1;
+    isop = 1;
   } else if (tk (0)->kind == T_ID && kw (0) == K_NONE && abstract != 1) {
     unsigned char *at = tk (0)->p;
     dinf->name = tk (0)->sym;
@@ -1110,7 +1149,7 @@ static struct node *direct (struct dinfo *dinf, int abstract)
   }
   for (;;) {
     /* C++: T x (3) is x with its constructor's arguments, not a function (decl_rest takes them) */
-    if (c_cxx && named && abstract == 0 && isp (0, P_LPAR) && !isp (1, P_RPAR) && !isp (1, P_ELL) && !starts_decl (1)) return d;
+    if (c_cxx && named && !isop && abstract == 0 && isp (0, P_LPAR) && !isp (1, P_RPAR) && !isp (1, P_ELL) && !starts_decl (1)) return d;
     if (isp (0, P_LBRACK)) {
       struct node *a = nd1 ("[]", d);
       next ();
@@ -1323,6 +1362,7 @@ static struct node *member (void)
     nm = take ();
     return cxx_structor (nd1 ("~", nm), 1);
   }
+  if (is_opname (0)) perr ("not yet: a conversion operator (question 7)");
   if (c_cxx && kw (0) == K_CXX) perr ("not yet in a class: this C++ (access, friend, using, a nested template: questions 15, 16)");
   return member_c ();
 }
