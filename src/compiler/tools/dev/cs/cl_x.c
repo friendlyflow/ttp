@@ -155,6 +155,15 @@ static void cl_want_structors (struct cs_ty *t, struct cs_decl *c)
   if (c) cl_want (c->mkey);
 }
 static void cl_expr (struct cs_ex *n, struct cl_list *o);
+/* 1 if e is a method's call (C++: its callee a method named on an object, not a constructor's) */
+static int cl_mcall (struct cs_ex *e)
+{
+  struct cs_ex *f;
+  if (e->k != E_CALL || !e->nk) return 0;
+  f = e->kid[0];
+  while ((f->k == E_ICE || f->k == E_PAREN) && f->nk) f = f->kid[0];
+  return f->k == E_MEM && f->d && f->d->cls && f->d->mkind == 1;
+}
 static void cl_body (struct cs_st *cs, struct cl_list *o);
 static void cl_stmt (struct cs_st *n, struct cl_list *o);
 static struct node *cl_decl (struct cs_decl *v, int global, char *name);
@@ -3014,6 +3023,16 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
       struct node *h;
       if (b->n > 1) { struct node *w = cl_nl (":", b); b = cl_l (); cl_push (b, w); }
       h = b->v[0];
+      /* (C++: a method's call, its path written (a / g / ., : / o * pointer . g ., : / o * pointer . m 5), then the
+         path from its value goes on in the same node: its own . ends the call (one added after arguments), then the
+         fields, as cxxmeth.pl reads a / f / . / g / . / n; gap 6a) */
+      if (cl_mcall (base)) {
+        struct node *z = h->count ? h->kids[h->count - 1] : 0;
+        if (!(z && !z->count && cl_is (z, "."))) nd_add (h, cl_n ("."));
+        cl_add_all (h, path);
+        cl_append (o, b);
+        return;
+      }
       /* (a call without arguments through a pointer, x / . (OpenSSL's pmeth_func_cmp, ((**b) ())->pkey_id: b / * pointer / .):
          the call one node in a :, then the path, : / (x / .) / . / f; its own . and the path's side by side were the
          variable's path, ttpc "unknown name: pkey_id") */

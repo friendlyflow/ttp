@@ -585,10 +585,8 @@ use:
     +
     n
     +
-    :
-      a
-        operator-
-        .
+    a
+      operator-
       .
       x
     +

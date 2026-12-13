@@ -623,6 +623,20 @@ static void cx_ctor_args (struct cs_decl *c, struct cs_ex **a, long na, struct c
   if (na != ft->np) cs_fail ("not yet: a constructor's arguments not one for each parameter (default arguments, question 12)", where);
   while (i < na) { x[i] = cs_param_conv (ft->ps[i], a[i]); i++; }
 }
+/* 1 if e is a method's call on an object that is no name, field or element (o / * pointer, *this, a call's value): a
+   declaration's value ttpc does not take yet (gap 6a: x: / W / (: / o * pointer . g .) reads as a brace list) */
+static int cx_mcall_odd (struct cs_ex *e)
+{
+  struct cs_ex *f, *o;
+  while (e->k == E_PAREN && e->nk) e = e->kid[0];
+  if (e->k != E_CALL || !e->nk) return 0;
+  f = e->kid[0];
+  while ((f->k == E_ICE || f->k == E_PAREN) && f->nk) f = f->kid[0];
+  if (f->k != E_MEM || !f->d || !f->d->cls || f->bare || !f->nk) return 0;
+  o = f->kid[0];
+  while ((o->k == E_ICE || o->k == E_PAREN) && o->nk) o = o->kid[0];
+  return !(o->k == E_REF || o->k == E_MEM || o->k == E_IDX);
+}
 /* a variable d of a class with a constructor or a destructor (Q2): F f (3) and F h = 4 run F's constructor
    with those arguments, G g the one without (written f: / F / 3, g: / G: ttpc calls it, and the destructor) */
 static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where, int at)
@@ -645,6 +659,7 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
       while (x->k == E_PAREN && x->nk) x = x->kid[0];
       if (x->k != E_CALL && x->k != E_CONSTRUCT) cs_fail ("not yet: an object of a class with a constructor or destructor initialized by a copy (question 8)", where);
       if (at == 0 || d->sc == SC_STATIC) cs_fail ("not yet: a global or static object initialized by a call's class result or a class value", where);
+      if (cx_mcall_odd (x)) cs_fail ("not yet: a local declared with the class result of a method called on what is no name, field or element (o.g () of a reference, (*this).g ())", where);
       return first;
     }
     if (cs_is_rec (first->t)) {
@@ -655,7 +670,11 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
       if (u.amb) cs_fail ("a conversion that is ambiguous (two constructors or conversion operators take the value equally well)", where);
       if (u.f && !u.byctor) {
         if (at == 0 || d->sc == SC_STATIC) cs_fail ("not yet: a global or static object initialized by a call's class result or a class value", where);
-        return cx_user_conv (d->t, first, 0, where);
+        {
+          struct cs_ex *v = cx_user_conv (d->t, first, 0, where);
+          if (cx_mcall_odd (v)) cs_fail ("not yet: a local declared with the class result of a method called on what is no name, field or element (o.g () of a reference, (*this).g ())", where);
+          return v;
+        }
       }
     }
     a = &init;

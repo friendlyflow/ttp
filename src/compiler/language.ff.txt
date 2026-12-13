@@ -636,6 +636,7 @@ ff, the language ttpc compiles
       a method is called as a path, the shape of a call through a field that holds a function: s / bump / 1 is C++'s s.bump (1), p / bump / 2 is p->bump (2) through an address, s / get / . has no arguments
         the step names a method where it names no field of the struct; the rest of the path is the arguments; a path that ends in its . is the value before it
         a method's result goes on as a path's after a . as any call's does: a / me / . / n is C++'s a.me ()->n
+        so does a struct result's: a / g / . / n is a.g ().n, : / o / * pointer / . / g / . / n o.g ().n of a reference o, : / o / * pointer / . / m / 5 / . / n o.m (5).n (gap 6a)
       the call passes the object's address first, then the arguments, as C++ compilers do (the Itanium ABI: riscv64 a0, x86_64 rdi, aarch64 x0, arm r0), then as a function's call
       each method is one function of the program, named by its struct and its own name (S::get, its label and its name in -g): two structs' methods of one name are two functions
         ttpc moves it out of the struct to the page, right after the struct, first in compiling, with this: first; a page or layer that would then hold more than 255 children stops ttpc
@@ -1097,7 +1098,8 @@ ff, the language ttpc compiles
       the operator function's name is its name in -g too
       not yet (csema stops): operator new and delete (question 10), an implicit operator= that a field's operator= makes (question 8),
         an overloaded &&, || or , or unary &, -> of a struct (operator->), a literal operator; a copy from an object (V old = *this, question 8);
-        a method's struct result bound to a reference (c += a + b, Q4's), a global or static declared with a call's struct value
+        a method's struct result bound to a reference (c += a + b, Q4's), a global or static declared with a call's struct value,
+        a local declared with the struct result of a method called on what is no name, field or element (W x = o.g (); of a reference o, W x = (*this).g ();)
       example
         V struct prog:
           struct
