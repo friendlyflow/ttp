@@ -329,6 +329,23 @@ static void p_asm (struct node *a)
   out_str (")");
 }
 static void p_body (struct node *s) { p_item (s); }
+/* C++: the function declarator under a conversion operator's * & && (its name operator and a type, Q7), or 0 */
+static struct node *p_convfn (struct node *d)
+{
+  struct node *n;
+  while (!nd_leaf (d) && (nd_is (d, "*") || nd_is (d, "&") || nd_is (d, "&&"))) d = d->kids[0];
+  if (nd_leaf (d) || !(nd_is (d, "()") || nd_is (d, "() const"))) return 0;
+  n = d->kids[0];
+  if (!nd_leaf (n) && nd_is (n, "::") && n->count == 2) n = n->kids[1];
+  if (nd_leaf (n) && n->len > 9 && n->text[0] == 'o' && n->text[8] == ' ') return d;
+  return 0;
+}
+static int p_hasexpl (struct node *s)
+{
+  long i = 0;
+  while (i < s->count) { if (nd_leaf (s->kids[i]) && nd_is (s->kids[i], "explicit")) return 1; i++; }
+  return 0;
+}
 static void p_item (struct node *n)
 {
   long c = n->count;
@@ -341,6 +358,13 @@ static void p_item (struct node *n)
   }
   if (nd_is (n, "decl")) {
     long i = 1;
+    if (c == 2 && n->kids[1]->count == 1 && p_convfn (n->kids[1]->kids[0])) {
+      /* (C++: a conversion operator, its type in its name: explicit operator int () const;) */
+      if (p_hasexpl (n->kids[0])) out_str ("explicit ");
+      p_decl (p_convfn (n->kids[1]->kids[0]));
+      out_str (";\n");
+      return;
+    }
     p_specs (n->kids[0]);
     while (i < c) { if (i > 1) out_str (", "); p_idecl (n->kids[i]); i++; }
     out_str (";\n");
@@ -348,8 +372,13 @@ static void p_item (struct node *n)
   }
   if (nd_is (n, "fun def")) {
     long i = 2;
-    p_specs (n->kids[0]);
-    p_decl (n->kids[1]);
+    if (p_convfn (n->kids[1])) {
+      if (p_hasexpl (n->kids[0])) out_str ("explicit ");
+      p_decl (p_convfn (n->kids[1]));
+    } else {
+      p_specs (n->kids[0]);
+      p_decl (n->kids[1]);
+    }
     out_str ("\n");
     while (i < c) {
       struct node *k = n->kids[i];
@@ -360,9 +389,10 @@ static void p_item (struct node *n)
     }
     return;
   }
-  if (nd_is (n, "ctor") || nd_is (n, "dtor")) {
+  if (nd_is (n, "ctor") || nd_is (n, "ctor explicit") || nd_is (n, "dtor")) {
     /* C++: a constructor (its name, (), inits, block or ;) or a destructor */
     long i = 2;
+    if (nd_is (n, "ctor explicit")) out_str ("explicit ");
     p_decl (n->kids[0]);
     out_str (" (");
     { long j = 0; struct node *f = n->kids[1];

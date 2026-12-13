@@ -652,6 +652,67 @@ static int starts_type (long k);
 /* C++: an operator function's name (Q6, the user's 2a of 2026-12-12): the keyword operator and the operator's sign,
    one name as C++ writes it (operator+, operator[], operator(), operator++); is_opname: tk (k) is that keyword */
 static int is_opname (long k) { return c_cxx && kw (k) == K_CXX && iskw (k, "operator"); }
+/* C++: a conversion operator's name (Q7, the user's 2a of 2026-12-13): operator and its type, the type's specifiers and its
+   *, & or && (each with its qualifiers), one name as the source spells it, a space between two tokens (operator const
+   char *); csema names it by its type. conv_decl reads the type first (conv_type: its specifiers into the declaration's,
+   the rest in conv_*), then the declaration from operator on: op_name takes the name there (conv_at, up to conv_end),
+   and direct puts the *, & and && around the function's declarator, as for char *f () */
+static struct node *decl_specs (int *flags);
+static long conv_at = -1, conv_end, conv_np;
+static struct node *conv_nm, *conv_ptrs[16];
+static int is_convname (long k)
+{
+  struct tok *t = tk (k + 1);
+  return is_opname (k) && t->kind == T_ID && !iskw (k + 1, "new") && !iskw (k + 1, "delete");
+}
+static void conv_type (struct node *specs, int *flags)
+{
+  long from = S->at, i, n = 0;
+  struct node *s;
+  unsigned char *b;
+  next ();
+  s = decl_specs (flags);
+  i = 0;
+  while (i < s->count) { nd_add (specs, s->kids[i]); i++; }
+  conv_np = 0;
+  while (isp (0, P_STAR) || isp (0, P_AMP) || isp (0, P_ANDAND)) {
+    struct node *p = nd (isp (0, P_STAR) ? "*" : isp (0, P_AMP) ? "&" : "&&");
+    int star = isp (0, P_STAR);
+    if (conv_np == 16) perr ("not yet: a conversion operator's type of more than 16 *, & and &&");
+    next ();
+    while (kw (0) == K_QUAL) { if (!star) perr ("not yet: a qualifier after a reference's & or &&"); nd_add (p, take ()); }
+    conv_ptrs[conv_np++] = p;
+  }
+  if (!isp (0, P_LPAR)) perr ("not yet: a conversion operator's type of that form (an array's, a function's)");
+  conv_end = S->at;
+  i = from;
+  while (i < conv_end) { n += S->toks[i].len + (i > from); i++; }
+  b = alloc (n);
+  n = 0;
+  i = from;
+  while (i < conv_end) {
+    long j = 0;
+    if (i > from) b[n++] = ' ';
+    while (j < S->toks[i].len) { b[n++] = S->toks[i].p[j]; j++; }
+    i++;
+  }
+  conv_nm = nd_text (b, n);
+  conv_at = from;
+}
+/* the declarator d of a conversion operator (its function's) with its type's *, & and && around it, the last innermost */
+static struct node *conv_wrap (struct node *d)
+{
+  long i = conv_np;
+  while (i > 0) {
+    struct node *p = conv_ptrs[--i], *w = nd_text (p->text, p->len);
+    long j = 0;
+    nd_add (w, d);
+    while (j < p->count) { nd_add (w, p->kids[j]); j++; }
+    d = w;
+  }
+  conv_at = -1;
+  return d;
+}
 static struct node *op_name (struct sym **sy)
 {
   unsigned char *at = tk (0)->p, *b;
@@ -659,6 +720,13 @@ static struct node *op_name (struct sym **sy)
   long n, i = 0, j = 0;
   struct tok *t;
   struct node *r;
+  if (conv_at >= 0 && S->at == conv_at) {
+    S->at = conv_end;
+    r = nd_text (conv_nm->text, conv_nm->len);
+    mark_off (r, at);
+    if (sy) *sy = intern (r->text, r->len);
+    return r;
+  }
   next ();
   t = tk (0);
   if (isp (0, P_LPAR) && isp (1, P_RPAR)) { sign = "()"; next (); }
@@ -668,7 +736,7 @@ static struct node *op_name (struct sym **sy)
            && t->id != P_COLON && t->id != P_SEMI && t->id != P_HASH && t->id != P_AT))) sign = ptext[t->id];
   else if (iskw (0, "new") || iskw (0, "delete")) perr ("not yet: operator new and operator delete (question 10)");
   else if (t->kind == T_STR) perr ("not yet: a literal operator (operator \"\")");
-  else perr ("not yet: a conversion operator (question 7)");
+  else perr ("not yet: a conversion operator named in an expression (a.operator T ())");
   next ();
   n = 8 + cstrlen (sign);
   b = alloc (n);
@@ -939,6 +1007,7 @@ static int starts_decl (long k)
 #define F_TYPE 2
 static void cxx_tag (struct tok *kwt, struct tok *name);
 static struct tok *cxx_class;   /* C++: the class whose body is being parsed (its tag's token) */
+static int cxx_expl;            /* C++: the constructor being read is explicit */
 static struct node *enum_spec (void)
 {
   struct node *n = nd_text (tk (0)->p, tk (0)->len);
@@ -1113,18 +1182,19 @@ static void exception_spec (void)
 static struct node *direct (struct dinfo *dinf, int abstract)
 {
   struct node *d = 0;
-  int named = 0, isop = 0;
+  int named = 0, isop = 0, isconv = 0;
   if (c_cxx && tk (0)->kind == T_ID && isp (1, P_SCOPE) && tk (2)->kind == T_ID && abstract != 1) {
     /* C++: S::name, a member defined outside its class (the node :: holding S and name; S::operator+ too) */
     unsigned char *at = tk (0)->p;
     struct node *c = take ();
     next ();
-    if (is_opname (0)) { d = nd2 ("::", c, op_name (&dinf->name)); isop = 1; }
+    if (is_opname (0)) { isconv = S->at == conv_at; d = nd2 ("::", c, op_name (&dinf->name)); isop = 1; }
     else { dinf->name = tk (0)->sym; d = nd2 ("::", c, take ()); }
     mark_off (d, at);
     named = 1;
   } else if (is_opname (0) && abstract != 1) {
-    /* C++: operator+, an operator function's name (Q6) */
+    /* C++: operator+, an operator function's name (Q6), operator bool a conversion operator's (Q7) */
+    isconv = S->at == conv_at;
     d = op_name (&dinf->name);
     named = 1;
     isop = 1;
@@ -1173,7 +1243,7 @@ static struct node *direct (struct dinfo *dinf, int abstract)
       if (c_cxx) exception_spec ();
       d = f;
       named = 0;
-    } else return d;
+    } else return isconv ? conv_wrap (d) : d;
   }
 }
 static struct node *declarator (struct dinfo *dinf, int abstract)
@@ -1322,7 +1392,7 @@ static struct node *call_args (char *kind)
    for a constructor its inits (each init: a field's name and its args), and its block or ; */
 static struct node *cxx_structor (struct node *name, int dtor)
 {
-  struct node *n = nd (dtor ? "dtor" : "ctor"), *f = nd ("()"), *in = nd ("inits");
+  struct node *n = nd (dtor ? "dtor" : cxx_expl ? "ctor explicit" : "ctor"), *f = nd ("()"), *in = nd ("inits");
   long mark = scope_in ();
   nd_add (n, name);
   expect (P_LPAR);
@@ -1349,12 +1419,37 @@ static struct node *cxx_structor (struct node *name, int dtor)
   scope_out (mark);
   return n;
 }
+/* C++: a conversion operator's declaration or definition from where its declarator starts (operator, or S::operator
+   outside its class): its type's specifiers are its specifiers (explicit first, Q7's 3a), then decl_rest */
+static struct node *conv_decl (int expl, int where)
+{
+  struct node *s = nd ("specs");
+  long back = S->at;
+  int f = 0;
+  mark_off (s, tk (0)->p);
+  if (expl) nd_add (s, nd ("explicit"));
+  while (!is_opname (0)) next ();
+  conv_type (s, &f);
+  S->at = back;
+  return decl_rest (s, f, where);
+}
 static struct node *member_c (void);
 static struct node *member (void)
 {
+  int expl = 0;
+  /* (C++: explicit before a constructor or a conversion operator, kept: the node ctor explicit, the specifier explicit) */
+  if (c_cxx && cxx_class && iskw (0, "explicit") && kw (0) == K_CXX) {
+    expl = 1;
+    next ();
+    if (!(tk (0)->kind == T_ID && isp (1, P_LPAR) && tk (0)->sym == cxx_class->sym) && !is_convname (0)) perr ("not yet: explicit before what is no constructor or conversion operator");
+  }
+  if (c_cxx && cxx_class && is_convname (0)) return conv_decl (expl, 2);
   if (c_cxx && cxx_class && tk (0)->kind == T_ID && isp (1, P_LPAR) && tk (0)->sym == cxx_class->sym) {
-    struct node *nm = take ();
-    return cxx_structor (nm, 0);
+    struct node *nm = take (), *r;
+    cxx_expl = expl;
+    r = cxx_structor (nm, 0);
+    cxx_expl = 0;
+    return r;
   }
   if (c_cxx && cxx_class && isp (0, P_TILDE) && tk (1)->kind == T_ID && tk (1)->sym == cxx_class->sym) {
     struct node *nm;
@@ -1362,7 +1457,6 @@ static struct node *member (void)
     nm = take ();
     return cxx_structor (nd1 ("~", nm), 1);
   }
-  if (is_opname (0)) perr ("not yet: a conversion operator (question 7)");
   if (c_cxx && kw (0) == K_CXX) perr ("not yet in a class: this C++ (access, friend, using, a nested template: questions 15, 16)");
   return member_c ();
 }
@@ -1652,6 +1746,7 @@ static int linkage_spec (void)
   return 0;
 }
 static struct node *cxx_structor (struct node *name, int dtor);
+static struct node *conv_decl (int expl, int where);
 static struct node *external (void)
 {
   int k = kw (0);
@@ -1669,6 +1764,8 @@ static struct node *external (void)
       f = take ();
       return cxx_structor (nd2 ("::", c, nd1 ("~", f)), 1);
     }
+    /* (S::operator bool () const { ... }: a conversion operator outside its class) */
+    if (is_convname (2)) return conv_decl (0, 0);
   }
   if (tk (0)->kind == T_DIR) return nd1 ("directive", take ());
   if (isp (0, P_SEMI)) return take ();

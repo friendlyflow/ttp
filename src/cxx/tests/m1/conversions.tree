@@ -1,0 +1,720 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+P struct prog:
+  struct
+  p:
+    int
+    * pointer
+  P struct prog:
+    q:
+      int
+      * pointer
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      42
+    p
+    =
+    q
+  operator bool:
+    explicit
+    const
+    u8
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      43
+    return
+      :
+        p
+        !=
+        0
+        !=
+        0
+Num:
+  struct
+  v:
+    int
+  Num:
+    k:
+      int
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      18
+    v
+    =
+    k
+  operator int:
+    const
+    int
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      19
+    return
+      v
+Name:
+  struct
+  s:
+    char
+    * pointer
+  Name:
+    t:
+      char
+      * pointer
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      30
+    s
+    =
+    t
+  operator const char * pointer:
+    const
+    char
+    * pointer
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      31
+    return
+      s
+Money:
+  struct
+  c:
+    int
+  Money:
+    k:
+      int
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      24
+    c
+    =
+    k
+Meters:
+  struct
+  m:
+    int
+  Meters:
+    a:
+      int
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      48
+    m
+    =
+    a
+Feet:
+  struct
+  f:
+    int
+  Feet:
+    a:
+      int
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      52
+    f
+    =
+    a
+  operator Meters:
+    const
+    Meters
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      53
+    return
+      Meters
+      f
+      *
+      3
+      /
+      10
+Fd:
+  struct
+  fd:
+    int
+  Fd int:
+    f:
+      int
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      10
+    fd
+    =
+    f
+  Fd const char * pointer:
+    explicit
+    path:
+      char
+      * pointer
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      11
+    fd
+    =
+    3
+  operator bool:
+    const
+    u8
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      12
+    return
+      :
+        fd
+        >=
+        0
+        !=
+        0
+  operator int:
+    explicit
+    const
+    int
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      13
+    return
+      fd
+Cell:
+  struct
+  w:
+    long
+  operator long & reference:
+    long
+    & reference
+    comment
+      glibc-2.44 conversions.ii
+    line
+      tests/m1/conversions.cc
+      38
+    return
+      w
+      & address
+main:
+  int
+  comment
+    glibc-2.44 conversions.ii
+  line
+    tests/m1/conversions.cc
+    65
+  line
+    67
+  a:
+    Fd
+  a
+    Fd int
+    4
+  line
+    68
+  n:
+    int
+    use_num
+      Num
+      5
+  line
+    69
+  if
+    a
+      operator bool
+      .
+    n
+    +=
+    10
+  line
+    70
+  ok:
+    u8
+    :
+      :
+        a
+          operator bool
+          .
+        &&
+        n
+        >
+        3
+      !=
+      0
+  line
+    71
+  k:
+    int
+    cast
+      int
+    a
+      operator int
+      .
+  line
+    72
+  b:
+    Fd
+  b
+    Fd const char * pointer
+    cast
+      char
+      * pointer
+    x
+  line
+    73
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d\n
+    n
+    ok
+    k
+    b
+      fd
+  line
+    75
+  neg:
+    Fd
+  neg
+    Fd int
+    :
+      -
+      1
+  line
+    76
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d\n
+    :
+      !
+      neg
+        operator bool
+        .
+    neg
+      operator bool
+      .
+    ||
+    a
+      operator bool
+      .
+    neg
+      operator bool
+      .
+    ?
+    1
+    :
+    2
+  line
+    77
+  while
+    neg
+      operator bool
+      .
+    neg
+      fd
+    =
+    -
+    1
+  line
+    79
+  x:
+    Num
+  x
+    Num
+    7
+  line
+    80
+  i:
+    int
+    x
+      operator int
+      .
+  line
+    81
+  j:
+    int
+    x
+      operator int
+      .
+    +
+    1
+  line
+    82
+  d:
+    double
+    cast
+      double
+    x
+      operator int
+      .
+  line
+    83
+  n
+  +=
+  x
+    operator int
+    .
+  line
+    84
+  switch
+    x
+      operator int
+      .
+    case
+      7
+      printf
+        cast
+          char
+          * pointer
+        seven\n
+      break
+    default
+      printf
+        cast
+          char
+          * pointer
+        other\n
+  line
+    85
+  mo:
+    Money
+  mo
+    Money
+    4
+  line
+    86
+  sum:
+    Money
+    operator+
+      mo
+      Money
+      5
+  line
+    87
+  printf
+    cast
+      char
+      * pointer
+    %d %d %.1f %d %d\n
+    i
+    j
+    d
+    n
+    sum
+      c
+  line
+    88
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d\n
+    show
+      :
+        Num
+        7
+      & address
+    make
+      8
+      .
+      v
+    pick long
+      3
+    more int, Num
+      1
+      Num
+      2
+    use_num
+      Num
+      x
+        operator int
+        .
+      *
+      3
+  line
+    90
+  nm:
+    Name
+  nm
+    Name
+    cast
+      char
+      * pointer
+    conv
+  line
+    91
+  puts
+    nm
+      operator const char * pointer
+      .
+  line
+    92
+  s:
+    char
+    * pointer
+    nm
+      operator const char * pointer
+      .
+  line
+    93
+  printf
+    cast
+      char
+      * pointer
+    %s %c\n
+    s
+    nm
+      operator const char * pointer
+      .
+    * pointer
+  line
+    94
+  ce:
+    Cell
+  line
+    95
+  ce
+    w
+  =
+  6
+  line
+    96
+  l:
+    long
+    ce
+      operator long & reference
+      .
+    * pointer
+  line
+    97
+  printf
+    cast
+      char
+      * pointer
+    %ld\n
+    l
+    +
+    1
+  line
+    99
+  z:
+    int
+    5
+  line
+    100
+  p:
+    P struct prog
+  q:
+    P struct prog
+  p
+    P struct prog
+    z
+    & address
+  q
+    P struct prog
+    0
+  line
+    101
+  if
+    p
+      operator bool
+      .
+    printf
+      cast
+        char
+        * pointer
+      p\n
+  line
+    102
+  if
+    :
+      !
+      q
+        operator bool
+        .
+    printf
+      cast
+        char
+        * pointer
+      !q\n
+  line
+    103
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d\n
+    p
+      operator bool
+      .
+    &&
+    q
+      operator bool
+      .
+    p
+      operator bool
+      .
+    ||
+    q
+      operator bool
+      .
+    q
+      operator bool
+      .
+    ?
+    1
+    :
+    0
+  line
+    105
+  ft:
+    Feet
+  ft
+    Feet
+    100
+  line
+    106
+  m:
+    Meters
+    ft
+      operator Meters
+      .
+  line
+    107
+  printf
+    cast
+      char
+      * pointer
+    %d %d\n
+    m
+      m
+    meters
+      ft
+        operator Meters
+        .
+  line
+    108
+  return
+    0
+use_num:
+  int
+  n:
+    Num
+  comment
+    glibc-2.44 conversions.ii
+  line
+    tests/m1/conversions.cc
+    56
+  return
+    n
+      v
+operator+:
+  Money
+  a:
+    Money
+  b:
+    Money
+  comment
+    glibc-2.44 conversions.ii
+  line
+    tests/m1/conversions.cc
+    26
+  return
+    Money
+    a
+      c
+    +
+    b
+      c
+show:
+  int
+  n:
+    Num
+    & reference
+  comment
+    glibc-2.44 conversions.ii
+  line
+    tests/m1/conversions.cc
+    57
+  return
+    :
+      n
+      * pointer
+      .
+      v
+    *
+    2
+make:
+  Num
+  k:
+    int
+  comment
+    glibc-2.44 conversions.ii
+  line
+    tests/m1/conversions.cc
+    58
+  return
+    Num
+    k
+pick long:
+  int
+  x:
+    long
+  comment
+    glibc-2.44 conversions.ii
+  line
+    tests/m1/conversions.cc
+    59
+  return
+    1
+more int, Num:
+  int
+  a:
+    int
+  b:
+    Num
+  comment
+    glibc-2.44 conversions.ii
+  line
+    tests/m1/conversions.cc
+    61
+  return
+    b
+      v
+meters:
+  int
+  m:
+    Meters
+  comment
+    glibc-2.44 conversions.ii
+  line
+    tests/m1/conversions.cc
+    63
+  return
+    m
+      m

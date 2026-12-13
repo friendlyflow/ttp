@@ -100,9 +100,11 @@ static struct cs_decl *cx_find_sig (struct cs_rec *r, unsigned char *p, long n, 
 }
 /* ---- overloads: the one a call means (Q5, the user's choices of 2026-12-09/11: C++'s ranking; a tie stops) ---- */
 /* an argument's conversion to a parameter (C++'s implicit conversion sequence): ok, its rank (0 exact, 1 a promotion,
-   2 a conversion, 3 an ellipsis's), qual 1 where it adds a qualifier (T * to const T *), refb the reference it binds
-   (1 a T &, 2 a T &&, 3 a method's object), cvr the qualifiers of what that refers to, tobool a pointer's to bool */
-struct cx_ics { int ok, rank, qual, refb, cvr, tobool; };
+   2 a conversion, 3 a user-defined one (Q7), 4 an ellipsis's), qual 1 where it adds a qualifier (T * to const T *), refb
+   the reference it binds (1 a T &, 2 a T &&, 3 a method's object), cvr the qualifiers of what that refers to, tobool a
+   pointer's to bool; of a user-defined one ucf its constructor or conversion operator (0 where two tie) and r2 the rank
+   of C's conversion after it */
+struct cx_ics { int ok, rank, qual, refb, cvr, tobool; struct cs_decl *ucf; int r2; };
 /* an argument's type as C++ has it: a comparison's or a logical operator's bool, a string literal's const char array */
 static struct cs_ty *cx_arg_type (struct cs_ex *x)
 {
@@ -113,7 +115,12 @@ static struct cs_ty *cx_arg_type (struct cs_ex *x)
   if (x->k == E_STR && cs_canon (x->t)->k == TY_ARRAY) return cs_array_of (cs_qual (cs_canon (x->t)->to, Q_CONST), cs_canon (x->t)->n);
   return x->t;
 }
-static void cx_ics_none (struct cx_ics *s) { s->ok = 0; s->rank = 0; s->qual = 0; s->refb = 0; s->cvr = 0; s->tobool = 0; }
+static void cx_ics_none (struct cx_ics *s) { s->ok = 0; s->rank = 0; s->qual = 0; s->refb = 0; s->cvr = 0; s->tobool = 0; s->ucf = 0; s->r2 = 0; }
+/* a user-defined conversion (Q7): the constructor (byctor) or the conversion operator f, r2 the rank of what follows it,
+   amb where two tie; cx_nouser: none inside another (at most one a value) */
+struct cx_uconv { struct cs_decl *f; int byctor, r2, amb; };
+static int cx_nouser;
+static void cx_user_find (struct cs_ex *x, struct cs_ty *at, struct cs_ty *pt, int ctx, struct cx_uconv *u);
 /* the conversion of x (of the type at) to a value of the type pt */
 static void cx_value_ics (struct cs_ex *x, struct cs_ty *at, struct cs_ty *pt, struct cx_ics *s)
 {
@@ -143,6 +150,12 @@ static void cx_value_ics (struct cs_ex *x, struct cs_ty *at, struct cs_ty *pt, s
     if (ak == TY_ENUM && cs_same_ty (ac->rec->promo ? ac->rec->promo : cs_basic (TY_INT), pc)) s->rank = 1;
     if (pk == TY_DOUBLE && ak == TY_FLOAT) s->rank = 1;
   }
+  /* (C++: a class's value from another type or to another type: by a constructor or a conversion operator, Q7) */
+  if (!s->ok && T->cxx && !cx_nouser && (ak == TY_STRUCT || ak == TY_UNION || pk == TY_STRUCT || pk == TY_UNION)) {
+    struct cx_uconv u;
+    cx_user_find (x, at, pt, 0, &u);
+    if (u.f || u.amb) { s->ok = 1; s->rank = 3; s->ucf = u.f; s->r2 = u.r2; }
+  }
 }
 /* the conversion of the argument a to the parameter type pt */
 static void cx_ics (struct cs_ex *a, struct cs_ty *pt, struct cx_ics *s)
@@ -165,7 +178,16 @@ static void cx_ics (struct cs_ex *a, struct cs_ty *pt, struct cx_ics *s)
   if (x->lv && alike && pc->ref == 1 && !(aq & ~rq) && !(x->k == E_MEM && x->fd && x->fd->width >= 0)) { s->ok = 1; return; }
   if (pc->ref == 1 && rq != Q_CONST) return;
   if (pc->ref == 2 && x->lv) return;
-  if (cs_is_rec (rt)) { if (alike) s->ok = 1; return; }
+  if (cs_is_rec (rt)) {
+    if (alike) { s->ok = 1; return; }
+    /* (a const T & or a T && bound to the temporary of a user-defined conversion to T, Q7) */
+    if (T->cxx && !cx_nouser) {
+      struct cx_uconv u;
+      cx_user_find (x, at, cs_unqual (rt), 0, &u);
+      if (u.f || u.amb) { s->ok = 1; s->rank = 3; s->ucf = u.f; s->r2 = u.r2; }
+    }
+    return;
+  }
   cx_value_ics (x, at, cs_unqual (rt), &v);
   if (!v.ok) return;
   s->ok = 1;
@@ -176,6 +198,11 @@ static void cx_ics (struct cs_ex *a, struct cs_ty *pt, struct cx_ics *s)
 static int cx_ics_cmp (struct cx_ics *s1, struct cx_ics *s2)
 {
   if (s1->rank != s2->rank) return s1->rank < s2->rank ? 1 : -1;
+  /* (two user-defined ones: by C's conversion after them where they use the same function, else neither is better) */
+  if (s1->rank == 3) {
+    if (!s1->ucf || s1->ucf != s2->ucf || s1->r2 == s2->r2) return 0;
+    return s1->r2 < s2->r2 ? 1 : -1;
+  }
   if (s1->rank == 0 && s1->qual != s2->qual) return s1->qual ? -1 : 1;
   if (s1->refb && s2->refb) {
     /* (a T && bound to a value is better than a T &; then the reference to the less qualified) */
@@ -204,7 +231,7 @@ static int cx_viable (struct cs_decl *c, int obj, int oq, struct cs_ex **a, long
   }
   while (i < na) {
     if (i < ft->np) cx_ics (a[i], ft->ps[i], &s[i + 1]);
-    else { cx_ics_none (&s[i + 1]); s[i + 1].ok = 1; s[i + 1].rank = 3; }
+    else { cx_ics_none (&s[i + 1]); s[i + 1].ok = 1; s[i + 1].rank = 4; }
     if (!s[i + 1].ok) return 0;
     i++;
   }
@@ -295,15 +322,17 @@ static void cx_fn_named (struct cs_decl *d, struct cs_decl *was, struct node *wh
     x = x->prev;
   }
 }
-/* the constructor of r that the arguments a (na) mean; 0 if r has none */
-static struct cs_decl *cx_pick_ctor (struct cs_rec *r, struct cs_ex **a, long na, struct node *where)
+/* the constructor of r that the arguments a (na) mean; 0 if r has none; copy: a copy-initialization's (F f = 4, no
+   explicit one, Q7) */
+static struct cs_decl *cx_pick_ctor (struct cs_rec *r, struct cs_ex **a, long na, struct node *where, int copy)
 {
   struct cs_decl *c[256];
   long n = 0, i = 0;
   while (i < r->nmeth) {
-    if (r->meth[i]->mkind == 2) { if (n == 256) cs_fail ("not yet: more than 256 constructors of one class", where); c[n++] = r->meth[i]; }
+    if (r->meth[i]->mkind == 2 && !(copy && r->meth[i]->mexpl)) { if (n == 256) cs_fail ("not yet: more than 256 constructors of one class", where); c[n++] = r->meth[i]; }
     i++;
   }
+  if (copy && !n) cs_fail ("a copy-initialization of a class whose constructors are explicit", where);
   if (n < 2) return n ? c[0] : 0;
   return cx_best (c, n, 0, 0, a, na, where);
 }
@@ -353,9 +382,12 @@ static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, s
 }
 /* a method declared or defined in r's body, or defined outside it (defn: its fun def; outside: there, so its class
    declares it); a method of another method's name whose parameters or const differ is an overload (Q5) */
+static int cx_conv_canon (struct cs_dinfo *dinf, struct cs_ty *t, struct node *where);
 static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, struct cs_ty *t, struct cs_dinfo *dinf, struct node *defn, struct node *where)
 {
+  int conv = cx_conv_canon (dinf, t, where);
   struct cs_decl *d = cx_find_sig (r, dinf->name, dinf->nlen, 1, t, T->dconst);
+  if (spc->expl && !conv) cs_fail ("explicit on a method that is no conversion operator", where);
   if (spc->sc == SC_STATIC) cs_fail ("not yet: a static method (question 13)", where);
   if (spc->istypedef) cs_fail ("not yet: a typedef in a class", where);
   if (d) {
@@ -374,6 +406,8 @@ static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, stru
     d->mkey = cx_vkey (r, dinf->name, dinf->nlen, t, T->dconst);
     d->sp = alloc (sizeof (struct cs_spec));
     *d->sp = *spc;
+    d->conv = conv;
+    d->mexpl = spc->expl;
     cx_add_meth (r, d);
   }
   if (defn) { d->mdef = defn; d->ps = dinf->ps; d->np = dinf->np; d->off = c_off_of (dinf->where); d->inl = spc->inl; }
@@ -396,7 +430,7 @@ static struct cs_rec *cx_class_with (struct cs_ty *t, int kind)
    read when the class is complete (cx_class_done) or where it is defined outside it (Q2, 2026-12-05) */
 static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outside)
 {
-  int kind = cs_is (n, "ctor") ? 2 : 3;
+  int kind = cs_is (n, "dtor") ? 3 : 2;
   struct node *pl = n->kids[1], *fn = nd ("()"), *last = n->kids[n->count - 1], *sp = nd ("specs");
   struct cs_dinfo dinf;
   struct cs_spec spc;
@@ -435,6 +469,7 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outsid
     d->mkey = cx_vkey (r, d->name, d->nlen, t, 0);
     d->sp = alloc (sizeof (struct cs_spec));
     *d->sp = spc;
+    d->mexpl = cs_is (n, "ctor explicit");
     cx_add_meth (r, d);
   }
   if (kind == 3 && dinf.np) cs_fail ("a destructor with parameters", n);
@@ -450,7 +485,7 @@ static void cx_outside_structor (struct node *n)
   if (!cs_is (q, "::")) cs_fail ("a constructor outside its class without its class's name", n);
   r = cs_lookup (q->kids[0]->text, q->kids[0]->len, 1);
   if (!r || !r->complete) cs_fail ("a constructor of no class", q->kids[0]);
-  if (!cx_structor_of (r, cs_is (n, "ctor") ? 2 : 3)) cs_fail ("a constructor or destructor its class does not declare", q);
+  if (!cx_structor_of (r, cs_is (n, "dtor") ? 3 : 2)) cs_fail ("a constructor or destructor its class does not declare", q);
   d = cx_structor (r, n, 1);
   cx_method_body (d);
 }
@@ -550,7 +585,7 @@ static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
     }
     if (fr) {
       struct cs_ex **xs = cx_args_of (a, na);
-      struct cs_decl *c = cx_pick_ctor (fr, xs, na, v ? v : d->mdef);
+      struct cs_decl *c = cx_pick_ctor (fr, xs, na, v ? v : d->mdef, !in && f->dmi);
       cs_st_add (b, cx_st_of (cx_call_on (cx_this_field (nm), c, xs, na, v ? v : d->mdef), v ? v : d->mdef, in ? cx_off_in (in->kids[0]) : v ? cx_off_in (v) : d->off));
     } else if (v) {
       struct cs_ex *l = cx_this_field (nm), *r;
@@ -612,6 +647,17 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
       if (at == 0 || d->sc == SC_STATIC) cs_fail ("not yet: a global or static object initialized by a call's class result or a class value", where);
       return first;
     }
+    if (cs_is_rec (first->t)) {
+      /* (Q7: a value of another class, by its conversion operator to this one: a call's class result as above; or by
+         a constructor of this class that takes it, below) */
+      struct cx_uconv u;
+      cx_user_find (first, cx_arg_type (first), d->t, 0, &u);
+      if (u.amb) cs_fail ("a conversion that is ambiguous (two constructors or conversion operators take the value equally well)", where);
+      if (u.f && !u.byctor) {
+        if (at == 0 || d->sc == SC_STATIC) cs_fail ("not yet: a global or static object initialized by a call's class result or a class value", where);
+        return cx_user_conv (d->t, first, 0, where);
+      }
+    }
     a = &init;
     na = 1;
   }
@@ -621,7 +667,7 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
   }
   xs = alloc ((na + 1) * sizeof (struct cs_ex *));
   while (i < na) { xs[i] = i == 0 && first ? first : cs_ex_of (a[i]); i++; }
-  c = cx_pick_ctor (r, xs, na, where);
+  c = cx_pick_ctor (r, xs, na, where, init != 0);
   /* (a global's constructor is ttpc's to call, by the class's name alone: of overloaded ones the one without parameters) */
   if (at == 0 && cx_named_by_types (c)) cs_fail ("not yet: a global built by one of overloaded constructors that has parameters (a question for the user)", where);
   d->ctor = c;
@@ -650,7 +696,7 @@ static struct cs_ex *cx_construct (struct node *n)
   if (!cx_structor_of (r, 2)) cs_fail ("T (args) of a class without a constructor", n);
   {
     struct cs_ex **xs = cx_args_of (args->kids, args->count);
-    struct cs_decl *c = cx_pick_ctor (r, xs, args->count, n);
+    struct cs_decl *c = cx_pick_ctor (r, xs, args->count, n, 0);
     /* (the class value form names the class alone, so ttpc calls its constructor by that: of overloaded ones the one
        without parameters (a question for the user)) */
     if (cx_named_by_types (c)) cs_fail ("not yet: a class's value built by one of overloaded constructors that has parameters (a question for the user)", n);
@@ -671,7 +717,7 @@ static int cx_member (struct node *m, struct cs_rec *r)
   struct cs_spec spc;
   struct cs_dinfo dinf;
   struct cs_ty *t;
-  if (cs_is (m, "ctor") || cs_is (m, "dtor")) { cx_structor (r, m, 0); return 1; }
+  if (cs_is (m, "ctor") || cs_is (m, "ctor explicit") || cs_is (m, "dtor")) { cx_structor (r, m, 0); return 1; }
   if (cs_is (m, "fun def")) {
     cs_type_of_specs (m->kids[0], &spc);
     dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0; dinf.where = 0;
@@ -683,7 +729,12 @@ static int cx_member (struct node *m, struct cs_rec *r)
   if (cs_is (m, "decl") && m->count == 2) {
     struct node *id = m->kids[1];
     struct node *dd = id->kids[0];
-    while (cs_is (dd, "( )") && dd->count) dd = dd->kids[dd->count - 1];
+    /* (a method's declarator under its result's *, & and && too: char *name () const;, operator const char * () const;) */
+    for (;;) {
+      if (cs_is (dd, "( )") && dd->count) dd = dd->kids[dd->count - 1];
+      else if ((cs_is (dd, "*") || cs_is (dd, "&") || cs_is (dd, "&&")) && dd->count) dd = dd->kids[0];
+      else break;
+    }
     if (cs_is (dd, "()") || cs_is (dd, "() const")) {
       cs_type_of_specs (m->kids[0], &spc);
       dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0; dinf.where = 0;
@@ -783,6 +834,7 @@ static int cx_outside_def (struct node *n)
   t = cs_declarator (n->kids[1], spc.t, &dinf, &spc);
   r = cs_lookup (q->kids[0]->text, q->kids[0]->len, 1);
   if (!r || !r->complete) cs_fail ("a method of no class", q->kids[0]);
+  cx_conv_canon (&dinf, t, q);
   if (!cx_find_sig (r, dinf.name, dinf.nlen, 1, t, T->dconst)) cs_fail ("a method its class does not declare", q->kids[1]);
   d = cx_method_of (r, &spc, t, &dinf, n, q);
   cx_method_body (d);
@@ -875,7 +927,13 @@ static struct cs_ex *cx_bind (struct cs_ty *rt, struct cs_ex *a, struct node *wh
   }
   if (cs_quals (r) & Q_VOLATILE) cs_fail ("not yet: a volatile reference bound to a value", where);
   if (cs_is_rec (r)) {
-    if (!same) cs_fail ("not yet: a reference bound to a value of another type (a conversion, question 7)", where);
+    if (!same) {
+      /* (Q7: the temporary of a user-defined conversion to the class: its constructor's class value, (: / Num / 7) /
+         & address, or a conversion operator's call) */
+      struct cs_ex *u = cx_user_conv (cs_unqual (r), a, 0, where);
+      if (!u) cs_fail ("a reference bound to a value of another type that no constructor or conversion operator converts", where);
+      a = u;
+    }
     if (a->k == E_CALL) {
       /* (a call of a function by its name: ttpc keeps its result in a temporary; a method's or a pointer's not yet) */
       struct cs_ex *f = a->kid[0];
@@ -1171,6 +1229,7 @@ static int cx_plain_assign (struct cs_rec *r)
    its arguments for [] and ()); post: a postfix ++ or --, which passes an int 0 too: the call of the operator function
    it means, or 0 where it is C's own operator. The candidates: the left operand's class's methods of that name, and
    but for =, [] and () the functions of that name in scope; the best by Q5's ranking, the method's object as its first */
+static struct cs_decl *cx_builtin_conv (struct cs_ex *x, struct node *where);
 static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex **a, long na, int post, struct node *where)
 {
   struct cs_decl *c[256], *d;
@@ -1186,8 +1245,6 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
   if (mem) kind = cx_op_kind (a[0]) == 2 ? 2 : 0;
   else while (i < na) { int k = cx_op_kind (a[i]); if (k > kind) kind = k; i++; }
   if (!kind) return 0;
-  if (kind == 2 && (same (sign, slen, "&&") || same (sign, slen, "||")))
-    cs_fail ("not yet: && or || of a class operand (an overloaded && or ||, or a conversion to bool, question 7)", where);
   name = alloc (nl + 1);
   i = 0;
   while (i < 8) { name[i] = op[i]; i++; }
@@ -1232,13 +1289,42 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
       if (!cx_plain_assign (cs_canon (a[0]->t)->rec)) cs_fail ("not yet: an implicit operator= that calls a field's (question 8)", where);
       return 0;
     }
-    cs_fail ("not yet: an operator on a class operand that no operator function takes (a conversion, question 7)", where);
+    /* (Q7: !, && and || test a class operand by its conversion to bool; C's other operators take a class operand by its
+       conversion operator) */
+    i = 0;
+    if (same (sign, slen, "!") || same (sign, slen, "&&") || same (sign, slen, "||")) {
+      while (i < na) { a[i] = cx_truth (a[i], where); i++; }
+      return 0;
+    }
+    while (i < na) {
+      if (cx_op_kind (a[i]) == 2) {
+        struct cs_decl *f = cx_builtin_conv (a[i], where);
+        struct cs_ex *x = a[i];
+        if (!f) cs_fail ("an operator on a class operand that no operator function and no conversion operator takes", where);
+        while (x->k == E_PAREN && x->nk) x = x->kid[0];
+        x = cx_call_ex (x, f, 0, 0);
+        x->src = where;
+        if (cx_is_ref (x->t)) x = cx_deref (x);
+        a[i] = x;
+      }
+      i++;
+    }
+    return 0;
   }
   if (same (sign, slen, ",") || same (sign, slen, "&&") || same (sign, slen, "||")) cs_fail ("not yet: an overloaded , && or || (its operands lose C's order)", where);
   if (na == 1 && same (sign, slen, "&")) cs_fail ("not yet: an overloaded unary &", where);
   d = cx_rank (c, n, nops, s, ok, where);
   i = 0;
   while (c[i] != d) i++;
+  {
+    /* (C's own operator through a class operand's conversion operator competes where the operator function takes an
+       operand by a user-defined conversion: not yet) */
+    long k = 0, user = 0, conv = 0;
+    while (k <= nops) { if (s[i * (nops + 1) + k].rank == 3) user = 1; k++; }
+    k = 0;
+    while (user && !mem && k < na) { if (cx_op_kind (a[k]) == 2 && cx_builtin_conv (a[k], where)) conv = 1; k++; }
+    if (conv) cs_fail ("not yet: an operator function that takes an operand by a conversion, beside C's own operator through a conversion operator", where);
+  }
   if (kind == 1) {
     /* (an enum's operand: C's own operator competes, by a promotion; an operator function of exact matches wins) */
     long k = 1;
@@ -1269,5 +1355,184 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
   }
   e->src = where;
   if (cx_is_ref (e->t)) return cx_deref (e);
+  return e;
+}
+/* ---- conversions (Q7, the user's 1a, 2a and 3a of 2026-12-13): csema writes each implicit one out: a converting
+   constructor as its call (a local's: t / Fd int / 5) or as a class value, a conversion operator as a method call
+   (a / operator bool / .), in conditions and as the operand of !, && and || and ?: too; at most one a value, C's own
+   conversions before and after it; one ranks below C's own in overloading (Q5's), two that tie stop. A conversion
+   operator is named operator and its type's words (operator bool, operator const char * pointer: cl_vmeth); explicit
+   is a mark in the tree, first under the name, before const ---- */
+/* 1 if p (n bytes) is a conversion operator's name as cparse spells it: operator, a space, its type */
+static int cx_conv_name (unsigned char *p, long n)
+{
+  return n > 9 && p[0] == 'o' && p[8] == ' ' && cs_eqb (p, 8, (unsigned char *) "operator", 8);
+}
+/* a conversion operator's name in csema (dinf's, of its function type t): operator, byte 3, its result's signature, one
+   name however the source spells the type; 1 if dinf names one */
+static int cx_conv_canon (struct cs_dinfo *dinf, struct cs_ty *t, struct node *where)
+{
+  struct cs_ty *ft = cs_canon (t);
+  struct cs_buf b;
+  if (!T->cxx || !dinf->name) return 0;
+  if (dinf->nlen > 9 && dinf->name[8] == 3 && cs_eqb (dinf->name, 8, (unsigned char *) "operator", 8)) return 1;
+  if (!cx_conv_name (dinf->name, dinf->nlen)) return 0;
+  if (ft->k != TY_FUNC || ft->np || ft->var) cs_fail ("a conversion operator with parameters", where);
+  cs_b_init (&b);
+  cs_b_str (&b, "operator");
+  cs_b_byte (&b, 3);
+  cx_sig (&b, ft->to);
+  dinf->name = b.p;
+  dinf->nlen = b.n;
+  return 1;
+}
+/* a conversion operator's result as an object or value: what a reference result names */
+static struct cs_ty *cx_conv_result (struct cs_decl *m)
+{
+  struct cs_ty *rt = cs_canon (m->t)->to;
+  if (cx_is_ref (rt)) rt = cs_canon (rt)->to;
+  return rt;
+}
+/* the user-defined conversion of x (of the type at) to the type pt into u: pt's class's constructors of one parameter
+   that C's conversions reach from x, x's class's conversion operators whose result C's conversions take to pt; ctx 0 an
+   implicit one (no explicit), 1 written (a cast, T (x): an explicit one too, a conversion operator's of pt exactly), 2 a
+   condition's (pt bool: an explicit operator bool too). The best of each kind; one of each, or two of a kind that tie,
+   is ambiguous */
+static void cx_user_find (struct cs_ex *x, struct cs_ty *at, struct cs_ty *pt, int ctx, struct cx_uconv *u)
+{
+  struct cs_ty *ac = cs_canon (cs_unqual (at)), *pc = cs_canon (cs_unqual (pt));
+  struct cs_decl *bc = 0, *bf = 0;
+  struct cx_ics s, sb0;
+  int saved = cx_nouser, tiec = 0, tief = 0, bfr = 0, oconst;
+  long i;
+  u->f = 0; u->byctor = 0; u->r2 = 0; u->amb = 0;
+  if (cs_same_ty (ac, pc)) return;
+  cx_nouser = 1;
+  if ((pc->k == TY_STRUCT || pc->k == TY_UNION) && pc->rec) {
+    struct cs_rec *r = pc->rec;
+    i = 0;
+    while (i < r->nmeth) {
+      struct cs_decl *m = r->meth[i];
+      struct cs_ty *ft = cs_canon (m->t);
+      i++;
+      if (m->mkind != 2 || ft->np != 1 || ft->var || (m->mexpl && ctx != 1)) continue;
+      cx_ics (x, ft->ps[0], &s);
+      if (!s.ok) continue;
+      if (!bc) { bc = m; sb0 = s; tiec = 0; continue; }
+      {
+        int c = cx_ics_cmp (&s, &sb0);
+        if (c > 0) { bc = m; sb0 = s; tiec = 0; }
+        else if (c == 0) tiec = 1;
+      }
+    }
+  }
+  oconst = (cs_quals (at) & Q_CONST) != 0;
+  if ((ac->k == TY_STRUCT || ac->k == TY_UNION) && ac->rec) {
+    struct cs_rec *r = ac->rec;
+    i = 0;
+    while (i < r->nmeth) {
+      struct cs_decl *m = r->meth[i];
+      struct cs_ty *rt = cx_conv_result (m);
+      struct cs_ex *v;
+      i++;
+      if (m->mkind != 1 || !m->conv || (oconst && !m->mconst)) continue;
+      if (m->mexpl && !((ctx == 1 || ctx == 2) && cs_same_ty (cs_unqual (cs_canon (rt)), pc))) continue;
+      /* (its result, an opaque value: never a null pointer constant) */
+      v = cs_mk (E_OVE, cs_unqual (rt), 0);
+      cx_value_ics (v, v->t, pc, &s);
+      if (!s.ok) continue;
+      if (!bf) { bf = m; bfr = s.rank; tief = 0; continue; }
+      /* (the better conversion after it; then, on an object not const, the method not const) */
+      if (s.rank < bfr || (s.rank == bfr && !oconst && bf->mconst && !m->mconst)) { bf = m; bfr = s.rank; tief = 0; }
+      else if (s.rank == bfr && !(!oconst && m->mconst && !bf->mconst)) tief = 1;
+    }
+  }
+  cx_nouser = saved;
+  if ((bc && bf) || (bc && tiec) || (!bc && bf && tief)) { u->amb = 1; return; }
+  if (bc) { u->f = bc; u->byctor = 1; u->r2 = 0; return; }
+  if (bf) { u->f = bf; u->r2 = bfr; }
+}
+/* x converted to pt by its user-defined conversion (ctx as cx_user_find's): a class value its constructor builds (Fd / 5),
+   or the conversion operator's call on x (a / operator bool / .) and C's conversion after it (none in a condition); 0
+   where none converts it */
+static struct cs_ex *cx_user_conv (struct cs_ty *pt, struct cs_ex *x, int ctx, struct node *where)
+{
+  struct cx_uconv u;
+  struct cs_ex *e;
+  while (x->k == E_PAREN && x->nk) x = x->kid[0];
+  cx_user_find (x, cx_arg_type (x), pt, ctx, &u);
+  if (u.amb) cs_fail ("a conversion that is ambiguous (two constructors or conversion operators take the value equally well)", where);
+  if (!u.f) return 0;
+  if (u.byctor) {
+#ifndef CX_Q7PREVIEW
+    /* (the class value form names the constructor; of overloaded ones the variant's name is the user's question) */
+    if (cx_named_by_types (u.f)) cs_fail ("not yet: a class's value built by one of overloaded constructors that has parameters (a question for the user)", where);
+#endif
+    e = cs_mk (E_CONSTRUCT, cs_unqual (pt), 0);
+    e->d = u.f;
+    e->nk = 1;
+    e->room = 2;
+    e->kid = alloc (2 * sizeof (struct cs_ex *));
+    cx_ctor_args (u.f, &x, 1, e->kid, where);
+    e->src = where;
+    return e;
+  }
+  e = cx_call_ex (x, u.f, 0, 0);
+  e->src = where;
+  if (cx_is_ref (e->t)) e = cx_deref (e);
+  if (ctx != 0 || cs_is_rec (pt)) return e;
+  return cs_assign_conv (cs_unqual (pt), e);
+}
+/* (cs_assign_conv's, C++: a value of a class from another type or to another type, as an implicit conversion) */
+static struct cs_ex *cx_conv_to (struct cs_ty *lt, struct cs_ex *r)
+{
+  struct cs_ty *lc, *rc;
+  if (!T->cxx || cx_nouser || !r->t) return 0;
+  lc = cs_canon (cs_unqual (lt));
+  rc = cs_canon (cs_unqual (r->t));
+  if (!(lc->k == TY_STRUCT || lc->k == TY_UNION || rc->k == TY_STRUCT || rc->k == TY_UNION)) return 0;
+  if (cs_same_ty (lc, rc)) return 0;
+  return cx_user_conv (lt, r, 0, r->src);
+}
+/* a condition's value (if, while, for, do, ?:, !, && and ||): of a class, its conversion to bool (contextual: an explicit
+   operator bool too) */
+static struct cs_ex *cx_truth (struct cs_ex *x, struct node *where)
+{
+  struct cs_ex *u;
+  if (!T->cxx || !x->t || !cs_is_rec (x->t)) return x;
+  u = cx_user_conv (cs_basic (TY_BOOL), x, 2, where);
+  if (!u) cs_fail ("a class's value as a condition that no conversion operator makes a bool", where);
+  return u;
+}
+/* the conversion operator of x's class that C's own operator takes x through (C++'s built-in candidates, simplified: one
+   operator not explicit, to a value C's operators take), or 0; more than one stops */
+static struct cs_decl *cx_builtin_conv (struct cs_ex *x, struct node *where)
+{
+  struct cs_rec *r = cs_canon (x->t)->rec;
+  struct cs_decl *f = 0;
+  int oconst = (cs_quals (x->t) & Q_CONST) != 0;
+  long i = 0;
+  while (r && i < r->nmeth) {
+    struct cs_decl *m = r->meth[i];
+    i++;
+    if (m->mkind != 1 || !m->conv || m->mexpl || (oconst && !m->mconst)) continue;
+    if (!cs_is_scalar (cx_conv_result (m))) continue;
+    if (f) cs_fail ("not yet: an operator on a class value with more than one conversion operator (C++'s built-in candidates)", where);
+    f = m;
+  }
+  return f;
+}
+/* a switch's value: of a class, its conversion operator to an integer (one not explicit, as C's operators take it) */
+static struct cs_ex *cx_int_conv (struct cs_ex *x, struct node *where)
+{
+  struct cs_decl *f;
+  struct cs_ex *e;
+  if (!T->cxx || !x->t || !cs_is_rec (x->t)) return x;
+  f = cx_builtin_conv (x, where);
+  if (!f || !cs_is_int (cx_conv_result (f))) cs_fail ("a switch on a class value that no conversion operator makes an integer", where);
+  while (x->k == E_PAREN && x->nk) x = x->kid[0];
+  e = cx_call_ex (x, f, 0, 0);
+  e->src = where;
+  if (cx_is_ref (e->t)) e = cx_deref (e);
   return e;
 }

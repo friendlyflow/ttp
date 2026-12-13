@@ -432,6 +432,8 @@ static struct cs_ex *cs_assign_conv (struct cs_ty *lt, struct cs_ex *r)
 {
   struct cs_ty *lc = cs_unqual (cs_canon (lt)), *rc;
   int k;
+  /* (C++: a user-defined conversion, a constructor's or a conversion operator's, Q7) */
+  if (T->cxx) { struct cs_ex *u = cx_conv_to (lt, r); if (u) return u; }
   if (lc->k == TY_PTR && cs_is_npc (r)) return cs_ice (r, lt, CK_NULLTOPOINTER);
   r = cs_rv (r);
   rc = cs_unqual (cs_canon (r->t));

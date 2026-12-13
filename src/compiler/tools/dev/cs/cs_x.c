@@ -894,6 +894,14 @@ static struct cs_ex *cs_cast (struct node *n)
   struct cs_ty *t = cs_type_in_ex (n->kids[0]);
   struct cs_ex *v = cs_ex_of (n->kids[1]), *e;
   int k;
+  /* (C++: a cast of a class value to another type, or of a value to a class: its user-defined conversion, explicit ones
+     too (Q7); a class's value is the constructor's, no cast) */
+  if (T->cxx && !cs_is_void (t) && v->t && (cs_is_rec (t) || cs_is_rec (v->t)) && !cs_same_ty (cs_canon (cs_unqual (t)), cs_canon (cs_unqual (v->t)))) {
+    struct cs_ex *u = cx_user_conv (t, v, 1, n);
+    if (!u) cs_fail ("a cast that no constructor or conversion operator makes", n);
+    if (cs_is_rec (t)) return u;
+    v = u;
+  }
   if (cs_is_void (t)) { v = cs_ignored (v); k = CK_TOVOID; }
   else {
     v = cs_rv (v);
@@ -1020,7 +1028,7 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
   }
   if (same (t, len, "stmt expr")) return cs_stmt_expr (n->kids[0]);
   if (same (t, len, "?") && c == 3) {
-    struct cs_ex *cd = cs_uuc (cs_ex_of (n->kids[0])), *l = cs_ex_of (n->kids[1]), *r = cs_ex_of (n->kids[2]), *e;
+    struct cs_ex *cd = cs_uuc (cx_truth (cs_ex_of (n->kids[0]), n->kids[0])), *l = cs_ex_of (n->kids[1]), *r = cs_ex_of (n->kids[2]), *e;
     struct cs_ty *ty = cs_arms (&l, &r);
     e = cs_mk (E_COND, ty, 0);
     cs_add (e, cd);
@@ -1063,6 +1071,9 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
       ops[1] = r;
       x = cx_operator (t, len, ops, 2, 0, n);
       if (x) return x;
+      /* (C's own operator, its class operands converted (Q7)) */
+      l = ops[0];
+      r = ops[1];
     }
     if (same (t, len, "=")) {
       r = cs_assign_conv (l->t, r);

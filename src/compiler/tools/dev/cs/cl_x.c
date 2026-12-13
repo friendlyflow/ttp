@@ -75,6 +75,13 @@ static char *cl_vwords (struct cs_ty *t)
   if (cnst) s = cl_cat ("const ", s);
   return cl_cat (s, post);
 }
+/* a method's own name: a conversion operator's is operator and its type's words (operator bool, operator const char *
+   pointer: the user's 2a of Q7, 2026-12-13) */
+static char *cl_mbase (struct cs_decl *d)
+{
+  if (d->conv) return cl_cat ("operator ", cl_vwords (cs_canon (d->t)->to));
+  return cl_copy (d->name, d->nlen);
+}
 /* a variant's name: base, then each parameter's type words, a comma between two (the user's, 2026-12-11: f long, long
    is not f long long), ... for more arguments, const for a const method */
 static char *cl_vfull (char *base, struct cs_decl *d)
@@ -106,7 +113,7 @@ static char *cl_vfree (struct cs_decl *d)
    overloads of it (not the one without parameters) */
 static char *cl_vmeth (struct cs_decl *d)
 {
-  char *base = d->mkind >= 2 ? cl_structor_name (d) : cl_copy (d->name, d->nlen);
+  char *base = d->mkind >= 2 ? cl_structor_name (d) : cl_mbase (d);
   if (!cx_named_by_types (d)) return d->mkind >= 2 ? base : cl_ffname (base);
   return cl_vfull (base, d);
 }
@@ -126,7 +133,7 @@ static char *cl_vname_key (char *k)
   if (!w) {
     d = cl_get (&C->vdecl, pre);
     if (!d) cl_fail ("a function's key of no declaration:", cl_copy ((unsigned char *) k, i));
-    if (d->cls) w = cl_cat3 (cl_copy (d->cls->tag, d->cls->tlen), "::", cx_named_by_types (d) ? cl_vfull (cl_copy (d->name, d->nlen), d) : cl_copy (d->name, d->nlen));
+    if (d->cls) w = cl_cat3 (cl_copy (d->cls->tag, d->cls->tlen), "::", cx_named_by_types (d) ? cl_vfull (cl_mbase (d), d) : cl_mbase (d));
     else w = cl_vfree (d);
     cl_put (&C->vname, pre, w);
   }
@@ -4615,7 +4622,8 @@ static struct node *cl_function (char *name, struct cs_decl *d)
     }
   }
   C->cur_fn = saved_fn;
-  /* (C++: a method under its struct by its own name, const first) */
+  /* (C++: a method under its struct by its own name, explicit first (Q7's 3a), then const) */
+  if (d->cls && d->mexpl) cl_push (ps, cl_n ("explicit"));
   if (d->cls && d->mconst) cl_push (ps, cl_n ("const"));
   cl_append (ps, head);
   cl_append (ps, st);

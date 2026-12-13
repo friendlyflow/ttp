@@ -56,6 +56,7 @@ struct cs_spec {
   long long alnmax; int hasaln; int weak, ctor, err, pcs, used, ainl; long long ctorprio;
   char *aliasee, *ifunc, *section, *cleanup, *asmlabel;
   int linkc;            /* C++: declared in extern "C" (cparse's leaf extern "C" among the specifiers) */
+  int expl;             /* C++: explicit (a conversion operator's; Q7) */
 };
 
 struct cs_lab { unsigned char *p; long n; long k; struct cs_lab *up; };   /* a __label__ in scope; or (labcount) how many of a name so far */
@@ -654,6 +655,10 @@ static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, s
 static int cx_has_overloads (struct cs_decl *d);
 static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex **a, long na, int post, struct node *where);
 static int cx_op_kind (struct cs_ex *x);
+static struct cs_ex *cx_conv_to (struct cs_ty *lt, struct cs_ex *r);
+static struct cs_ex *cx_truth (struct cs_ex *x, struct node *where);
+static struct cs_ex *cx_int_conv (struct cs_ex *x, struct node *where);
+static struct cs_ex *cx_user_conv (struct cs_ty *pt, struct cs_ex *x, int ctx, struct node *where);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

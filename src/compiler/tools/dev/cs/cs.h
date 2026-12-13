@@ -90,6 +90,9 @@ struct cs_decl {
   int cxdone;
   /* C++: a function of C's linkage (extern "C", an asm label, main, a builtin): its plain name, no overloads' (Q5) */
   int clink;
+  /* C++: explicit (a constructor's or a conversion operator's), a conversion operator (its name operator, byte 3 and its
+     result's signature: cl names it by its type, Q7) */
+  int mexpl, conv;
 };
 struct cs_ex {
   int k;                /* E_ */

@@ -375,7 +375,7 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
   spc->t = 0; spc->sc = SC_NONE; spc->istypedef = 0; spc->inl = 0; spc->noret = 0; spc->algn = 0; spc->mode = 0;
   spc->vec = 0; spc->packed = 0; spc->transparent = 0; spc->thr = 0; spc->defined_rec = 0; spc->autotype = 0;
   spc->alnmax = 0; spc->hasaln = 0; spc->weak = 0; spc->ctor = 0; spc->err = 0; spc->ctorprio = -1; spc->pcs = 0; spc->used = 0; spc->ainl = 0;
-  spc->aliasee = 0; spc->ifunc = 0; spc->section = 0; spc->cleanup = 0; spc->asmlabel = 0; spc->linkc = 0;
+  spc->aliasee = 0; spc->ifunc = 0; spc->section = 0; spc->cleanup = 0; spc->asmlabel = 0; spc->linkc = 0; spc->expl = 0;
   alone = T->alone;
   T->alone = 0;
   while (i < s->count) {
@@ -399,6 +399,7 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
       else if (same (p, n, "__seg_gs")) q |= Q_GS;
       else if (same (p, n, "__extension__") || same (p, n, "constexpr")) ;
       else if (same (p, n, "extern \"C\"")) spc->linkc = 1;
+      else if (same (p, n, "explicit") && T->cxx) spc->expl = 1;
       else if (same (p, n, "void")) cnt[6] = 1;
       else if (same (p, n, "char")) cnt[1] = 1;
       else if (same (p, n, "short")) cnt[2] = 1;
@@ -1231,7 +1232,7 @@ static struct cs_st *cs_item (struct node *n)
   if (cs_is (n, "directive")) { cs_top_add (TOP_WEAK, 0, 0, n->kids[0], 1); return 0; }
   return cs_stmt (n);
 }
-static struct cs_ex *cs_cond_of (struct node *n) { return cs_rv (cs_ex_of (n)); }
+static struct cs_ex *cs_cond_of (struct node *n) { return cs_rv (cx_truth (cs_ex_of (n), n)); }
 static int cs_asm_letter (unsigned char c)
 {
   /* 1 memory, 2 immediate, 3 a modifier, 0 a register */
@@ -1366,7 +1367,7 @@ static struct cs_st *cs_stmt1 (struct node *n)
     return s;
   }
   if (cs_is (n, "switch")) {
-    struct cs_ex *c = cs_uuc (cs_ex_of (n->kids[0]));
+    struct cs_ex *c = cs_uuc (cx_int_conv (cs_ex_of (n->kids[0]), n->kids[0]));
     s = cs_st_new (S_SWITCH, n);
     s->e = c;
     cs_dump_ex (c);
@@ -1567,7 +1568,7 @@ static void cs_external (struct node *n)
     return;
   }
   if (cs_is (n, "fun def")) { cs_fundef (n); return; }
-  if (cs_is (n, "ctor") || cs_is (n, "dtor")) { cx_outside_structor (n); return; }
+  if (cs_is (n, "ctor") || cs_is (n, "ctor explicit") || cs_is (n, "dtor")) { cx_outside_structor (n); return; }
   if (cs_is (n, "__extension__")) { cs_external (n->kids[0]); return; }
   if (cs_is (n, "_Static_assert")) { cs_item (n); return; }
   if (cs_is (n, "asm")) { cs_top_add (TOP_ASM, 0, 0, n, 0); return; }

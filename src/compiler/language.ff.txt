@@ -1095,8 +1095,8 @@ ff, the language ttpc compiles
       a local declared with a call's value of its struct, or a struct value, is that value (C++17's, the user's choice of 2026-12-12): C's declared-with-value form
         c: / V struct prog / (a / operator+ / b): no constructor runs; the destructor is called at the block's exits as any local's (c / ~V struct prog / .), the call's result is no temporary of its own
       the operator function's name is its name in -g too
-      not yet (csema stops): conversion operators (operator bool, question 7), operator new and delete (question 10), an implicit operator= that a field's operator= makes (question 8),
-        an overloaded &&, || or , or unary &, -> of a struct (operator->), && or || of a struct, a literal operator; a copy from an object (V old = *this, question 8);
+      not yet (csema stops): operator new and delete (question 10), an implicit operator= that a field's operator= makes (question 8),
+        an overloaded &&, || or , or unary &, -> of a struct (operator->), a literal operator; a copy from an object (V old = *this, question 8);
         a method's struct result bound to a reference (c += a + b, Q4's), a global or static declared with a call's struct value
       example
         V struct prog:
@@ -1223,6 +1223,120 @@ ff, the language ttpc compiles
               1
               +
               2
+    conversions (C++, the user's choices of 2026-12-13: Q7 1a, 2a, 3a)
+      csema writes each conversion C++ makes without its being written out; ttpc sees only calls
+        a converting constructor (one parameter): a local's as its call (Fd a = 4; is a: / Fd, then a / Fd int / 4), an argument's, a return's or a temporary's as a class value
+          use_num / (Num / 5), return / Num / k; a const reference given 7 is bound to the class value as any: (: / Num / 7) / & address
+        a conversion operator as a method call, then C's own conversion of its result: a / operator bool / ., d: / double / (cast / double) / (x / operator int / .)
+        a condition (if, while, for, do, ?:) and the operand of !, && and ||: a class's value by its conversion to bool, an explicit operator bool too (if / (a / operator bool / .) / ...)
+        C's own operators and switch on a class's value: its one conversion operator that is not explicit (x + 1 is x / operator int / . / + / 1)
+        a cast: of a class's value its conversion, explicit ones too, the cast kept (cast / int / (a / operator int / .)); of a value to a class its class value (Num / 3)
+        a local declared with another class's value that converts by a conversion operator: the call is its value (m: / Meters / (ft / operator Meters / .)), as Q6's c: / V / (a / operator+ / b)
+      at most one user-defined conversion a value, C's own conversions before and after it
+        in overloading (Q5) one ranks below C's own conversions and above ...: pick (3) of pick (long) and pick (Num) is pick long; two that both convert one value stop (ambiguous)
+      a conversion operator is named operator and its type's words, as an overload's name spells a parameter's (Q5): operator bool:, operator int:, operator const char * pointer:, operator Meters:
+        it has no parameters; under its name its result's type run as any method's (operator bool: / const / u8 / ...)
+      explicit is kept as a mark, first under the name of a constructor or a conversion operator, before const; it changes no code (ttpc drops it, gen/patches/cxxexpl.pl)
+      not yet (csema stops): a class value built through a conversion by one of overloaded constructors (a question for the user), a.operator int () written in the source,
+        an operator function that takes an operand by a conversion beside C's own operator through a conversion operator, C's operator on a class of two conversion operators,
+        a global or static declared with a conversion operator's class value, copying (question 8), C++'s casts by name (question 11)
+      example
+        Fd:
+          struct
+          fd:
+            int
+          Fd int:
+            f:
+              int
+            fd
+            =
+            f
+          Fd const char * pointer:
+            explicit
+            path:
+              char
+              * pointer
+            fd
+            =
+            3
+          operator bool:
+            const
+            u8
+            return
+              :
+                fd
+                >=
+                0
+                !=
+                0
+          operator int:
+            explicit
+            const
+            int
+            return
+              fd
+        Num:
+          struct
+          v:
+            int
+          Num:
+            k:
+              int
+            v
+            =
+            k
+          operator int:
+            const
+            int
+            return
+              v
+        use_num:
+          int
+          n:
+            Num
+          return
+            n
+              v
+        main:
+          int
+          a:
+            Fd
+          a
+            Fd int
+            4
+          n:
+            int
+            use_num
+              Num
+              5
+          if
+            a
+              operator bool
+              .
+            n
+            +=
+            10
+          k:
+            int
+            cast
+              int
+            a
+              operator int
+              .
+          x:
+            Num
+          x
+            Num
+            7
+          j:
+            int
+            x
+              operator int
+              .
+            +
+            1
+          return
+            n
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)
