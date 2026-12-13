@@ -1506,18 +1506,23 @@ static struct cs_ex *cl_inl_arg_of (struct cl_inl *in, struct cs_ex *e)
   cl_inl_now = up;
   return a;
 }
-/* the one return statement of a function's body, else 0 */
+/* the one return statement of a function's body, else 0; of a function of no value, its one expression statement
+   (glibc's fortified bcopy, bzero, explicit_bzero: (void) __builtin___memmove_chk (...), whose object size is the
+   caller's argument's only where it is inlined) */
 static struct cs_st *cl_only_return (struct cs_decl *d)
 {
   struct cs_st *b = d->body, *r = 0;
+  struct cs_ty *ft = cs_canon (d->t);
+  int novalue = ft->k == TY_FUNC && ft->to && cs_canon (ft->to)->k == TY_VOID;
   long i = 0;
   if (!b) return 0;
   if (b->k == S_RETURN) return b->e ? b : 0;
+  if (novalue && b->k == S_EXPR) return b->e ? b : 0;
   if (b->k != S_BLOCK) return 0;
   while (i < b->nk) {
     struct cs_st *x = b->kid[i];
     if (x->k == S_NULL) { i++; continue; }
-    if (x->k != S_RETURN || !x->e || r) return 0;
+    if (!(x->k == S_RETURN || (novalue && x->k == S_EXPR)) || !x->e || r) return 0;
     r = x;
     i++;
   }
@@ -1569,7 +1574,8 @@ static long long cl_objsize (struct cs_ex *e, long long ty)
   struct cs_decl *var = 0;
   long long off = 0, sub = 0, adj = 0, whole;
   for (;;) {
-    { struct cs_ex *a = cl_inl_arg (cl_strip (e)); if (a && cl_inl_now->tmp[cl_inl_index (cl_strip (e))]) return -1; if (a) { struct cl_inl *up = cl_inl_now; long long z; cl_inl_now = up->up; z = cl_objsize (a, ty); cl_inl_now = up; if (z < 0) return -1; z = z - adj; return z < 0 ? 0 : z; } }
+    /* (a parameter of an inlined wrapper: its argument's, whether or not a temporary holds its value) */
+    { struct cs_ex *a = cl_inl_arg (cl_strip (e)); if (a) { struct cl_inl *up = cl_inl_now; long long z; cl_inl_now = up->up; z = cl_objsize (a, ty); cl_inl_now = up; if (z < 0) return -1; z = z - adj; return z < 0 ? 0 : z; } }
     while (e->k == E_PAREN || ((e->k == E_ICE || e->k == E_CAST) && (e->op == CK_NOOP || e->op == CK_BITCAST))) e = cl_k (e, 0);
     if (e->k == E_BIN && e->nk == 2 && (cl_name_is (e, "+") || cl_name_is (e, "-"))) {
       struct cs_ty *pt = cs_canon (cl_k (e, 0)->t);
@@ -1769,7 +1775,15 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   if ((cl_eq (name, "__builtin_object_size") || cl_eq (name, "__builtin_dynamic_object_size")) && na == 2) {
     long long ty = 0, sz = -1;
     struct cl_list *t = cl_ct (n->t), *v = cl_l ();
-    (void) cl_int_const (cl_k (n, 2), &ty);
+    /* (its type a comparison at level 2 and up, glibc's __glibc_objsize: __builtin_object_size (p, 2 > 1)) */
+    {
+      struct cs_ex *k = cl_k (n, 2);
+      long long a, b;
+      while (k->k == E_PAREN || k->k == E_ICE || k->k == E_CAST) k = cl_k (k, 0);
+      if (k->k == E_BIN && k->nk == 2 && cl_int_const (cl_k (k, 0), &a) && cl_int_const (cl_k (k, 1), &b) && (cl_name_is (k, ">") || cl_name_is (k, "<") || cl_name_is (k, ">=") || cl_name_is (k, "<=") || cl_name_is (k, "==") || cl_name_is (k, "!=")))
+        ty = cl_name_is (k, ">") ? a > b : cl_name_is (k, "<") ? a < b : cl_name_is (k, ">=") ? a >= b : cl_name_is (k, "<=") ? a <= b : cl_name_is (k, "==") ? a == b : a != b;
+      else (void) cl_int_const (cl_k (n, 2), &ty);
+    }
     sz = cl_objsize (cl_k (n, 1), ty);
     if (sz < 0) sz = (ty & 2) ? 0 : -1;
     cl_push (v, cl_n (cl_num (sz)));
