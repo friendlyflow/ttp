@@ -44,7 +44,9 @@ PKG_BUILDFLAGS = LDFLAGS='$(PKG_LDFLAGS) -all-static'
 # (the test bundles and servers built, in ffcc's record)
 PKG_REFMORE = -C tests/libtest $(PKG_BUILDFLAGS) && $(SUBMAKE) -C tests/server $(PKG_BUILDFLAGS)
 # (-n: without valgrind, which nix develop has; its tests stay in the source's tests folder)
-PKG_CHECKRUN = sh -c 'cd tests && srcdir=$(SRCDIR)/tests perl $(SRCDIR)/tests/runtests.pl -a -am -n ~flaky ~timing-dependent -j$(JOBS) $(CURL_NOTOOL)'
+# (LC_ALL=C: perl's warnings of a locale nix's glibc has not, written amid
+# runtests' result lines, cut one: test1276 missing)
+PKG_CHECKRUN = sh -c 'cd tests && LC_ALL=C srcdir=$(SRCDIR)/tests perl $(SRCDIR)/tests/runtests.pl -a -am -n ~flaky ~timing-dependent -j$(JOBS) $(CURL_NOTOOL)'
 PKG_CHECKFILES := -name '*.no-such-file'
 PKG_RESULTS := $(CURDIR)/results.sh
 PKG_CHECKSECS := 14400
