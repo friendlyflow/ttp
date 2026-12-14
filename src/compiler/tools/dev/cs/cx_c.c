@@ -687,8 +687,8 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
   xs = alloc ((na + 1) * sizeof (struct cs_ex *));
   while (i < na) { xs[i] = i == 0 && first ? first : cs_ex_of (a[i]); i++; }
   c = cx_pick_ctor (r, xs, na, where, init != 0);
-  /* (a global's constructor is ttpc's to call, by the class's name alone: of overloaded ones the one without parameters) */
-  if (at == 0 && cx_named_by_types (c)) cs_fail ("not yet: a global built by one of overloaded constructors that has parameters (a question for the user)", where);
+  /* (a global's constructor is ttpc's to call: of overloaded ones the variant stands where the type is, g: / Fd int / 5,
+     the user's choice of 2026-12-14; cl_decl, ttpc's cxxgvar.pl) */
   d->ctor = c;
   d->ncargs = na;
   d->cargs = alloc ((na + 1) * sizeof (struct cs_ex *));

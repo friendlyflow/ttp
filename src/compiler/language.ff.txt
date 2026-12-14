@@ -717,6 +717,7 @@ ff, the language ttpc compiles
       a global of a struct with a constructor or destructor is zero, then built before main: ttpc makes one function, ::init:, that runs each such global's constructor on it with its items, in their order,
         and gives its destructor to __cxa_atexit (the destructor, the global's address, 0)
         ::init: is a constructor (first under it constructor), so its address is laid out between __init_array_start and __init_array_end; the global's items are the arguments (global: / F / 9)
+        a global built by one of overloaded constructors has that variant where the type is (the user's choice of 2026-12-14): Fd g (5); is g: / Fd int / 5, ::init: calls Fd int on g (gen/patches/cxxgvar.pl)
       ttpc makes each one a function as a method: F::F and F::~F, void, this first
       example
         F:
@@ -916,7 +917,7 @@ ff, the language ttpc compiles
       the name is a node's, at most 255 bytes: a longer one stops csema (not yet), and so does a method's key over 255 in ttpc (S::get const)
       the name is the function's in -g too; g++'s mangled names only for what is linked from outside (later)
       not yet (csema stops): a parameter of a volatile type, or of a const address under an address; a method's & or && after its parameters;
-        an overloaded name not called (its address); a global or a class's value built by one of overloaded constructors with parameters; default arguments (question 12); templates
+        an overloaded name not called (its address); default arguments (question 12); templates
       example
         c_add:
           int
@@ -1236,12 +1237,13 @@ ff, the language ttpc compiles
         a local declared with another class's value that converts by a conversion operator: the call is its value (m: / Meters / (ft / operator Meters / .)), as Q6's c: / V / (a / operator+ / b)
       a class value built by one of overloaded constructors names that variant in place of the class (the user's choice of 2026-12-13): use_fd (5) is use_fd / Fd int / 5
         Fd ("x") is Fd const char * pointer, then x; a class of one constructor keeps its name (Num, then 5); ttpc calls the variant (gen/patches/cxxvlit.pl)
+        a global so built has the variant where the type is (the user's choice of 2026-12-14): Fd g = 6; is g: / Fd int / 6 (the section on constructors)
       at most one user-defined conversion a value, C's own conversions before and after it
         in overloading (Q5) one ranks below C's own conversions and above ...: pick (3) of pick (long) and pick (Num) is pick long; two that both convert one value stop (ambiguous)
       a conversion operator is named operator and its type's words, as an overload's name spells a parameter's (Q5): operator bool:, operator int:, operator const char * pointer:, operator Meters:
         it has no parameters; under its name its result's type run as any method's (operator bool: / const / u8 / ...)
       explicit is kept as a mark, first under the name of a constructor or a conversion operator, before const; it changes no code (ttpc drops it, gen/patches/cxxexpl.pl)
-      not yet (csema stops): a global built by one of overloaded constructors with parameters (ttpc's start code calls a global's by the class's name), a.operator int () written in the source,
+      not yet (csema stops): a.operator int () written in the source,
         an operator function that takes an operand by a conversion beside C's own operator through a conversion operator, C's operator on a class of two conversion operators,
         a global or static declared with a conversion operator's class value, copying (question 8), C++'s casts by name (question 11)
       example

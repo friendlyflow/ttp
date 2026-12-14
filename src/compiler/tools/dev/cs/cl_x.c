@@ -3416,6 +3416,12 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
   }
   t = cl_ct (v->t);
   j = cl_join (t);
+  /* (C++: a global built by one of overloaded constructors: the variant where the type is, g: / Fd int / 5, the user's
+     choice of 2026-12-14) */
+  if (global && v->ctor && cx_named_by_types (v->ctor)) {
+    if (t->n != 1) cl_fail ("not yet: a global of a class whose type is more than its name, built by one of overloaded constructors:", nm);
+    t->v[0] = cl_n (cl_vmeth (v->ctor));
+  }
   if (v->init) { v->init = cl_p (v->init); init = v->init; }
   C->in_global = global;
   if (init) cl_init (init, i);

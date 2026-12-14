@@ -224,23 +224,23 @@ main:
     glibc-2.44 conversions.ii
   line
     tests/m1/conversions.cc
-    66
-  line
     68
+  line
+    70
   a:
     Fd
   a
     Fd int
     4
   line
-    69
+    71
   n:
     int
     use_num
       Num
       5
   line
-    70
+    72
   if
     a
       operator bool
@@ -249,7 +249,7 @@ main:
     +=
     10
   line
-    71
+    73
   ok:
     u8
     :
@@ -264,7 +264,7 @@ main:
       !=
       0
   line
-    72
+    74
   k:
     int
     cast
@@ -273,7 +273,7 @@ main:
       operator int
       .
   line
-    73
+    75
   b:
     Fd
   b
@@ -283,7 +283,7 @@ main:
       * pointer
     x
   line
-    74
+    76
   printf
     cast
       char
@@ -295,7 +295,7 @@ main:
     b
       fd
   line
-    75
+    77
   printf
     cast
       char
@@ -311,7 +311,18 @@ main:
         * pointer
       y
   line
-    77
+    78
+  printf
+    cast
+      char
+      * pointer
+    %d %d\n
+    gfd
+      fd
+    gpath
+      fd
+  line
+    80
   neg:
     Fd
   neg
@@ -320,7 +331,7 @@ main:
       -
       1
   line
-    78
+    81
   printf
     cast
       char
@@ -346,7 +357,7 @@ main:
     :
     2
   line
-    79
+    82
   while
     neg
       operator bool
@@ -357,21 +368,21 @@ main:
     -
     1
   line
-    81
+    84
   x:
     Num
   x
     Num
     7
   line
-    82
+    85
   i:
     int
     x
       operator int
       .
   line
-    83
+    86
   j:
     int
     x
@@ -380,7 +391,7 @@ main:
     +
     1
   line
-    84
+    87
   d:
     double
     cast
@@ -389,14 +400,14 @@ main:
       operator int
       .
   line
-    85
+    88
   n
   +=
   x
     operator int
     .
   line
-    86
+    89
   switch
     x
       operator int
@@ -416,14 +427,14 @@ main:
           * pointer
         other\n
   line
-    87
+    90
   mo:
     Money
   mo
     Money
     4
   line
-    88
+    91
   sum:
     Money
     operator+
@@ -431,7 +442,7 @@ main:
       Money
       5
   line
-    89
+    92
   printf
     cast
       char
@@ -444,7 +455,7 @@ main:
     sum
       c
   line
-    90
+    93
   printf
     cast
       char
@@ -473,7 +484,7 @@ main:
       *
       3
   line
-    92
+    95
   nm:
     Name
   nm
@@ -483,13 +494,13 @@ main:
       * pointer
     conv
   line
-    93
+    96
   puts
     nm
       operator const char * pointer
       .
   line
-    94
+    97
   s:
     char
     * pointer
@@ -497,7 +508,7 @@ main:
       operator const char * pointer
       .
   line
-    95
+    98
   printf
     cast
       char
@@ -509,17 +520,17 @@ main:
       .
     * pointer
   line
-    96
+    99
   ce:
     Cell
   line
-    97
+    100
   ce
     w
   =
   6
   line
-    98
+    101
   l:
     long
     ce
@@ -527,7 +538,7 @@ main:
       .
     * pointer
   line
-    99
+    102
   printf
     cast
       char
@@ -537,12 +548,12 @@ main:
     +
     1
   line
-    101
+    104
   z:
     int
     5
   line
-    102
+    105
   p:
     P struct prog
   q:
@@ -555,7 +566,7 @@ main:
     P struct prog
     0
   line
-    103
+    106
   if
     p
       operator bool
@@ -566,7 +577,7 @@ main:
         * pointer
       p\n
   line
-    104
+    107
   if
     :
       !
@@ -579,7 +590,7 @@ main:
         * pointer
       !q\n
   line
-    105
+    108
   printf
     cast
       char
@@ -607,21 +618,21 @@ main:
     :
     0
   line
-    107
+    110
   ft:
     Feet
   ft
     Feet
     100
   line
-    108
+    111
   m:
     Meters
     ft
       operator Meters
       .
   line
-    109
+    112
   printf
     cast
       char
@@ -634,7 +645,7 @@ main:
         operator Meters
         .
   line
-    110
+    113
   return
     0
 use_num:
@@ -661,6 +672,16 @@ use_fd:
   return
     f
       fd
+gfd:
+  Fd int
+  6
+gpath:
+  Fd const char * pointer
+  :
+    cast
+      char
+      * pointer
+    z
 operator+:
   Money
   a:

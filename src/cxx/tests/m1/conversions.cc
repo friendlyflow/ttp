@@ -62,6 +62,8 @@ int pick (Num x) { return 2; }
 int more (int a, Num b) { return b.v; }           // more (1, 2): a user-defined conversion beats ...
 int more (int a, ...) { return -1; }
 int meters (Meters m) { return m.m; }
+Fd gfd = 6;                                       // a global through one of overloaded constructors: gfd: / Fd int / 6
+Fd gpath ("z");                                   // gpath: / Fd const char * pointer / z
 
 int main ()
 {
@@ -73,6 +75,7 @@ int main ()
   Fd b ("x");                  // the explicit constructor, called directly
   printf ("%d %d %d %d\n", n, ok, k, b.fd);
   printf ("%d %d\n", use_fd (5), use_fd (Fd ("y")));   // Fd int / 5, Fd const char * pointer / y
+  printf ("%d %d\n", gfd.fd, gpath.fd);
 
   Fd neg = -1;
   printf ("%d %d %d\n", !neg, neg || a, neg ? 1 : 2);
