@@ -1234,12 +1234,14 @@ ff, the language ttpc compiles
         C's own operators and switch on a class's value: its one conversion operator that is not explicit (x + 1 is x / operator int / . / + / 1)
         a cast: of a class's value its conversion, explicit ones too, the cast kept (cast / int / (a / operator int / .)); of a value to a class its class value (Num / 3)
         a local declared with another class's value that converts by a conversion operator: the call is its value (m: / Meters / (ft / operator Meters / .)), as Q6's c: / V / (a / operator+ / b)
+      a class value built by one of overloaded constructors names that variant in place of the class (the user's choice of 2026-12-13): use_fd (5) is use_fd / Fd int / 5
+        Fd ("x") is Fd const char * pointer, then x; a class of one constructor keeps its name (Num, then 5); ttpc calls the variant (gen/patches/cxxvlit.pl)
       at most one user-defined conversion a value, C's own conversions before and after it
         in overloading (Q5) one ranks below C's own conversions and above ...: pick (3) of pick (long) and pick (Num) is pick long; two that both convert one value stop (ambiguous)
       a conversion operator is named operator and its type's words, as an overload's name spells a parameter's (Q5): operator bool:, operator int:, operator const char * pointer:, operator Meters:
         it has no parameters; under its name its result's type run as any method's (operator bool: / const / u8 / ...)
       explicit is kept as a mark, first under the name of a constructor or a conversion operator, before const; it changes no code (ttpc drops it, gen/patches/cxxexpl.pl)
-      not yet (csema stops): a class value built through a conversion by one of overloaded constructors (a question for the user), a.operator int () written in the source,
+      not yet (csema stops): a global built by one of overloaded constructors with parameters (ttpc's start code calls a global's by the class's name), a.operator int () written in the source,
         an operator function that takes an operand by a conversion beside C's own operator through a conversion operator, C's operator on a class of two conversion operators,
         a global or static declared with a conversion operator's class value, copying (question 8), C++'s casts by name (question 11)
       example

@@ -716,9 +716,8 @@ static struct cs_ex *cx_construct (struct node *n)
   {
     struct cs_ex **xs = cx_args_of (args->kids, args->count);
     struct cs_decl *c = cx_pick_ctor (r, xs, args->count, n, 0);
-    /* (the class value form names the class alone, so ttpc calls its constructor by that: of overloaded ones the one
-       without parameters (a question for the user)) */
-    if (cx_named_by_types (c)) cs_fail ("not yet: a class's value built by one of overloaded constructors that has parameters (a question for the user)", n);
+    /* (the class value form names the constructor: the class's name, or of overloaded ones the variant's, Fd int / 5, the
+       user's choice of 2026-12-13; ttpc's cxxvlit.pl) */
     e = cs_mk (E_CONSTRUCT, cs_unqual (t), 0);
     e->d = c;
     e->nk = args->count;
@@ -1483,10 +1482,7 @@ static struct cs_ex *cx_user_conv (struct cs_ty *pt, struct cs_ex *x, int ctx, s
   if (u.amb) cs_fail ("a conversion that is ambiguous (two constructors or conversion operators take the value equally well)", where);
   if (!u.f) return 0;
   if (u.byctor) {
-#ifndef CX_Q7PREVIEW
-    /* (the class value form names the constructor; of overloaded ones the variant's name is the user's question) */
-    if (cx_named_by_types (u.f)) cs_fail ("not yet: a class's value built by one of overloaded constructors that has parameters (a question for the user)", where);
-#endif
+    /* (a class value names its constructor: of overloaded ones the variant, Fd int / 5, the user's choice of 2026-12-13) */
     e = cs_mk (E_CONSTRUCT, cs_unqual (pt), 0);
     e->d = u.f;
     e->nk = 1;

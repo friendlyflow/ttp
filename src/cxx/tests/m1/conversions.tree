@@ -224,23 +224,23 @@ main:
     glibc-2.44 conversions.ii
   line
     tests/m1/conversions.cc
-    65
+    66
   line
-    67
+    68
   a:
     Fd
   a
     Fd int
     4
   line
-    68
+    69
   n:
     int
     use_num
       Num
       5
   line
-    69
+    70
   if
     a
       operator bool
@@ -249,7 +249,7 @@ main:
     +=
     10
   line
-    70
+    71
   ok:
     u8
     :
@@ -264,7 +264,7 @@ main:
       !=
       0
   line
-    71
+    72
   k:
     int
     cast
@@ -273,7 +273,7 @@ main:
       operator int
       .
   line
-    72
+    73
   b:
     Fd
   b
@@ -283,7 +283,7 @@ main:
       * pointer
     x
   line
-    73
+    74
   printf
     cast
       char
@@ -296,6 +296,22 @@ main:
       fd
   line
     75
+  printf
+    cast
+      char
+      * pointer
+    %d %d\n
+    use_fd
+      Fd int
+      5
+    use_fd
+      Fd const char * pointer
+      cast
+        char
+        * pointer
+      y
+  line
+    77
   neg:
     Fd
   neg
@@ -304,7 +320,7 @@ main:
       -
       1
   line
-    76
+    78
   printf
     cast
       char
@@ -330,7 +346,7 @@ main:
     :
     2
   line
-    77
+    79
   while
     neg
       operator bool
@@ -341,21 +357,21 @@ main:
     -
     1
   line
-    79
+    81
   x:
     Num
   x
     Num
     7
   line
-    80
+    82
   i:
     int
     x
       operator int
       .
   line
-    81
+    83
   j:
     int
     x
@@ -364,7 +380,7 @@ main:
     +
     1
   line
-    82
+    84
   d:
     double
     cast
@@ -373,14 +389,14 @@ main:
       operator int
       .
   line
-    83
+    85
   n
   +=
   x
     operator int
     .
   line
-    84
+    86
   switch
     x
       operator int
@@ -400,14 +416,14 @@ main:
           * pointer
         other\n
   line
-    85
+    87
   mo:
     Money
   mo
     Money
     4
   line
-    86
+    88
   sum:
     Money
     operator+
@@ -415,7 +431,7 @@ main:
       Money
       5
   line
-    87
+    89
   printf
     cast
       char
@@ -428,7 +444,7 @@ main:
     sum
       c
   line
-    88
+    90
   printf
     cast
       char
@@ -457,7 +473,7 @@ main:
       *
       3
   line
-    90
+    92
   nm:
     Name
   nm
@@ -467,13 +483,13 @@ main:
       * pointer
     conv
   line
-    91
+    93
   puts
     nm
       operator const char * pointer
       .
   line
-    92
+    94
   s:
     char
     * pointer
@@ -481,7 +497,7 @@ main:
       operator const char * pointer
       .
   line
-    93
+    95
   printf
     cast
       char
@@ -493,17 +509,17 @@ main:
       .
     * pointer
   line
-    94
+    96
   ce:
     Cell
   line
-    95
+    97
   ce
     w
   =
   6
   line
-    96
+    98
   l:
     long
     ce
@@ -511,7 +527,7 @@ main:
       .
     * pointer
   line
-    97
+    99
   printf
     cast
       char
@@ -521,12 +537,12 @@ main:
     +
     1
   line
-    99
+    101
   z:
     int
     5
   line
-    100
+    102
   p:
     P struct prog
   q:
@@ -539,7 +555,7 @@ main:
     P struct prog
     0
   line
-    101
+    103
   if
     p
       operator bool
@@ -550,7 +566,7 @@ main:
         * pointer
       p\n
   line
-    102
+    104
   if
     :
       !
@@ -563,7 +579,7 @@ main:
         * pointer
       !q\n
   line
-    103
+    105
   printf
     cast
       char
@@ -591,21 +607,21 @@ main:
     :
     0
   line
-    105
+    107
   ft:
     Feet
   ft
     Feet
     100
   line
-    106
+    108
   m:
     Meters
     ft
       operator Meters
       .
   line
-    107
+    109
   printf
     cast
       char
@@ -618,7 +634,7 @@ main:
         operator Meters
         .
   line
-    108
+    110
   return
     0
 use_num:
@@ -629,10 +645,22 @@ use_num:
     glibc-2.44 conversions.ii
   line
     tests/m1/conversions.cc
-    56
+    57
   return
     n
       v
+use_fd:
+  int
+  f:
+    Fd
+  comment
+    glibc-2.44 conversions.ii
+  line
+    tests/m1/conversions.cc
+    56
+  return
+    f
+      fd
 operator+:
   Money
   a:
@@ -660,7 +688,7 @@ show:
     glibc-2.44 conversions.ii
   line
     tests/m1/conversions.cc
-    57
+    58
   return
     :
       n
@@ -677,7 +705,7 @@ make:
     glibc-2.44 conversions.ii
   line
     tests/m1/conversions.cc
-    58
+    59
   return
     Num
     k
@@ -689,7 +717,7 @@ pick long:
     glibc-2.44 conversions.ii
   line
     tests/m1/conversions.cc
-    59
+    60
   return
     1
 more int, Num:
@@ -702,7 +730,7 @@ more int, Num:
     glibc-2.44 conversions.ii
   line
     tests/m1/conversions.cc
-    61
+    62
   return
     b
       v
@@ -714,7 +742,7 @@ meters:
     glibc-2.44 conversions.ii
   line
     tests/m1/conversions.cc
-    63
+    64
   return
     m
       m

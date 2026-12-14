@@ -53,6 +53,7 @@ struct Feet {
   operator Meters () const { return Meters (f * 3 / 10); }   // a conversion to a class: operator Meters
 };
 
+int use_fd (Fd f) { return f.fd; }               // use_fd (5): Fd's variant Fd int builds the class value, Fd int / 5
 int use_num (Num n) { return n.v; }               // use_num (5): the argument by Num (int)
 int show (const Num &n) { return n.v * 2; }       // show (7): a temporary Num bound to the reference
 Num make (int k) { return k; }                    // return k: Num (k)
@@ -71,6 +72,7 @@ int main ()
   int k = (int) a;             // the explicit operator int ()
   Fd b ("x");                  // the explicit constructor, called directly
   printf ("%d %d %d %d\n", n, ok, k, b.fd);
+  printf ("%d %d\n", use_fd (5), use_fd (Fd ("y")));   // Fd int / 5, Fd const char * pointer / y
 
   Fd neg = -1;
   printf ("%d %d %d\n", !neg, neg || a, neg ? 1 : 2);
