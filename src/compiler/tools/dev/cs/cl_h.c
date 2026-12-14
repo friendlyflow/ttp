@@ -95,6 +95,9 @@ static char *cl_spdx_one (char *h)
   /* (GMP's library files: either the LGPL, version 3 or later, or the GPL, version 2 or later, at the user's choice) */
   else if (cl_ihas (t, "under the terms of either:") && cl_ihas (t, "GNU Lesser General Public License as published by the Free Software Foundation; either version 3")
            && cl_ihas (t, "GNU General Public License as published by the Free Software Foundation; either version 2")) lic = "(LGPL-3.0-or-later OR GPL-2.0-or-later)";
+  /* (gnulib's and libunistring's dual license, GnuTLS's lib/unistring: "dual-licensed under "the GNU LGPLv3+ or the
+     GNU GPLv2+"", at the user's choice, as GMP's) */
+  else if (cl_ihas (t, "dual-licensed under \"the GNU LGPLv3+ or the GNU GPLv2+\"")) lic = "(LGPL-3.0-or-later OR GPL-2.0-or-later)";
   else if (cl_ihas (t, "GNU Lesser General Public License") || cl_ihas (t, "GNU Library General Public License")) {
     char *v = cl_version_after (t, "Lesser General Public License", 1);
     char *w = cl_version_after (t, "Library General Public License", 1);
@@ -120,6 +123,10 @@ static char *cl_spdx_one (char *h)
   else if (cl_ihas (t, "Licensed under the Apache License 2.0") || cl_ihas (t, "Licensed under the Apache License, Version 2.0")) lic = "Apache-2.0";
   /* (curl's files: "This software is licensed as described in the file COPYING", curl's own license, SPDX's curl) */
   else if (cl_ihas (t, "This software is licensed as described in the file COPYING") && cl_ihas (t, "SPDX-License-Identifier: curl")) lic = "curl";
+  /* (ccan's files in GnuTLS's lib/extras: "CC0 license (public domain) - see LICENSE file for details") */
+  else if (cl_ihas (t, "CC0 license (public domain)") || cl_ihas (t, "CC0 (Public domain)")) lic = "CC0-1.0";
+  /* (inih's ini.c and ini.h, in GnuTLS's lib/inih: "released under the New BSD license (see LICENSE.txt)") */
+  else if (cl_ihas (t, "inih is released under the New BSD license")) lic = "BSD-3-Clause";
   else if (cl_ihas (t, "Redistribution and use in source and binary forms")) {
     long count = 0;
     i = 0;
