@@ -38,7 +38,8 @@ PKG_CONFIGURE = --disable-shared --enable-static --with-included-unistring --wit
 # (srptool: GnuTLS builds it only with SRP, off by default)
 GNUTLS_TOOLS := certtool gnutls-cli gnutls-serv gnutls-cli-debug psktool ocsptool
 # (ctests.txt: the C tests of tests/'s TESTS that link statically, all but
-# GNUTLS_NOSTATIC; on x86_64 all of them, on the other targets a sample:
+# GNUTLS_NOSTATIC; all of them with GNUTLS_ALLTESTS=1 (x86_64, about 13 hours
+# on 2 slots); otherwise, on every target, a sample:
 # handshakes (TLS 1.2, 1.3, DTLS, resumption, PSK, anonymous), x509 and its
 # requests, lists and signatures, PKCS #7, #8, #12, the record layer,
 # ciphers, hashes, key exchange)
@@ -49,7 +50,8 @@ GNUTLS_SAMPLE := simple mini-x509 mini-record mini-record-2 tls12-cert-key-excha
     x509self chainverify crt_apis crq_apis crl_apis x509sign-verify sign-verify privkey-keygen \
     pkcs12_encode pkcs7 aead-cipher-vec gnutls_hmac_fast base64 hostname-check name-constraints ocsp \
     rsa-encrypt-decrypt key-import-export dh-compute ecdh-compute
-GNUTLS_CTESTS ?= $(if $(filter x86_64,$(GTARGET)),$(shell cat $(CURDIR)/ctests.txt),$(GNUTLS_SAMPLE))
+GNUTLS_ALLTESTS ?=
+GNUTLS_CTESTS ?= $(if $(GNUTLS_ALLTESTS),$(shell cat $(CURDIR)/ctests.txt),$(GNUTLS_SAMPLE))
 PKG_PROGRAMS := $(GNUTLS_TOOLS:%=src/%) $(GNUTLS_CTESTS:%=tests/%)
 # (tests/prf and tests/tls13/prf: names by path, tls13-prf; the tools src-certtool ...)
 PKG_NAMEDROP := tests/
