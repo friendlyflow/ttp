@@ -1027,7 +1027,10 @@ static void cl_pass_typedef (struct cs_decl *d, char *name)
       /* (another unit's of that name otherwise, neither one's constants all the other's: this unit's own, named with
          it: liblzma's stream_encoder_mt.c's and stream_decoder_mt.c's worker_state, THR_EXIT 4 and 2: decoder_mt's
          constants named with it were written nowhere, ttpc unknown name: THR_RUN) */
-      if (o && o != c->rec && C->cu && !cl_same_enum (o, c->rec) && !cl_enum_more (o, c->rec)) {
+      /* (a struct or union tag of that name: in C two names, here both X: the enum the unit's own, named with it, as
+         another unit's enum of other constants; curl's h1_tunnel_state of the other order, cl_pass_one) */
+      int rectag = !o && (cl_get (&C->rec, cl_cat ("struct ", name)) || cl_get (&C->rec, cl_cat ("union ", name)));
+      if (C->cu && (rectag || (o && o != c->rec && !cl_same_enum (o, c->rec) && !cl_enum_more (o, c->rec)))) {
         char *ownk = cl_cat3 (tag, " ", cl_unit_name ());
         cl_put (&C->ownrec, tag, ownk);
         cl_put_new (&C->enumd, ownk, c->rec);
@@ -1086,7 +1089,13 @@ static void cl_pass_one (struct cs_top *t)
          beside signal.h's typedef struct { ... } stack_t) */
       {
         struct cs_rec *o = cl_get (&C->rec, key);
+        char *et = cl_get (&C->tagname, cl_cat ("enum ", name));
         if (o && o != r && !o->tag && o->td && !cl_same_def (r, o)) { cl_rec_own (key, r); cl_anon_fields (r, name); return; }
+        /* (a tag a typedef of an anonymous enum names too: in C two names, here both X: the tag the unit's own,
+           named with it; curl's cf-h1-proxy.c, typedef enum { H1_TUNNEL_INIT, ... } h1_tunnel_state beside struct
+           h1_tunnel_state { ... h1_tunnel_state tunnel_state; }: one name, the struct had itself for a field, ttpc's
+           layout of it never ended) */
+        if (C->cu && !o && et && cl_eq (et, cl_ffname (name))) { cl_rec_own (key, r); cl_anon_fields (r, name); return; }
       }
       if (cl_reg_rec (key, r)) cl_anon_fields (r, name);
     }

@@ -2626,6 +2626,9 @@ tests-crosscheck: | $(TESTST)
 #   atomxchg gcc's generic __atomic_exchange, by address (stdatomic.h's
 #           atomic_exchange_explicit of an atomic_bool: curl's
 #           curl_simple_lock_lock), of 1, 2, 4 and 8 bytes
+#   enumtag a typedef of an anonymous enum and a struct tag of one name, both
+#           orders (curl's h1_tunnel_state: one name in ff, the struct had
+#           itself for a field and ttpc's layout of it never ended)
 #   manyargs calls of more than 64 arguments (curl's lib557, curl_msnprintf of
 #           131): snprintf of 130, a varargs function of 71 (csema had 64 at
 #           most; ttpc's fault F-6 too: in ALLPROGS and the checks after it)
@@ -2663,8 +2666,8 @@ tests-crosscheck: | $(TESTST)
 #   typeuse every use of a local and a parameter named as their types:
 #           value, address, path, argument, sizeof, assignment, a call
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check asmtag-check csround8-check csround9-check csround10-check csround11-check tlsalign-check csround15-check ownenum-check tdenum-check prefetch-check bodyroom-check progenum-check callmem-check unioninit-check vecinl-check fieldenum-check withalias-check svmlentry-check athreads-check alongjmp-check allocadepth-check atomshr-check atomneg-check typelocal-check vecinit-check iatext-check simdpcl-check typecall-check typeuse-check csround18-check ownrec-check dotcall-check atomxchg-check
-ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield asmtag csround8 csround9 csround10 csround11 csround12 tlsalign csround15 ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum withalias svmlentry athreads alongjmp allocadepth atomshr atomneg typelocal vecinit iatext simdpcl typecall typeuse csround18 ownrec dotcall atomxchg
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check asmtag-check csround8-check csround9-check csround10-check csround11-check tlsalign-check csround15-check ownenum-check tdenum-check prefetch-check bodyroom-check progenum-check callmem-check unioninit-check vecinl-check fieldenum-check withalias-check svmlentry-check athreads-check alongjmp-check allocadepth-check atomshr-check atomneg-check typelocal-check vecinit-check iatext-check simdpcl-check typecall-check typeuse-check csround18-check ownrec-check dotcall-check atomxchg-check enumtag-check
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield asmtag csround8 csround9 csround10 csround11 csround12 tlsalign csround15 ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum withalias svmlentry athreads alongjmp allocadepth atomshr atomneg typelocal vecinit iatext simdpcl typecall typeuse csround18 ownrec dotcall atomxchg enumtag
 ALLPROG_prefetch := prefetch
 ALLPROG_callmem := callmem
 ALLPROG_unioninit := unioninit
@@ -2674,6 +2677,7 @@ ALLPROG_ownrec := ownrec
 ALLPROG_dotcall := dotcall
 ALLPROG_atomxchg := atomxchg
 ALLPROG_manyargs := manyargs
+ALLPROG_enumtag := enumtag
 ALLPROG_progenum := progenum-a progenum-b
 ALLPROG_bodyroom := bodyroom
 ALLPROG_regnames := regnames
