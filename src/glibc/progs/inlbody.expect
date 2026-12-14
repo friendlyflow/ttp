@@ -7,3 +7,4 @@ wcscpy ok: ab
 fgets long: caught 3
 fread_unlocked long: caught 4
 fgets ok: 456
+mbsrtowcs NULL: 10, caught 4

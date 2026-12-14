@@ -1558,12 +1558,13 @@ cpp-tests-crosscheck:
 # The tests' sets: make check's commands of the tests (a tests build, TAREAS)
 # add these to the tests' base set TKEY (-fno-builtin, -O3, the -std= of
 # tst-strtol-binary-c11 and its kin, ...; misc's tst-sigcontext-get_pc's
-# -fasynchronous-unwind-tables, libio's tst-fopen-compat's -fno-pie; on
-# x86_64 the tst-*-rtm tests' -mrtm), the same on every target. A tests build with a set not here fails
+# -fasynchronous-unwind-tables, libio's tst-fopen-compat's -fno-pie; debug's
+# tst-longjmp_chk* -fexceptions -fasynchronous-unwind-tables and tst-ssp-1's
+# -fstack-protector-all; on x86_64 the tst-*-rtm tests' -mrtm), the same on every target. A tests build with a set not here fails
 # cpp-tests-crosscheck (cpp: no macros in --predef for it).
 TKEY := -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE
 TKEYS_x86_64 := -mrtm
-TKEYS = -O3 -fexceptions -fno-builtin -fno-exceptions,-fno-asynchronous-unwind-tables -funwind-tables -std=c11 -std=gnu11 -std=gnu89 -fasynchronous-unwind-tables -fno-pie $(TKEYS_$(GTARGET))
+TKEYS = -O3 -fexceptions -fno-builtin -fno-exceptions,-fno-asynchronous-unwind-tables -funwind-tables -std=c11 -std=gnu11 -std=gnu89 -fasynchronous-unwind-tables -fno-pie -fexceptions,-fasynchronous-unwind-tables -fstack-protector-all $(TKEYS_$(GTARGET))
 PREDEF_ARGS = --key "$(PROGFLAGS)" $(foreach k,$(TKEYS),--key "$(TKEY) $(subst $(comma), ,$(k))") $(OBJ)/build.log $(LOBJ)/build.log
 CPPCOLLECT = "$(CPRUN) $(abspath $(CPP)) --collect" --predef $$d/predef.txt
 # (each list of units goes on past a unit that fails, which --collect

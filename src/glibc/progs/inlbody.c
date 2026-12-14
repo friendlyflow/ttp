@@ -11,7 +11,9 @@
    wcscpy and fgets (if ... return; return), fread_unlocked (a loop under
    __builtin_constant_p, never taken), an argument named like the
    wrapper's own local (__sz).  A check that fails is __chk_fail's abort,
-   caught here.  */
+   caught here.  And __builtin_constant_p of __builtin_object_size, 1 as
+   gcc's: mbsrtowcs (NULL, ..., (size_t) -1, ...) calls the plain function
+   (debug's tst-fortify, Bug 29030's check), not the _chk one that fails.  */
 #define _FORTIFY_SOURCE 1
 #ifndef __OPTIMIZE__
 # define __OPTIMIZE__ 1
@@ -65,5 +67,11 @@ main (void)
     fread_unlocked (line, 1, __sz + 4, f);
   printf ("fread_unlocked long: caught %d\n", caught);
   printf ("fgets ok: %s\n", fgets (line, sizeof line, f));
+  {
+    const char *cp = "HelloWorld";
+    mbstate_t st;
+    memset (&st, 0, sizeof st);
+    printf ("mbsrtowcs NULL: %zu, caught %d\n", mbsrtowcs (NULL, &cp, (size_t) -1, &st), caught);
+  }
   return 0;
 }

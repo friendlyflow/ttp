@@ -1550,6 +1550,22 @@ static int cl_inl_ex_ok (struct cs_ex *e)
   while (i < e->nk) { if (!cl_inl_ex_ok (e->kid[i])) return 0; i++; }
   return 1;
 }
+/* (__builtin_constant_p's answer: 1 of a literal, and of __builtin_object_size or __builtin_dynamic_object_size,
+   which csema folds to a number (glibc's __glibc_safe_or_unknown_len: __builtin_constant_p (__osz) && __osz ==
+   (size_t) -1 calls the plain function where the size is not known; else the _chk one was called with (size_t) -1 /
+   sizeof (wchar_t), and debug's tst-fortify, mbsrtowcs (NULL, &cp, (size_t) -1, &s), Bug 29030's, failed its check);
+   0 of anything else) */
+static int cl_bcp (struct cs_ex *a)
+{
+  a = cl_strip (a);
+  if (a->k == E_INT || a->k == E_CHR) return 1;
+  while (a->k == E_PAREN || a->k == E_ICE || a->k == E_CAST) a = cl_k (a, 0);
+  if (a->k == E_CALL) {
+    struct cs_ex *c = cl_strip (cl_k (a, 0));
+    if (c->k == E_REF && c->d && (cl_eq (cl_dn (c->d), "__builtin_object_size") || cl_eq (cl_dn (c->d), "__builtin_dynamic_object_size"))) return 1;
+  }
+  return 0;
+}
 /* (a condition csema writes as 0: __builtin_constant_p of other than a literal, as cl_call's, and && of it: the
    branch of stdio2.h's fread_unlocked under __builtin_constant_p (__size) && ..., a loop, is never taken) */
 static int cl_inl_false (struct cs_ex *e)
@@ -1559,7 +1575,7 @@ static int cl_inl_false (struct cs_ex *e)
   if (e->k == E_BIN && e->nk == 2 && cl_name_is (e, "&&")) return cl_inl_false (cl_k (e, 0)) || (cl_pure (cl_k (e, 0)) && cl_inl_false (cl_k (e, 1)));
   if (e->k == E_CALL && e->nk == 2) {
     struct cs_ex *c = cl_strip (cl_k (e, 0)), *a = cl_strip (cl_k (e, 1));
-    if (c->k == E_REF && c->d && cl_eq (cl_dn (c->d), "__builtin_constant_p")) return !(a->k == E_INT || a->k == E_CHR);
+    if (c->k == E_REF && c->d && cl_eq (cl_dn (c->d), "__builtin_constant_p")) return !cl_bcp (a);
   }
   return 0;
 }
@@ -1818,8 +1834,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   { char *lit = cl_nan_lit (n, name); if (lit) { cl_push (o, cl_n (lit)); return; } }
   if (C->in_global) { char *lit = cl_special_float (n, n); if (lit) { cl_push (o, cl_n (lit)); return; } }
   if (cl_eq (name, "__builtin_constant_p")) {
-    struct cs_ex *a = cl_strip (cl_k (n, 1));
-    cl_push (o, cl_n (cs_pick (a->k == E_INT || a->k == E_CHR, "1", "0")));
+    cl_push (o, cl_n (cs_pick (cl_bcp (cl_k (n, 1)), "1", "0")));
     return;
   }
   if (cl_eq (name, "__builtin_mempcpy")) {
