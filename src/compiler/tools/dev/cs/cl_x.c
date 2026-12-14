@@ -1528,6 +1528,142 @@ static struct cs_st *cl_only_return (struct cs_decl *d)
   }
   return r;
 }
+/* (a wrapper's body of more than one return, as one value: glibc's inet_pton, wcscpy, fgets, read, realpath, whose
+   size_t sz = __glibc_objsize (p) and if (...) return ...; are the caller's object's only where they are inlined: debug's
+   tst-fortify at level 1 wrote a 16-byte address into a char[2], over the next local, where gcc's __chk_fail stops it.
+   Declarations, expressions and ifs, every path ending in a return: an if whose branch returns is a ? : of the rest
+   down each branch, the rest written in each, the statements before it a statement expression around it. Not a loop,
+   a switch, a label, a static or extern, a call of an error attribute's function (fcntl2.h's open:
+   __open_too_many_args) nor va_arg_pack_len) */
+static int cl_inl_ex_ok (struct cs_ex *e)
+{
+  long i = 0;
+  if (!e) return 1;
+  if (e->k == E_STMTX) return 0;
+  if (e->k == E_CALL) {
+    struct cs_ex *c = cl_strip (cl_k (e, 0));
+    if (c->k == E_REF && c->d) {
+      if (c->d->sp && c->d->sp->err) return 0;
+      if (cl_eq (cl_dn (c->d), "__builtin_va_arg_pack_len")) return 0;
+    }
+  }
+  while (i < e->nk) { if (!cl_inl_ex_ok (e->kid[i])) return 0; i++; }
+  return 1;
+}
+/* (a condition csema writes as 0: __builtin_constant_p of other than a literal, as cl_call's, and && of it: the
+   branch of stdio2.h's fread_unlocked under __builtin_constant_p (__size) && ..., a loop, is never taken) */
+static int cl_inl_false (struct cs_ex *e)
+{
+  e = cl_strip (e);
+  while (e->k == E_PAREN || e->k == E_ICE || e->k == E_CAST) e = cl_strip (cl_k (e, 0));
+  if (e->k == E_BIN && e->nk == 2 && cl_name_is (e, "&&")) return cl_inl_false (cl_k (e, 0)) || (cl_pure (cl_k (e, 0)) && cl_inl_false (cl_k (e, 1)));
+  if (e->k == E_CALL && e->nk == 2) {
+    struct cs_ex *c = cl_strip (cl_k (e, 0)), *a = cl_strip (cl_k (e, 1));
+    if (c->k == E_REF && c->d && cl_eq (cl_dn (c->d), "__builtin_constant_p")) return !(a->k == E_INT || a->k == E_CHR);
+  }
+  return 0;
+}
+static int cl_inl_shape (struct cs_st *s)
+{
+  long i = 0;
+  if (!s) return 1;
+  if (s->k == S_BLOCK) { while (i < s->nk) { if (!cl_inl_shape (s->kid[i])) return 0; i++; } return 1; }
+  if (s->k == S_IF && cl_inl_false (s->e)) return cl_inl_shape (s->b);
+  if (s->k == S_IF) return cl_inl_ex_ok (s->e) && cl_inl_shape (s->a) && cl_inl_shape (s->b);
+  if (s->k == S_DECL) {
+    struct cs_dl *x = s->dl;
+    while (x) {
+      if (x->kind != 0 || !x->d || x->d->k != DK_VAR || x->d->sc == SC_STATIC || x->d->sc == SC_EXTERN || !cl_inl_ex_ok (x->d->init)) return 0;
+      x = x->nxt;
+    }
+    return 1;
+  }
+  if (s->k == S_EXPR || s->k == S_RETURN) return cl_inl_ex_ok (s->e);
+  return s->k == S_NULL;
+}
+static int cl_inl_returns (struct cs_st *s)
+{
+  long i = 0;
+  if (!s) return 0;
+  if (s->k == S_RETURN) return 1;
+  if (s->k == S_IF && cl_inl_false (s->e)) return cl_inl_returns (s->b);
+  if (s->k == S_IF) return cl_inl_returns (s->a) || cl_inl_returns (s->b);
+  if (s->k == S_BLOCK) while (i < s->nk) { if (cl_inl_returns (s->kid[i])) return 1; i++; }
+  return 0;
+}
+/* (the statements of S, a block's or itself, then those of V from I on) */
+static struct cs_st **cl_inl_then (struct cs_st *s, struct cs_st **v, long i, long n, long *m)
+{
+  long k = 0, j = 0, ns = !s ? 0 : s->k == S_BLOCK ? s->nk : 1;
+  struct cs_st **r = alloc ((ns + n - i + 1) * sizeof (struct cs_st *));
+  while (j < ns) { r[k++] = s->k == S_BLOCK ? s->kid[j] : s; j++; }
+  while (i < n) r[k++] = v[i++];
+  *m = k;
+  return r;
+}
+static struct cs_ex *cl_inl_val (struct cs_st **v, long n, struct cs_ty *rt)
+{
+  struct cs_st *b = 0;
+  struct cs_ex *x = 0;
+  long i = 0;
+  while (i < n) {
+    struct cs_st *s = v[i];
+    if (s->k == S_NULL) { i++; continue; }
+    if (s->k == S_BLOCK) { long m; struct cs_st **w = cl_inl_then (s, v, i + 1, n, &m); v = w; n = m; i = 0; continue; }
+    if (s->k == S_RETURN) { x = s->e; break; }
+    if (s->k == S_IF && cl_inl_false (s->e)) { long m; struct cs_st **w = cl_inl_then (s->b, v, i + 1, n, &m); v = w; n = m; i = 0; continue; }
+    if (s->k == S_IF && cl_inl_returns (s)) {
+      long ma, mb;
+      struct cs_st **va = cl_inl_then (s->a, v, i + 1, n, &ma), **vb = cl_inl_then (s->b, v, i + 1, n, &mb);
+      struct cs_ex *a = cl_inl_val (va, ma, rt), *c;
+      if (!a) return 0;
+      c = cl_inl_val (vb, mb, rt);
+      if (!c) return 0;
+      x = cs_mk (E_COND, rt, 0);
+      cs_add (x, s->e); cs_add (x, a); cs_add (x, c);
+      break;
+    }
+    if (!b) { b = alloc (sizeof (struct cs_st)); b->k = S_BLOCK; b->off = s->off; b->src = s->src; }
+    cs_st_add (b, s);
+    i++;
+  }
+  if (!x) return 0;
+  if (b) {
+    struct cs_st *l = alloc (sizeof (struct cs_st));
+    struct cs_ex *sx = cs_mk (E_STMTX, rt, 0);
+    l->k = S_EXPR; l->off = v[i]->off; l->src = v[i]->src; l->e = x;
+    cs_st_add (b, l);
+    sx->st = b;
+    x = sx;
+  }
+  return x;
+}
+static struct cs_ex *cl_inl_body (struct cs_decl *d)
+{
+  struct cs_st *b = d->body;
+  struct cs_ty *ft = cs_canon (d->t);
+  if (!b || b->k != S_BLOCK || ft->k != TY_FUNC || !ft->to || cs_canon (ft->to)->k == TY_VOID) return 0;
+  if (!cl_inl_shape (b)) return 0;
+  return cl_inl_val (b->kid, b->nk, ft->to);
+}
+/* (does an argument name a local of the wrapper's body B: it goes to a temporary, so that the body's own local of
+   that name does not hide it) */
+static int cl_inl_names (struct cs_st *s, struct cs_decl *d)
+{
+  long i = 0;
+  if (!s) return 0;
+  if (s->k == S_DECL) { struct cs_dl *x = s->dl; while (x) { if (x->d && cl_eq (cl_dn (x->d), cl_dn (d))) return 1; x = x->nxt; } return 0; }
+  if (s->k == S_IF) return cl_inl_names (s->a, d) || cl_inl_names (s->b, d);
+  if (s->k == S_BLOCK) while (i < s->nk) { if (cl_inl_names (s->kid[i], d)) return 1; i++; }
+  return 0;
+}
+static int cl_inl_hides (struct cs_st *b, struct cs_ex *e)
+{
+  long i = 0;
+  if (e->k == E_REF && e->d && cl_inl_names (b, e->d)) return 1;
+  while (i < e->nk) { if (cl_inl_hides (b, e->kid[i])) return 1; i++; }
+  return 0;
+}
 /* the object an lvalue is, in a variable of the function or a global: the variable, its byte offset there and the
    size of the innermost subobject from there (a member's, an array's rest); 0 where csema cannot tell */
 static int cl_objlv (struct cs_ex *x, struct cs_decl **var, long long *off, long long *sub)
@@ -1884,15 +2020,16 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   if (c->d->k == DK_FUNC && cl_get (&C->ainlown, cl_own (name))) {
     struct cs_decl *fd = cl_get (&C->fn, cl_own (name));
     struct cs_st *r = fd ? cl_only_return (fd) : 0;
+    struct cs_ex *inlv = r ? r->e : fd ? cl_inl_body (fd) : 0;
     long a = 1;
-    if (r) {
+    if (inlv) {
       struct cl_inl in;
       struct cl_list *v = cl_l ();
       in.fd = fd; in.call = n; in.up = cl_inl_now;
       in.tmp = alloc ((n->nk + 1) * sizeof (char *));
       while (a < n->nk) {
         in.tmp[a] = 0;
-        if (!cl_pure (cl_k (n, a))) {
+        if (!cl_pure (cl_k (n, a)) || (!r && cl_inl_hides (fd->body, cl_k (n, a)))) {
           struct cl_list *x = cl_l ();
           cl_ia_count = cl_ia_count + 1;
           in.tmp[a] = cl_cat ("__ia_", cl_num (cl_ia_count));
@@ -1914,7 +2051,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
         a++;
       }
       cl_inl_now = &in;
-      cl_itemx (r->e, v);
+      cl_itemx (inlv, v);
       cl_inl_now = in.up;
       cl_push (o, cl_nl (":", v));
       return;
