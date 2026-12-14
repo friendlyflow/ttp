@@ -1065,6 +1065,8 @@ void cl_options (char *page, char *glibc_src, char *libgcc_src, char *shared, ch
   C->w_ptr = cl_cat ("* ", "pointer");
   C->w_addr = cl_cat ("& ", "address");
 }
+/* the last unit's .i by its own path: the --tree tree it is of (cl_unit_build) */
+void cl_unit_path (char *path) { if (C->nunits) C->units[C->nunits - 1]->ipath = path; }
 /* before a unit is read: its name (the .i, not the copy of it clang read) */
 void cl_new_unit (char *name, int object)
 {

@@ -118,6 +118,8 @@ static char *cl_spdx_one (char *h)
   /* (OpenSSL's files: "Licensed under the Apache License 2.0 (the "License")"; a contributor's block in one,
      ecp_nistp224.c's Google's, "Licensed under the Apache License, Version 2.0") */
   else if (cl_ihas (t, "Licensed under the Apache License 2.0") || cl_ihas (t, "Licensed under the Apache License, Version 2.0")) lic = "Apache-2.0";
+  /* (curl's files: "This software is licensed as described in the file COPYING", curl's own license, SPDX's curl) */
+  else if (cl_ihas (t, "This software is licensed as described in the file COPYING") && cl_ihas (t, "SPDX-License-Identifier: curl")) lic = "curl";
   else if (cl_ihas (t, "Redistribution and use in source and binary forms")) {
     long count = 0;
     i = 0;
@@ -262,6 +264,22 @@ static char **cl_notice_lines (char *h, long *count)
   if (ok) return c;
   return l;
 }
+/* the build folder of the unit being read: a --tree tree's where its .i is in that tree's port's folder, the
+   parent of its build (a port's PB: ref beside ff/i, port.mk's), else -B's */
+static char *cl_unit_build (void)
+{
+  long i = 0;
+  char *f = C->cu ? C->cu->ipath : 0;
+  while (f && i < C->nxt) {
+    char *b = C->xt_build[i];
+    long m = cstrlen (b);
+    while (m > 0 && b[m - 1] == '/') m--;
+    while (m > 0 && b[m - 1] != '/') m--;
+    if (m > 1 && cl_starts (f, cl_copy ((unsigned char *) b, m))) return b;
+    i++;
+  }
+  return C->tree_build;
+}
 /* a path against a folder, without its .. parts */
 static char *cl_resolve (char *cdir, char *p)
 {
@@ -272,8 +290,9 @@ static char *cl_resolve (char *cdir, char *p)
      c2ff.pl's File::Spec->rel2abs; a round trip's unit of a program, progrt) */
   if (p[0] != '/' && cdir) r = cl_cat3 (cdir, "/", p);
   /* (a .i of a compile without -g has no second line's folder: OpenSSL's -O3, gcc -E run at the build's top, -B,
-     its sources ../src/apps/...; not where csema runs) */
-  else if (p[0] != '/' && C->tree_build) r = cl_cat3 (C->tree_build, "/", p);
+     its sources ../src/apps/...; not where csema runs; a --tree tree's unit against its own build: curl's of
+     OpenSSL's ssl/bio_ssl.c, ../src/ssl/bio_ssl.c of OpenSSL's ref, not curl's) */
+  else if (p[0] != '/' && C->tree_build) r = cl_cat3 (cl_unit_build (), "/", p);
   else if (p[0] != '/') {
     unsigned char *wd = alloc (4097);
     long m = cp_readlink ("/proc/self/cwd", wd, 4096);

@@ -2626,6 +2626,9 @@ tests-crosscheck: | $(TESTST)
 #   atomxchg gcc's generic __atomic_exchange, by address (stdatomic.h's
 #           atomic_exchange_explicit of an atomic_bool: curl's
 #           curl_simple_lock_lock), of 1, 2, 4 and 8 bytes
+#   manyargs calls of more than 64 arguments (curl's lib557, curl_msnprintf of
+#           131): snprintf of 130, a varargs function of 71 (csema had 64 at
+#           most; ttpc's fault F-6 too: in ALLPROGS and the checks after it)
 #
 #   athreads two threads alloca at once (fault 53: alloca on the machine
 #           stack, allocasp.pl; the shared page's one region was not per
@@ -2670,6 +2673,7 @@ ALLPROG_fieldenum := fieldenum-a fieldenum-b
 ALLPROG_ownrec := ownrec
 ALLPROG_dotcall := dotcall
 ALLPROG_atomxchg := atomxchg
+ALLPROG_manyargs := manyargs
 ALLPROG_progenum := progenum-a progenum-b
 ALLPROG_bodyroom := bodyroom
 ALLPROG_regnames := regnames

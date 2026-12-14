@@ -16,6 +16,7 @@ struct cl_out { struct node *n; };
 /* a unit, as c2ff.pl's %own, %ownrec, %ownanon, %owntd, %constint, ...: what is its own */
 struct cl_unit {
   char *i;                     /* its .i, as c2ff names it */
+  char *ipath;                 /* the .i's own path (a csunits line's before its =) */
   int object;
   struct cs_cst *t;
   void *s;

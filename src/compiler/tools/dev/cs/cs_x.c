@@ -508,12 +508,13 @@ static struct cs_decl *cs_overload (struct cs_decl *d, struct cs_ex *a)
 static struct cs_ex *cs_call (struct node *n)
 {
   struct node *c = n->kids[0];
-  struct cs_ex *f, *e, *args[64];
+  struct cs_ex *f, *e, **args;
   struct cs_ty *ft;
   struct cs_decl *d = 0;
   long i, na = n->count - 1;
   int rule = BA_NORMAL;
-  if (na > 64) cs_fail ("a call of more than 64 arguments", c);
+  /* (any count of arguments: curl's lib557, curl_msnprintf of 131, its MAX_PARAMETERS 128 test) */
+  args = alloc ((na + 1) * sizeof (struct cs_ex *));
   if (cs_is_ident (c)) {
     int form = cs_atomic_form (c->text, c->len);
     if (form) return cs_atomic_call (n, form);

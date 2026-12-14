@@ -315,6 +315,7 @@ int csema_main (int argc0, char **argv0)
         while (f[q] && f[q] != '=') q++;
         if (f[q]) { f[q] = 0; nm = f + q + 1; }
         cl_new_unit (nm, object);
+        cl_unit_path (f);
         object = 0;
         one_unit (f, nm, target, mode);
         i++;
