@@ -85,7 +85,8 @@ PKG_CPPFLAGS = -nostdinc -isystem $(GCCINC) -isystem $(SYSROOT)/usr/include -isy
 # static, glibc's startup files and libc.a from the sysroot (its lib64 on
 # x86_64, lib64/lp64d on riscv64: where libc.a is), libgcc gcc's
 SYSLIB = $(patsubst %/,%,$(dir $(firstword $(wildcard $(SYSROOT)/usr/lib*/libc.a $(SYSROOT)/usr/lib*/*/libc.a))))
-PKG_LDFLAGS = -static -B$(SYSLIB)/ -L$(SYSLIB) $(DEPSTAGES:%=-L%/usr/local/lib)
+# (a stage's lib64 too where it has one: OpenSSL's on x86_64, for curl)
+PKG_LDFLAGS = -static -B$(SYSLIB)/ -L$(SYSLIB) $(DEPSTAGES:%=-L%/usr/local/lib) $(patsubst %,-L%,$(wildcard $(DEPSTAGES:%=%/usr/local/lib64)))
 # (PKG_DEPS: other ports this one builds on, nettle's gmp: each one's
 # reference build installed into its PB/stage (make install DESTDIR=, its
 # default prefix /usr/local), whose headers and archives this one's builds

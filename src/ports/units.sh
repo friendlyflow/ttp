@@ -53,6 +53,9 @@ members () {
         # mpz/init.o, mpq/init.o; the member is then the object of those whose bytes it has)
         b=$(echo "${m%.o}" | sed 's/^lt[0-9][0-9]*-//')
         f=$(cd "$mrec/u" && find "$d" -name "$b.cmd")
+        # (none there: anywhere in the build, the bytes deciding as below: GnuTLS's libgnutls.a takes in
+        # gl/'s libgnu.la, a folder beside lib/, libgnu_la-arpa_inet.o)
+        test -n "$f" || f=$(cd "$mrec/u" && find . -name "$b.cmd")
         if test $(echo "$f" | grep -c .) -gt 1; then
             t=$(mktemp); ar p "$p" "$m" > "$t"; g=
             for c in $f; do c=${c#./}; cmp -s "$t" "$mroot/${c%.cmd}.o" && g="$g $c"; done
@@ -67,6 +70,15 @@ for a in $arcs; do
     # (an archive named twice in the link, GMP's tests: by its path and as ../.libs/libgmp.a: its members once)
     case " $seen " in *" $(rel "$a") "*) continue ;; esac
     seen="$seen $(rel "$a")"
+    # (a dependency's archive named by its path in its stage, as libtool writes a -l of a .la: GnuTLS's
+    # link of .../gmp/x86_64/stage/usr/local/lib/libgmp.a: as a -l of it, below)
+    dep=
+    case $a in /*) p=$a ;; *) p=$cwd/$a ;; esac
+    for dd in ${UNITS_DEPS:-}; do
+        n=${dd%%=*} r1=${dd#*=}; st=${r1%%=*} r2=${r1#*=}
+        case $(realpath -m "$p") in "$(realpath -m "$st")"/*) dep="$n=$r2=$(basename "$p")" ;; esac
+    done
+    if test -n "$dep"; then case " $deparcs " in *" $dep "*) ;; *) deparcs="$deparcs $dep" ;; esac; continue; fi
     d=$(dirname "$(rel "$a")")
     # (libtool's archive, .libs/liblzma.a: its members are of the folder above)
     case $d in */.libs) d=${d%/.libs} ;; .libs) d=. ;; esac
@@ -75,7 +87,10 @@ for a in $arcs; do
 done
 # (a dependency's archive: the one of its name its reference build made, its members of its record, each unit
 # @name/unit: nettle's -lgmp, GMP's .libs/libgmp.a)
+dseen=
 for x in $deparcs; do
+    case " $dseen " in *" $x "*) continue ;; esac
+    dseen="$dseen $x"
     n=${x%%=*} r1=${x#*=}; droot=${r1%%=*} r2=${r1#*=}; drec=${r2%%=*} an=${r2#*=}
     p=$(find "$droot" -name "$an" -path '*/.libs/*' | head -1)
     test -n "$p" || p=$(find "$droot" -name "$an" | head -1)
