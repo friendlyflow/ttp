@@ -322,6 +322,25 @@ static void cx_fn_named (struct cs_decl *d, struct cs_decl *was, struct node *wh
     x = x->prev;
   }
 }
+/* a function declared outside a class (id its declarator): = delete keeps it from every call (Q8); = default is
+   only a class's member's */
+static void cx_fn_defdel (struct cs_decl *d, struct node *id)
+{
+  long q = 1;
+  while (q < id->count) {
+    if (cs_is (id->kids[q], "= delete")) d->mdel = 1;
+    if (cs_is (id->kids[q], "= default")) cs_fail ("= default of a function that is no class's member", id);
+    q++;
+  }
+}
+static int cx_plain_copy (struct cs_rec *r);
+static int cx_own_copy (struct cs_rec *r);
+/* d, a function a call names (0 none): one = delete stops, as g++ does (Q8) */
+static struct cs_decl *cx_usable (struct cs_decl *d, struct node *where)
+{
+  if (d && d->mdel) cs_fail ("a call of a deleted function (= delete)", where);
+  return d;
+}
 /* the constructor of r that the arguments a (na) mean; 0 if r has none; copy: a copy-initialization's (F f = 4, no
    explicit one, Q7) */
 static struct cs_decl *cx_pick_ctor (struct cs_rec *r, struct cs_ex **a, long na, struct node *where, int copy)
@@ -333,8 +352,8 @@ static struct cs_decl *cx_pick_ctor (struct cs_rec *r, struct cs_ex **a, long na
     i++;
   }
   if (copy && !n) cs_fail ("a copy-initialization of a class whose constructors are explicit", where);
-  if (n < 2) return n ? c[0] : 0;
-  return cx_best (c, n, 0, 0, a, na, where);
+  if (n < 2) return cx_usable (n ? c[0] : 0, where);
+  return cx_usable (cx_best (c, n, 0, 0, a, na, where), where);
 }
 /* 1 if the method or constructor d has a name with its parameters' types (one of overloads, not the one without) */
 static int cx_named_by_types (struct cs_decl *d)
@@ -357,8 +376,8 @@ static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, s
   if (f->k == E_REF && f->d && f->d->k == DK_FUNC && !f->d->builtin) {
     f->ovl = 0;
     n = cx_overloads (f->d, c, where);
-    if (n < 2) return f;
-    d = cx_best (c, n, 0, 0, a, na, where);
+    if (n < 2) { cx_usable (f->d, where); return f; }
+    d = cx_usable (cx_best (c, n, 0, 0, a, na, where), where);
     f->d = d;
     f->t = d->t;
     return f;
@@ -372,9 +391,9 @@ static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, s
       if (m->mkind == 1 && cs_eqb (m->name, m->nlen, f->d->name, f->d->nlen)) { if (n == 256) cs_fail ("not yet: more than 256 overloads of one method", where); c[n++] = m; }
       i++;
     }
-    if (n < 2) return f;
+    if (n < 2) { cx_usable (f->d, where); return f; }
     oq = f->arrow ? cs_quals (cs_canon (o->t)->to) : cs_quals (o->t);
-    d = cx_best (c, n, 1, oq, a, na, where);
+    d = cx_usable (cx_best (c, n, 1, oq, a, na, where), where);
     f->d = d;
     f->t = d->t;
   }
@@ -439,6 +458,7 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outsid
   int hasbody = cs_is (last, "block");
   long i = 0;
   if (!r->tag) cs_fail ("not yet: a constructor or destructor of a class without a name", n);
+  if (cs_is (last, "= default")) cs_fail ("not yet: = default (question 8's 2a and 3)", n);
   nd_add (fn, nd_text (r->tag, r->tlen));
   while (i < pl->count) { nd_add (fn, pl->kids[i]); i++; }
   nd_add (sp, nd ("void"));
@@ -473,6 +493,8 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outsid
     cx_add_meth (r, d);
   }
   if (kind == 3 && dinf.np) cs_fail ("a destructor with parameters", n);
+  /* (= delete: a call of it stops csema, and the tree has it nowhere, as no call reaches it, Q8) */
+  if (cs_is (last, "= delete")) d->mdel = 1;
   if (hasbody) { d->mdef = n; d->ps = dinf.ps; d->np = dinf.np; d->off = cx_off_in (n->kids[0]); }
   return d;
 }
@@ -648,7 +670,19 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
   long na = 0, i = 0;
   if (d->sc == SC_STATIC && at != 0) cs_fail ("not yet: a static local of a class with a constructor or destructor", where);
   if (d->tls) cs_fail ("not yet: a thread-local object of a class with a constructor or destructor", where);
-  if (cargs) { a = cargs->kids; na = cargs->count; }
+  if (cargs) {
+    a = cargs->kids;
+    na = cargs->count;
+    if (na == 1) {
+      /* (Buf b (a): as Buf b = a, a class with no copy members its bytes' copy, Q8) */
+      first = cs_ex_of (a[0]);
+      if (cs_is_rec (first->t) && cs_canon (first->t)->rec == r && (first->lv || first->xv) && cx_plain_copy (r)) {
+        if (at == 0 || d->sc == SC_STATIC) cs_fail ("not yet: a global or static object of a class with a constructor or destructor initialized by a copy", where);
+        return first;
+      }
+      if (cs_is_rec (first->t) && cs_canon (first->t)->rec == r && !cx_own_copy (r)) cs_fail ("not yet: a copy by the copy or move constructor C++ makes (question 8's step B)", where);
+    }
+  }
   else if (init) {
     if (cs_is (init, "{}") || cs_is (init, "{")) cs_fail ("not yet: an object of a class with a constructor initialized in braces", where);
     first = cs_ex_of (init);
@@ -657,7 +691,18 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
          c: / V struct prog / (a / operator+ / b): no constructor runs, the destructor at exit as any (the user, 2026-12-12)) */
       struct cs_ex *x = first;
       while (x->k == E_PAREN && x->nk) x = x->kid[0];
-      if (x->k != E_CALL && x->k != E_CONSTRUCT) cs_fail ("not yet: an object of a class with a constructor or destructor initialized by a copy (question 8)", where);
+      if (x->k != E_CALL && x->k != E_CONSTRUCT) {
+        /* (Q8, the user's 1: a copy from an object, or a move from one cast to its class's &&, is the call of the class's
+           copy or move constructor, b / Buf const Buf & reference / a & address; a class with none of its own, nor in
+           its fields, keeps C's copy of its bytes, y: / Num / x) */
+        if (!cx_plain_copy (r)) {
+          if (!cx_own_copy (r)) cs_fail ("not yet: a copy by the copy or move constructor C++ makes (question 8's step B)", where);
+          goto ctor;
+        }
+        if (!x->lv && !x->xv) cs_fail ("not yet: an object of a class with a constructor or destructor initialized by that value", where);
+        if (at == 0 || d->sc == SC_STATIC) cs_fail ("not yet: a global or static object of a class with a constructor or destructor initialized by a copy", where);
+        return first;
+      }
       if (at == 0 || d->sc == SC_STATIC) cs_fail ("not yet: a global or static object initialized by a call's class result or a class value", where);
       if (cx_mcall_odd (x)) cs_fail ("not yet: a local declared with the class result of a method called on what is no name, field or element (o.g () of a reference, (*this).g ())", where);
       return first;
@@ -677,6 +722,7 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
         }
       }
     }
+  ctor:
     a = &init;
     na = 1;
   }
@@ -758,7 +804,16 @@ static int cx_member (struct node *m, struct cs_rec *r)
       dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0; dinf.where = 0;
       T->dqual = 0; T->dconst = 0;
       t = cs_declarator (id->kids[0], spc.t, &dinf, &spc);
-      if (cs_canon (t)->k == TY_FUNC) { cx_method_of (r, &spc, t, &dinf, 0, id); return 1; }
+      if (cs_canon (t)->k == TY_FUNC) {
+        struct cs_decl *md = cx_method_of (r, &spc, t, &dinf, 0, id);
+        long q = 1;
+        while (q < id->count) {
+          if (cs_is (id->kids[q], "= default")) cs_fail ("not yet: = default (question 8's 2a and 3)", id);
+          if (cs_is (id->kids[q], "= delete")) md->mdel = 1;
+          q++;
+        }
+        return 1;
+      }
     }
   }
   return 0;
@@ -932,6 +987,8 @@ static struct cs_ex *cx_bind (struct cs_ty *rt, struct cs_ex *a, struct node *wh
     cs_add (x, cx_bind (rt, ob, where));
     return x;
   }
+  /* (an object cast to its class's && binds as an object does: its address, Q8) */
+  if (a->xv && same) { x = cs_mk1 (E_UN, rt, 0, a); return cs_named (x, "&"); }
   if (a->lv && c->ref == 2) cs_fail ("not yet: an rvalue reference bound to an object (std::move, question 11)", where);
   if (a->lv && cs_kind (a->t) == TY_FUNC) cs_fail ("not yet: a reference to a function", where);
   if (a->lv && same && !(a->k == E_MEM && a->fd && a->fd->width >= 0)) {
@@ -1080,10 +1137,24 @@ static void cx_lw (struct cs_st *s, struct cs_st *out)
     while (i < s->nk) {
       struct cs_st *k = s->kid[i];
       if (k->k == S_DECL) {
-        struct cs_dl *l = k->dl;
-        cs_st_add (b, k);
+        struct cs_dl *l = k->dl, *q = l;
+        int split = 0;
+        /* (a declaration of more than one, a class's local among them: one declaration each, in their order, its
+           constructor's call right after it, so that Num x (7), y = x; builds x before y copies it) */
+        while (l && l->nxt && q) { if (q->kind == 0 && q->d && cx_local_obj (q->d)) split = 1; q = q->nxt; }
+        if (!split) cs_st_add (b, k);
         while (l) {
           struct cs_decl *d = l->d;
+          if (split) {
+            struct cs_st *ds = cs_st_new (S_DECL, k->src);
+            struct cs_dl *one = alloc (sizeof (struct cs_dl));
+            *one = *l;
+            one->nxt = 0;
+            ds->dl = one;
+            ds->dlast = one;
+            ds->off = k->off;
+            cs_st_add (b, ds);
+          }
           if (l->kind == 0 && d && cx_local_obj (d)) {
             if (cs_canon (d->t)->k != TY_STRUCT && cs_canon (d->t)->k != TY_UNION) cs_fail ("not yet: a class's local of that type", k->src);
             if (d->ctor) cs_st_add (b, cx_st_of (cx_call_ex (cs_ref (d), d->ctor, d->cargs, d->ncargs), k->src, k->off));
@@ -1243,6 +1314,38 @@ static int cx_plain_assign (struct cs_rec *r)
   }
   return 1;
 }
+/* 1 if the constructor d of r is a copy or move constructor (its first parameter a reference to r, Q8) */
+static int cx_is_copy_ctor (struct cs_decl *d, struct cs_rec *r)
+{
+  struct cs_ty *ft = cs_canon (d->t), *p;
+  if (d->mkind != 2 || ft->np < 1) return 0;
+  p = cs_canon (ft->ps[0]);
+  if (p->k != TY_PTR || !p->ref) return 0;
+  p = cs_canon (cs_unqual (p->to));
+  return (p->k == TY_STRUCT || p->k == TY_UNION) && p->rec == r;
+}
+/* 1 if r has a copy or move constructor of its own */
+static int cx_own_copy (struct cs_rec *r)
+{
+  long i = 0;
+  while (i < r->nmeth) { if (cx_is_copy_ctor (r->meth[i], r)) return 1; i++; }
+  return 0;
+}
+/* 1 if r (nor a field's class, nor theirs) has no copy or move constructor of its own: its copy is C's copy of its bytes
+   (the user, Q8: a class with no copy members of its own, nor in its fields, keeps C's) */
+static int cx_plain_copy (struct cs_rec *r)
+{
+  struct cs_field *f = r->first;
+  long i = 0;
+  while (i < r->nmeth) { if (cx_is_copy_ctor (r->meth[i], r)) return 0; i++; }
+  while (f) {
+    struct cs_ty *c = cs_canon (f->t);
+    while (c->k == TY_ARRAY) c = cs_canon (c->to);
+    if ((c->k == TY_STRUCT || c->k == TY_UNION) && c->rec && !cx_plain_copy (c->rec)) return 0;
+    f = f->nxt;
+  }
+  return 1;
+}
 /* the operator sign (slen bytes) on the operands a (na: one for a unary operator, two for a binary one, the object and
    its arguments for [] and ()); post: a postfix ++ or --, which passes an int 0 too: the call of the operator function
    it means, or 0 where it is C's own operator. The candidates: the left operand's class's methods of that name, and
@@ -1331,7 +1434,7 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
   }
   if (same (sign, slen, ",") || same (sign, slen, "&&") || same (sign, slen, "||")) cs_fail ("not yet: an overloaded , && or || (its operands lose C's order)", where);
   if (na == 1 && same (sign, slen, "&")) cs_fail ("not yet: an overloaded unary &", where);
-  d = cx_rank (c, n, nops, s, ok, where);
+  d = cx_usable (cx_rank (c, n, nops, s, ok, where), where);
   i = 0;
   while (c[i] != d) i++;
   {

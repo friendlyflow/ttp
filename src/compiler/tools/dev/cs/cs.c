@@ -651,6 +651,7 @@ static void cx_ref_decl (struct cs_decl *d, struct cs_ex *e, int where, struct n
 static struct cs_st *cx_locals (struct cs_decl *fn, struct cs_st *body);
 static struct cs_decl *cx_overload_of (struct cs_decl *old, struct cs_ty *ft);
 static void cx_fn_named (struct cs_decl *d, struct cs_decl *was, struct node *where);
+static void cx_fn_defdel (struct cs_decl *d, struct node *id);
 static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, struct node *where);
 static int cx_has_overloads (struct cs_decl *d);
 static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex **a, long na, int post, struct node *where);
@@ -659,6 +660,7 @@ static struct cs_ex *cx_conv_to (struct cs_ty *lt, struct cs_ex *r);
 static struct cs_ex *cx_truth (struct cs_ex *x, struct node *where);
 static struct cs_ex *cx_int_conv (struct cs_ex *x, struct node *where);
 static struct cs_ex *cx_user_conv (struct cs_ty *pt, struct cs_ex *x, int ctx, struct node *where);
+static int cx_plain_copy (struct cs_rec *r);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

@@ -189,16 +189,16 @@ main:
     63
   s:
     S struct prog
-  t:
-    S struct prog
-  u:
-    S struct prog
   s
     S struct prog
     .
+  t:
+    S struct prog
   t
     S struct prog int
     5
+  u:
+    S struct prog
   u
     S struct prog int, int
     2

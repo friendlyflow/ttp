@@ -483,6 +483,9 @@ static struct cs_ex *cs_param_conv (struct cs_ty *pt, struct cs_ex *a)
 {
   struct cs_ty *c = cs_canon (pt);
   if (c->k == TY_PTR && c->ref) return cx_bind (pt, a, a->src);
+  /* (C++: a class with copy members passed by value is a class value its copy or move constructor builds in the caller,
+     who destroys it, and the callee's parameter is that temporary itself: ttpc does not pass one so yet, Q8's step C) */
+  if (T->cxx && (c->k == TY_STRUCT || c->k == TY_UNION) && c->rec && !cx_plain_copy (c->rec)) cs_fail ("not yet: a class with copy members passed by value (question 8's step C)", a->src);
   if (c->k == TY_UNION && c->rec->transparent && !cs_same_ty (cs_unqual (pt), cs_unqual (a->t))) {
     struct cs_field *f = c->rec->first;
     struct cs_ex *r = cs_rv (a);
@@ -896,6 +899,16 @@ static struct cs_ex *cs_cast (struct node *n)
   int k;
   /* (C++: a cast of a class value to another type, or of a value to a class: its user-defined conversion, explicit ones
      too (Q7); a class's value is the constructor's, no cast) */
+  /* (C++: an object cast to its class's && ((Buf &&) a, what std::move gives): the object, bound as one, but an rvalue in
+     overloading, so a move constructor or move assignment takes it, Q8) */
+  if (T->cxx && v->lv && v->t && cs_canon (t)->k == TY_PTR && cs_canon (t)->ref == 2 && cs_is_rec (v->t)
+      && cs_same_ty (cs_canon (cs_unqual (cs_canon (t)->to)), cs_canon (cs_unqual (v->t)))) {
+    struct cs_ex *x = alloc (sizeof (struct cs_ex));
+    *x = *v;
+    x->lv = 0;
+    x->xv = 1;
+    return x;
+  }
   if (T->cxx && !cs_is_void (t) && v->t && (cs_is_rec (t) || cs_is_rec (v->t)) && !cs_same_ty (cs_canon (cs_unqual (t)), cs_canon (cs_unqual (v->t)))) {
     struct cs_ex *u = cx_user_conv (t, v, 1, n);
     if (!u) cs_fail ("a cast that no constructor or conversion operator makes", n);

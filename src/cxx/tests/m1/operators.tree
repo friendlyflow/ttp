@@ -475,12 +475,12 @@ main:
     92
   a:
     V struct prog
-  b:
-    V struct prog
   a
     V struct prog
     1
     2
+  b:
+    V struct prog
   b
     V struct prog
     3
@@ -612,11 +612,11 @@ more:
     65
   p:
     W
-  q:
-    W
   p
     W
     10
+  q:
+    W
   q
     W
     3

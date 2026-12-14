@@ -1,0 +1,413 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Once:
+  struct
+  v:
+    int
+  Once int:
+    k:
+      int
+    comment
+      glibc-2.44 copies.ii
+    line
+      tests/m1/copies.cc
+      25
+    v
+    =
+    k
+Num:
+  struct
+  v:
+    int
+  Num:
+    k:
+      int
+    comment
+      glibc-2.44 copies.ii
+    line
+      tests/m1/copies.cc
+      22
+    v
+    =
+    k
+Buf:
+  struct
+  p:
+    char
+    * pointer
+  n:
+    int
+  Buf int:
+    k:
+      int
+    comment
+      glibc-2.44 copies.ii
+    line
+      tests/m1/copies.cc
+      14
+    p
+    =
+    cast
+      char
+      * pointer
+    malloc
+      k
+    n
+    =
+    k
+    memset
+      p
+      97
+      k
+  Buf const Buf & reference:
+    o:
+      Buf
+      & reference
+    comment
+      glibc-2.44 copies.ii
+    line
+      tests/m1/copies.cc
+      15
+    p
+    =
+    cast
+      char
+      * pointer
+    malloc
+      :
+        o
+        * pointer
+        .
+        n
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    memcpy
+      p
+      :
+        o
+        * pointer
+        .
+        p
+      n
+    copies
+    ++
+  Buf Buf && moved:
+    o:
+      Buf
+      && moved
+    comment
+      glibc-2.44 copies.ii
+    line
+      tests/m1/copies.cc
+      16
+    p
+    =
+    :
+      o
+      * pointer
+      .
+      p
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    :
+      o
+      * pointer
+      .
+      p
+    =
+    0
+    :
+      o
+      * pointer
+      .
+      n
+    =
+    0
+    moves
+    ++
+  operator= const Buf & reference:
+    Buf
+    & reference
+    o:
+      Buf
+      & reference
+    comment
+      glibc-2.44 copies.ii
+    line
+      tests/m1/copies.cc
+      17
+    line
+      18
+    if
+      this
+      !=
+      o
+      * pointer
+      & address
+      free
+        p
+      p
+      =
+      cast
+        char
+        * pointer
+      malloc
+        :
+          o
+          * pointer
+          .
+          n
+      n
+      =
+      :
+        o
+        * pointer
+        .
+        n
+      memcpy
+        p
+        :
+          o
+          * pointer
+          .
+          p
+        n
+    copies
+    ++
+    return
+      this
+      * pointer
+      & address
+  operator= Buf && moved:
+    Buf
+    & reference
+    o:
+      Buf
+      && moved
+    comment
+      glibc-2.44 copies.ii
+    line
+      tests/m1/copies.cc
+      19
+    free
+      p
+    p
+    =
+    :
+      o
+      * pointer
+      .
+      p
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    :
+      o
+      * pointer
+      .
+      p
+    =
+    0
+    :
+      o
+      * pointer
+      .
+      n
+    =
+    0
+    moves
+    ++
+    return
+      this
+      * pointer
+      & address
+  ~Buf:
+    comment
+      glibc-2.44 copies.ii
+    line
+      tests/m1/copies.cc
+      20
+    free
+      p
+main:
+  int
+  comment
+    glibc-2.44 copies.ii
+  line
+    tests/m1/copies.cc
+    30
+  line
+    32
+  a:
+    Buf
+  a
+    Buf int
+    3
+  line
+    33
+  b:
+    Buf
+  b
+    Buf const Buf & reference
+    a
+    & address
+  line
+    34
+  c:
+    Buf
+    make
+      4
+  line
+    35
+  b
+    operator= const Buf & reference
+    c
+    & address
+  * pointer
+  line
+    36
+  c
+    operator= Buf && moved
+    make
+      5
+    & address
+  * pointer
+  line
+    37
+  d:
+    Buf
+  d
+    Buf Buf && moved
+    a
+    & address
+  line
+    38
+  e:
+    Buf
+  e
+    Buf Buf && moved
+    d
+    & address
+  line
+    39
+  e
+    operator= Buf && moved
+    c
+    & address
+  * pointer
+  line
+    40
+  x:
+    Num
+  x
+    Num
+    7
+  y:
+    Num
+    x
+  z:
+    Num
+    x
+  line
+    41
+  y
+  =
+  x
+  line
+    42
+  o:
+    Once
+  o
+    Once int
+    9
+  line
+    43
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d %d %d %d %d\n
+    a
+      n
+    b
+      n
+    c
+      n
+    d
+      n
+    e
+      n
+    x
+      v
+    y
+      v
+    z
+      v
+    o
+      v
+  line
+    44
+  printf
+    cast
+      char
+      * pointer
+    %d %d %c\n
+    copies
+    moves
+    b
+      p
+      3
+  line
+    45
+  e
+    ~Buf
+    .
+  d
+    ~Buf
+    .
+  c
+    ~Buf
+    .
+  b
+    ~Buf
+    .
+  a
+    ~Buf
+    .
+  return
+    0
+make:
+  Buf
+  k:
+    int
+  comment
+    glibc-2.44 copies.ii
+  line
+    tests/m1/copies.cc
+    29
+  return
+    Buf int
+    k
+copies:
+  int
+  0
+moves:
+  int
+  0

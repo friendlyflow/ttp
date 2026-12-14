@@ -1332,6 +1332,7 @@ static struct node *asm_label (void)
 }
 /* a declaration or a function definition, its specifiers read; where: 0
    file, 1 block, 2 struct */
+static struct node *cxx_defdel (void);
 static struct node *decl_rest (struct node *specs, int flags, int where)
 {
   struct node *d = nd1 ("decl", specs);
@@ -1365,7 +1366,8 @@ static struct node *decl_rest (struct node *specs, int flags, int where)
       scope_out (mark);
       return f;
     }
-    if (isp (0, P_ASSIGN) && (where != 2 || c_cxx)) { next (); nd_add (id, nd1 ("=", initializer ())); }
+    if (c_cxx && dinf.func && isp (0, P_ASSIGN) && (kw (1) == K_DEFAULT || (kw (1) == K_CXX && iskw (1, "delete")))) nd_add (id, cxx_defdel ());
+    else if (isp (0, P_ASSIGN) && (where != 2 || c_cxx)) { next (); nd_add (id, nd1 ("=", initializer ())); }
     /* C++: T x (args); a constructor's arguments (direct initialization): the node args */
     else if (c_cxx && isp (0, P_LPAR) && where != 2) nd_add (id, call_args ("args"));
     else if (c_cxx && isp (0, P_LBRACE) && !dinf.func) nd_add (id, nd1 ("=", initializer ()));
@@ -1386,6 +1388,15 @@ static struct node *call_args (char *kind)
   if (!isp (0, P_RPAR)) { nd_add (c, assign ()); while (isp (0, P_COMMA)) { next (); nd_add (c, assign ()); } }
   expect (P_RPAR);
   return c;
+}
+/* C++ (Q8): = default or = delete after a function's declarator: the node = default or = delete */
+static struct node *cxx_defdel (void)
+{
+  expect (P_ASSIGN);
+  if (kw (0) == K_DEFAULT) { next (); return nd ("= default"); }
+  if (kw (0) == K_CXX && iskw (0, "delete")) { next (); return nd ("= delete"); }
+  perr ("expected default or delete after a function's =");
+  return 0;
 }
 /* C++: a constructor or a destructor, in its class (the name F) or outside it (F::F, F::~F): the node
    ctor or dtor holding its name (a leaf, or :: with the class and the name), its () (the parameters),
@@ -1414,8 +1425,8 @@ static struct node *cxx_structor (struct node *name, int dtor)
     }
   }
   if (!dtor) nd_add (n, in);
-  if (isp (0, P_ASSIGN)) perr ("not yet: = default, = delete (question 8)");
-  if (isp (0, P_SEMI)) nd_add (n, take ()); else nd_add (n, block ());
+  if (isp (0, P_ASSIGN)) { nd_add (n, cxx_defdel ()); expect (P_SEMI); }
+  else if (isp (0, P_SEMI)) nd_add (n, take ()); else nd_add (n, block ());
   scope_out (mark);
   return n;
 }

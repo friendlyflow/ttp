@@ -295,6 +295,7 @@ static void p_idecl (struct node *id)
     else if (nd_is (k, "asm")) { out_str (" __asm__ ("); p_str (k->kids[0]); out_str (")"); }
     else if (nd_is (k, "=")) { out_str (" = "); p_init (k->kids[0]); }
     else if (nd_is (k, "args")) { out_str (" ("); p_args (k, 0); out_str (")"); }
+    else if (nd_is (k, "= default") || nd_is (k, "= delete")) { out_str (" "); p_leaf (k); }
     else p_attr (k);
     i++;
   }

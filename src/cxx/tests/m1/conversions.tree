@@ -556,12 +556,12 @@ main:
     105
   p:
     P struct prog
-  q:
-    P struct prog
   p
     P struct prog
     z
     & address
+  q:
+    P struct prog
   q
     P struct prog
     0

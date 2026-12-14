@@ -93,6 +93,8 @@ struct cs_decl {
   /* C++: explicit (a constructor's or a conversion operator's), a conversion operator (its name operator, byte 3 and its
      result's signature: cl names it by its type, Q7) */
   int mexpl, conv;
+  /* C++: = delete (Q8: a call of it stops csema, as g++) */
+  int mdel;
 };
 struct cs_ex {
   int k;                /* E_ */
@@ -114,6 +116,7 @@ struct cs_ex {
   int bare;             /* C++: a member named alone in a method (n for this->n) */
   struct cs_ty **tys;   /* _Generic: each association's type, 0 for its default; val the one selected, its kids x and then their values */
   int ovl;              /* C++: a function's name that has overloads, not yet called (cs_call picks one) */
+  int xv;               /* C++: an object cast to its class's && ((T &&) x): no lvalue, but bound as one (Q8) */
 };
 /* a statement (T3c) */
 enum { S_BLOCK, S_EXPR, S_IF, S_WHILE, S_DO, S_FOR, S_SWITCH, S_CASE, S_DEFAULT, S_LABEL, S_GOTO, S_IGOTO, S_RETURN, S_ASM, S_BREAK, S_CONTINUE, S_NULL, S_DECL };

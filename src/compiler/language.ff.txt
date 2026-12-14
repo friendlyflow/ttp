@@ -1343,6 +1343,108 @@ ff, the language ttpc compiles
             1
           return
             n
+    copies and moves (C++, the user's choices of 2026-12-14: Q8 1 y, 3 y)
+      csema writes each copy and move out where it happens, as the call of the class's member, named by Q5's rule
+        a copy of an object is its copy constructor's call: Buf b = a; and Buf b (a); are b: / Buf, then b / Buf const Buf & reference / a & address
+        a move, from an object cast to its class's && ((Buf &&) a, what std::move gives), is its move constructor's: d / Buf Buf && moved / a & address; the cast only picks the overload
+        an assignment is its copy or move assignment's call: b / operator= const Buf & reference / c & address, c / operator= Buf && moved / (make / 5) / & address
+        a class value or a call's class result is the object itself, no copy and no move (Q6's c: / Buf / (make / 4))
+      a class with no copy members of its own (a copy or move constructor), nor in its fields, keeps C's copy of its bytes: Num y = x; is y: / Num / x, y = x; is y / = / x
+      a declaration of several, a class's local among them, is one declaration each, its constructor's call right after it: Num x (7), y = x; builds x before y copies it
+      = delete: the function, a member or not, takes no call; a call of it stops csema, as g++ does, so the tree has it nowhere
+      not yet (csema stops): a class with copy members passed by value (step C: its temporary's address), a return of an object of such a class (step D), = default and the members
+        C++ makes itself (step B), a global or static initialized by a copy, a copy from a value that is no object, class value or call
+      example
+        license
+          LGPL-2.1-or-later
+          no header of its own; glibc-2.44 COPYING.LIB
+        include
+          glibc
+        Num:
+          struct
+          v:
+            int
+          Num:
+            k:
+              int
+            v
+            =
+            k
+        Buf:
+          struct
+          n:
+            int
+          Buf int:
+            k:
+              int
+            n
+            =
+            k
+          Buf const Buf & reference:
+            o:
+              Buf
+              & reference
+            n
+            =
+            :
+              o
+              * pointer
+              .
+              n
+          Buf Buf && moved:
+            o:
+              Buf
+              && moved
+            n
+            =
+            :
+              o
+              * pointer
+              .
+              n
+            :
+              o
+              * pointer
+              .
+              n
+            =
+            0
+        main:
+          int
+          a:
+            Buf
+          a
+            Buf int
+            3
+          b:
+            Buf
+          b
+            Buf const Buf & reference
+            a
+            & address
+          d:
+            Buf
+          d
+            Buf Buf && moved
+            a
+            & address
+          x:
+            Num
+          x
+            Num
+            7
+          y:
+            Num
+            x
+          return
+            b
+              n
+            +
+            d
+              n
+            +
+            y
+              v
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

@@ -1089,6 +1089,7 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
     *d->sp = da;
     if (was) cs_sp_inherit (d->sp, was);
     if (T->cxx) cx_fn_named (d, was, id);
+    if (T->cxx) cx_fn_defdel (d, id);
     d->ps = dinf.ps;
     d->np = dinf.np;
     d->off = c_off_of (dinf.where);
@@ -1317,7 +1318,15 @@ static struct cs_st *cs_stmt1 (struct node *n)
       struct cs_ex *e = cs_ex_of (n->kids[0]);
       if (T->fnret && cs_is_void (T->fnret)) { if (!cs_is_void (e->t)) e = cs_ice (cs_rv (e), cs_basic (TY_VOID), CK_TOVOID); }
       else if (T->fnret && T->cxx && cx_is_ref (T->fnret)) e = cx_bind (T->fnret, e, n->kids[0]);
-      else if (T->fnret) e = cs_assign_conv (T->fnret, e);
+      else if (T->fnret) {
+        /* (C++: a return of an object of a class with copy members: its copy or move into the result, Q8's step D) */
+        struct cs_ty *rc = cs_canon (T->fnret);
+        struct cs_ex *x = e;
+        while (x->k == E_PAREN && x->nk) x = x->kid[0];
+        if (T->cxx && (rc->k == TY_STRUCT || rc->k == TY_UNION) && rc->rec && (x->lv || x->xv) && !cx_plain_copy (rc->rec))
+          cs_fail ("not yet: a return of an object of a class with copy members (question 8's step D)", n);
+        e = cs_assign_conv (T->fnret, e);
+      }
       cs_dump_ex (e);
       s->e = e;
     }
