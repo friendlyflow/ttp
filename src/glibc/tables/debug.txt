@@ -1,0 +1,145 @@
+# glibc's debug tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-14 (f321182); src/glibc make tests-ref AREA=debug TESTS_PATTERN='*'. The reasons last.
+
+tests-ref debug (riscv64): 30 tests, 16 equal, 14 differ, 0 not yet
+  backtrace-tst                      differ: ttpc's on rv64: other output
+  test-stpcpy_chk                    differ: ttpc's on rv64: other output
+  test-strcpy_chk                    differ: ttpc's on rv64: other output
+  tst-backtrace1                     differ: ttpc's on rv64: other output
+  tst-backtrace2                     equal: exit 1 (FAIL)
+  tst-backtrace3                     equal: exit 1 (FAIL)
+  tst-backtrace4                     equal: exit 1 (FAIL)
+  tst-backtrace5                     equal: exit 1 (FAIL)
+  tst-backtrace6                     equal: exit 1 (FAIL)
+  tst-chk-cancel                     equal: exit 0 (PASS)
+  tst-fortify                        equal: exit 0 (PASS)
+  tst-fortify-c-default-1-def        equal: exit 0 (PASS)
+  tst-fortify-c-default-2-def        differ: ttpc's on rv64: exit 127, gcc's 0
+  tst-fortify-c-default-3-def        differ: ttpc's on rv64: exit 127, gcc's 0
+  tst-fortify-c-lfs-1-def            equal: exit 0 (PASS)
+  tst-fortify-c-lfs-2-def            differ: ttpc's on rv64: exit 127, gcc's 0
+  tst-fortify-c-lfs-3-def            differ: ttpc's on rv64: exit 127, gcc's 0
+  tst-fortify-c-nongnu-1-def         equal: exit 0 (PASS)
+  tst-fortify-c-nongnu-2-def         differ: ttpc's on rv64: exit 127, gcc's 0
+  tst-fortify-c-nongnu-3-def         differ: ttpc's on rv64: exit 127, gcc's 0
+  tst-fortify-syslog                 differ: ttpc's on rv64: exit 127, gcc's 0
+  tst-fortify-wide                   differ: ttpc's on rv64: exit 127, gcc's 0
+  tst-longjmp_chk                    equal: exit 0 (PASS)
+  tst-longjmp_chk2                   differ: ttpc's on rv64: other output
+  tst-longjmp_chk3                   equal: exit 0 (PASS)
+  tst-realpath-chk                   equal: exit 0 (PASS)
+  tst-sprintf-fortify-rdonly         equal: exit 1 (FAIL)
+  tst-sprintf-fortify-rdonly-static  equal: exit 1 (FAIL)
+  tst-sprintf-fortify-unchecked      equal: exit 0 (PASS)
+  tst-ssp-1                          differ: ttpc's on rv64: exit 1, gcc's 0
+
+tests-ref debug (x86_64): 30 tests, 17 equal, 13 differ, 0 not yet
+  backtrace-tst                      differ: ttpc's on native: other output
+  test-stpcpy_chk                    differ: ttpc's on native: other output
+  test-strcpy_chk                    differ: ttpc's on native: other output
+  tst-backtrace1                     differ: ttpc's on native: other output
+  tst-backtrace2                     equal: exit 1 (FAIL)
+  tst-backtrace3                     equal: exit 1 (FAIL)
+  tst-backtrace4                     equal: exit 1 (FAIL)
+  tst-backtrace5                     equal: exit 1 (FAIL)
+  tst-backtrace6                     equal: exit 1 (FAIL)
+  tst-chk-cancel                     equal: exit 0 (PASS)
+  tst-fortify                        equal: exit 0 (PASS)
+  tst-fortify-c-default-1-def        equal: exit 0 (PASS)
+  tst-fortify-c-default-2-def        differ: ttpc's on native: exit 127, gcc's 0
+  tst-fortify-c-default-3-def        differ: ttpc's on native: exit 127, gcc's 0
+  tst-fortify-c-lfs-1-def            equal: exit 0 (PASS)
+  tst-fortify-c-lfs-2-def            differ: ttpc's on native: exit 127, gcc's 0
+  tst-fortify-c-lfs-3-def            differ: ttpc's on native: exit 127, gcc's 0
+  tst-fortify-c-nongnu-1-def         equal: exit 0 (PASS)
+  tst-fortify-c-nongnu-2-def         differ: ttpc's on native: exit 127, gcc's 0
+  tst-fortify-c-nongnu-3-def         differ: ttpc's on native: exit 127, gcc's 0
+  tst-fortify-syslog                 differ: ttpc's on native: exit 127, gcc's 0
+  tst-fortify-wide                   differ: ttpc's on native: exit 127, gcc's 0
+  tst-longjmp_chk                    equal: exit 0 (PASS)
+  tst-longjmp_chk2                   equal: exit 0 (PASS)
+  tst-longjmp_chk3                   equal: exit 0 (PASS)
+  tst-realpath-chk                   equal: exit 0 (PASS)
+  tst-sprintf-fortify-rdonly         equal: exit 1 (FAIL)
+  tst-sprintf-fortify-rdonly-static  equal: exit 1 (FAIL)
+  tst-sprintf-fortify-unchecked      equal: exit 0 (PASS)
+  tst-ssp-1                          differ: ttpc's on native: exit 1, gcc's 0
+
+tests-ref debug (aarch64): 30 tests, 16 equal, 14 differ, 0 not yet
+  backtrace-tst                      differ: ttpc's on max: other output
+  test-stpcpy_chk                    differ: ttpc's on max: other output
+  test-strcpy_chk                    differ: ttpc's on max: other output
+  tst-backtrace1                     differ: ttpc's on max: other output
+  tst-backtrace2                     equal: exit 1 (FAIL)
+  tst-backtrace3                     equal: exit 1 (FAIL)
+  tst-backtrace4                     equal: exit 1 (FAIL)
+  tst-backtrace5                     equal: exit 1 (FAIL)
+  tst-backtrace6                     equal: exit 1 (FAIL)
+  tst-chk-cancel                     equal: exit 0 (PASS)
+  tst-fortify                        equal: exit 0 (PASS)
+  tst-fortify-c-default-1-def        equal: exit 0 (PASS)
+  tst-fortify-c-default-2-def        differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-default-3-def        differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-lfs-1-def            equal: exit 0 (PASS)
+  tst-fortify-c-lfs-2-def            differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-lfs-3-def            differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-nongnu-1-def         equal: exit 0 (PASS)
+  tst-fortify-c-nongnu-2-def         differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-nongnu-3-def         differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-syslog                 differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-wide                   differ: ttpc's on max: exit 127, gcc's 0
+  tst-longjmp_chk                    equal: exit 0 (PASS)
+  tst-longjmp_chk2                   differ: ttpc's on max: other output
+  tst-longjmp_chk3                   equal: exit 0 (PASS)
+  tst-realpath-chk                   equal: exit 0 (PASS)
+  tst-sprintf-fortify-rdonly         equal: exit 1 (FAIL)
+  tst-sprintf-fortify-rdonly-static  equal: exit 1 (FAIL)
+  tst-sprintf-fortify-unchecked      equal: exit 0 (PASS)
+  tst-ssp-1                          differ: ttpc's on max: exit 1, gcc's 0
+
+tests-ref debug (arm): 36 tests, 19 equal, 17 differ, 0 not yet
+  backtrace-tst                      differ: ttpc's on max: other output
+  test-stpcpy_chk                    differ: ttpc's on max: other output
+  test-strcpy_chk                    differ: ttpc's on max: other output
+  tst-backtrace1                     differ: ttpc's on max: other output
+  tst-backtrace2                     equal: exit 1 (FAIL)
+  tst-backtrace3                     equal: exit 1 (FAIL)
+  tst-backtrace4                     equal: exit 1 (FAIL)
+  tst-backtrace5                     equal: exit 1 (FAIL)
+  tst-backtrace6                     equal: exit 1 (FAIL)
+  tst-chk-cancel                     equal: exit 0 (PASS)
+  tst-fortify                        equal: exit 0 (PASS)
+  tst-fortify-c-default-1-def        equal: exit 0 (PASS)
+  tst-fortify-c-default-1-time64     equal: exit 0 (PASS)
+  tst-fortify-c-default-2-def        differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-default-2-time64     differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-default-3-def        differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-default-3-time64     differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-lfs-1-def            equal: exit 0 (PASS)
+  tst-fortify-c-lfs-2-def            differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-lfs-3-def            differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-nongnu-1-def         equal: exit 0 (PASS)
+  tst-fortify-c-nongnu-1-time64      equal: exit 0 (PASS)
+  tst-fortify-c-nongnu-2-def         differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-nongnu-2-time64      differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-nongnu-3-def         differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-c-nongnu-3-time64      differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-syslog                 differ: ttpc's on max: exit 127, gcc's 0
+  tst-fortify-wide                   differ: ttpc's on max: exit 127, gcc's 0
+  tst-longjmp_chk                    equal: exit 0 (PASS)
+  tst-longjmp_chk2                   equal: exit 0 (PASS)
+  tst-longjmp_chk3                   equal: exit 0 (PASS)
+  tst-realpath-chk                   equal: exit 0 (PASS)
+  tst-sprintf-fortify-rdonly         equal: exit 1 (FAIL)
+  tst-sprintf-fortify-rdonly-static  equal: exit 1 (FAIL)
+  tst-sprintf-fortify-unchecked      equal: exit 0 (PASS)
+  tst-ssp-1                          differ: ttpc's on max: exit 1, gcc's 0
+
+# reasons of what is not equal
+#   tst-fortify-c-*-2-*, tst-fortify-c-*-3-* (default, lfs, nongnu; arm's -time64 too), tst-fortify-wide, tst-fortify-syslog (4 targets): differ: exit 127, ttpc's: "%n in writable segments detected": glibc's printf family with _FORTIFY_SOURCE >= 2 allows %n only where the format lies in read-only memory (__readonly_area reads /proc/self/maps); gcc's string literals are in .rodata, ttpc's in a writable segment, so a constant "%s%n" format aborts (repro scratch/t4/hand/pctn.c, sent to the coordinator as a ttpc issue). Level 3 has a cause of its own too: csema's __builtin_dynamic_object_size knows no malloc'ed buffer's size (54 checks of tst-fortify not made at level 3 on x86_64)
+#   tst-ssp-1 (4 targets): differ: exit 1: the test overflows a local array and expects -fstack-protector-all's abort (SIGABRT); ttpc has no stack protector, the overflow reaches the return address: SIGSEGV
+#   tst-longjmp_chk2 (riscv64, aarch64): differ: other output: gcc's says "on alternate stack" in do_test before any signal: its char mystack[SIGSTKSZ] begins at sp, and qemu-user's sigaltstack counts sp == ss_sp as on the stack (the kernel does not); ttpc's frame has the array elsewhere and says "not on", as x86_64 and arm (equal) do
+#   tst-backtrace1, backtrace-tst (4 targets): differ: other output: they print the code addresses of the backtrace, which differ by nature, and its frames: gcc's -O2 inlines do_bt and call_do_bt into tf (tst-backtrace1: 3 frames, ttpc's 5) and glibc's own qsort helpers (backtrace-tst: one frame more in each of ttpc's)
+#   test-strcpy_chk, test-stpcpy_chk (4 targets): differ: other output: only the order of the IMPL list in the header line (as string's test-strlcat2, test-strlcpy2)
+#   fixed in round 23 (f39f794, csema cl_inl_body): glibc's fortify wrappers of more than one return (inet_pton, wcscpy, fgets, fread_unlocked, read, realpath, ...) are inlined, so their checks are made: tst-fortify-c-*-1-* had 49 failures and a SIGSEGV (inet_pton's 16 bytes in a char[2])
+#   fixed in round 24 (f321182): csema's __builtin_constant_p of an object size is 1 (mbsrtowcs (NULL, ..., (size_t) -1, ...), Bug 29030's check, failed it): tst-fortify-c-*-1-* equal; predef's option sets of tst-longjmp_chk* and tst-ssp-1 (they were not yet: mki); tests.pl masks arm's 5-digit addresses: tst-backtrace2 to 6 equal on arm
