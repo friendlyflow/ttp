@@ -26,10 +26,15 @@ PKG_CSHEAP := 48
 PKG_DEPTREE_gmp := gmp-6.3.0 '(LGPL-3.0-or-later OR GPL-2.0-or-later)' COPYING.LESSERv3
 PKG_DEPTREE_nettle := nettle-3.10.2 '(LGPL-3.0-or-later OR GPL-2.0-or-later)' COPYING.LESSERv3
 PKG_DEPTREE_libtasn1 := libtasn1-4.21.0 'LGPL-2.1-or-later' COPYING.LESSERv2
+# (mktime: glibc's works; off the machine's own target configure cannot run
+# its test, guesses no, and gnulib's mktime.o in src/gl then clashes with
+# libc.a's __mktime_internal in the static link, as findutils')
+# (CXX=no: libtool's C++ probe skipped, --disable-cxx is not enough: no cross
+# g++ for riscv64, aarch64 and arm, "C++ preprocessor /lib/cpp fails sanity check")
 DEPFLAG = -I$(HOME)/.cache/ttp/build/$(WT)/ports/$(1)/$(GTARGET)/stage/usr/local/include
 PKG_CONFIGURE = --disable-shared --enable-static --with-included-unistring --without-p11-kit --without-idn \
     --without-tpm --without-tpm2 --disable-libdane --disable-hardware-acceleration --disable-padlock \
-    --disable-cxx --disable-doc --disable-nls --without-zlib --without-brotli --without-zstd \
+    --disable-cxx CXX=no gl_cv_func_working_mktime=yes --disable-doc --disable-nls --without-zlib --without-brotli --without-zstd \
     --disable-valgrind-tests PKG_CONFIG=$(TTP_PKG_CONFIG) PKG_CONFIG_LIBDIR=$(PB)/no-pkgconfig \
     NETTLE_CFLAGS=$(call DEPFLAG,nettle) NETTLE_LIBS=-lnettle \
     HOGWEED_CFLAGS=$(call DEPFLAG,nettle) HOGWEED_LIBS='-lhogweed -lgmp' \
