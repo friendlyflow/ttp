@@ -1028,6 +1028,28 @@ static void cl_atomic (struct cs_ex *n, struct cl_list *o)
     name = a;
     cl_push (x, sz);
     cl_itemx (p, x); cl_itemx (cl_k (n, 2), x); cl_itemx (ord, x);
+  } else if (cl_eq (a, "__atomic_exchange")) {
+    /* (gcc's generic exchange, by address: stdatomic.h's atomic_exchange_explicit, of curl's atomic_bool
+       in curl_simple_lock_lock; its kids the pointer, the order, the value's address and the result's:
+       of a value of 1, 2, 4 or 8 bytes, *ret = __atomic_exchange_n (p, *val, order), as gcc expands it,
+       through the _n form above) */
+    struct cs_ty *pc = cs_canon (p->t), *vt;
+    struct cs_ex *val = cl_k (n, 2), *ret = cl_k (n, 3), *dv, *dr, *xn, *as;
+    long sz;
+    if (pc->k != TY_PTR) cl_fail ("an atomic of no pointer", a);
+    vt = cs_unqual (pc->to);
+    if (cs_kind (vt) == TY_ATOMIC) vt = cs_unqual (cs_canon (vt)->to);
+    sz = cl_csize (vt);
+    if (!(cs_is_int (vt) || cs_is_ptr (vt)) || (sz != 1 && sz != 2 && sz != 4 && sz != 8)) cl_fail ("the atomic of that size", a);
+    dv = cs_named (cs_mk1 (E_UN, cs_canon (val->t)->to, 1, val), "*");
+    dv = cs_ice (dv, vt, CK_LVALUETORVALUE);
+    xn = cs_named (cs_mk (E_ATOMIC, vt, 0), "__atomic_exchange_n");
+    cs_add (xn, p); cs_add (xn, ord); cs_add (xn, dv);
+    dr = cs_named (cs_mk1 (E_UN, cs_canon (ret->t)->to, 1, ret), "*");
+    as = cs_named (cs_mk (E_BIN, vt, 0), "=");
+    cs_add (as, dr); cs_add (as, xn);
+    cl_expr (as, o);
+    return;
   } else if (cl_eq (a, "__atomic_compare_exchange_n")) {
 
     name = cl_cat ("__atomic_compare_exchange_", cl_num (cl_csize (cl_k (n, 4)->t)));
