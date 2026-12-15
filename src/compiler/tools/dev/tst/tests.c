@@ -340,6 +340,8 @@ static int cmd_locales (struct str *mk)
   if (!mf (c, "^LOCALES\\s*:?=([^\\n]*)", "m")) { o_flush (); return 0; }
   l = g0 (1);
   l = ssub (l, "#.*", "", "");
+  /* (a make variable in the list, iconvdata's $(NULL) at its end: empty) */
+  l = ssub (l, "\\$\\([^)]*\\)", "g", "");
   w = words (l);
   for (i = 0; i < w->n; i++) { o_s (w->v[i]); o_str ("\n"); }
   o_flush ();

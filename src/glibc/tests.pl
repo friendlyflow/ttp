@@ -182,6 +182,8 @@ if ($cmd eq 'locales') {
     my ($l) = $c =~ /^LOCALES\s*:?=([^\n]*)/m;
     defined $l or exit 0;
     $l =~ s/#.*//;
+    # (a make variable in the list, iconvdata's $(NULL) at its end: empty)
+    $l =~ s/\$\([^)]*\)//g;
     print "$_\n" for split ' ', $l;
     exit 0;
 }
