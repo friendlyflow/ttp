@@ -966,6 +966,9 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
     et = cs_is_ptr (l->t) ? cs_canon (l->t)->to : cs_is_ptr (r->t) ? cs_canon (r->t)->to : 0;
     if (!et) cs_fail ("[] of what is not a pointer", n);
     e = cs_mk (E_IDX, et, !(cs_kind (et) == TY_FUNC || (cs_is_void (et) && !cs_quals (et))));
+    /* (C's i[p], the same as p[i]: the pointer first, as ff indexes it; bash's parse_dparen,
+       compoundcmd_top[compoundcmd_lineno].lineno) */
+    if (!cs_is_ptr (l->t) && cs_is_ptr (r->t)) { struct cs_ex *x = l; l = r; r = x; }
     cs_add (e, l);
     cs_add (e, r);
     return e;
