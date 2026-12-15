@@ -1563,12 +1563,13 @@ cpp-tests-crosscheck:
 # The tests' sets: make check's commands of the tests (a tests build, TAREAS)
 # add these to the tests' base set TKEY (-fno-builtin, -O3, the -std= of
 # tst-strtol-binary-c11 and its kin, ...; misc's tst-sigcontext-get_pc's
-# -fasynchronous-unwind-tables, libio's tst-fopen-compat's -fno-pie; on
-# x86_64 the tst-*-rtm tests' -mrtm), the same on every target. A tests build with a set not here fails
+# -fasynchronous-unwind-tables, libio's tst-fopen-compat's -fno-pie; debug's
+# tst-longjmp_chk* -fexceptions -fasynchronous-unwind-tables and tst-ssp-1's
+# -fstack-protector-all; on x86_64 the tst-*-rtm tests' -mrtm), the same on every target. A tests build with a set not here fails
 # cpp-tests-crosscheck (cpp: no macros in --predef for it).
 TKEY := -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE
 TKEYS_x86_64 := -mrtm
-TKEYS = -O3 -fexceptions -fno-builtin -fno-exceptions,-fno-asynchronous-unwind-tables -funwind-tables -std=c11 -std=gnu11 -std=gnu89 -fasynchronous-unwind-tables -fno-pie $(TKEYS_$(GTARGET))
+TKEYS = -O3 -fexceptions -fno-builtin -fno-exceptions,-fno-asynchronous-unwind-tables -funwind-tables -std=c11 -std=gnu11 -std=gnu89 -fasynchronous-unwind-tables -fno-pie -fexceptions,-fasynchronous-unwind-tables -fstack-protector-all $(TKEYS_$(GTARGET))
 PREDEF_ARGS = --key "$(PROGFLAGS)" $(foreach k,$(TKEYS),--key "$(TKEY) $(subst $(comma), ,$(k))") $(OBJ)/build.log $(LOBJ)/build.log
 CPPCOLLECT = "$(CPRUN) $(abspath $(CPP)) --collect" --predef $$d/predef.txt
 # (each list of units goes on past a unit that fails, which --collect
@@ -2587,6 +2588,15 @@ tests-crosscheck: | $(TESTST)
 #           (asmx.c's asmx_a64_line): a local label, add, cmp, bne, b.ne,
 #           cbz, and register variables as operands (SME's load_za)
 #
+#   objsize gcc's __builtin_object_size in debug's tst-fortify's forms: an
+#           array plus a constant, a member array (type 0: the variable's rest,
+#           1: the member's), & of an element or a record
+#
+#   inlbody _FORTIFY_SOURCE's wrappers of more than one return, which csema
+#           now inlines as one value (?: of the rest down each branch):
+#           inet_pton, wcscpy, fgets, fread_unlocked, an argument named like
+#           the wrapper's local; each failing check caught as gcc's
+#
 #   csround18 what csema did not take in tests4's round 18: a VLA counted
 #           by a field, of a record and through a pointer (rt's tst-mqueue3)
 #
@@ -2681,8 +2691,8 @@ tests-crosscheck: | $(TESTST)
 #   typeuse every use of a local and a parameter named as their types:
 #           value, address, path, argument, sizeof, assignment, a call
 #
-#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check asmtag-check csround8-check csround9-check csround10-check csround11-check tlsalign-check csround15-check ownenum-check tdenum-check prefetch-check bodyroom-check progenum-check callmem-check unioninit-check vecinl-check fieldenum-check withalias-check svmlentry-check athreads-check alongjmp-check allocadepth-check atomshr-check atomneg-check typelocal-check vecinit-check iatext-check simdpcl-check typecall-check typeuse-check csround18-check ownrec-check dotcall-check atomxchg-check enumtag-check c23attr-check ovfmix-check manyargs-check idxswap-check
-ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield asmtag csround8 csround9 csround10 csround11 csround12 tlsalign csround15 ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum withalias svmlentry athreads alongjmp allocadepth atomshr atomneg typelocal vecinit iatext simdpcl typecall typeuse csround18 ownrec dotcall atomxchg enumtag c23attr ovfmix manyargs idxswap
+#   make GTARGET=x86_64 BUILD=... locale-check enums-check tagenum-check nss-check typename-check ovf-check extown-check typefn-check fnptr-check charenum-check gencond-check gsizeof-check structlit-check condchain-check statkind-check enumown-check statics-check anonrec-check structitem-check structcall-check localtag-check ptrsum-check x87math-check sincosf-check cxops-check fltinc-check insnames-check ffwords-check duff-check textcolon-check varfixed-check innerenum-check extmember-check fnptrptr-check fnparen-check tentdef-check agginit-check weakref-check chararr-check ifuncjmp-check asmlabel-check ifuncglob-check regnames-check structval-check fortify-check cancelsig-check asmmulti-check asmnamed-check arrfield-check asmtag-check csround8-check csround9-check csround10-check csround11-check tlsalign-check csround15-check ownenum-check tdenum-check prefetch-check bodyroom-check progenum-check callmem-check unioninit-check vecinl-check fieldenum-check withalias-check svmlentry-check athreads-check alongjmp-check allocadepth-check atomshr-check atomneg-check typelocal-check vecinit-check iatext-check simdpcl-check typecall-check typeuse-check csround18-check ownrec-check dotcall-check atomxchg-check enumtag-check c23attr-check ovfmix-check manyargs-check idxswap-check objsize-check inlbody-check
+ALLPROGS := locale enums tagenum nss typename ovf extown typefn fnptr charenum chararr ifuncjmp gencond gsizeof structlit condchain statkind enumown statics anonrec structitem structcall localtag ptrsum x87math sincosf cxops fltinc insnames ffwords duff textcolon varfixed innerenum extmember fnptrptr fnparen tentdef agginit weakref asmlabel ifuncglob regnames structval fortify cancelsig asmmulti asmnamed arrfield asmtag csround8 csround9 csround10 csround11 csround12 tlsalign csround15 ownenum tdenum prefetch bodyroom progenum callmem unioninit vecinl fieldenum withalias svmlentry athreads alongjmp allocadepth atomshr atomneg typelocal vecinit iatext simdpcl typecall typeuse csround18 ownrec dotcall atomxchg enumtag c23attr ovfmix manyargs idxswap objsize inlbody
 ALLPROG_prefetch := prefetch
 ALLPROG_callmem := callmem
 ALLPROG_unioninit := unioninit
@@ -2751,6 +2761,8 @@ ALLPROG_csround11 := csround11
 ALLPROG_csround12 := csround12
 ALLPROG_csround15 := csround15
 ALLPROG_csround18 := csround18
+ALLPROG_objsize := objsize
+ALLPROG_inlbody := inlbody
 ALLPROG_x87math := x87math
 ALLPROGLIBS_x87math = $(OBJ)/math/libm.a
 ALLPROG_sincosf := sincosf

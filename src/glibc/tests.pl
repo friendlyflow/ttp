@@ -139,8 +139,9 @@ sub unaddr { my ($s) = @_; $s =~ s/\b0x[0-9a-f]{6,}\b/0x.../gr =~ s/\b0000[1-9a-
 # (in a line where one side printed an address, a 5-digit one of the other's
 # too: gcc's static program has its data low, tst-makecontext2's 0xe0018)
 sub unaddr5 { my ($s) = @_; $s =~ s/\b0x[0-9a-f]{5}\b/0x.../gr }
-# (and on riscv64 a 5-digit one on both sides: gcc's static program's code and
-# ttpc's both below 0x100000, tst-sigcontext-get_pc's backtrace)
+# (and on riscv64 and arm a 5-digit one on both sides: gcc's static program's
+# code and ttpc's both below 0x100000, tst-sigcontext-get_pc's backtrace,
+# debug's tst-backtrace2 to 6 on arm)
 my $low5 = 0;
 sub has5 { $_[0] =~ /\b0x[0-9a-f]{5}\b/ }
 # (and the program's own name, its argv[0], test.ref or test-prog, as test)
@@ -193,7 +194,7 @@ if ($cmd eq 'run') {
     push @slot, shift @ARGV while @ARGV && $ARGV[0] ne '--';
     shift @ARGV;
     my ($qemu, @cpus) = @ARGV;
-    $low5 = $qemu eq 'qemu-riscv64';
+    $low5 = $qemu eq 'qemu-riscv64' || $qemu eq 'qemu-arm';
     # (the slot command by its full path: each run is in a folder of its own)
     @slot = map { -e $_ ? Cwd::abs_path($_) : $_ } @slot;
     my $run = "$dir/$t.run";
