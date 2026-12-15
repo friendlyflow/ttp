@@ -2390,6 +2390,16 @@ $(TCATDIR)/sample.SJIS.cat: $(TLOCLD) $(OBJ)/catgets/gencat | $(TGCONV)/gconv-mo
 	mkdir -p $(@D)
 	env $(TENV) $(TBPROG)/catgets/gencat -H $(TCATDIR)/test-gencat.h < $(GLIBC_SRC)/catgets/sample.SJIS > $@.tmp
 	mv $@.tmp $@
+# (iconv's tst-translit-mchar: tst-translit-mchar.sh makes the locale
+# tst-translit of iconv's tst-translit-locale by localedef, which may warn
+# (exit 1), and runs the test with LOCPATH its folder)
+TICONVL = $(abspath $(TBUILD))/loc/iconv/translit
+TAENV_iconv_tst-translit-mchar = LOCPATH=$(TICONVL)
+TADATA_iconv = $(TICONVL)/tst-translit/LC_CTYPE
+$(TICONVL)/tst-translit/LC_CTYPE: $(TLOCLD) $(OBJ)/locale/localedef | $(TGCONV)/gconv-modules
+	mkdir -p $(TICONVL)
+	cd $(GLIBC_SRC)/iconv && { env $(TENV) I18NPATH=../localedata $(TBPROG)/locale/localedef --quiet -i tst-translit-locale -f UTF-8 $(TICONVL)/tst-translit; test $$? -le 1; }
+	test -e $@
 # (intl's: what its scripts make before they run its tests, tst-gettext.sh
 # and the others: the message catalogs (msgfmt) and the locales' copies, in
 # the folder its tests name at build time too, OBJPFX "domaindir", the
