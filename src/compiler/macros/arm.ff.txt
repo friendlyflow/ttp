@@ -244,13 +244,14 @@ elf:
       a0
       a0
   comment
-    elf_header_tls: elf_header whose program headers are at phdrs (program_headers lays them out there), two: the load and the TLS image (PT_TLS, which glibc's static startup reads).
+    elf_header_tls: elf_header whose program headers are at phdrs, up to phdrs_end (load_count of them): the loads of the program's runs (loads, ttpc's word) and the TLS image (PT_TLS, which glibc's static startup reads).
     The 84 bytes of the header are elf_header's, so the program follows at the same place; its one program header there is no longer read.
   elf_header_tls:
     entry
     file_end
     mem_end
     phdrs
+    phdrs_end
     dword
       0x00010101464c457f
     dword
@@ -275,7 +276,9 @@ elf:
     half
       32
     half
-      2
+      load_count
+        phdrs
+        phdrs_end
     half
       40
     half
@@ -325,7 +328,71 @@ elf:
     word
       tls_align
   comment
+    load_header start end mem flags: the program header of a load (PT_LOAD) of the bytes from start to end, its memory to mem, flags 5 (R-X, code), 6 (RW, data) or 7 (RWX); ttpc's word loads lays out one per run of the program (gen/patches/segments.pl).
+    load_bytes from to: to - from. load_align: what the runs are aligned to, 4K, the page.
+    load_count from to: the program headers from from to to, 32 bytes each.
+  load_header:
+    start
+    end
+    mem
+    flags
+    word
+      1
+    word
+      from_base
+        start
+    word
+      start
+    word
+      start
+    word
+      load_bytes
+        start
+        end
+    word
+      load_bytes
+        start
+        mem
+    word
+      flags
+    word
+      load_align
+  load_bytes:
+    from
+    to
+    sub
+      from
+      to
+      a0
+  load_align:
+    addi
+      0x1000
+      zero
+      a0
+  load_count:
+    from
+    to
+    sub
+      from
+      to
+      a0
+    srli
+      5
+      a0
+      a0
+  comment
+    loads base file_end mem_end: the frame's program headers, one load_header per run of the program from base: R-X (5) for a run of code, RW (6) for one of data, the last one's memory up to mem_end.
+    ttpc takes this call itself (gen/patches/segments.pl); this body, one RWX load of it all (program_headers), is what a ttpc of before makes of it: ttpc3, compiling the tools in the bootstrap.
+  loads:
+    base
+    file_end
+    mem_end
+    program_headers
+      file_end
+      mem_end
+  comment
     frame: lays out a program whose page does not (no origin, no elf_header): its children go where program stands.
+    Its runs (gen/patches/segments.pl): code from elf_base, R-X, and data, RW, each from a page of its own; the last one, data, holds the program headers (loads, then the TLS header, up to phdrs_end) and the _end page.
     _end is the linker's end of the bss (ld's default script), mem_end: glibc's minimal malloc (ld.so's, dl-minimal-malloc.c) starts there.
   frame:
     origin
@@ -335,14 +402,17 @@ elf:
       file_end
       mem_end
       phdrs
+      phdrs_end
     program
     align
       8
     phdrs:
-    program_headers
+    loads
+      elf_base
       file_end
       mem_end
     tls_header
+    phdrs_end:
     file_end:
     bss
     mem_end:
