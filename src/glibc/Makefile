@@ -2377,6 +2377,21 @@ $(TCATDIR)/de/libc.cat: $(TLOCLD) $(OBJ)/catgets/gencat $(TLOCDIR)/localedata/de
 	LC_ALL=C awk -f $(GLIBC_SRC)/catgets/xopen-msg.awk $(GLIBC_SRC)/po/de.po > $(TCATDIR)/de.msg
 	env $(TENV) LC_ALL=de_DE.ISO-8859-1 $(TBPROG)/catgets/gencat $@.tmp $(TCATDIR)/de.msg
 	mv $@.tmp $@
+# (intl's: the message catalogs its scripts make with msgfmt into the
+# folder its tests name at build time, OBJPFX "domaindir", the tests
+# build's own; those of the tests that take that folder as an argument
+# too, which the runs here do not give)
+TINTLD = $(abspath $(TOBJ))/intl/domaindir
+TADATA_intl = $(TINTLD)/stamp
+$(TINTLD)/stamp:
+	mkdir -p $(TINTLD)/de_DE/LC_MESSAGES $(TINTLD)/fr_FR/LC_MESSAGES $(TINTLD)/ja_JP/LC_MESSAGES \
+	    $(TINTLD)/existing-locale/LC_MESSAGES $(TINTLD)/ll/LC_MESSAGES
+	cd $(GLIBC_SRC)/intl && msgfmt -o $(TINTLD)/de_DE/LC_MESSAGES/codeset.mo tstcodeset.po && \
+	    msgfmt -o $(TINTLD)/de_DE/LC_MESSAGES/multithread.mo tst-gettext4-de.po && \
+	    msgfmt -o $(TINTLD)/fr_FR/LC_MESSAGES/multithread.mo tst-gettext4-fr.po && \
+	    msgfmt -o $(TINTLD)/ja_JP/LC_MESSAGES/tstgettext6.mo ../po/ja.po && \
+	    msgfmt -o $(TINTLD)/existing-locale/LC_MESSAGES/translit.mo translit.po
+	touch $@
 $(TLOCLD): $(OBJ)/elf/ld.so
 	mkdir -p $(@D)
 	cp $< $@.tmp
