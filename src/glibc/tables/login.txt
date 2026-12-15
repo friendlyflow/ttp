@@ -1,0 +1,61 @@
+# glibc's login tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-15 (0728ee2); src/glibc make tests-ref AREA=login TESTS_PATTERN='*'. The reasons last.
+
+tests-ref login (riscv64): 12 tests, 10 equal, 0 differ, 2 not yet
+  tst-getlogin             equal: exit 0 (PASS)
+  tst-grantpt              equal: exit 0 (PASS)
+  tst-ptsname              equal: exit 0 (PASS)
+  tst-pututxline-cache     equal: exit 0 (PASS)
+  tst-pututxline-lockfail  equal: exit 0 (PASS)
+  tst-updwtmpx             equal: exit 0 (PASS)
+  tst-utmp                 equal: exit 0 (PASS)
+  tst-utmp-size            equal: exit 0 (PASS)
+  tst-utmp-size-64         equal: exit 0 (PASS)
+  tst-utmp-unsigned        not yet: ttpc: ttpc: unknown name: ut_tv
+  tst-utmp-unsigned-64     not yet: ttpc: ttpc: unknown name: ut_tv
+  tst-utmpx                equal: exit 0 (PASS)
+
+tests-ref login (x86_64): 12 tests, 10 equal, 0 differ, 2 not yet
+  tst-getlogin             equal: exit 0 (PASS)
+  tst-grantpt              equal: exit 0 (PASS)
+  tst-ptsname              equal: exit 0 (PASS)
+  tst-pututxline-cache     equal: exit 0 (PASS)
+  tst-pututxline-lockfail  equal: exit 0 (PASS)
+  tst-updwtmpx             equal: exit 0 (PASS)
+  tst-utmp                 equal: exit 0 (PASS)
+  tst-utmp-size            equal: exit 0 (PASS)
+  tst-utmp-size-64         equal: exit 0 (PASS)
+  tst-utmp-unsigned        not yet: ttpc: ttpc: unknown name: ut_tv
+  tst-utmp-unsigned-64     not yet: ttpc: ttpc: unknown name: ut_tv
+  tst-utmpx                equal: exit 0 (PASS)
+
+tests-ref login (aarch64): 12 tests, 10 equal, 0 differ, 2 not yet
+  tst-getlogin             equal: exit 0 (PASS)
+  tst-grantpt              equal: exit 0 (PASS)
+  tst-ptsname              equal: exit 0 (PASS)
+  tst-pututxline-cache     equal: exit 0 (PASS)
+  tst-pututxline-lockfail  equal: exit 0 (PASS)
+  tst-updwtmpx             equal: exit 0 (PASS)
+  tst-utmp                 equal: exit 0 (PASS)
+  tst-utmp-size            equal: exit 0 (PASS)
+  tst-utmp-size-64         equal: exit 0 (PASS)
+  tst-utmp-unsigned        not yet: ttpc: ttpc: unknown name: ut_tv
+  tst-utmp-unsigned-64     not yet: ttpc: ttpc: unknown name: ut_tv
+  tst-utmpx                equal: exit 0 (PASS)
+
+tests-ref login (arm): 12 tests, 10 equal, 0 differ, 2 not yet
+  tst-getlogin             equal: exit 0 (PASS)
+  tst-grantpt              equal: exit 0 (PASS)
+  tst-ptsname              equal: exit 0 (PASS)
+  tst-pututxline-cache     equal: exit 0 (PASS)
+  tst-pututxline-lockfail  equal: exit 0 (PASS)
+  tst-updwtmpx             equal: exit 0 (PASS)
+  tst-utmp                 equal: exit 0 (PASS)
+  tst-utmp-size            equal: exit 0 (PASS)
+  tst-utmp-size-64         equal: exit 0 (PASS)
+  tst-utmp-unsigned        not yet: ttpc: ttpc: unknown name: ut_tv
+  tst-utmp-unsigned-64     not yet: ttpc: ttpc: unknown name: ut_tv
+  tst-utmpx                equal: exit 0 (PASS)
+
+# reasons of what is not equal
+#   tst-utmp-unsigned, tst-utmp-unsigned-64 (4 targets): not yet: waiting on ttpc fault F-11: (struct utmp) { .ut_tv = { 0x80000000U, }, }.ut_tv.tv_sec, a compound literal of more than 255 items, which csema writes in numbered layers 0: 1:, with the member path in the last layer; ttpc does not see through them ("unknown name: ut_tv"; repro scratch/t4/hand/clitmem.c)

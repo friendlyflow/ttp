@@ -1,0 +1,20 @@
+# glibc's resource tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-15 (0728ee2); src/glibc make tests-ref AREA=resource TESTS_PATTERN='*'. The reasons last.
+
+tests-ref resource (riscv64): 2 tests, 2 equal, 0 differ, 0 not yet
+  bug-ulimit1    equal: exit 0 (PASS)
+  tst-getrlimit  equal: exit 0 (PASS)
+
+tests-ref resource (x86_64): 2 tests, 2 equal, 0 differ, 0 not yet
+  bug-ulimit1    equal: exit 0 (PASS)
+  tst-getrlimit  equal: exit 0 (PASS)
+
+tests-ref resource (aarch64): 2 tests, 2 equal, 0 differ, 0 not yet
+  bug-ulimit1    equal: exit 0 (PASS)
+  tst-getrlimit  equal: exit 0 (PASS)
+
+tests-ref resource (arm): 2 tests, 2 equal, 0 differ, 0 not yet
+  bug-ulimit1    equal: exit 0 (PASS)
+  tst-getrlimit  equal: exit 0 (PASS)
+
+# all equal on 4 targets
