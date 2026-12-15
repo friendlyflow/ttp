@@ -2355,7 +2355,8 @@ $(TGCONV)/gconv-modules: $(GLIBC_SRC)/iconvdata/gconv-modules $(OBJ)/libc.a
 # made the same way here, by the reference's programs (run as localedef
 # above), into TBUILD/loc/AREA, and the tests run with that environment
 # too: TAENV_AREA for each test of the area, TAENV_AREA_TEST for one; the
-# data TADATA_AREA. (Their MALLOC_TRACE, LD_PRELOAD: as above, not set.)
+# data TADATA_AREA; the arguments TARGS_AREA_TEST. (Their MALLOC_TRACE,
+# LD_PRELOAD: as above, not set.)
 TBPROG = $(SHELL) $(abspath ../compiler/gen/slot.sh) -n -v 8000000 -t 600 $(TLOCQEMU) $(TLOCLD) --library-path $(TLIBPATH) $(abspath $(OBJ))
 TZDATA = $(abspath $(TBUILD))/loc/timezone/testdata
 TAENV_timezone = TZDIR=$(TZDATA)
@@ -2377,20 +2378,54 @@ $(TCATDIR)/de/libc.cat: $(TLOCLD) $(OBJ)/catgets/gencat $(TLOCDIR)/localedata/de
 	LC_ALL=C awk -f $(GLIBC_SRC)/catgets/xopen-msg.awk $(GLIBC_SRC)/po/de.po > $(TCATDIR)/de.msg
 	env $(TENV) LC_ALL=de_DE.ISO-8859-1 $(TBPROG)/catgets/gencat $@.tmp $(TCATDIR)/de.msg
 	mv $@.tmp $@
-# (intl's: the message catalogs its scripts make with msgfmt into the
-# folder its tests name at build time, OBJPFX "domaindir", the tests
-# build's own; those of the tests that take that folder as an argument
-# too, which the runs here do not give)
-TINTLD = $(abspath $(TOBJ))/intl/domaindir
+# (catgets' test-gencat: make check's test-gencat.sh runs it with NLSPATH
+# its sample.SJIS.cat, gencat's of sample.SJIS, in ja_JP.SJIS)
+TAENV_catgets_test-gencat = NLSPATH=$(TCATDIR)/%N.%c.cat LC_ALL=ja_JP.SJIS
+TADATA_catgets += $(TCATDIR)/sample.SJIS.cat
+$(TCATDIR)/sample.SJIS.cat: $(TLOCLD) $(OBJ)/catgets/gencat | $(TGCONV)/gconv-modules
+	mkdir -p $(@D)
+	env $(TENV) $(TBPROG)/catgets/gencat -H $(TCATDIR)/test-gencat.h < $(GLIBC_SRC)/catgets/sample.SJIS > $@.tmp
+	mv $@.tmp $@
+# (intl's: what its scripts make before they run its tests, tst-gettext.sh
+# and the others: the message catalogs (msgfmt) and the locales' copies, in
+# the folder its tests name at build time too, OBJPFX "domaindir", the
+# tests build's own; and the scripts' environment and arguments,
+# TARGS_AREA_TEST)
+TINTL = $(abspath $(TOBJ))/intl
+TINTLD = $(TINTL)/domaindir
 TADATA_intl = $(TINTLD)/stamp
-$(TINTLD)/stamp:
+TAENV_intl_tst-gettext = LOCPATH=$(TINTL)/localedir:$(TLOCDIR)/localedata
+TARGS_intl_tst-gettext = $(TINTLD)
+TARGS_intl_tst-translit = $(TINTLD)
+TAENV_intl_tst-gettext2 = LOCPATH=$(TINTLD)
+TARGS_intl_tst-gettext2 = $(TINTLD)
+TARGS_intl_tst-plural-eval = $(TINTLD)
+TLC = ADDRESS COLLATE CTYPE IDENTIFICATION MEASUREMENT MONETARY NAME NUMERIC PAPER TELEPHONE TIME
+$(TINTLD)/stamp: $(TLOCDIR)/localedata/de_DE.UTF-8/LC_CTYPE $(TLOCDIR)/localedata/de_DE.ISO-8859-1/LC_CTYPE
+	rm -rf $(TINTLD) $(TINTL)/localedir
 	mkdir -p $(TINTLD)/de_DE/LC_MESSAGES $(TINTLD)/fr_FR/LC_MESSAGES $(TINTLD)/ja_JP/LC_MESSAGES \
-	    $(TINTLD)/existing-locale/LC_MESSAGES $(TINTLD)/ll/LC_MESSAGES
+	    $(TINTLD)/existing-locale/LC_MESSAGES $(TINTLD)/existing-locale/LC_TIME $(TINTLD)/ll/LC_MESSAGES \
+	    $(TINTLD)/lang1/LC_MESSAGES $(TINTLD)/lang2/LC_MESSAGES $(TINTL)/localedir/existing-locale/LC_MESSAGES
+	for f in $(TLC); do cp $(TLOCDIR)/localedata/de_DE.UTF-8/LC_$$f $(TINTL)/localedir/existing-locale/ && \
+	    cp $(TLOCDIR)/localedata/de_DE.ISO-8859-1/LC_$$f $(TINTLD)/lang1/ && \
+	    cp $(TLOCDIR)/localedata/de_DE.ISO-8859-1/LC_$$f $(TINTLD)/lang2/ || exit 1; done
+	cp $(TLOCDIR)/localedata/de_DE.UTF-8/LC_MESSAGES/SYS_LC_MESSAGES $(TINTL)/localedir/existing-locale/LC_MESSAGES/
+	cp $(TLOCDIR)/localedata/de_DE.ISO-8859-1/LC_MESSAGES/SYS_LC_MESSAGES $(TINTLD)/lang1/LC_MESSAGES/
+	cp $(TLOCDIR)/localedata/de_DE.ISO-8859-1/LC_MESSAGES/SYS_LC_MESSAGES $(TINTLD)/lang2/LC_MESSAGES/
+	LC_ALL=C awk '!/^"POT-Creation-Date: [0-9-]+ [0-9:+-]+\\n"$$/' $(GLIBC_SRC)/po/de.po > $(TINTLD)/tst-gettext-de.po
+	LC_ALL=C awk -v DEPTH=5000 -f $(GLIBC_SRC)/intl/plural-depth.awk > $(TINTLD)/plural-depth.po
+	sed -n '/^cat > .*plural-divzero.po <<EOF$$/,/^EOF$$/p' $(GLIBC_SRC)/intl/tst-plural-eval.sh | sed '1d;$$d' > $(TINTLD)/plural-divzero.po
 	cd $(GLIBC_SRC)/intl && msgfmt -o $(TINTLD)/de_DE/LC_MESSAGES/codeset.mo tstcodeset.po && \
 	    msgfmt -o $(TINTLD)/de_DE/LC_MESSAGES/multithread.mo tst-gettext4-de.po && \
 	    msgfmt -o $(TINTLD)/fr_FR/LC_MESSAGES/multithread.mo tst-gettext4-fr.po && \
 	    msgfmt -o $(TINTLD)/ja_JP/LC_MESSAGES/tstgettext6.mo ../po/ja.po && \
-	    msgfmt -o $(TINTLD)/existing-locale/LC_MESSAGES/translit.mo translit.po
+	    msgfmt -o $(TINTLD)/existing-locale/LC_MESSAGES/translit.mo translit.po && \
+	    msgfmt -o $(TINTLD)/existing-locale/LC_MESSAGES/existing-domain.mo -f $(TINTLD)/tst-gettext-de.po && \
+	    msgfmt -o $(TINTLD)/existing-locale/LC_TIME/existing-time-domain.mo -f $(TINTLD)/tst-gettext-de.po && \
+	    msgfmt -o $(TINTLD)/lang1/LC_MESSAGES/tstlang.mo tstlang1.po && \
+	    msgfmt -o $(TINTLD)/lang2/LC_MESSAGES/tstlang.mo tstlang2.po && \
+	    msgfmt -o $(TINTLD)/ll/LC_MESSAGES/plural-depth.mo $(TINTLD)/plural-depth.po && \
+	    msgfmt -o $(TINTLD)/ll/LC_MESSAGES/plural-divzero.mo $(TINTLD)/plural-divzero.po
 	touch $@
 $(TLOCLD): $(OBJ)/elf/ld.so
 	mkdir -p $(@D)
@@ -2419,7 +2454,7 @@ $(TFF)/%.result: $(TBUILD)/$(AREA).mk $(TI)/support.ready $(FF)/glibc/index.ff $
 	$(call TSTEP,-prog.ff,c2ff,c2ff); \
 	$(call TSTEP,-prog,ttpc,ttpc); \
 	in=$(GLIBC_SRC)/$(AREA)/$*.input; test -e $$in || in=/dev/null; \
-	$(TESTS_FF) run $(TFF) $* $$in $(TENV) $(TAENV_$(AREA)) $(TAENV_$(AREA)_$*) $(TRUNSLOT) -t 600 -- $(TRUN) > $@
+	$(TESTS_FF) run $(TFF) $* $$in $(TENV) $(TAENV_$(AREA)) $(TAENV_$(AREA)_$*) $(TRUNSLOT) -t 600 -- $(TRUN) $(if $(TARGS_$(AREA)_$*),-- $(TARGS_$(AREA)_$*)) > $@
 
 # (the .mk first: where glibc's tests build failed, it stops here, before
 # a make of each test would try that build again)
@@ -2432,6 +2467,27 @@ tests-ref: $(if $(AREA),$(TBUILD)/$(AREA).mk) | $(TESTST)
 	@cat $(TBUILD)/$(AREA).table
 .PHONY: tests-ref
 
+# tests-selfcheck: tests run on two programs of its own (sh scripts, run
+# natively), through tests.pl and tests in ff alike: a test's environment
+# (NAME=VALUE) and arguments (after a second --) reach both builds; equal
+# where both print the same, differ where one takes no arguments.
+TSC := $(BUILD)/tests-selfcheck
+TSCWANT = equal: exit 3 (FAIL)|differ: ttpc's on native: other output|args: one two words|probe: p1
+tests-selfcheck: | $(TESTST)
+	@set -e; mkdir -p $(TSC); d=$(TSC); \
+	printf '#!/bin/sh\necho "args: $$*"\necho "probe: $$TPROBE"\nexit 3\n' > $$d/a.ref; \
+	printf '#!/bin/sh\necho "args:"\necho "probe: $$TPROBE"\nexit 3\n' > $$d/b-prog; \
+	cp $$d/a.ref $$d/a-prog; cp $$d/a.ref $$d/b.ref; chmod +x $$d/a.ref $$d/a-prog $$d/b.ref $$d/b-prog; \
+	for x in pl ff; do \
+	    if test $$x = pl; then T="$(TESTS_PL)"; else T="$(TESTS_FF)"; fi; \
+	    { $$T run $$d a /dev/null TPROBE=p1 env -- native native -- one 'two words'; \
+	      $$T run $$d b /dev/null TPROBE=p1 env -- native native -- one 'two words'; \
+	      cat $$d/a.prog.native.out; } | tr '\n' '|' | sed 's/|$$//' > $$d/$$x.txt; \
+	    test "$$(cat $$d/$$x.txt)" = "$(TSCWANT)" || { echo "tests-selfcheck: tests.$$x run gave $$(cat $$d/$$x.txt)"; exit 1; }; \
+	done; \
+	echo "tests-selfcheck: tests.pl and tests in ff run a test with its environment and arguments"
+.PHONY: tests-selfcheck
+
 # tests-crosscheck: tests in ff (TESTS_FF) against tests.pl, its twin, on
 # this BUILD's tests build (TBUILD, as cpp-tests-crosscheck: make tests-ref
 # AREA=x for each of TAREAS, or its obj a link to another BUILD's tests
@@ -2443,7 +2499,7 @@ TSX := $(BUILD)/tests-crosscheck
 TSXCMP = s=0; $(1) > $$d/$(2).out 2> $$d/$(2).err || s=$$?; echo "exit $$s" >> $$d/$(2).err; sed -i '/^slot\.sh: /d' $$d/$(2).err
 TSXSAME = $(call TSXCMP,$(TESTS_PL) $(1),p); $(call TSXCMP,$(TESTS_FF) $(1),f); \
 	cmp -s $$d/p.out $$d/f.out && cmp -s $$d/p.err $$d/f.err || { echo "tests-crosscheck: tests $(1) is not tests.pl's ($$d)"; exit 1; }; n=$$((n + 1))
-tests-crosscheck: | $(TESTST) $(TGCONV)/gconv-modules
+tests-crosscheck: tests-selfcheck | $(TESTST) $(TGCONV)/gconv-modules
 	@test -n "$(TXAREAS)" || { echo "tests-crosscheck: no tests build in $(TBUILD) (none of $(TAREAS)): make tests-ref AREA=x first"; exit 1; }
 	@set -e; rm -rf $(TSX); mkdir -p $(TSX); d=$(TSX); n=0; r=0; \
 	for a in $(TXAREAS); do \

@@ -16,12 +16,13 @@
 #   perl tests.pl locales <area Makefile>
 #       the locales glibc's make check makes for the area's tests (its
 #       LOCALES, gen-locales.mk's), one per line
-#   perl tests.pl run <dir> <test> <input> [NAME=VALUE...] <slot command> -- <qemu> <cpu>...
+#   perl tests.pl run <dir> <test> <input> [NAME=VALUE...] <slot command> -- <qemu> <cpu>... [-- <arg>...]
 #       runs dir/test.ref (gcc's) and dir/test-prog (ttpc's) on each cpu
 #       (qemu -cpu; natively where <qemu> is native, its cpu native), in
 #       dir/test.run, stdin from <input>, each with the environment
 #       variables NAME=VALUE (glibc's run-program-env: its LOCPATH,
-#       GCONV_PATH, LC_ALL=C), and prints the
+#       GCONV_PATH, LC_ALL=C; and the test's own), its arguments the args
+#       (where make check runs it so, through a script), and prints the
 #       result: "equal: ..." where every run exits with the same status
 #       and prints the same (stdout and stderr), else "differ: ..."
 #       (an address printed, 0x and 6 hex digits or more, compares as any
@@ -194,6 +195,9 @@ if ($cmd eq 'run') {
     push @slot, shift @ARGV while @ARGV && $ARGV[0] ne '--';
     shift @ARGV;
     my ($qemu, @cpus) = @ARGV;
+    # (the test's arguments after a second --: make check's script's)
+    my @args;
+    for my $i (0 .. $#cpus) { if ($cpus[$i] eq '--') { @args = @cpus[$i + 1 .. $#cpus]; splice @cpus, $i; last } }
     $low5 = $qemu eq 'qemu-riscv64' || $qemu eq 'qemu-arm';
     # (the slot command by its full path: each run is in a folder of its own)
     @slot = map { -e $_ ? Cwd::abs_path($_) : $_ } @slot;
@@ -218,7 +222,7 @@ if ($cmd eq 'run') {
                 $ENV{TMPDIR} = Cwd::abs_path('.');
                 $ENV{TIMEOUTFACTOR} = 10;
                 # (natively where the machine is the target: no qemu, one run each)
-                exec @slot, $qemu eq "native" ? ($bin) : ($qemu, "-cpu", $cpu, $bin) or die "tests: cannot run $qemu: $!\n";
+                exec @slot, ($qemu eq "native" ? ($bin) : ($qemu, "-cpu", $cpu, $bin)), @args or die "tests: cannot run $qemu: $!\n";
             }
             waitpid $pid, 0;
             my $s = $? & 127 ? 128 + ($? & 127) : $? >> 8;
