@@ -2332,29 +2332,57 @@ TLOCALES = $(if $(AREA),$(shell if test -x $(TESTST); then $(TESTS_FF) locales $
 TLOCLD = $(abspath $(TBUILD))/loc/ld.so
 TNOTHING :=
 TLIBPATH = $(subst $(TNOTHING) $(TNOTHING),:,$(foreach d,. math elf dlfcn nss nis rt resolv support nptl,$(abspath $(OBJ))/$(d)))
-TENV = GCONV_PATH=$(abspath $(OBJ))/iconvdata LOCPATH=$(TLOCDIR)/localedata LC_ALL=C
+TENV = GCONV_PATH=$(TGCONV) LOCPATH=$(TLOCDIR)/localedata LC_ALL=C
 TLOCQEMU = $(if $(filter $(shell uname -m),$(GTARGET)),,qemu-$(GTARGET))
-# The tests' runs have GCONV_PATH a folder of gconv modules as make check
-# has one (the reference's iconvdata has no gconv-modules: make check
-# copies it there), TBUILD/loc/gconv: glibc's gconv-modules and
+# The tests (and localedef) have GCONV_PATH a folder of gconv modules as
+# make check has one (the reference's iconvdata has no gconv-modules: make
+# check copies it there), TBUILD/loc/gconv: glibc's gconv-modules and
 # gconv-modules.d beside links to the reference's modules. A static program
 # reads the aliases there (setlocale's codeset names: fr_FR.ISO8859-1) and
 # loads a module by dlopen; the libc.so.6 the module needs comes from its
 # RUNPATH, the toolchain's glibc of the target (nix's, the same release).
 TGCONV = $(abspath $(TBUILD))/loc/gconv
-TRENV = GCONV_PATH=$(TGCONV) LOCPATH=$(TLOCDIR)/localedata LC_ALL=C
 $(TGCONV)/gconv-modules: $(GLIBC_SRC)/iconvdata/gconv-modules $(OBJ)/libc.a
 	rm -rf $(TGCONV)
 	mkdir -p $(TGCONV)/gconv-modules.d
 	cp $(GLIBC_SRC)/iconvdata/gconv-modules-extra.conf $(TGCONV)/gconv-modules.d/
 	for f in $(abspath $(OBJ))/iconvdata/*.so; do ln -s $$f $(TGCONV)/; done
 	cp $< $@
+# Some areas' tests read data that make check makes before it runs them,
+# with glibc's own programs, and name in their -ENV: timezone's TZDIR (zic's
+# zones of glibc's timezone files, and its testdata), catgets' NLSPATH and
+# LANG (gencat's de/libc.cat of po/de.po, in de_DE.ISO-8859-1). They are
+# made the same way here, by the reference's programs (run as localedef
+# above), into TBUILD/loc/AREA, and the tests run with that environment
+# too: TAENV_AREA for each test of the area, TAENV_AREA_TEST for one; the
+# data TADATA_AREA. (Their MALLOC_TRACE, LD_PRELOAD: as above, not set.)
+TBPROG = $(SHELL) $(abspath ../compiler/gen/slot.sh) -n -v 8000000 -t 600 $(TLOCQEMU) $(TLOCLD) --library-path $(TLIBPATH) $(abspath $(OBJ))
+TZDATA = $(abspath $(TBUILD))/loc/timezone/testdata
+TAENV_timezone = TZDIR=$(TZDATA)
+TADATA_timezone = $(TZDATA)/stamp
+$(TZDATA)/stamp: $(TLOCLD) $(OBJ)/timezone/zic
+	rm -rf $(TZDATA)
+	mkdir -p $(TZDATA)
+	cd $(GLIBC_SRC)/timezone && for f in northamerica etcetera simplebackw europe australasia southamerica asia; do \
+	    $(TBPROG)/timezone/zic -d $(TZDATA) -y ./yearistype $$f || exit 1; done
+	ln -s America/New_York $(TZDATA)/posixrules
+	cp $(GLIBC_SRC)/timezone/testdata/XT[1-46] $(TZDATA)/
+	$(SHELL) $(GLIBC_SRC)/timezone/testdata/gen-XT5.sh > $(TZDATA)/XT5
+	touch $@
+TCATDIR = $(abspath $(TBUILD))/loc/catgets
+TAENV_catgets_tst-catgets = NLSPATH=$(TCATDIR)/%l/%N.cat LANG=de
+TADATA_catgets = $(TCATDIR)/de/libc.cat
+$(TCATDIR)/de/libc.cat: $(TLOCLD) $(OBJ)/catgets/gencat $(TLOCDIR)/localedata/de_DE.ISO-8859-1/LC_CTYPE | $(TGCONV)/gconv-modules
+	mkdir -p $(@D)
+	LC_ALL=C awk -f $(GLIBC_SRC)/catgets/xopen-msg.awk $(GLIBC_SRC)/po/de.po > $(TCATDIR)/de.msg
+	env $(TENV) LC_ALL=de_DE.ISO-8859-1 $(TBPROG)/catgets/gencat $@.tmp $(TCATDIR)/de.msg
+	mv $@.tmp $@
 $(TLOCLD): $(OBJ)/elf/ld.so
 	mkdir -p $(@D)
 	cp $< $@.tmp
 	patchelf --remove-rpath $@.tmp
 	mv $@.tmp $@
-$(TLOCDIR)/localedata/%/LC_CTYPE: $(TLOCLD) $(OBJ)/locale/localedef
+$(TLOCDIR)/localedata/%/LC_CTYPE: $(TLOCLD) $(OBJ)/locale/localedef | $(TGCONV)/gconv-modules
 	mkdir -p $(TLOCDIR)/localedata
 	cd $(GLIBC_SRC)/localedata && $(SHELL) gen-locale.sh $(TLOCDIR)/ env '$(TENV)' \
 	    '$(SHELL) $(abspath ../compiler/gen/slot.sh) -n -v 8000000 -t 600 $(TLOCQEMU) $(TLOCLD) --library-path $(TLIBPATH) $(abspath $(OBJ))/locale/localedef' $@
@@ -2369,14 +2397,14 @@ TSTEP = $(MAKE) --no-print-directory $(TFF)/$*$(1) > $(TFF)/$*.$(2).log 2>&1 || 
 TRUNSLOT ?= $(RUN)
 # (and what its steps' outputs depend on, ttpc's and csema's: each step is
 # a make of its own, so that one that fails is the result's reason)
-$(TFF)/%.result: $(TBUILD)/$(AREA).mk $(TI)/support.ready $(FF)/glibc/index.ff $(TTPC) $(SHARED) $(CSEMA) $(CSVIEW) tests.pl $(TLOCALES:%=$(TLOCDIR)/localedata/%/LC_CTYPE) | $(TESTST) $(TGCONV)/gconv-modules
+$(TFF)/%.result: $(TBUILD)/$(AREA).mk $(TI)/support.ready $(FF)/glibc/index.ff $(TTPC) $(SHARED) $(CSEMA) $(CSVIEW) tests.pl $(TLOCALES:%=$(TLOCDIR)/localedata/%/LC_CTYPE) | $(TESTST) $(TGCONV)/gconv-modules $(TADATA_$(AREA))
 	@mkdir -p $(TFF)
 	@if test -n "$(filter $*,$(TBROKEN))"; then echo "not yet: glibc's build did not make it (TOBJ/$(AREA).log)" > $@; exit 0; fi; \
 	$(call TSTEP,.ref,ref,gcc's link); \
 	$(call TSTEP,-prog.ff,c2ff,c2ff); \
 	$(call TSTEP,-prog,ttpc,ttpc); \
 	in=$(GLIBC_SRC)/$(AREA)/$*.input; test -e $$in || in=/dev/null; \
-	$(TESTS_FF) run $(TFF) $* $$in $(TRENV) $(TRUNSLOT) -t 600 -- $(TRUN) > $@
+	$(TESTS_FF) run $(TFF) $* $$in $(TENV) $(TAENV_$(AREA)) $(TAENV_$(AREA)_$*) $(TRUNSLOT) -t 600 -- $(TRUN) > $@
 
 # (the .mk first: where glibc's tests build failed, it stops here, before
 # a make of each test would try that build again)
