@@ -2328,7 +2328,11 @@ TRUN = $(if $(filter $(shell uname -m),$(GTARGET)),native native,qemu-$(GTARGET)
 # word size): each target makes its own all the same.
 TLOCDIR = $(abspath $(TBUILD))/loc/$(AREA)
 # (read as the Makefile is: through tests.pl, its twin, where tests in ff is not made yet)
-TLOCALES = $(if $(AREA),$(shell if test -x $(TESTST); then $(TESTS_FF) locales $(GLIBC_SRC)/$(AREA)/Makefile; else $(TESTS_PL) locales $(GLIBC_SRC)/$(AREA)/Makefile; fi))
+TLOCALES = $(if $(AREA),$(shell if test -x $(TESTST); then $(TESTS_FF) locales $(GLIBC_SRC)/$(AREA)/Makefile; else $(TESTS_PL) locales $(GLIBC_SRC)/$(AREA)/Makefile; fi)) $(TXLOCALES_$(AREA))
+# (and those a test needs that its area's LOCALES leaves to another area's:
+# glibc's whole make check has every area's locales in one folder; intl's
+# tst-gettext-c-utf8 sets LC_ALL=C.UTF-8, which localedata's list makes)
+TXLOCALES_intl = C.UTF-8
 TLOCLD = $(abspath $(TBUILD))/loc/ld.so
 TNOTHING :=
 TLIBPATH = $(subst $(TNOTHING) $(TNOTHING),:,$(foreach d,. math elf dlfcn nss nis rt resolv support nptl,$(abspath $(OBJ))/$(d)))
@@ -2445,6 +2449,11 @@ TSTEP = $(MAKE) --no-print-directory $(TFF)/$*$(1) > $(TFF)/$*.$(2).log 2>&1 || 
 # TRUNSLOT='env TTP_SLOTS=<dir> TTP_NSLOTS=2 sh ../compiler/gen/slot.sh -v 4000000'),
 # csema, ttpc and gcc's link still in the machine's slots
 TRUNSLOT ?= $(RUN)
+# (gmon's tests of gprof's profiling, an object of gcc's -pg, mcount's
+# calls, or a link of -profile, gcrt1's monstartup: ttpc's build has no
+# such instrumentation, so the area's log's tests made so are "not yet",
+# after their steps, not run)
+TPROF = $(if $(AREA),$(if $(wildcard $(TOBJ)/$(AREA).log),$(shell perl -ne 'print "$$1\n" if (/ -c / && / -pg\b/ || !/ -c / && / -profile\b/) && m{ -o \S*/\Q$(AREA)\E/([^/\s.]+)(?:\.o)?\s}' $(TOBJ)/$(AREA).log | sort -u)))
 # (and what its steps' outputs depend on, ttpc's and csema's: each step is
 # a make of its own, so that one that fails is the result's reason)
 $(TFF)/%.result: $(TBUILD)/$(AREA).mk $(TI)/support.ready $(FF)/glibc/index.ff $(TTPC) $(SHARED) $(CSEMA) $(CSVIEW) tests.pl $(TLOCALES:%=$(TLOCDIR)/localedata/%/LC_CTYPE) | $(TESTST) $(TGCONV)/gconv-modules $(TADATA_$(AREA))
@@ -2453,6 +2462,7 @@ $(TFF)/%.result: $(TBUILD)/$(AREA).mk $(TI)/support.ready $(FF)/glibc/index.ff $
 	$(call TSTEP,.ref,ref,gcc's link); \
 	$(call TSTEP,-prog.ff,c2ff,c2ff); \
 	$(call TSTEP,-prog,ttpc,ttpc); \
+	if test -n "$(filter $*,$(TPROF))"; then echo "not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)" > $@; exit 0; fi; \
 	in=$(GLIBC_SRC)/$(AREA)/$*.input; test -e $$in || in=/dev/null; \
 	$(TESTS_FF) run $(TFF) $* $$in $(TENV) $(TAENV_$(AREA)) $(TAENV_$(AREA)_$*) $(TRUNSLOT) -t 600 -- $(TRUN) $(if $(TARGS_$(AREA)_$*),-- $(TARGS_$(AREA)_$*)) > $@
 
