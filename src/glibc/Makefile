@@ -2314,9 +2314,10 @@ TRUN = $(if $(filter $(shell uname -m),$(GTARGET)),native native,qemu-$(GTARGET)
 # Both builds of a test run in the environment glibc's make check gives
 # it, run-program-env: LOCPATH the locales the area's tests use, made as
 # make check makes them (its LOCALES, by glibc's gen-locale.sh from glibc's
-# localedata with the reference build's localedef), GCONV_PATH the
-# reference build's iconvdata, LC_ALL=C. Without them a test of a locale
-# failed alike in both builds and was "equal". (The tests' own -ENV of the
+# localedata with the reference build's localedef), GCONV_PATH a folder
+# of the reference build's gconv modules (TGCONV, below), LC_ALL=C.
+# Without them a test of a locale failed alike in both builds and was
+# "equal". (The tests' own -ENV of the
 # three areas are libc_malloc_debug.so's MALLOC_TRACE, LD_PRELOAD, which a
 # static program does not read: not set.) Each area its own locales, as
 # make check subdirs=AREA has them, TBUILD/loc/AREA/localedata; localedef
@@ -2333,6 +2334,21 @@ TNOTHING :=
 TLIBPATH = $(subst $(TNOTHING) $(TNOTHING),:,$(foreach d,. math elf dlfcn nss nis rt resolv support nptl,$(abspath $(OBJ))/$(d)))
 TENV = GCONV_PATH=$(abspath $(OBJ))/iconvdata LOCPATH=$(TLOCDIR)/localedata LC_ALL=C
 TLOCQEMU = $(if $(filter $(shell uname -m),$(GTARGET)),,qemu-$(GTARGET))
+# The tests' runs have GCONV_PATH a folder of gconv modules as make check
+# has one (the reference's iconvdata has no gconv-modules: make check
+# copies it there), TBUILD/loc/gconv: glibc's gconv-modules and
+# gconv-modules.d beside links to the reference's modules. A static program
+# reads the aliases there (setlocale's codeset names: fr_FR.ISO8859-1) and
+# loads a module by dlopen; the libc.so.6 the module needs comes from its
+# RUNPATH, the toolchain's glibc of the target (nix's, the same release).
+TGCONV = $(abspath $(TBUILD))/loc/gconv
+TRENV = GCONV_PATH=$(TGCONV) LOCPATH=$(TLOCDIR)/localedata LC_ALL=C
+$(TGCONV)/gconv-modules: $(GLIBC_SRC)/iconvdata/gconv-modules $(OBJ)/libc.a
+	rm -rf $(TGCONV)
+	mkdir -p $(TGCONV)/gconv-modules.d
+	cp $(GLIBC_SRC)/iconvdata/gconv-modules-extra.conf $(TGCONV)/gconv-modules.d/
+	for f in $(abspath $(OBJ))/iconvdata/*.so; do ln -s $$f $(TGCONV)/; done
+	cp $< $@
 $(TLOCLD): $(OBJ)/elf/ld.so
 	mkdir -p $(@D)
 	cp $< $@.tmp
@@ -2353,14 +2369,14 @@ TSTEP = $(MAKE) --no-print-directory $(TFF)/$*$(1) > $(TFF)/$*.$(2).log 2>&1 || 
 TRUNSLOT ?= $(RUN)
 # (and what its steps' outputs depend on, ttpc's and csema's: each step is
 # a make of its own, so that one that fails is the result's reason)
-$(TFF)/%.result: $(TBUILD)/$(AREA).mk $(TI)/support.ready $(FF)/glibc/index.ff $(TTPC) $(SHARED) $(CSEMA) $(CSVIEW) tests.pl $(TLOCALES:%=$(TLOCDIR)/localedata/%/LC_CTYPE) | $(TESTST)
+$(TFF)/%.result: $(TBUILD)/$(AREA).mk $(TI)/support.ready $(FF)/glibc/index.ff $(TTPC) $(SHARED) $(CSEMA) $(CSVIEW) tests.pl $(TLOCALES:%=$(TLOCDIR)/localedata/%/LC_CTYPE) | $(TESTST) $(TGCONV)/gconv-modules
 	@mkdir -p $(TFF)
 	@if test -n "$(filter $*,$(TBROKEN))"; then echo "not yet: glibc's build did not make it (TOBJ/$(AREA).log)" > $@; exit 0; fi; \
 	$(call TSTEP,.ref,ref,gcc's link); \
 	$(call TSTEP,-prog.ff,c2ff,c2ff); \
 	$(call TSTEP,-prog,ttpc,ttpc); \
 	in=$(GLIBC_SRC)/$(AREA)/$*.input; test -e $$in || in=/dev/null; \
-	$(TESTS_FF) run $(TFF) $* $$in $(TENV) $(TRUNSLOT) -t 600 -- $(TRUN) > $@
+	$(TESTS_FF) run $(TFF) $* $$in $(TRENV) $(TRUNSLOT) -t 600 -- $(TRUN) > $@
 
 # (the .mk first: where glibc's tests build failed, it stops here, before
 # a make of each test would try that build again)
@@ -2384,7 +2400,7 @@ TSX := $(BUILD)/tests-crosscheck
 TSXCMP = s=0; $(1) > $$d/$(2).out 2> $$d/$(2).err || s=$$?; echo "exit $$s" >> $$d/$(2).err; sed -i '/^slot\.sh: /d' $$d/$(2).err
 TSXSAME = $(call TSXCMP,$(TESTS_PL) $(1),p); $(call TSXCMP,$(TESTS_FF) $(1),f); \
 	cmp -s $$d/p.out $$d/f.out && cmp -s $$d/p.err $$d/f.err || { echo "tests-crosscheck: tests $(1) is not tests.pl's ($$d)"; exit 1; }; n=$$((n + 1))
-tests-crosscheck: | $(TESTST)
+tests-crosscheck: | $(TESTST) $(TGCONV)/gconv-modules
 	@test -n "$(TXAREAS)" || { echo "tests-crosscheck: no tests build in $(TBUILD) (none of $(TAREAS)): make tests-ref AREA=x first"; exit 1; }
 	@set -e; rm -rf $(TSX); mkdir -p $(TSX); d=$(TSX); n=0; r=0; \
 	for a in $(TXAREAS); do \
@@ -2395,7 +2411,7 @@ tests-crosscheck: | $(TESTST)
 	    t=$$(grep -l '^equal' $(TBUILD)/ff/$$a/*.result 2> /dev/null | head -1); \
 	    if test -n "$$t"; then t=$$(basename $$t .result); mkdir -p $$d/run/$$a; cp $(TBUILD)/ff/$$a/$$t.ref $(TBUILD)/ff/$$a/$$t-prog $$d/run/$$a/; \
 	        in=$(GLIBC_SRC)/$$a/$$t.input; test -e $$in || in=/dev/null; \
-	        $(call TSXSAME,run $$d/run/$$a $$t $$in GCONV_PATH=$(abspath $(OBJ))/iconvdata LOCPATH=$(abspath $(TBUILD))/loc/$$a/localedata LC_ALL=C $(TRUNSLOT) -t 600 -- $(TRUN)); r=$$((r + 1)); fi; \
+	        $(call TSXSAME,run $$d/run/$$a $$t $$in GCONV_PATH=$(TGCONV) LOCPATH=$(abspath $(TBUILD))/loc/$$a/localedata LC_ALL=C $(TRUNSLOT) -t 600 -- $(TRUN)); r=$$((r + 1)); fi; \
 	done; \
 	echo "tests-crosscheck: tests as tests.pl on the tests build of $(TXAREAS) ($(GTARGET)): $$n commands by both, $$r of them a test's run"
 .PHONY: tests-crosscheck
