@@ -1562,11 +1562,12 @@ cpp-tests-crosscheck:
 # tst-longjmp_chk* -fexceptions -fasynchronous-unwind-tables and tst-ssp-1's
 # -fstack-protector-all; inet's tst-sockaddr -fno-strict-aliasing, its
 # tst-checks-posix and assert's test-assert-c99 -std=c99, test-assert-gnu99
-# -std=gnu99; on x86_64 the tst-*-rtm tests' -mrtm), the same on every target. A tests build with a set not here fails
+# -std=gnu99; gmon's -fno-omit-frame-pointer (with -pg, which sets no macro);
+# on x86_64 the tst-*-rtm tests' -mrtm), the same on every target. A tests build with a set not here fails
 # cpp-tests-crosscheck (cpp: no macros in --predef for it).
 TKEY := -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE
 TKEYS_x86_64 := -mrtm
-TKEYS = -O3 -fexceptions -fno-builtin -fno-exceptions,-fno-asynchronous-unwind-tables -funwind-tables -std=c11 -std=gnu11 -std=gnu89 -fasynchronous-unwind-tables -fno-pie -fexceptions,-fasynchronous-unwind-tables -fstack-protector-all -std=c99 -std=gnu99 -fno-strict-aliasing $(TKEYS_$(GTARGET))
+TKEYS = -O3 -fexceptions -fno-builtin -fno-exceptions,-fno-asynchronous-unwind-tables -funwind-tables -std=c11 -std=gnu11 -std=gnu89 -fasynchronous-unwind-tables -fno-pie -fexceptions,-fasynchronous-unwind-tables -fstack-protector-all -std=c99 -std=gnu99 -fno-strict-aliasing -fno-omit-frame-pointer $(TKEYS_$(GTARGET))
 PREDEF_ARGS = --key "$(PROGFLAGS)" $(foreach k,$(TKEYS),--key "$(TKEY) $(subst $(comma), ,$(k))") $(OBJ)/build.log $(LOBJ)/build.log
 CPPCOLLECT = "$(CPRUN) $(abspath $(CPP)) --collect" --predef $$d/predef.txt
 # (each list of units goes on past a unit that fails, which --collect
@@ -2382,6 +2383,12 @@ $(TCATDIR)/de/libc.cat: $(TLOCLD) $(OBJ)/catgets/gencat $(TLOCDIR)/localedata/de
 	LC_ALL=C awk -f $(GLIBC_SRC)/catgets/xopen-msg.awk $(GLIBC_SRC)/po/de.po > $(TCATDIR)/de.msg
 	env $(TENV) LC_ALL=de_DE.ISO-8859-1 $(TBPROG)/catgets/gencat $@.tmp $(TCATDIR)/de.msg
 	mv $@.tmp $@
+# (dlfcn's and elf's: a test that dlopens its own modules, the tests
+# build's, finds them by LD_LIBRARY_PATH, as glibc's static-dlopen
+# environment gives tststatic and the others; their libc.so.6 by their
+# RUNPATH, as the gconv modules', not this path, which has no libc)
+TAENV_dlfcn = LD_LIBRARY_PATH=$(abspath $(TOBJ))/dlfcn:$(abspath $(TOBJ))/elf
+TAENV_elf = $(TAENV_dlfcn)
 # (catgets' test-gencat: make check's test-gencat.sh runs it with NLSPATH
 # its sample.SJIS.cat, gencat's of sample.SJIS, in ja_JP.SJIS)
 TAENV_catgets_test-gencat = NLSPATH=$(TCATDIR)/%N.%c.cat LC_ALL=ja_JP.SJIS
