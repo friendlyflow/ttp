@@ -728,6 +728,114 @@ builtins:
         >
         4294967295
   comment
+    __builtin_add_overflow of a word and an int into an int (bash's printf_builtin, a size_t precision): the sum cut to an int, and whether the exact sum is not an int's:
+    a word past what an unsigned int holds never is, else the exact sum in a long.
+  __builtin_add_overflow u64 int int:
+    int
+    a:
+      u64
+    b:
+      int
+    r:
+      int
+      * pointer
+    s:
+      long
+      cast
+        long
+      a
+      +
+      cast
+        long
+      b
+    r
+    * pointer
+    =
+    cast
+      int
+    :
+      a
+      +
+      cast
+        u64
+      cast
+        long
+      b
+    if
+      :
+        a
+        >
+        4294967295
+      return
+        1
+    return
+      :
+        s
+        <
+        -2147483648
+      ||
+      :
+        s
+        >
+        2147483647
+  comment
+    __builtin_add_overflow of a long and an int into a word (bash's mkseq, an intmax_t count into a size_t): the sum wrapped, and whether the exact sum is below 0 (it is never past a word):
+    with b below 0, a below 0 or a + b below 0 (no long overflow when a is not); with b not, both of a below 0 and a + b below 0.
+  __builtin_add_overflow long int u64:
+    int
+    a:
+      long
+    b:
+      int
+    r:
+      u64
+      * pointer
+    s:
+      long
+      cast
+        long
+      :
+        cast
+          u64
+        a
+        +
+        cast
+          u64
+        cast
+          long
+        b
+    r
+    * pointer
+    =
+    cast
+      u64
+    s
+    if
+      :
+        b
+        <
+        0
+      return
+        :
+          a
+          <
+          0
+        ||
+        :
+          s
+          <
+          0
+    return
+      :
+        a
+        <
+        0
+      &&
+      :
+        s
+        <
+        0
+  comment
     __builtin_add_overflow on two words into an int (printf's count of what it wrote): the sum, and whether it wrapped or is more than an int holds.
   __builtin_add_overflow u64 u64 int:
     int

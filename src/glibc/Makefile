@@ -2638,7 +2638,9 @@ tests-crosscheck: | $(TESTST)
 #           too (GnuTLS's crau.h, *stack [[__maybe_unused__]]), and at a
 #           declaration's and a statement's start
 #   ovfmix __builtin_add_overflow u32 int u32, __builtin_mul_overflow u32
-#           int u64 and u64 u32 u64 (GnuTLS's): builtins.ff.txt's, all targets
+#           int u64 and u64 u32 u64 (GnuTLS's): builtins.ff.txt's, all targets;
+#           __builtin_add_overflow u64 int int and long int u64 (bash's
+#           printf_builtin and mkseq; arm's u32 int int and i64 int u32)
 #   manyargs calls of more than 64 arguments (curl's lib557, curl_msnprintf of
 #           131): snprintf of 130, a varargs function of 71 (csema had 64 at
 #           most; ttpc 64 too, until its fault F-6)
