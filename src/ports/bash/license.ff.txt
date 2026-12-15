@@ -1,0 +1,5 @@
+license
+  GPL-3.0-or-later AND GPL-3.0-only
+  bash-5.3 in ff: GNU bash's own C and the C of the libraries it carries (readline, history, glob, sh, termcap), translated by ttp (csema -l). It is GPL-3.0-or-later, bash's COPYING.
+  Each page holds the license header of each source file it is made of, as the file has it.
+  What ttp writes for it is GPL-3.0-only, Copyright (C) 2026 Nico Verrijdt: see ttp's LICENSE.

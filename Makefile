@@ -38,7 +38,7 @@
 #                   against all of glibc in ff, sed's test suite with both
 #                   programs (PORT_TARGETS; an hour a target the first time)
 #   make ports-grep, ports-bc, ports-gawk, ports-findutils, ports-coreutils,
-#   ports-diffutils, ports-gzip, ports-tar, ports-xz, ports-make
+#   ports-diffutils, ports-gzip, ports-tar, ports-xz, ports-make, ports-bash
 #                   the same for each of those (src/ports/<name>; gzip, tar
 #                   and xz also their round trip, <name>-<target>.roundtrip)
 #   make clean      remove ./build
@@ -460,7 +460,7 @@ datacheck:
 # the table of each in CHECKLOG/<name>-<target>.table, which fails where a
 # test's result differs between gcc's program and ttpc's. PORT_FLAGS goes
 # to each port's make (GLIBC_FROM=..., see src/ports/port.mk).
-PORTS := sed grep bc gawk findutils coreutils diffutils gzip tar xz make zlib openssl gmp libtasn1 nettle
+PORTS := sed grep bc gawk findutils coreutils diffutils gzip tar xz make zlib openssl gmp libtasn1 nettle bash
 PORT_TARGETS ?= x86_64 riscv64 aarch64 arm
 PORT_FLAGS ?=
 .PHONY: $(PORTS:%=ports-%)

@@ -228,6 +228,9 @@
           # empty PKG_CONFIG_LIBDIR, its dependencies by explicit flags)
           TTP_PKG_CONFIG = "${pkgs.pkg-config-unwrapped}/bin/pkg-config";
           CURL_SRC = "${pkgs.fetchurl { url = "https://curl.se/download/curl-8.22.0.tar.xz"; hash = "sha256-9+866KIuUh8omAP+k1Q+tkwym1iqc6niJN/ZFaKl9Pc="; }}";
+          # (bash 5.3, its tarball by nixpkgs' bash.src hash, without nixpkgs'
+          # upstream patch levels, the same for gcc's build and ttpc's)
+          GNUBASH_SRC = "${pkgs.fetchurl { url = "https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz"; hash = "sha256-DVzYaWX4aaJs9k9Lcb57lvkKO6iz104n6OnZ1VUPMbo="; }}";
           # the locales a package's tests ask for, made by a localedef of
           # glibc 2.44 (the reference's version; its own localedef is a
           # dynamic program of that build's, not runnable here)
