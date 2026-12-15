@@ -1,3 +1,4 @@
 exit 42
 literal r-x
 global rw-
+gtext r-x

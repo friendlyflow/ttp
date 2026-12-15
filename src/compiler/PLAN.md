@@ -153,10 +153,11 @@ trimmed to riscv64's section (and the host's) for building ttpc3.
   header, its children where `frame:` says `program`, then `file_end:`,
   `bss`, `mem_end:`. A page that lays itself out is left as it is.
   The frame's program is runs, each from a page of its own (64K on
-  aarch64): code, R-X, with the functions' texts, and data, RW, the
-  globals; its word `loads` lays out a load (the target's `load_header`)
-  per run (gen/patches/segments.pl; as a macro, one RWX load, for ttpc3
-  compiling the tools). A write to a text faults (SIGSEGV).
+  aarch64): code, R-X, with the texts (of functions, and of a round of
+  globals after it, rotexts.pl), and data, RW, the globals; its word
+  `loads` lays out a load (the target's `load_header`) per run
+  (gen/patches/segments.pl; as a macro, one RWX load, for ttpc3 compiling
+  the tools). A write to a text faults (SIGSEGV).
 - **Builtins**: `ascii`, `align`, `reserve`, `origin`, `bss`, `size`, and
   `comment` (any children, text that is not evaluated). It is the one
   comment, anywhere: in code and at assemble time it does nothing; beside

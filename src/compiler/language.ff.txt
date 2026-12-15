@@ -60,7 +60,7 @@ ff, the language ttpc compiles
     the last page is the program: its functions are placed labels, block form, they hold the code up to the next label; nested ones are local
     two passes: the first finds the labels, the second emits
     a program page without origin or elf_header of its own is wrapped in the target's frame (origin, ELF header, program, file_end, bss, mem_end)
-    the frame lays the program out in runs, each a load of its own from a page of its own: code read and run (R-X), with the functions' texts, and data read and written (RW), the globals; a write to a text faults (SIGSEGV)
+    the frame lays the program out in runs, each a load of its own from a page of its own: code read and run (R-X), with the texts (of functions and of globals), and data read and written (RW), the globals; a write to a text faults (SIGSEGV)
     include path, first on a program page, reads that tree and puts its pages in front of the program, each path once, from the folder of the tree
       a folder with an index.ff is a library, read lazily: only the files of what the program reaches (index.ff is a page index: of name: / file)
   asm
