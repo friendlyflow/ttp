@@ -33,11 +33,11 @@ PKG_CONFIGURE = --disable-shared --enable-static --with-openssl=$(call DEPST,ope
 # curl_easy_setopt's argument, compile-time only, made the bundle of tests'
 # .i 105 MB, past cpp's (ff) memory)
 PKG_DEFINES := -DCURL_DISABLE_TYPECHECK
-# (the bundle of C tests, libtests, after ttpc's fault F-6: lib557 calls
-# curl_msnprintf with 131 arguments, ttpc takes 64 at most; until then
-# CURL_LIBTESTS is empty: curl alone, and the tests of a <tool> (libtests'
-# 364, the 7 of unit tests' bundles, not built) left out by runtests' !N)
-CURL_LIBTESTS ?=
+# (the bundle of C tests, libtests: lib557 calls curl_msnprintf with 131
+# arguments, which ttpc takes since F-6; CURL_LIBTESTS= empty: curl alone,
+# and the tests of a <tool> (libtests' 364, the 7 of unit tests' bundles,
+# not built) left out by runtests' !N)
+CURL_LIBTESTS ?= 1
 PKG_PROGRAMS := src/curl $(if $(CURL_LIBTESTS),tests/libtest/libtests)
 CURL_NOTOOL = $(if $(CURL_LIBTESTS),,$$(cd $(SRCDIR)/tests/data && grep -l "<tool>" test* | sed "s/^test/!/"))
 PKG_BUILDFLAGS = LDFLAGS='$(PKG_LDFLAGS) -all-static'
