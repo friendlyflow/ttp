@@ -953,6 +953,11 @@ ASMCHECK_arm = $(filter-out csu/crti csu/crtn,$(ALL_ASM))
 ASMCHECK ?= $(or $(ASMCHECK_$(GTARGET)),$(ASMS_stdio))
 # (made by a make of its own: aarch64's list is all of glibc's asm, which
 # this Makefile works out only after this rule)
+# csema -l's headers of a program's built file compiled in its own folder
+# without -g, its one comment checksrc's (csheaders.sh: curl's libtests.c)
+.PHONY: csheaders-check
+csheaders-check: $(CSEMA)
+	$(RUN) -v 4000000 -t 120 sh csheaders.sh "$(CPRUN) $(abspath $(CSEMA))" $(abspath ../compiler/shared.ff) "$(GLIBC_CC)" $(BUILD)/csheaders
 asm-check:
 	@$(MAKE) --no-print-directory $(ASMCHECK:%=$(I)/%.asmok)
 	@for a in $(ASMCHECK); do cat $(I)/$$a.asmok; done

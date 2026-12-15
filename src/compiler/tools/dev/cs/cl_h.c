@@ -191,6 +191,13 @@ static char *cl_spdx (char *h)
   return cl_copy (b.p, b.n);
 }
 static int cl_space (int c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'; }
+/* a comment that is curl's checksrc's word alone, "!checksrc! disable COPYRIGHT all" (its build's tests/libtest/libtests.c,
+   which it makes): not a header, though it names copyright */
+static int cl_checksrc (char *h)
+{
+  while (*h && (cl_space (*h) || *h == '/' || *h == '*')) h++;
+  return cl_starts (h, "!checksrc!") && !(cl_ihas (h, "license") || cl_ihas (h, "licence") || cl_ihas (h, "permission") || cl_ihas (h, "redistribut") || cl_ihas (h, "(c)"));
+}
 static char *cl_leading_header (char *t)
 {
   long first = 0, at, end = 0, head = 0 - 1, lic = 0 - 1;
@@ -376,6 +383,15 @@ static char *cl_source_of (char **cdirp)
     }
   }
   if (!src || src[0] == '<') return 0;
+  /* (a bare name without the second line's folder (no -g), of a unit in a folder of the program's own build:
+     a file the build made there and compiled where it is, curl's tests/libtest/libtests.c by `gcc -c libtests.c`
+     in tests/libtest; not one at the build's top) */
+  if (!*cdirp && !cl_has_slash (src) && C->tree_build && C->cu && C->cu->i && cl_unit_build () == C->tree_build) {
+    char *u = C->cu->i;
+    long m = cstrlen (u);
+    while (m > 0 && u[m - 1] != '/') m--;
+    if (m > 1) return cl_resolve (0, cl_cat3 (cl_copy ((unsigned char *) u, m - 1), "/", src));
+  }
   return cl_resolve (*cdirp, src);
 }
 /* the root of a path: its tree's name */
@@ -487,7 +503,7 @@ static struct cl_header *cl_header_of (void)
                 cl_lines_ok (f, w, nl + 1);
                 return x;
               }
-              if (cl_licensed (h)) cl_fail ("a header that names a license this cannot name", f);
+              if (cl_licensed (h) && !cl_checksrc (h)) cl_fail ("a header that names a license this cannot name", f);
               if (src && cl_eq (f, src) && !firstf) { firstf = f; firsth = h; }
             }
           }
