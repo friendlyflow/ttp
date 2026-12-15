@@ -968,7 +968,7 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
     e = cs_mk (E_IDX, et, !(cs_kind (et) == TY_FUNC || (cs_is_void (et) && !cs_quals (et))));
     /* (C's i[p], the same as p[i]: the pointer first, as ff indexes it; bash's parse_dparen,
        compoundcmd_top[compoundcmd_lineno].lineno) */
-    if (!cs_is_ptr (l->t) && cs_is_ptr (r->t)) { struct cs_ex *x = l; l = r; r = x; }
+    if (!cs_is_ptr (l->t) && cs_is_ptr (r->t)) { struct cs_ex *x = l; l = r; r = x; e->op = 1; }
     cs_add (e, l);
     cs_add (e, r);
     return e;
