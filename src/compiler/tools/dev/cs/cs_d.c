@@ -1325,6 +1325,14 @@ static struct cs_st *cs_stmt1 (struct node *n)
         while (x->k == E_PAREN && x->nk) x = x->kid[0];
         if (T->cxx && (rc->k == TY_STRUCT || rc->k == TY_UNION) && rc->rec && (x->lv || x->xv) && !cx_plain_copy (rc->rec))
           cs_fail ("not yet: a return of an object of a class with copy members (question 8's step D)", n);
+        /* (a return of a local or a parameter by its name moves it, C++'s: no copy C++ deletes) */
+        if (T->cxx && x->k == E_REF && !x->xv && x->d && (x->d->k == DK_PARAM || (x->d->k == DK_VAR && x->d->local && x->d->sc != SC_STATIC && x->d->sc != SC_EXTERN))) {
+          struct cs_ex *y = alloc (sizeof (struct cs_ex));
+          *y = *x;
+          y->lv = 0;
+          y->xv = 1;
+          e = y;
+        }
         e = cs_assign_conv (T->fnret, e);
       }
       cs_dump_ex (e);

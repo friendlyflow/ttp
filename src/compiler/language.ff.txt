@@ -1351,9 +1351,22 @@ ff, the language ttpc compiles
         a class value or a call's class result is the object itself, no copy and no move (Q6's c: / Buf / (make / 4))
       a class with no copy members of its own (a copy or move constructor), nor in its fields, keeps C's copy of its bytes: Num y = x; is y: / Num / x, y = x; is y / = / x
       a declaration of several, a class's local among them, is one declaration each, its constructor's call right after it: Num x (7), y = x; builds x before y copies it
-      = delete: the function, a member or not, takes no call; a call of it stops csema, as g++ does, so the tree has it nowhere
-      not yet (csema stops): a class with copy members passed by value (step C: its temporary's address), a return of an object of such a class (step D), = default and the members
-        C++ makes itself (step B), a global or static initialized by a copy, a copy from a value that is no object, class value or call
+      = delete (the user's choice 3 y): a member = delete is written under its class marked delete, with its type run and parameters and no body
+        Once const Once & reference: / delete / p1: / Once / & reference; ttpc leaves it out of the struct (gen/patches/cxxmark.pl): no call reaches it
+        a call of a function = delete, a member or not, stops csema, as g++ does; one outside a class is in the tree nowhere
+      the members C++ makes (the user's choice 2a): csema writes each one that something uses as an ordinary member under its class, member by member, marked implicit first under its name
+        the constructor without parameters, where the class declares no constructor and a field needs building (its default member initializer, its class's constructor): Pt: / implicit / x / = / 1 ...
+        the copy and move constructors and assignments: each field by its own, a class's by its member (a / Buf const Buf & reference / (: / other / * pointer / . / a) / & address), a C field by =
+          the move ones only where the class declares no copy or move member and no destructor; the parameter is named other (other: / Pair / & reference)
+          a class that declares a move constructor or move assignment (a trivial = default one too) has no copy constructor or copy assignment C++ makes: they are deleted,
+            and a copy or an assignment of its object stops csema, as g++ does (a return of a local or a parameter by its name moves it)
+        the destructor, where a field's class has one: the fields' destructors in reverse order (b / ~Buf / ., then a / ~Buf / .)
+        = default (the user's choice 3 y): the member C++ would make, written so, marked default (~Dflt: / default / d / ~Buf / .)
+          a trivial one (the user's answer (a), 2026-12-14: a copy or move constructor, assignment or destructor whose fields' are all C's) is not written: the class copies its bytes, t2: / Triv / t1, t2 / = / t1
+          a = default constructor without parameters is always written, marked default, with its body
+        ttpc drops the marks implicit and default (gen/patches/cxxmark.pl): they change no code
+      not yet (csema stops): a class with copy members passed by value (step C: its temporary's address), a return of an object of such a class (step D),
+        a global or static initialized by a copy, a copy from a value that is no object, class value or call, a member C++ makes of a class with an anonymous, array or bit field
       example
         license
           LGPL-2.1-or-later

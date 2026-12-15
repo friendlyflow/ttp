@@ -279,6 +279,27 @@ static void cl_enum_rename (char *c, char **out)
     *out = nw;
   }
 }
+/* (C++: a member = delete, Q8's 3: under its name the mark delete, its explicit and const, its type run, its
+   parameters, no body) */
+static struct node *cl_deleted (struct cs_decl *d)
+{
+  struct cl_list *ps = cl_l ();
+  struct cs_ty *f = cs_canon (d->t);
+  long i = 0;
+  cl_push (ps, cl_n ("delete"));
+  if (d->mexpl) cl_push (ps, cl_n ("explicit"));
+  if (d->mconst) cl_push (ps, cl_n ("const"));
+  if (d->mkind < 2) cl_append (ps, cl_ct (f->to));
+  while (i < d->np) {
+    char *pn;
+    if (d->ps[i].name && d->ps[i].nlen) pn = cl_copy (d->ps[i].name, d->ps[i].nlen);
+    else pn = cl_cat ("p", cl_num (i + 1));
+    cl_push (ps, cl_nl (cl_cat (cl_lname (pn), ":"), cl_ct (d->ps[i].t)));
+    i++;
+  }
+  if (f->var) cl_push (ps, cl_n ("..."));
+  return cl_nl (cl_cat (cl_vmeth (d), ":"), ps);
+}
 static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
 {
   struct cl_list *x = cl_l ();
@@ -338,7 +359,11 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
   }
   /* (C++: its methods that something reached, after its fields, in their order) */
   i = 0;
-  while (d && i < d->nmeth) { if (d->meth[i]->mnode) cl_push (x, d->meth[i]->mnode); i++; }
+  while (d && i < d->nmeth) {
+    if (d->meth[i]->mnode) cl_push (x, d->meth[i]->mnode);
+    else if (d->meth[i]->mdel) cl_push (x, cl_deleted (d->meth[i]));
+    i++;
+  }
   cl_unshift1 (&C->types, cl_nl (cl_cat (name, ":"), x));
 }
 static void cl_enum_node (char *tag, struct cs_rec *d)

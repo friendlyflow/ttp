@@ -4648,6 +4648,8 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   }
   C->cur_fn = saved_fn;
   /* (C++: a method under its struct by its own name, explicit first (Q7's 3a), then const) */
+  /* (a member C++ makes, implicit, or one = default, default: first, Q8's 2a, 3) */
+  if (d->cls && d->mimpl) cl_push (ps, cl_n (d->mimpl == 2 ? "default" : "implicit"));
   if (d->cls && d->mexpl) cl_push (ps, cl_n ("explicit"));
   if (d->cls && d->mconst) cl_push (ps, cl_n ("const"));
   cl_append (ps, head);

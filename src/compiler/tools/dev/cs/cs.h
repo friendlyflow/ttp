@@ -57,6 +57,10 @@ struct cs_rec {
   long nfn;
   /* C++ (lane A-cxx): its methods, constructors and destructor, in their order */
   struct cs_decl **meth; long nmeth, roommeth;
+  /* C++ (the master's ruling of 2026-12-14): it declares a move constructor or move assignment, so C++ deletes the copy
+     constructor (1) and the copy assignment (2) it does not declare, a trivial = default one too (cx_class_done) */
+  int delcopy;
+  int mdone;               /* its methods' bodies read (cx_class_done): a member C++ makes later gets its body at once */
 };
 struct cs_decl {
   int k;                /* DK_ */
@@ -95,6 +99,11 @@ struct cs_decl {
   int mexpl, conv;
   /* C++: = delete (Q8: a call of it stops csema, as g++) */
   int mdel;
+  /* C++ (Q8's 2a, 3): a member C++ makes (1, the mark implicit) or one = default (2, the mark default), its body made */
+  int mimpl;
+  /* C++ (the user's answer of 2026-12-14 to 2(b)): a member = default, read when its class is complete: its kind as
+     cx_impl_node's, where it is declared */
+  int mdk; struct node *mdwhere;
 };
 struct cs_ex {
   int k;                /* E_ */

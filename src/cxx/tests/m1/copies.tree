@@ -18,6 +18,18 @@ Once:
     v
     =
     k
+  Once const Once & reference:
+    delete
+    p1:
+      Once
+      & reference
+  operator=:
+    delete
+    Once
+    & reference
+    p1:
+      Once
+      & reference
 Num:
   struct
   v:

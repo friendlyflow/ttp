@@ -661,6 +661,8 @@ static struct cs_ex *cx_truth (struct cs_ex *x, struct node *where);
 static struct cs_ex *cx_int_conv (struct cs_ex *x, struct node *where);
 static struct cs_ex *cx_user_conv (struct cs_ty *pt, struct cs_ex *x, int ctx, struct node *where);
 static int cx_plain_copy (struct cs_rec *r);
+static void cx_copy_check (struct cs_ty *t, struct cs_ex *x, int what, struct node *where);
+static int cx_assigning;
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

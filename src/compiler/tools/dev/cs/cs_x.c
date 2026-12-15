@@ -1089,7 +1089,9 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
       r = ops[1];
     }
     if (same (t, len, "=")) {
+      cx_assigning = 1;
       r = cs_assign_conv (l->t, r);
+      cx_assigning = 0;
       return cs_bin ("=", cs_unqual (l->t), l, r);
     }
     if (len >= 2 && t[len - 1] == '=' && !same (t, len, "==") && !same (t, len, "!=") && !same (t, len, "<=") && !same (t, len, ">=")) return cs_cassign (n, l, r);

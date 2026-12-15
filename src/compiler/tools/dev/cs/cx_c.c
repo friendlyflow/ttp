@@ -335,6 +335,14 @@ static void cx_fn_defdel (struct cs_decl *d, struct node *id)
 }
 static int cx_plain_copy (struct cs_rec *r);
 static int cx_own_copy (struct cs_rec *r);
+static void cx_impl_copies (struct cs_rec *r, struct node *where);
+static void cx_impl_assigns (struct cs_rec *r, struct node *where);
+static int cx_is_copy_ctor (struct cs_decl *d, struct cs_rec *r);
+static int cx_is_copy_assign (struct cs_decl *d, struct cs_rec *r);
+static struct node *cx_impl_node (struct cs_rec *r, int kind, struct node *where);
+static struct cs_decl *cx_impl_add (struct cs_rec *r, int kind, int mark, struct node *where);
+static int cx_member (struct node *m, struct cs_rec *r);
+static int cx_plain_assign (struct cs_rec *r);
 /* d, a function a call names (0 none): one = delete stops, as g++ does (Q8) */
 static struct cs_decl *cx_usable (struct cs_decl *d, struct node *where)
 {
@@ -347,6 +355,8 @@ static struct cs_decl *cx_pick_ctor (struct cs_rec *r, struct cs_ex **a, long na
 {
   struct cs_decl *c[256];
   long n = 0, i = 0;
+  /* (a copy or a move of an object of r: the copy and move constructors C++ makes, where it makes them, Q8's 2a) */
+  if (na == 1 && cs_is_rec (a[0]->t) && cs_canon (a[0]->t)->rec == r && !cx_plain_copy (r) && !cx_own_copy (r)) cx_impl_copies (r, where);
   while (i < r->nmeth) {
     if (r->meth[i]->mkind == 2 && !(copy && r->meth[i]->mexpl)) { if (n == 256) cs_fail ("not yet: more than 256 constructors of one class", where); c[n++] = r->meth[i]; }
     i++;
@@ -458,7 +468,6 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outsid
   int hasbody = cs_is (last, "block");
   long i = 0;
   if (!r->tag) cs_fail ("not yet: a constructor or destructor of a class without a name", n);
-  if (cs_is (last, "= default")) cs_fail ("not yet: = default (question 8's 2a and 3)", n);
   nd_add (fn, nd_text (r->tag, r->tlen));
   while (i < pl->count) { nd_add (fn, pl->kids[i]); i++; }
   nd_add (sp, nd ("void"));
@@ -493,8 +502,18 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outsid
     cx_add_meth (r, d);
   }
   if (kind == 3 && dinf.np) cs_fail ("a destructor with parameters", n);
-  /* (= delete: a call of it stops csema, and the tree has it nowhere, as no call reaches it, Q8) */
-  if (cs_is (last, "= delete")) d->mdel = 1;
+  /* (= delete: a call of it stops csema; the tree has it under its class marked delete, no body, Q8's 3) */
+  if (cs_is (last, "= delete")) { d->mdel = 1; d->ps = dinf.ps; d->np = dinf.np; }
+  if (cs_is (last, "= default")) {
+    /* (= default: the member C++ would make, its body made so, the mark default, Q8's 3) */
+    int k = kind == 3 ? 5 : !dinf.np ? 0 : cx_is_copy_ctor (d, r) ? (cs_canon (cs_canon (d->t)->ps[0])->ref == 2 ? 2 : 1) : -1;
+    if (k < 0) cs_fail ("= default of a constructor that is none C++ makes", n);
+    if (outside) cs_fail ("not yet: = default outside the class", n);
+    d->mimpl = 2;
+    d->mdk = k;
+    d->mdwhere = n;
+    return d;
+  }
   if (hasbody) { d->mdef = n; d->ps = dinf.ps; d->np = dinf.np; d->off = cx_off_in (n->kids[0]); }
   return d;
 }
@@ -540,7 +559,8 @@ static struct cs_ex *cx_this_field (struct node *nm)
 {
   struct cs_bind *b = cs_lookup_b (nm->text, nm->len, 0);
   struct cs_ex *th = cs_rv (cs_ref (T->fn->thisd)), *e = cs_member_of (th, 1, nm), *x = e;
-  if (b && b->level > 0) return e;
+  /* (a member C++ makes has no local but other: its body may be read where a function's locals are in scope, Q8) */
+  if (b && b->level > 0 && (!T->fn->mimpl || cs_eqb (nm->text, nm->len, (unsigned char *) "other", 5))) return e;
   while (x->k == E_MEM && x->nk && x->kid[0] != th) x = x->kid[0];
   x->bare = 1;
   return e;
@@ -677,10 +697,11 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
       /* (Buf b (a): as Buf b = a, a class with no copy members its bytes' copy, Q8) */
       first = cs_ex_of (a[0]);
       if (cs_is_rec (first->t) && cs_canon (first->t)->rec == r && (first->lv || first->xv) && cx_plain_copy (r)) {
+        cx_copy_check (d->t, first, 1, where);
         if (at == 0 || d->sc == SC_STATIC) cs_fail ("not yet: a global or static object of a class with a constructor or destructor initialized by a copy", where);
         return first;
       }
-      if (cs_is_rec (first->t) && cs_canon (first->t)->rec == r && !cx_own_copy (r)) cs_fail ("not yet: a copy by the copy or move constructor C++ makes (question 8's step B)", where);
+
     }
   }
   else if (init) {
@@ -696,10 +717,10 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
            copy or move constructor, b / Buf const Buf & reference / a & address; a class with none of its own, nor in
            its fields, keeps C's copy of its bytes, y: / Num / x) */
         if (!cx_plain_copy (r)) {
-          if (!cx_own_copy (r)) cs_fail ("not yet: a copy by the copy or move constructor C++ makes (question 8's step B)", where);
           goto ctor;
         }
         if (!x->lv && !x->xv) cs_fail ("not yet: an object of a class with a constructor or destructor initialized by that value", where);
+        cx_copy_check (d->t, x, 1, where);
         if (at == 0 || d->sc == SC_STATIC) cs_fail ("not yet: a global or static object of a class with a constructor or destructor initialized by a copy", where);
         return first;
       }
@@ -808,8 +829,14 @@ static int cx_member (struct node *m, struct cs_rec *r)
         struct cs_decl *md = cx_method_of (r, &spc, t, &dinf, 0, id);
         long q = 1;
         while (q < id->count) {
-          if (cs_is (id->kids[q], "= default")) cs_fail ("not yet: = default (question 8's 2a and 3)", id);
-          if (cs_is (id->kids[q], "= delete")) md->mdel = 1;
+          if (cs_is (id->kids[q], "= default")) {
+            int k = cx_is_copy_assign (md, r);
+            if (!k) cs_fail ("= default of a method that is none C++ makes", id);
+            md->mimpl = 2;
+            md->mdk = k == 2 ? 4 : 3;
+            md->mdwhere = id;
+          }
+          if (cs_is (id->kids[q], "= delete")) { md->mdel = 1; md->ps = dinf.ps; md->np = dinf.np; }
           q++;
         }
         return 1;
@@ -817,6 +844,190 @@ static int cx_member (struct node *m, struct cs_rec *r)
     }
   }
   return 0;
+}
+/* ---- C++: the members C++ makes (Q8, the user's 2a of 2026-12-14) and = default (3): written as the class would have
+   them, member by member, marked implicit (or default), read as any member (cx_member, cx_method_body); the tree has those
+   that something reaches, as g++ emits those used. kind: 0 the constructor without parameters, 1 the copy constructor,
+   2 the move constructor, 3 the copy assignment, 4 the move assignment, 5 the destructor ---- */
+static struct node *cx_nw (char *w) { return nd_text ((unsigned char *) w, cstrlen (w)); }
+/* the specifiers of r's type: struct r (const struct r) */
+static struct node *cx_cls_specs (struct cs_rec *r, int cq)
+{
+  struct node *s = nd ("specs"), *k = nd (r->k == TY_UNION ? "union" : "struct");
+  if (cq) nd_add (s, nd ("const"));
+  nd_add (k, nd_text (r->tag, r->tlen));
+  nd_add (s, k);
+  return s;
+}
+/* the parameter of a copy (const r & other) or of a move (r && other) */
+static struct node *cx_other_param (struct cs_rec *r, int mv)
+{
+  struct node *p = nd ("param"), *d = nd (mv ? "&&" : "&");
+  nd_add (p, cx_cls_specs (r, !mv));
+  nd_add (d, cx_nw ("other"));
+  nd_add (p, d);
+  return p;
+}
+/* other.f, of a move (F &&) other.f where f is of a class */
+static struct node *cx_other_field (struct cs_field *f, int mv, struct node *where)
+{
+  struct node *m = nd ("."), *c, *t, *dd;
+  struct cs_ty *ft = cs_canon (f->t);
+  nd_add (m, cx_nw ("other"));
+  nd_add (m, nd_text (f->name, f->nlen));
+  if (!mv || !(ft->k == TY_STRUCT || ft->k == TY_UNION)) return m;
+  if (!ft->rec || !ft->rec->tag) cs_fail ("not yet: a member C++ makes that moves a field of a class without a name", where);
+  c = nd ("cast");
+  t = nd ("type");
+  dd = nd ("&&");
+  nd_add (t, cx_cls_specs (ft->rec, 0));
+  nd_add (dd, cx_nw ("?"));
+  nd_add (t, dd);
+  nd_add (c, t);
+  nd_add (c, m);
+  return c;
+}
+/* the node of r's member of kind, as if written in the class (cx_member reads it) */
+static struct node *cx_impl_node (struct cs_rec *r, int kind, struct node *where)
+{
+  struct node *n, *ps = nd ("()"), *blk = nd ("block");
+  struct cs_field *f = r->first;
+  if (!r->tag) cs_fail ("not yet: a member C++ makes of a class without a name", where);
+  if (kind == 0 || kind == 5) {
+    struct node *p = nd ("param"), *sp = nd ("specs");
+    nd_add (sp, nd ("void"));
+    nd_add (p, sp);
+    nd_add (ps, p);
+  } else nd_add (ps, cx_other_param (r, kind == 2 || kind == 4));
+  /* (each field: copied or moved by name; one without a name, an array or a bit field not yet) */
+  if (kind >= 1 && kind <= 4) {
+    struct cs_field *g = r->first;
+    while (g) {
+      if (!g->name || g->anon) cs_fail ("not yet: a member C++ makes of a class with an anonymous member", where);
+      if (cs_canon (g->t)->k == TY_ARRAY) cs_fail ("not yet: a member C++ makes of a class with an array field", where);
+      if (g->width >= 0) cs_fail ("not yet: a member C++ makes of a class with a bit field", where);
+      if (kind >= 3 && (cx_is_ref (g->t) || (cs_quals (g->t) & Q_CONST))) cs_fail ("an assignment of a class with a reference or const field (C++ makes none)", where);
+      g = g->nxt;
+    }
+  }
+  if (kind <= 2) {
+    struct node *in = nd ("inits");
+    n = nd ("ctor");
+    nd_add (n, nd_text (r->tag, r->tlen));
+    nd_add (n, ps);
+    while (kind && f) {
+      struct node *i = nd ("init"), *a = nd ("args");
+      nd_add (i, nd_text (f->name, f->nlen));
+      nd_add (a, cx_other_field (f, kind == 2, where));
+      nd_add (i, a);
+      nd_add (in, i);
+      f = f->nxt;
+    }
+    nd_add (n, in);
+    nd_add (n, blk);
+    return n;
+  }
+  if (kind == 5) {
+    struct node *t = nd ("~");
+    n = nd ("dtor");
+    nd_add (t, nd_text (r->tag, r->tlen));
+    nd_add (n, t);
+    nd_add (n, ps);
+    nd_add (n, blk);
+    return n;
+  }
+  {
+    struct node *rf = nd ("&"), *fd = nd ("()"), *ret = nd ("return"), *st = nd ("*");
+    long i = 0;
+    n = nd ("fun def");
+    nd_add (n, cx_cls_specs (r, 0));
+    nd_add (fd, cx_nw ("operator="));
+    while (i < ps->count) { nd_add (fd, ps->kids[i]); i++; }
+    nd_add (rf, fd);
+    nd_add (n, rf);
+    while (f) {
+      struct node *x = nd ("expr"), *as = nd ("=");
+      nd_add (as, nd_text (f->name, f->nlen));
+      nd_add (as, cx_other_field (f, kind == 4, where));
+      nd_add (x, as);
+      nd_add (blk, x);
+      f = f->nxt;
+    }
+    nd_add (st, cx_nw ("this"));
+    nd_add (ret, st);
+    nd_add (blk, ret);
+    nd_add (n, blk);
+    return n;
+  }
+}
+/* r's member of kind made (mark 1) or = default (mark 2): read as written, its body read now if r's others are */
+static struct cs_decl *cx_impl_add (struct cs_rec *r, int kind, int mark, struct node *where)
+{
+  struct node *m = cx_impl_node (r, kind, where);
+  long n0 = r->nmeth;
+  struct cs_decl *d;
+  cx_member (m, r);
+  if (r->nmeth != n0 + 1) cs_fail ("a member C++ makes that the class has already", where);
+  d = r->meth[n0];
+  d->mimpl = mark;
+  if (r->mdone && !d->body) cx_method_body (d);
+  return d;
+}
+/* 1 if d is r's copy or move assignment (operator= of an r, r &, const r & or r &&); 2 if a move's */
+static int cx_is_copy_assign (struct cs_decl *d, struct cs_rec *r)
+{
+  struct cs_ty *ft = cs_canon (d->t), *p;
+  if (d->mkind != 1 || !cs_eqb (d->name, d->nlen, (unsigned char *) "operator=", 9) || ft->np != 1) return 0;
+  p = cs_canon (ft->ps[0]);
+  if (p->k == TY_PTR && p->ref) {
+    struct cs_ty *q = cs_canon (cs_unqual (p->to));
+    return (q->k == TY_STRUCT || q->k == TY_UNION) && q->rec == r ? p->ref : 0;
+  }
+  p = cs_canon (cs_unqual (p));
+  return (p->k == TY_STRUCT || p->k == TY_UNION) && p->rec == r;
+}
+/* what r declares itself (not made, = default counts): 1 a copy constructor, 2 a move constructor, 4 a copy assignment,
+   8 a move assignment, 16 a destructor */
+static int cx_user_decl (struct cs_rec *r)
+{
+  long i = 0;
+  int u = 0;
+  while (i < r->nmeth) {
+    struct cs_decl *d = r->meth[i];
+    if (d->mimpl != 1) {
+      if (cx_is_copy_ctor (d, r)) {
+        struct cs_ty *p = cs_canon (cs_canon (d->t)->ps[0]);
+        u |= p->ref == 2 ? 2 : 1;
+      }
+      if (cx_is_copy_assign (d, r)) u |= cx_is_copy_assign (d, r) == 2 ? 8 : 4;
+      if (d->mkind == 3) u |= 16;
+    }
+    i++;
+  }
+  return u;
+}
+/* a copy of an object of r, which has no copy members of its own but its fields' (cx_plain_copy 0): the copy constructor
+   and the move constructor C++ makes, where C++ makes them (no copy constructor of r's own; the move constructor where r
+   declares no copy or move member nor a destructor) */
+static void cx_impl_copies (struct cs_rec *r, struct node *where)
+{
+  int u = cx_user_decl (r);
+  long i = 0;
+  while (i < r->nmeth) { if (r->meth[i]->mimpl == 1 && cx_is_copy_ctor (r->meth[i], r)) return; i++; }
+  if (u & 3) return;
+  if (!(u & 8)) cx_impl_add (r, 1, 1, where);
+  if (!(u & (1 | 2 | 4 | 8 | 16))) cx_impl_add (r, 2, 1, where);
+}
+/* an assignment of an object of r to one of r, which has no copy assignment of its own and a field whose class has an
+   operator=: the copy assignment and the move assignment C++ makes (as cx_impl_copies) */
+static void cx_impl_assigns (struct cs_rec *r, struct node *where)
+{
+  int u = cx_user_decl (r);
+  long i = 0;
+  while (i < r->nmeth) { if (r->meth[i]->mimpl == 1 && cx_is_copy_assign (r->meth[i], r)) return; i++; }
+  if (u & (4 | 8) || cx_plain_assign (r)) return;
+  if (!(u & 2)) cx_impl_add (r, 3, 1, where);
+  if (!(u & (1 | 2 | 4 | 8 | 16))) cx_impl_add (r, 4, 1, where);
 }
 /* a method's body, read when its class is complete (or where it is defined outside it): this, its
    parameters, then its statements, a name found in the class before outside it (cs_ident) */
@@ -869,24 +1080,72 @@ static void cx_method_body (struct cs_decl *d)
   cs_scope_out (m);
   cs_top_add (TOP_FN, d, 0, n, 0);
 }
-/* the class is complete: the bodies of the methods defined in it */
+/* 1 if r's member = default of kind (cx_impl_node's) is trivial, as g++ has it: a copy or move constructor of fields
+   that copy as C copies, a destructor of fields without one, an assignment of fields without operator= (the
+   constructor without parameters is never: it is written) */
+static int cx_default_trivial (struct cs_rec *r, int kind)
+{
+  struct cs_field *f = r->first;
+  if (kind == 3 || kind == 4) return cx_plain_assign (r);
+  if (kind == 0) return 0;
+  while (f) {
+    struct cs_ty *c = cs_canon (f->t);
+    while (c->k == TY_ARRAY) c = cs_canon (c->to);
+    if ((c->k == TY_STRUCT || c->k == TY_UNION) && c->rec) {
+      if (kind == 5 && cx_structor_of (c->rec, 3)) return 0;
+      if ((kind == 1 || kind == 2) && !cx_plain_copy (c->rec)) return 0;
+    }
+    f = f->nxt;
+  }
+  return 1;
+}
+/* the class is complete: its members = default (the user's answer of 2026-12-14: one that is trivial is not written,
+   the class copies its bytes, is destroyed with nothing, as g++ has it; another is written as C++ would make it, marked
+   default), then the bodies of the methods defined in it */
 static void cx_class_done (struct cs_rec *r)
 {
   long i = 0;
   struct cs_field *f = r->first;
+  int u = cx_user_decl (r);
+  if (u & (2 | 8)) r->delcopy = (u & 1 ? 0 : 1) | (u & 4 ? 0 : 2);
+  while (i < r->nmeth) {
+    struct cs_decl *d = r->meth[i];
+    if (d->mimpl == 2 && d->mdwhere) {
+      struct node *w = d->mdwhere;
+      d->mdwhere = 0;
+      if (cx_default_trivial (r, d->mdk)) {
+        long j = i;
+        while (j + 1 < r->nmeth) { r->meth[j] = r->meth[j + 1]; j++; }
+        r->nmeth--;
+        continue;
+      }
+      if (d->mdk == 3 || d->mdk == 4) cx_member (cx_impl_node (r, d->mdk, w), r);
+      else cx_structor (r, cx_impl_node (r, d->mdk, w), 0);
+    }
+    i++;
+  }
+  i = 0;
   /* (what C++ would make implicitly is question 8's: the constructor a field needs built, the destructor a
      field needs destroyed) */
-  while (f) {
-    if (!cx_structor_of (r, 2) && cx_is_ref (f->t)) cs_fail ("not yet: a reference field in a class without a constructor", 0);
-    if (!cx_structor_of (r, 2) && (f->dmi || cx_class_with (f->t, 2))) cs_fail ("not yet: an implicit constructor (question 8)", 0);
-    if (!cx_structor_of (r, 3) && cx_class_with (f->t, 3)) cs_fail ("not yet: an implicit destructor (question 8)", 0);
-    f = f->nxt;
+  {
+    int need = 0;
+    while (f) {
+      if (!cx_structor_of (r, 2) && cx_is_ref (f->t)) cs_fail ("not yet: a reference field in a class without a constructor", 0);
+      if (f->dmi || cx_class_with (f->t, 2)) need |= 1;
+      if (cx_class_with (f->t, 3)) need |= 2;
+      f = f->nxt;
+    }
+    /* (Q8's 2a: the constructor without parameters C++ makes where the class has no constructor and a field needs one
+       built, its default member initializer or its class's constructor; the destructor where a field needs one) */
+    if ((need & 1) && !cx_structor_of (r, 2)) cx_impl_add (r, 0, 1, 0);
+    if ((need & 2) && !cx_structor_of (r, 3)) cx_impl_add (r, 5, 1, 0);
   }
   while (i < r->nmeth) {
     struct cs_decl *d = r->meth[i];
     if (d->mdef && !d->body) cx_method_body (d);
     i++;
   }
+  r->mdone = 1;
 }
 /* a method defined outside its class: void S::add (int k) { ... }; 1 if n is one */
 static int cx_outside_def (struct node *n)
@@ -1346,6 +1605,31 @@ static int cx_plain_copy (struct cs_rec *r)
   }
   return 1;
 }
+/* 1 if a copy (what 1: construction, 2: assignment) of an object of r is deleted: r declares a move member and not
+   that copy member (delcopy), or r has no such member and a field's class's is deleted, as C++ deletes it */
+static int cx_copy_deleted (struct cs_rec *r, int what)
+{
+  struct cs_field *f = r->first;
+  long i = 0;
+  if (r->delcopy & what) return 1;
+  while (i < r->nmeth) { if (what == 1 ? cx_is_copy_ctor (r->meth[i], r) : cx_is_copy_assign (r->meth[i], r)) return 0; i++; }
+  while (f) {
+    struct cs_ty *c = cs_canon (f->t);
+    while (c->k == TY_ARRAY) c = cs_canon (c->to);
+    if ((c->k == TY_STRUCT || c->k == TY_UNION) && c->rec && cx_copy_deleted (c->rec, what)) return 1;
+    f = f->nxt;
+  }
+  return 0;
+}
+/* x copied into an object of type t as C copies (what as cx_copy_deleted): stops where C++ deletes that copy */
+static void cx_copy_check (struct cs_ty *t, struct cs_ex *x, int what, struct node *where)
+{
+  struct cs_ty *c = cs_canon (t);
+  if (!T->cxx || !x->lv || x->xv || !(c->k == TY_STRUCT || c->k == TY_UNION) || !c->rec || !cs_is_rec (x->t) || cs_canon (x->t)->rec != c->rec) return;
+  if (cx_copy_deleted (c->rec, what))
+    cs_fail (what == 1 ? "a copy of an object whose class declares a move constructor or move assignment and no copy constructor (deleted, as g++ has it)"
+             : "an assignment of an object whose class declares a move constructor or move assignment and no copy assignment (deleted, as g++ has it)", where);
+}
 /* the operator sign (slen bytes) on the operands a (na: one for a unary operator, two for a binary one, the object and
    its arguments for [] and ()); post: a postfix ++ or --, which passes an int 0 too: the call of the operator function
    it means, or 0 where it is C's own operator. The candidates: the left operand's class's methods of that name, and
@@ -1376,6 +1660,8 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
   if (post) ops[na] = cs_ex_of (nd_text ((unsigned char *) "0", 1));
   if (cx_op_kind (a[0]) == 2) {
     struct cs_rec *r = cs_canon (a[0]->t)->rec;
+    /* (an assignment of an object of r: the copy and move assignments C++ makes, where it makes them, Q8's 2a) */
+    if (same (sign, slen, "=") && na == 2 && r && cs_is_rec (a[1]->t) && cs_canon (a[1]->t)->rec == r) cx_impl_assigns (r, where);
     i = 0;
     while (r && i < r->nmeth) {
       struct cs_decl *m = r->meth[i];

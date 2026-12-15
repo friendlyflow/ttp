@@ -473,7 +473,8 @@ static void cl_newlist (struct cl_list *l, int ctx, struct cl_list *o)
   while (i < l->n) {
     struct node *n = l->v[i];
     struct cl_list *r;
-    if (cl_leaf (n) && (cl_is (n, "address") || cl_is (n, "array") || cl_is (n, "vector"))) {
+    /* (a reference's word starts a run too: a method's type run after its marks, implicit, default, delete, explicit, const) */
+    if (cl_leaf (n) && (cl_is (n, "address") || cl_is (n, "array") || cl_is (n, "vector") || cl_is (n, C->w_lref) || cl_is (n, C->w_rref))) {
       long j;
       struct cl_list *run = cl_newrun (l, i, &j);
       if (run) { cl_append (o, run); i = j; continue; }
