@@ -3050,7 +3050,9 @@ static void parse_opts (struct opts *o, int argc, char **argv)
     if (a[1] == 'D') { o->defs[o->ndefs] = a + 2; o->defk[o->ndefs++] = 1; continue; }
     if (a[1] == 'U') { o->defs[o->ndefs] = a + 2; o->defk[o->ndefs++] = 0; continue; }
     if (a[1] == 'W' || a[1] == 'w' || a[1] == 'M' || starts (a, "-pipe") || is ((unsigned char *) a, slen (a), "-c") || is ((unsigned char *) a, slen (a), "-E")
-        || is ((unsigned char *) a, slen (a), "-S") || is ((unsigned char *) a, slen (a), "-v")) continue;
+        || is ((unsigned char *) a, slen (a), "-S") || is ((unsigned char *) a, slen (a), "-v")
+        /* (-pedantic, -pedantic-errors: diagnostics alone, no macro: GMP's CFLAGS) */
+        || is ((unsigned char *) a, slen (a), "-pedantic") || is ((unsigned char *) a, slen (a), "-pedantic-errors")) continue;
     if (starts (a, "-x")) { x = lang_of (a + 2); continue; }
     if (is ((unsigned char *) a, slen (a), "-nostdinc")) { o->nostdinc = 1; continue; }
     if (a[1] == 'g') { o->g = !is ((unsigned char *) a, slen (a), "-g0"); continue; }

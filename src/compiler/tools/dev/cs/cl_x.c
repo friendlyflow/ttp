@@ -945,8 +945,8 @@ static int cl_builtin_listed (char *name)
 }
 static int cl_ovf_ok (char *name, char *sig)
 {
-  static char *addv[] = { "u64 u64 u64", "i128 i128 i128", "u32 u32 u32", "u32 u32 u64", "u32 u64 u64", "u64 int u32", "u64 u64 int", "int int int", "long int long", "long long long", "u64 u32 u64", "u64 int u64", "long int int", "long u64 long", "int int long", "int long int", "int long long", "u64 int long", "u64 int u8", "u64 long u64", "u32 int u64", 0 };
-  static char *mulv[] = { "u64 u64 u64", "u32 u64 u64", "u64 int u32", "int int int", "long long long", "long int long", "u64 int u64", "u64 u64 long", "int int long", "u64 long long", "u32 int u32", 0 };
+  static char *addv[] = { "u64 u64 u64", "i128 i128 i128", "u32 u32 u32", "u32 u32 u64", "u32 u64 u64", "u64 int u32", "u64 u64 int", "int int int", "long int long", "long long long", "u64 u32 u64", "u64 int u64", "long int int", "long u64 long", "int int long", "int long int", "int long long", "u64 int long", "u64 int u8", "u64 long u64", "u32 int u64", "u32 int u32", "u64 int int", "long int u64", 0 };
+  static char *mulv[] = { "u64 u64 u64", "u32 u64 u64", "u64 int u32", "int int int", "long long long", "long int long", "u64 int u64", "u64 u64 long", "int int long", "u64 long long", "u32 int u32", "u32 int u64", "u64 u32 u64", 0 };
   static char *subv[] = { "long long long", "int long int", "long int long", "i128 i128 i128", "int i128 i128", "int int int", "int long long", "u64 u64 u64", "long int int", "long long int", 0 };
   long i = 0;
   char **a = addv;
@@ -955,7 +955,7 @@ static int cl_ovf_ok (char *name, char *sig)
   while (a[i]) { if (cl_eq (sig, a[i])) return 1; i++; }
   if (C->target == 3) {
     if (cl_eq (name, "__builtin_mul_overflow") && (cl_eq (sig, "u32 u32 u32") || cl_eq (sig, "u32 int u32") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "i64 int long") || cl_eq (sig, "u32 u32 int") || cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "int int i64") || cl_eq (sig, "u32 u32 u64") || cl_eq (sig, "u64 i64 i64") || cl_eq (sig, "u32 i64 i64"))) return 1;
-    if (cl_eq (name, "__builtin_add_overflow") && (cl_eq (sig, "u32 int u32") || cl_eq (sig, "int u32 int") || cl_eq (sig, "u64 u32 int") || cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "u32 int int") || cl_eq (sig, "int int i64") || cl_eq (sig, "i64 int int") || cl_eq (sig, "int i64 i64") || cl_eq (sig, "int i64 int") || cl_eq (sig, "i64 u32 i64") || cl_eq (sig, "u64 i64 u64") || cl_eq (sig, "u64 int i64") || cl_eq (sig, "i64 int long"))) return 1;
+    if (cl_eq (name, "__builtin_add_overflow") && (cl_eq (sig, "u32 int u32") || cl_eq (sig, "int u32 int") || cl_eq (sig, "u64 u32 int") || cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "u32 int int") || cl_eq (sig, "int int i64") || cl_eq (sig, "i64 int int") || cl_eq (sig, "int i64 i64") || cl_eq (sig, "int i64 int") || cl_eq (sig, "i64 u32 i64") || cl_eq (sig, "u64 i64 u64") || cl_eq (sig, "u64 int i64") || cl_eq (sig, "i64 int long") || cl_eq (sig, "i64 int u32"))) return 1;
     if (cl_eq (name, "__builtin_sub_overflow") && (cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "int i64 i64") || cl_eq (sig, "u32 u32 u32") || cl_eq (sig, "i64 i64 long") || cl_eq (sig, "int long i64") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "i64 int int") || cl_eq (sig, "int i64 int") || cl_eq (sig, "i64 i64 int"))) return 1;
   }
   return 0;
@@ -1028,6 +1028,28 @@ static void cl_atomic (struct cs_ex *n, struct cl_list *o)
     name = a;
     cl_push (x, sz);
     cl_itemx (p, x); cl_itemx (cl_k (n, 2), x); cl_itemx (ord, x);
+  } else if (cl_eq (a, "__atomic_exchange")) {
+    /* (gcc's generic exchange, by address: stdatomic.h's atomic_exchange_explicit, of curl's atomic_bool
+       in curl_simple_lock_lock; its kids the pointer, the order, the value's address and the result's:
+       of a value of 1, 2, 4 or 8 bytes, *ret = __atomic_exchange_n (p, *val, order), as gcc expands it,
+       through the _n form above) */
+    struct cs_ty *pc = cs_canon (p->t), *vt;
+    struct cs_ex *val = cl_k (n, 2), *ret = cl_k (n, 3), *dv, *dr, *xn, *as;
+    long sz;
+    if (pc->k != TY_PTR) cl_fail ("an atomic of no pointer", a);
+    vt = cs_unqual (pc->to);
+    if (cs_kind (vt) == TY_ATOMIC) vt = cs_unqual (cs_canon (vt)->to);
+    sz = cl_csize (vt);
+    if (!(cs_is_int (vt) || cs_is_ptr (vt)) || (sz != 1 && sz != 2 && sz != 4 && sz != 8)) cl_fail ("the atomic of that size", a);
+    dv = cs_named (cs_mk1 (E_UN, cs_canon (val->t)->to, 1, val), "*");
+    dv = cs_ice (dv, vt, CK_LVALUETORVALUE);
+    xn = cs_named (cs_mk (E_ATOMIC, vt, 0), "__atomic_exchange_n");
+    cs_add (xn, p); cs_add (xn, ord); cs_add (xn, dv);
+    dr = cs_named (cs_mk1 (E_UN, cs_canon (ret->t)->to, 1, ret), "*");
+    as = cs_named (cs_mk (E_BIN, vt, 0), "=");
+    cs_add (as, dr); cs_add (as, xn);
+    cl_expr (as, o);
+    return;
   } else if (cl_eq (a, "__atomic_compare_exchange_n")) {
 
     name = cl_cat ("__atomic_compare_exchange_", cl_num (cl_csize (cl_k (n, 4)->t)));
@@ -1506,61 +1528,251 @@ static struct cs_ex *cl_inl_arg_of (struct cl_inl *in, struct cs_ex *e)
   cl_inl_now = up;
   return a;
 }
-/* the one return statement of a function's body, else 0 */
+/* the one return statement of a function's body, else 0; of a function of no value, its one expression statement
+   (glibc's fortified bcopy, bzero, explicit_bzero: (void) __builtin___memmove_chk (...), whose object size is the
+   caller's argument's only where it is inlined) */
 static struct cs_st *cl_only_return (struct cs_decl *d)
 {
   struct cs_st *b = d->body, *r = 0;
+  struct cs_ty *ft = cs_canon (d->t);
+  int novalue = ft->k == TY_FUNC && ft->to && cs_canon (ft->to)->k == TY_VOID;
   long i = 0;
   if (!b) return 0;
   if (b->k == S_RETURN) return b->e ? b : 0;
+  if (novalue && b->k == S_EXPR) return b->e ? b : 0;
   if (b->k != S_BLOCK) return 0;
   while (i < b->nk) {
     struct cs_st *x = b->kid[i];
     if (x->k == S_NULL) { i++; continue; }
-    if (x->k != S_RETURN || !x->e || r) return 0;
+    if (!(x->k == S_RETURN || (novalue && x->k == S_EXPR)) || !x->e || r) return 0;
     r = x;
     i++;
   }
   return r;
 }
-/* the size of the object a pointer expression points into, from where it points, where csema sees it (a variable of
-   the function or a global: an array, & of a variable, & of an array's element at a constant index); -1 if not */
-static long long cl_objsize (struct cs_ex *e)
+/* (a wrapper's body of more than one return, as one value: glibc's inet_pton, wcscpy, fgets, read, realpath, whose
+   size_t sz = __glibc_objsize (p) and if (...) return ...; are the caller's object's only where they are inlined: debug's
+   tst-fortify at level 1 wrote a 16-byte address into a char[2], over the next local, where gcc's __chk_fail stops it.
+   Declarations, expressions and ifs, every path ending in a return: an if whose branch returns is a ? : of the rest
+   down each branch, the rest written in each, the statements before it a statement expression around it. Not a loop,
+   a switch, a label, a static or extern, a call of an error attribute's function (fcntl2.h's open:
+   __open_too_many_args) nor va_arg_pack_len) */
+static int cl_inl_ex_ok (struct cs_ex *e)
 {
-  long long ix = 0;
-  for (;;) {
-    { struct cs_ex *a = cl_inl_arg (cl_strip (e)); if (a && cl_inl_now->tmp[cl_inl_index (cl_strip (e))]) return -1; if (a) { struct cl_inl *up = cl_inl_now; long long z; cl_inl_now = up->up; z = cl_objsize (a); cl_inl_now = up; return z; } }
-    while (e->k == E_PAREN || ((e->k == E_ICE || e->k == E_CAST) && (e->op == CK_NOOP || e->op == CK_BITCAST))) e = cl_k (e, 0);
-    if (e->k == E_ICE && e->op == CK_ARRAYTOPOINTERDECAY) { e = cl_k (e, 0); break; }
-    if (e->k == E_UN && cl_name_is (e, "&")) {
-      e = cl_strip (cl_k (e, 0));
-      if (e->k == E_IDX) {
-        struct cs_ex *b = cl_strip (cl_k (e, 0));
-        if (!cl_int_const (cl_k (e, 1), &ix)) return -1;
-        if (b->k == E_ICE && b->op == CK_ARRAYTOPOINTERDECAY) b = cl_strip (cl_k (b, 0));
-        if (b->k != E_REF || !b->d || b->d->k != DK_VAR) return -1;
-        {
-          struct cs_ty *c = cs_canon (b->d->t);
-          long long z;
-          if (c->k != TY_ARRAY || c->n < 0) return -1;
-          z = cl_csize (c->to);
-          if (!z || ix < 0 || ix > c->n) return -1;
-          return (c->n - ix) * z;
-        }
-      }
+  long i = 0;
+  if (!e) return 1;
+  if (e->k == E_STMTX) return 0;
+  if (e->k == E_CALL) {
+    struct cs_ex *c = cl_strip (cl_k (e, 0));
+    if (c->k == E_REF && c->d) {
+      if (c->d->sp && c->d->sp->err) return 0;
+      if (cl_eq (cl_dn (c->d), "__builtin_va_arg_pack_len")) return 0;
+    }
+  }
+  while (i < e->nk) { if (!cl_inl_ex_ok (e->kid[i])) return 0; i++; }
+  return 1;
+}
+/* (__builtin_constant_p's answer: 1 of a literal, and of __builtin_object_size or __builtin_dynamic_object_size,
+   which csema folds to a number (glibc's __glibc_safe_or_unknown_len: __builtin_constant_p (__osz) && __osz ==
+   (size_t) -1 calls the plain function where the size is not known; else the _chk one was called with (size_t) -1 /
+   sizeof (wchar_t), and debug's tst-fortify, mbsrtowcs (NULL, &cp, (size_t) -1, &s), Bug 29030's, failed its check);
+   0 of anything else) */
+static int cl_bcp (struct cs_ex *a)
+{
+  a = cl_strip (a);
+  if (a->k == E_INT || a->k == E_CHR) return 1;
+  while (a->k == E_PAREN || a->k == E_ICE || a->k == E_CAST) a = cl_k (a, 0);
+  if (a->k == E_CALL) {
+    struct cs_ex *c = cl_strip (cl_k (a, 0));
+    if (c->k == E_REF && c->d && (cl_eq (cl_dn (c->d), "__builtin_object_size") || cl_eq (cl_dn (c->d), "__builtin_dynamic_object_size"))) return 1;
+  }
+  return 0;
+}
+/* (a condition csema writes as 0: __builtin_constant_p of other than a literal, as cl_call's, and && of it: the
+   branch of stdio2.h's fread_unlocked under __builtin_constant_p (__size) && ..., a loop, is never taken) */
+static int cl_inl_false (struct cs_ex *e)
+{
+  e = cl_strip (e);
+  while (e->k == E_PAREN || e->k == E_ICE || e->k == E_CAST) e = cl_strip (cl_k (e, 0));
+  if (e->k == E_BIN && e->nk == 2 && cl_name_is (e, "&&")) return cl_inl_false (cl_k (e, 0)) || (cl_pure (cl_k (e, 0)) && cl_inl_false (cl_k (e, 1)));
+  if (e->k == E_CALL && e->nk == 2) {
+    struct cs_ex *c = cl_strip (cl_k (e, 0)), *a = cl_strip (cl_k (e, 1));
+    if (c->k == E_REF && c->d && cl_eq (cl_dn (c->d), "__builtin_constant_p")) return !cl_bcp (a);
+  }
+  return 0;
+}
+static int cl_inl_shape (struct cs_st *s)
+{
+  long i = 0;
+  if (!s) return 1;
+  if (s->k == S_BLOCK) { while (i < s->nk) { if (!cl_inl_shape (s->kid[i])) return 0; i++; } return 1; }
+  if (s->k == S_IF && cl_inl_false (s->e)) return cl_inl_shape (s->b);
+  if (s->k == S_IF) return cl_inl_ex_ok (s->e) && cl_inl_shape (s->a) && cl_inl_shape (s->b);
+  if (s->k == S_DECL) {
+    struct cs_dl *x = s->dl;
+    while (x) {
+      if (x->kind != 0 || !x->d || x->d->k != DK_VAR || x->d->sc == SC_STATIC || x->d->sc == SC_EXTERN || !cl_inl_ex_ok (x->d->init)) return 0;
+      x = x->nxt;
+    }
+    return 1;
+  }
+  if (s->k == S_EXPR || s->k == S_RETURN) return cl_inl_ex_ok (s->e);
+  return s->k == S_NULL;
+}
+static int cl_inl_returns (struct cs_st *s)
+{
+  long i = 0;
+  if (!s) return 0;
+  if (s->k == S_RETURN) return 1;
+  if (s->k == S_IF && cl_inl_false (s->e)) return cl_inl_returns (s->b);
+  if (s->k == S_IF) return cl_inl_returns (s->a) || cl_inl_returns (s->b);
+  if (s->k == S_BLOCK) while (i < s->nk) { if (cl_inl_returns (s->kid[i])) return 1; i++; }
+  return 0;
+}
+/* (the statements of S, a block's or itself, then those of V from I on) */
+static struct cs_st **cl_inl_then (struct cs_st *s, struct cs_st **v, long i, long n, long *m)
+{
+  long k = 0, j = 0, ns = !s ? 0 : s->k == S_BLOCK ? s->nk : 1;
+  struct cs_st **r = alloc ((ns + n - i + 1) * sizeof (struct cs_st *));
+  while (j < ns) { r[k++] = s->k == S_BLOCK ? s->kid[j] : s; j++; }
+  while (i < n) r[k++] = v[i++];
+  *m = k;
+  return r;
+}
+static struct cs_ex *cl_inl_val (struct cs_st **v, long n, struct cs_ty *rt)
+{
+  struct cs_st *b = 0;
+  struct cs_ex *x = 0;
+  long i = 0;
+  while (i < n) {
+    struct cs_st *s = v[i];
+    if (s->k == S_NULL) { i++; continue; }
+    if (s->k == S_BLOCK) { long m; struct cs_st **w = cl_inl_then (s, v, i + 1, n, &m); v = w; n = m; i = 0; continue; }
+    if (s->k == S_RETURN) { x = s->e; break; }
+    if (s->k == S_IF && cl_inl_false (s->e)) { long m; struct cs_st **w = cl_inl_then (s->b, v, i + 1, n, &m); v = w; n = m; i = 0; continue; }
+    if (s->k == S_IF && cl_inl_returns (s)) {
+      long ma, mb;
+      struct cs_st **va = cl_inl_then (s->a, v, i + 1, n, &ma), **vb = cl_inl_then (s->b, v, i + 1, n, &mb);
+      struct cs_ex *a = cl_inl_val (va, ma, rt), *c;
+      if (!a) return 0;
+      c = cl_inl_val (vb, mb, rt);
+      if (!c) return 0;
+      x = cs_mk (E_COND, rt, 0);
+      cs_add (x, s->e); cs_add (x, a); cs_add (x, c);
       break;
     }
+    if (!b) { b = alloc (sizeof (struct cs_st)); b->k = S_BLOCK; b->off = s->off; b->src = s->src; }
+    cs_st_add (b, s);
+    i++;
+  }
+  if (!x) return 0;
+  if (b) {
+    struct cs_st *l = alloc (sizeof (struct cs_st));
+    struct cs_ex *sx = cs_mk (E_STMTX, rt, 0);
+    l->k = S_EXPR; l->off = v[i]->off; l->src = v[i]->src; l->e = x;
+    cs_st_add (b, l);
+    sx->st = b;
+    x = sx;
+  }
+  return x;
+}
+static struct cs_ex *cl_inl_body (struct cs_decl *d)
+{
+  struct cs_st *b = d->body;
+  struct cs_ty *ft = cs_canon (d->t);
+  if (!b || b->k != S_BLOCK || ft->k != TY_FUNC || !ft->to || cs_canon (ft->to)->k == TY_VOID) return 0;
+  if (!cl_inl_shape (b)) return 0;
+  return cl_inl_val (b->kid, b->nk, ft->to);
+}
+/* (does an argument name a local of the wrapper's body B: it goes to a temporary, so that the body's own local of
+   that name does not hide it) */
+static int cl_inl_names (struct cs_st *s, struct cs_decl *d)
+{
+  long i = 0;
+  if (!s) return 0;
+  if (s->k == S_DECL) { struct cs_dl *x = s->dl; while (x) { if (x->d && cl_eq (cl_dn (x->d), cl_dn (d))) return 1; x = x->nxt; } return 0; }
+  if (s->k == S_IF) return cl_inl_names (s->a, d) || cl_inl_names (s->b, d);
+  if (s->k == S_BLOCK) while (i < s->nk) { if (cl_inl_names (s->kid[i], d)) return 1; i++; }
+  return 0;
+}
+static int cl_inl_hides (struct cs_st *b, struct cs_ex *e)
+{
+  long i = 0;
+  if (e->k == E_REF && e->d && cl_inl_names (b, e->d)) return 1;
+  while (i < e->nk) { if (cl_inl_hides (b, e->kid[i])) return 1; i++; }
+  return 0;
+}
+/* the object an lvalue is, in a variable of the function or a global: the variable, its byte offset there and the
+   size of the innermost subobject from there (a member's, an array's rest); 0 where csema cannot tell */
+static int cl_objlv (struct cs_ex *x, struct cs_decl **var, long long *off, long long *sub)
+{
+  while (x->k == E_PAREN) x = cl_k (x, 0);
+  if (x->k == E_REF && x->d && x->d->k == DK_VAR) {
+    struct cs_ty *c = cs_canon (x->d->t);
+    long long z;
+    if (c->k == TY_ARRAY && c->n < 0) return 0;
+    z = cs_ty_size (c);
+    if (z <= 0) return 0;
+    *var = x->d; *off = 0; *sub = z;
+    return 1;
+  }
+  if (x->k == E_MEM && !x->arrow && x->fd && x->fd->width < 0) {
+    struct cs_ty *c = cs_canon (x->t);
+    long long z;
+    if (!cl_objlv (cl_k (x, 0), var, off, sub)) return 0;
+    if (c->k == TY_ARRAY && c->n < 0) return 0;
+    z = cs_ty_size (c);
+    *off = *off + x->fd->off / 8;
+    *sub = z;
+    return 1;
+  }
+  if (x->k == E_IDX) {
+    struct cs_ex *b = cl_strip (cl_k (x, 0));
+    long long ix, z = cs_ty_size (cs_canon (x->t));
+    if (z <= 0 || !cl_int_const (cl_k (x, 1), &ix)) return 0;
+    if (b->k == E_ICE && b->op == CK_ARRAYTOPOINTERDECAY) b = cl_strip (cl_k (b, 0));
+    if (cs_canon (b->t)->k != TY_ARRAY || !cl_objlv (b, var, off, sub)) return 0;
+    if (ix < 0 || ix * z > *sub) return 0;
+    *off = *off + ix * z;
+    *sub = *sub - ix * z;
+    return 1;
+  }
+  return 0;
+}
+/* the size of the object a pointer expression points into, from where it points, where csema sees it (gcc's
+   __builtin_object_size of type TY): the variable's rest for types 0 and 2, the innermost subobject's (a member's
+   array) for 1 and 3; through an array's decay, & of an lvalue, and + or - a constant (debug's tst-fortify: buf + 9,
+   a.buf1 + (O + 6)); -1 if not */
+static long long cl_objsize (struct cs_ex *e, long long ty)
+{
+  struct cs_decl *var = 0;
+  long long off = 0, sub = 0, adj = 0, whole;
+  for (;;) {
+    /* (a parameter of an inlined wrapper: its argument's, whether or not a temporary holds its value) */
+    { struct cs_ex *a = cl_inl_arg (cl_strip (e)); if (a) { struct cl_inl *up = cl_inl_now; long long z; cl_inl_now = up->up; z = cl_objsize (a, ty); cl_inl_now = up; if (z < 0) return -1; z = z - adj; return z < 0 ? 0 : z; } }
+    while (e->k == E_PAREN || ((e->k == E_ICE || e->k == E_CAST) && (e->op == CK_NOOP || e->op == CK_BITCAST))) e = cl_k (e, 0);
+    if (e->k == E_BIN && e->nk == 2 && (cl_name_is (e, "+") || cl_name_is (e, "-"))) {
+      struct cs_ty *pt = cs_canon (cl_k (e, 0)->t);
+      long long c, z;
+      if (pt->k != TY_PTR || !cl_int_const (cl_k (e, 1), &c)) return -1;
+      z = cs_ty_size (cs_canon (pt->to));
+      if (z <= 0) return -1;
+      adj = adj + (cl_name_is (e, "+") ? c : -c) * z;
+      e = cl_k (e, 0);
+      continue;
+    }
+    if (e->k == E_ICE && e->op == CK_ARRAYTOPOINTERDECAY) { if (!cl_objlv (cl_strip (cl_k (e, 0)), &var, &off, &sub)) return -1; break; }
+    if (e->k == E_UN && cl_name_is (e, "&")) { if (!cl_objlv (cl_strip (cl_k (e, 0)), &var, &off, &sub)) return -1; break; }
     return -1;
   }
-  e = cl_strip (e);
-  if (e->k != E_REF || !e->d || e->d->k != DK_VAR) return -1;
   {
-    struct cs_ty *c = cs_canon (e->d->t);
-    long long z;
-    if (c->k == TY_ARRAY) { if (c->n < 0) return -1; z = cl_csize (c->to); return z ? c->n * z : -1; }
-    z = cl_csize (c);
-    return z ? z : -1;
+    struct cs_ty *c = cs_canon (var->t);
+    whole = cs_ty_size (c);
   }
+  if (adj < 0) return -1;
+  if (ty & 1) { sub = sub - adj; return sub < 0 ? 0 : sub; }
+  whole = whole - off - adj;
+  return whole < 0 ? 0 : whole;
 }
 /* (a function's type, or a pointer to one) */
 static int cl_fn_or_fnptr (struct cs_ty *t)
@@ -1587,7 +1799,15 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   if (c->k == E_MEM || c->k == E_IDX) {
     struct cl_list *p = cl_ex (c);
     if (p->n != 1 || !p->v[0]->count) cl_fail ("a call through a path that is not one node", 0);
-    if (na) cl_add_all (p->v[0], cl_args (n, 1)); else nd_add (p->v[0], cl_n ("."));
+    if (na) cl_add_all (p->v[0], cl_args (n, 1));
+    else {
+      /* (without arguments, a path from a value, : / x / . / f, the field read in a : of its own and then called,
+         : / (: / x / . / f) / .: its own . after the path's, OpenSSL's (&s->ssl)->method->get_timeout (), ttpc "a leaf of
+         C names no value: ."; as callmem's) */
+      struct node *h = cl_cutok (p->v[0]);
+      if (h != p->v[0]) { p = cl_l (); cl_push (p, h); }
+      nd_add (h, cl_n ("."));
+    }
     cl_append (o, p);
     return;
   }
@@ -1644,8 +1864,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   { char *lit = cl_nan_lit (n, name); if (lit) { cl_push (o, cl_n (lit)); return; } }
   if (C->in_global) { char *lit = cl_special_float (n, n); if (lit) { cl_push (o, cl_n (lit)); return; } }
   if (cl_eq (name, "__builtin_constant_p")) {
-    struct cs_ex *a = cl_strip (cl_k (n, 1));
-    cl_push (o, cl_n (cs_pick (a->k == E_INT || a->k == E_CHR, "1", "0")));
+    cl_push (o, cl_n (cs_pick (cl_bcp (cl_k (n, 1)), "1", "0")));
     return;
   }
   if (cl_eq (name, "__builtin_mempcpy")) {
@@ -1737,8 +1956,16 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   if ((cl_eq (name, "__builtin_object_size") || cl_eq (name, "__builtin_dynamic_object_size")) && na == 2) {
     long long ty = 0, sz = -1;
     struct cl_list *t = cl_ct (n->t), *v = cl_l ();
-    (void) cl_int_const (cl_k (n, 2), &ty);
-    sz = cl_objsize (cl_k (n, 1));
+    /* (its type a comparison at level 2 and up, glibc's __glibc_objsize: __builtin_object_size (p, 2 > 1)) */
+    {
+      struct cs_ex *k = cl_k (n, 2);
+      long long a, b;
+      while (k->k == E_PAREN || k->k == E_ICE || k->k == E_CAST) k = cl_k (k, 0);
+      if (k->k == E_BIN && k->nk == 2 && cl_int_const (cl_k (k, 0), &a) && cl_int_const (cl_k (k, 1), &b) && (cl_name_is (k, ">") || cl_name_is (k, "<") || cl_name_is (k, ">=") || cl_name_is (k, "<=") || cl_name_is (k, "==") || cl_name_is (k, "!=")))
+        ty = cl_name_is (k, ">") ? a > b : cl_name_is (k, "<") ? a < b : cl_name_is (k, ">=") ? a >= b : cl_name_is (k, "<=") ? a <= b : cl_name_is (k, "==") ? a == b : a != b;
+      else (void) cl_int_const (cl_k (n, 2), &ty);
+    }
+    sz = cl_objsize (cl_k (n, 1), ty);
     if (sz < 0) sz = (ty & 2) ? 0 : -1;
     cl_push (v, cl_n (cl_num (sz)));
     cl_push (o, cl_cast_node (t, v));
@@ -1838,15 +2065,16 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   if (c->d->k == DK_FUNC && cl_get (&C->ainlown, cl_own (name))) {
     struct cs_decl *fd = cl_get (&C->fn, cl_own (name));
     struct cs_st *r = fd ? cl_only_return (fd) : 0;
+    struct cs_ex *inlv = r ? r->e : fd ? cl_inl_body (fd) : 0;
     long a = 1;
-    if (r) {
+    if (inlv) {
       struct cl_inl in;
       struct cl_list *v = cl_l ();
       in.fd = fd; in.call = n; in.up = cl_inl_now;
       in.tmp = alloc ((n->nk + 1) * sizeof (char *));
       while (a < n->nk) {
         in.tmp[a] = 0;
-        if (!cl_pure (cl_k (n, a))) {
+        if (!cl_pure (cl_k (n, a)) || (!r && cl_inl_hides (fd->body, cl_k (n, a)))) {
           struct cl_list *x = cl_l ();
           cl_ia_count = cl_ia_count + 1;
           in.tmp[a] = cl_cat ("__ia_", cl_num (cl_ia_count));
@@ -1868,7 +2096,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
         a++;
       }
       cl_inl_now = &in;
-      cl_itemx (r->e, v);
+      cl_itemx (inlv, v);
       cl_inl_now = in.up;
       cl_push (o, cl_nl (":", v));
       return;

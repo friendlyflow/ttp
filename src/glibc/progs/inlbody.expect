@@ -1,0 +1,10 @@
+exit 0
+inet_pton small: caught 1, guard
+inet_pton ok: 1 1
+inet_pton other: -1
+wcscpy long: caught 2
+wcscpy ok: ab
+fgets long: caught 3
+fread_unlocked long: caught 4
+fgets ok: 456
+mbsrtowcs NULL: 10, caught 4

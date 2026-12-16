@@ -352,8 +352,8 @@ static struct str *norm_pat, *norm_rep;
 /* (and one printed without 0x, %016lx's 16 digits of a 48-bit address: aarch64's tst-sme-* print tpidr2 so) */
 static struct str *unaddr (struct str *s) { return ssub (ssub (s, "\\b0x[0-9a-f]{6,}\\b", "g", "0x..."), "\\b0000[1-9a-f][0-9a-f]{11}\\b", "g", "0x..."); }
 static struct str *unaddr5 (struct str *s) { return ssub (s, "\\b0x[0-9a-f]{5}\\b", "g", "0x..."); }
-/* (and on riscv64 a 5-digit one on both sides: gcc's static program's code and ttpc's both below 0x100000,
-   tst-sigcontext-get_pc's backtrace) */
+/* (and on riscv64 and arm a 5-digit one on both sides: gcc's static program's code and ttpc's both below
+   0x100000, tst-sigcontext-get_pc's backtrace, debug's tst-backtrace2 to 6 on arm) */
 static int low5;
 static int has5 (struct str *s) { return mf (s, "\\b0x[0-9a-f]{5}\\b", ""); }
 static struct str *norm (struct str *s) { return ssub (unaddr (s), (char *) norm_pat->p, "g", (char *) norm_rep->p); }
@@ -412,7 +412,7 @@ static int cmd_run (int argc, char **argv)
   while (a < argc && !s_is (s_of (argv[a]), "--")) v_push (slot, s_of (argv[a++]));
   a++;
   qemu = argv_s (argv, a++, argc);
-  low5 = s_is (qemu, "qemu-riscv64");
+  low5 = s_is (qemu, "qemu-riscv64") || s_is (qemu, "qemu-arm");
   while (a < argc) v_push (cpus, s_of (argv[a++]));
   /* (the slot command by its full path: each run is in a folder of its own) */
   for (i = 0; i < slot->n; i++) { struct str *x = slot->v[i]; if (f_exists ((char *) x->p)) { struct str *p = abs_path ((char *) x->p); slot->v[i] = p ? p : s_of (""); } }

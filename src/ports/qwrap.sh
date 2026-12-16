@@ -23,10 +23,17 @@ set -eu
 what=$1 dir=$2 qemu=$3
 a0='"${0##*/}"'
 test "${QWRAP_ARGV0:-}" = path && a0='"$0"'
+# (only the target's programs: an ELF of its machine, e_machine at byte 18;
+# not the build machine's helpers a package makes and runs while it builds,
+# GMP's gen-fac and gen-sieve, which make check ran again once wrapped)
+case $qemu in
+    qemu-x86_64*) mach=3e00 ;; qemu-aarch64*) mach=b700 ;; qemu-riscv64*) mach=f300 ;; qemu-arm*) mach=2800 ;; *) mach= ;;
+esac
 case $what in
 wrap)
     find "$dir" -type f -perm -u+x ! -name '*.qbin' ! -name '*.so*' | while IFS= read -r f; do
         test "$(head -c 4 "$f" | od -An -tx1 | tr -d ' ')" = 7f454c46 || continue
+        test -z "$mach" || test "$(od -An -tx1 -j 18 -N 2 "$f" | tr -d ' ')" = "$mach" || continue
         mv "$f" "$f.qbin"
         a=$(readlink -f "$f.qbin")
         case $a in *\'*) echo "qwrap.sh: a path with a quote: $a" >&2; exit 1 ;; esac
