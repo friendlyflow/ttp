@@ -1,0 +1,241 @@
+# glibc's resolv tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-16 (05647c3); src/glibc make tests-ref AREA=resolv TESTS_PATTERN='*'. The reasons last.
+
+tests-ref resolv (riscv64): 54 tests, 53 equal, 0 differ, 1 not yet
+  tst-aton                              equal: exit 0 (PASS)
+  tst-bug18665                          equal: exit 0 (PASS)
+  tst-bug18665-tcp                      equal: exit 0 (PASS)
+  tst-getaddrinfo-eai-again             equal: exit 1 (FAIL)
+  tst-getaddrinfo-eai-again-timeout     equal: exit 0 (PASS)
+  tst-inet_addr-binary                  equal: exit 0 (PASS)
+  tst-inet_aton_exact                   equal: exit 0 (PASS)
+  tst-inet_ntop                         equal: exit 0 (PASS)
+  tst-inet_pton                         equal: exit 0 (PASS)
+  tst-leaks                             equal: exit 0 (PASS)
+  tst-leaks2                            equal: exit 0 (PASS)
+  tst-ns_name                           equal: exit 1 (FAIL)
+  tst-ns_name_compress                  not yet: ttpc: ttpc: wrong number of arguments: items
+  tst-ns_name_length_uncompressed       equal: exit 0 (PASS)
+  tst-ns_name_pton                      equal: exit 0 (PASS)
+  tst-ns_rr_cursor                      equal: exit 0 (PASS)
+  tst-ns_samebinaryname                 equal: exit 0 (PASS)
+  tst-ns_sprintrr                       equal: exit 0 (PASS)
+  tst-res_hconf_reorder                 equal: exit 1 (FAIL)  (ENV; before: equal: exit 0 (PASS))
+  tst-res_hnok                          equal: exit 0 (PASS)
+  tst-resolv-af-unspec-noerror-nodata   equal: exit 0 (PASS)
+  tst-resolv-ai_idn                     equal: exit 77 (UNSUPPORTED)
+  tst-resolv-ai_idn-latin1              equal: exit 77 (UNSUPPORTED)
+  tst-resolv-ai_idn-nolibidn2           equal: exit 1 (FAIL)
+  tst-resolv-aliases                    equal: exit 0 (PASS)
+  tst-resolv-basic                      equal: exit 0 (PASS)
+  tst-resolv-binary                     equal: exit 0 (PASS)
+  tst-resolv-byaddr                     equal: exit 0 (PASS)
+  tst-resolv-canonname                  equal: exit 1 (FAIL)
+  tst-resolv-dns-section                equal: exit 0 (PASS)
+  tst-resolv-edns                       equal: exit 0 (PASS)
+  tst-resolv-getaddrinfo-fqdn           equal: exit 0 (PASS)
+  tst-resolv-gethostbyname_r-unaligned  equal: exit 0 (PASS)
+  tst-resolv-invalid-cname              equal: exit 0 (PASS)
+  tst-resolv-invalid-ptr                equal: exit 0 (PASS)
+  tst-resolv-network                    equal: exit 0 (PASS)
+  tst-resolv-no-search                  equal: exit 1 (FAIL)
+  tst-resolv-noaaaa                     equal: exit 0 (PASS)
+  tst-resolv-noaaaa-vc                  equal: exit 0 (PASS)
+  tst-resolv-nondecimal                 equal: exit 0 (PASS)
+  tst-resolv-qtypes                     equal: exit 0 (PASS)
+  tst-resolv-res_init                   equal: exit 77 (UNSUPPORTED)
+  tst-resolv-res_init-failure           equal: exit 0 (PASS)
+  tst-resolv-res_init-multi             equal: exit 0 (PASS)
+  tst-resolv-res_init-thread            equal: exit 77 (UNSUPPORTED)
+  tst-resolv-res_ninit                  equal: exit 0 (PASS)
+  tst-resolv-rotate                     equal: exit 0 (PASS)
+  tst-resolv-search                     equal: exit 0 (PASS)
+  tst-resolv-semi-failure               equal: exit 0 (PASS)
+  tst-resolv-short-response             equal: exit 0 (PASS)
+  tst-resolv-threads                    equal: exit 77 (UNSUPPORTED)
+  tst-resolv-trailing                   equal: exit 0 (PASS)
+  tst-resolv-trustad                    equal: exit 0 (PASS)
+  tst-resolv-txnid-collision            equal: exit 0 (PASS)
+
+tests-ref resolv (x86_64): 55 tests, 53 equal, 0 differ, 2 not yet
+  tst-aton                              equal: exit 0 (PASS)
+  tst-bug18665                          equal: exit 0 (PASS)
+  tst-bug18665-tcp                      equal: exit 0 (PASS)
+  tst-getaddrinfo-eai-again             equal: exit 1 (FAIL)
+  tst-getaddrinfo-eai-again-timeout     equal: exit 0 (PASS)
+  tst-inet_addr-binary                  equal: exit 0 (PASS)
+  tst-inet_aton_exact                   equal: exit 0 (PASS)
+  tst-inet_ntop                         equal: exit 0 (PASS)
+  tst-inet_pton                         equal: exit 0 (PASS)
+  tst-leaks                             equal: exit 0 (PASS)
+  tst-leaks2                            equal: exit 0 (PASS)
+  tst-ns_name                           equal: exit 1 (FAIL)
+  tst-ns_name_compress                  not yet: ttpc: ttpc: wrong number of arguments: items
+  tst-ns_name_length_uncompressed       equal: exit 0 (PASS)
+  tst-ns_name_pton                      equal: exit 0 (PASS)
+  tst-ns_rr_cursor                      equal: exit 0 (PASS)
+  tst-ns_samebinaryname                 equal: exit 0 (PASS)
+  tst-ns_sprintrr                       equal: exit 0 (PASS)
+  tst-p_secstodate                      not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-res_hconf_reorder                 equal: exit 1 (FAIL)  (ENV; before: equal: exit 0 (PASS))
+  tst-res_hnok                          equal: exit 0 (PASS)
+  tst-resolv-af-unspec-noerror-nodata   equal: exit 0 (PASS)
+  tst-resolv-ai_idn                     equal: exit 77 (UNSUPPORTED)
+  tst-resolv-ai_idn-latin1              equal: exit 77 (UNSUPPORTED)
+  tst-resolv-ai_idn-nolibidn2           equal: exit 1 (FAIL)
+  tst-resolv-aliases                    equal: exit 0 (PASS)
+  tst-resolv-basic                      equal: exit 0 (PASS)
+  tst-resolv-binary                     equal: exit 0 (PASS)
+  tst-resolv-byaddr                     equal: exit 0 (PASS)
+  tst-resolv-canonname                  equal: exit 1 (FAIL)
+  tst-resolv-dns-section                equal: exit 0 (PASS)
+  tst-resolv-edns                       equal: exit 0 (PASS)
+  tst-resolv-getaddrinfo-fqdn           equal: exit 0 (PASS)
+  tst-resolv-gethostbyname_r-unaligned  equal: exit 0 (PASS)
+  tst-resolv-invalid-cname              equal: exit 0 (PASS)
+  tst-resolv-invalid-ptr                equal: exit 0 (PASS)
+  tst-resolv-network                    equal: exit 0 (PASS)
+  tst-resolv-no-search                  equal: exit 1 (FAIL)
+  tst-resolv-noaaaa                     equal: exit 0 (PASS)
+  tst-resolv-noaaaa-vc                  equal: exit 0 (PASS)
+  tst-resolv-nondecimal                 equal: exit 0 (PASS)
+  tst-resolv-qtypes                     equal: exit 0 (PASS)
+  tst-resolv-res_init                   equal: exit 0 (PASS)
+  tst-resolv-res_init-failure           equal: exit 0 (PASS)
+  tst-resolv-res_init-multi             equal: exit 0 (PASS)
+  tst-resolv-res_init-thread            equal: exit 0 (PASS)
+  tst-resolv-res_ninit                  equal: exit 0 (PASS)
+  tst-resolv-rotate                     equal: exit 0 (PASS)
+  tst-resolv-search                     equal: exit 0 (PASS)
+  tst-resolv-semi-failure               equal: exit 0 (PASS)
+  tst-resolv-short-response             equal: exit 0 (PASS)
+  tst-resolv-threads                    equal: exit 0 (PASS)
+  tst-resolv-trailing                   equal: exit 0 (PASS)
+  tst-resolv-trustad                    equal: exit 0 (PASS)
+  tst-resolv-txnid-collision            equal: exit 0 (PASS)
+
+tests-ref resolv (aarch64): 55 tests, 53 equal, 0 differ, 2 not yet
+  tst-aton                              equal: exit 0 (PASS)
+  tst-bug18665                          equal: exit 0 (PASS)
+  tst-bug18665-tcp                      equal: exit 0 (PASS)
+  tst-getaddrinfo-eai-again             equal: exit 1 (FAIL)
+  tst-getaddrinfo-eai-again-timeout     equal: exit 0 (PASS)
+  tst-inet_addr-binary                  equal: exit 0 (PASS)
+  tst-inet_aton_exact                   equal: exit 0 (PASS)
+  tst-inet_ntop                         equal: exit 0 (PASS)
+  tst-inet_pton                         equal: exit 0 (PASS)
+  tst-leaks                             equal: exit 0 (PASS)
+  tst-leaks2                            equal: exit 0 (PASS)
+  tst-ns_name                           equal: exit 1 (FAIL)
+  tst-ns_name_compress                  not yet: ttpc: ttpc: wrong number of arguments: items
+  tst-ns_name_length_uncompressed       equal: exit 0 (PASS)
+  tst-ns_name_pton                      equal: exit 0 (PASS)
+  tst-ns_rr_cursor                      equal: exit 0 (PASS)
+  tst-ns_samebinaryname                 equal: exit 0 (PASS)
+  tst-ns_sprintrr                       equal: exit 0 (PASS)
+  tst-p_secstodate                      not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-res_hconf_reorder                 equal: exit 1 (FAIL)  (ENV; before: equal: exit 0 (PASS))
+  tst-res_hnok                          equal: exit 0 (PASS)
+  tst-resolv-af-unspec-noerror-nodata   equal: exit 0 (PASS)
+  tst-resolv-ai_idn                     equal: exit 77 (UNSUPPORTED)
+  tst-resolv-ai_idn-latin1              equal: exit 77 (UNSUPPORTED)
+  tst-resolv-ai_idn-nolibidn2           equal: exit 1 (FAIL)
+  tst-resolv-aliases                    equal: exit 0 (PASS)
+  tst-resolv-basic                      equal: exit 0 (PASS)
+  tst-resolv-binary                     equal: exit 0 (PASS)
+  tst-resolv-byaddr                     equal: exit 0 (PASS)
+  tst-resolv-canonname                  equal: exit 1 (FAIL)
+  tst-resolv-dns-section                equal: exit 0 (PASS)
+  tst-resolv-edns                       equal: exit 0 (PASS)
+  tst-resolv-getaddrinfo-fqdn           equal: exit 0 (PASS)
+  tst-resolv-gethostbyname_r-unaligned  equal: exit 0 (PASS)
+  tst-resolv-invalid-cname              equal: exit 0 (PASS)
+  tst-resolv-invalid-ptr                equal: exit 0 (PASS)
+  tst-resolv-network                    equal: exit 0 (PASS)
+  tst-resolv-no-search                  equal: exit 1 (FAIL)
+  tst-resolv-noaaaa                     equal: exit 0 (PASS)
+  tst-resolv-noaaaa-vc                  equal: exit 0 (PASS)
+  tst-resolv-nondecimal                 equal: exit 0 (PASS)
+  tst-resolv-qtypes                     equal: exit 0 (PASS)
+  tst-resolv-res_init                   equal: exit 77 (UNSUPPORTED)
+  tst-resolv-res_init-failure           equal: exit 0 (PASS)
+  tst-resolv-res_init-multi             equal: exit 0 (PASS)
+  tst-resolv-res_init-thread            equal: exit 77 (UNSUPPORTED)
+  tst-resolv-res_ninit                  equal: exit 0 (PASS)
+  tst-resolv-rotate                     equal: exit 0 (PASS)
+  tst-resolv-search                     equal: exit 0 (PASS)
+  tst-resolv-semi-failure               equal: exit 0 (PASS)
+  tst-resolv-short-response             equal: exit 0 (PASS)
+  tst-resolv-threads                    equal: exit 77 (UNSUPPORTED)
+  tst-resolv-trailing                   equal: exit 0 (PASS)
+  tst-resolv-trustad                    equal: exit 0 (PASS)
+  tst-resolv-txnid-collision            equal: exit 0 (PASS)
+
+tests-ref resolv (arm): 55 tests, 20 equal, 0 differ, 35 not yet
+  tst-aton                              equal: exit 0 (PASS)
+  tst-bug18665                          not yet: ttpc: ttpc: cannot compile: 0
+  tst-bug18665-tcp                      not yet: ttpc: ttpc: cannot compile: 0
+  tst-getaddrinfo-eai-again             equal: exit 1 (FAIL)
+  tst-getaddrinfo-eai-again-timeout     not yet: ttpc: ttpc: cannot compile: 0
+  tst-inet_addr-binary                  equal: exit 0 (PASS)
+  tst-inet_aton_exact                   equal: exit 0 (PASS)
+  tst-inet_ntop                         equal: exit 0 (PASS)
+  tst-inet_pton                         equal: exit 0 (PASS)
+  tst-leaks                             equal: exit 0 (PASS)
+  tst-leaks2                            equal: exit 0 (PASS)
+  tst-ns_name                           equal: exit 1 (FAIL)
+  tst-ns_name_compress                  not yet: ttpc: ttpc: wrong number of arguments: items
+  tst-ns_name_length_uncompressed       equal: exit 0 (PASS)
+  tst-ns_name_pton                      equal: exit 0 (PASS)
+  tst-ns_rr_cursor                      equal: exit 0 (PASS)
+  tst-ns_samebinaryname                 equal: exit 0 (PASS)
+  tst-ns_sprintrr                       equal: exit 0 (PASS)
+  tst-p_secstodate                      not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-res_hconf_reorder                 equal: exit 1 (FAIL)  (ENV; before: equal: exit 0 (PASS))
+  tst-res_hnok                          equal: exit 0 (PASS)
+  tst-resolv-af-unspec-noerror-nodata   not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-ai_idn                     not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-ai_idn-latin1              not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-ai_idn-nolibidn2           not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-aliases                    not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-basic                      not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-binary                     not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-byaddr                     not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-canonname                  not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-dns-section                not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-edns                       not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-getaddrinfo-fqdn           not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-gethostbyname_r-unaligned  not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-invalid-cname              not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-invalid-ptr                not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-network                    not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-no-search                  not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-noaaaa                     not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-noaaaa-vc                  not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-nondecimal                 not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-qtypes                     not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-res_init                   equal: exit 77 (UNSUPPORTED)
+  tst-resolv-res_init-failure           not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-res_init-multi             equal: exit 0 (PASS)
+  tst-resolv-res_init-thread            equal: exit 77 (UNSUPPORTED)
+  tst-resolv-res_ninit                  equal: exit 0 (PASS)
+  tst-resolv-rotate                     not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-search                     not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-semi-failure               not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-short-response             not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-threads                    not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-trailing                   not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-trustad                    not yet: ttpc: ttpc: cannot compile: 0
+  tst-resolv-txnid-collision            not yet: ttpc: ttpc: cannot compile: 0
+# reasons
+#   LD_LIBRARY_PATH to the tests build's nss, resolv, nptl, dlfcn and elf folders (libnss_dns.so.2,
+#   tst-no-libidn2.so)
+#   tst-ns_name_compress: not yet, waiting on a ttpc fault (with ttpcbugs): "wrong number of arguments: items", a local
+#   char array from a string of 253 or more characters
+#   tst-p_secstodate: not yet, gcc's own link of it fails
+#   tst-getaddrinfo-eai-again, tst-resolv-no-search: equal, FAIL in both builds: an outside cause, tests-container
+#   tests (a network namespace and their own /etc)
+#   tst-res_hconf_reorder: equal, FAIL in both builds since glibc's own environment of it (its -ENV
+#   RESOLV_REORDER=on, 2026-12-16): SIGSEGV in gcc's build too; PASS in both without it; the cause not yet looked at
+#   tst-ns_name: equal, FAIL in both builds: an outside cause, make check runs it in its folder with tst-ns_name.data
+#   tst-resolv-ai_idn, tst-resolv-ai_idn-latin1: equal, UNSUPPORTED in both builds: no libidn2 on the machine

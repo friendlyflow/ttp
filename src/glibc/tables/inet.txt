@@ -1,5 +1,5 @@
 # glibc's inet tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane: every test's latest result as of 2026-12-15 (0728ee2); src/glibc make tests-ref AREA=inet TESTS_PATTERN='*'. The reasons last.
+# The tests4 lane: every test's latest result as of 2026-12-16 (05647c3); src/glibc make tests-ref AREA=inet TESTS_PATTERN='*'. The reasons last.
 
 tests-ref inet (riscv64): 21 tests, 21 equal, 0 differ, 0 not yet
   bug-if1                 equal: exit 0 (PASS)
@@ -15,7 +15,7 @@ tests-ref inet (riscv64): 21 tests, 21 equal, 0 differ, 0 not yet
   tst-ether_line          equal: exit 0 (PASS)
   tst-getni1              equal: exit 0 (PASS)
   tst-getni2              equal: exit 0 (PASS)
-  tst-idna_name_classify  equal: exit 1 (FAIL)
+  tst-idna_name_classify  equal: exit 0 (PASS)  (ENV; before: equal: exit 1 (FAIL))
   tst-if_index-long       equal: exit 0 (PASS)
   tst-if_nameindex        equal: exit 0 (PASS)
   tst-inet6_rth           equal: exit 0 (PASS)
@@ -38,7 +38,7 @@ tests-ref inet (x86_64): 21 tests, 21 equal, 0 differ, 0 not yet
   tst-ether_line          equal: exit 0 (PASS)
   tst-getni1              equal: exit 0 (PASS)
   tst-getni2              equal: exit 0 (PASS)
-  tst-idna_name_classify  equal: exit 1 (FAIL)
+  tst-idna_name_classify  equal: exit 0 (PASS)  (ENV; before: equal: exit 1 (FAIL))
   tst-if_index-long       equal: exit 0 (PASS)
   tst-if_nameindex        equal: exit 0 (PASS)
   tst-inet6_rth           equal: exit 0 (PASS)
@@ -61,7 +61,7 @@ tests-ref inet (aarch64): 21 tests, 21 equal, 0 differ, 0 not yet
   tst-ether_line          equal: exit 0 (PASS)
   tst-getni1              equal: exit 0 (PASS)
   tst-getni2              equal: exit 0 (PASS)
-  tst-idna_name_classify  equal: exit 1 (FAIL)
+  tst-idna_name_classify  equal: exit 0 (PASS)  (ENV; before: equal: exit 1 (FAIL))
   tst-if_index-long       equal: exit 0 (PASS)
   tst-if_nameindex        equal: exit 0 (PASS)
   tst-inet6_rth           equal: exit 0 (PASS)
@@ -84,7 +84,7 @@ tests-ref inet (arm): 21 tests, 21 equal, 0 differ, 0 not yet
   tst-ether_line          equal: exit 0 (PASS)
   tst-getni1              equal: exit 0 (PASS)
   tst-getni2              equal: exit 0 (PASS)
-  tst-idna_name_classify  equal: exit 1 (FAIL)
+  tst-idna_name_classify  equal: exit 0 (PASS)  (ENV; before: equal: exit 1 (FAIL))
   tst-if_index-long       equal: exit 0 (PASS)
   tst-if_nameindex        equal: exit 0 (PASS)
   tst-inet6_rth           equal: exit 0 (PASS)
@@ -95,3 +95,5 @@ tests-ref inet (arm): 21 tests, 21 equal, 0 differ, 0 not yet
 
 # reasons of what is not equal
 #   fixed in round 27 (0728ee2, predef: their option sets -fno-strict-aliasing, -std=c99): tst-sockaddr, tst-checks-posix (were not yet: mki); all equal on 4 targets now
+#   tst-idna_name_classify: with glibc's own environment of it (its -ENV, LD_LIBRARY_PATH to the tests build's
+#   folders, 2026-12-16) PASS in both builds, FAIL in both before
