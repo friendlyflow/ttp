@@ -1,0 +1,34 @@
+# glibc's locale tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-15 (c6abae9); src/glibc make tests-ref AREA=locale TESTS_PATTERN='*'. The reasons last.
+
+tests-ref locale (riscv64): 5 tests, 5 equal, 0 differ, 0 not yet
+  tst-C-locale             equal: exit 0 (PASS)
+  tst-duplocale            equal: exit 0 (PASS)
+  tst-localedef-path-norm  equal: exit 1 (FAIL)
+  tst-locname              equal: exit 0 (PASS)
+  tst-newlocale            equal: exit 0 (PASS)
+
+tests-ref locale (x86_64): 5 tests, 5 equal, 0 differ, 0 not yet
+  tst-C-locale             equal: exit 0 (PASS)
+  tst-duplocale            equal: exit 0 (PASS)
+  tst-localedef-path-norm  equal: exit 1 (FAIL)
+  tst-locname              equal: exit 0 (PASS)
+  tst-newlocale            equal: exit 0 (PASS)
+
+tests-ref locale (aarch64): 5 tests, 5 equal, 0 differ, 0 not yet
+  tst-C-locale             equal: exit 0 (PASS)
+  tst-duplocale            equal: exit 0 (PASS)
+  tst-localedef-path-norm  equal: exit 1 (FAIL)
+  tst-locname              equal: exit 0 (PASS)
+  tst-newlocale            equal: exit 0 (PASS)
+
+tests-ref locale (arm): 5 tests, 5 equal, 0 differ, 0 not yet
+  tst-C-locale             equal: exit 0 (PASS)
+  tst-duplocale            equal: exit 0 (PASS)
+  tst-localedef-path-norm  equal: exit 1 (FAIL)
+  tst-locname              equal: exit 0 (PASS)
+  tst-newlocale            equal: exit 0 (PASS)
+# reasons
+#   all equal on 4 targets
+#   tst-localedef-path-norm: equal, FAIL in both builds: an outside cause, a tests-container test (glibc's test
+#   container, its own root: mkdir_p ("/output") is refused here)

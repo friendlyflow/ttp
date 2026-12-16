@@ -3053,6 +3053,8 @@ static void parse_opts (struct opts *o, int argc, char **argv)
         || is ((unsigned char *) a, slen (a), "-S") || is ((unsigned char *) a, slen (a), "-v")
         /* (-pedantic, -pedantic-errors: diagnostics alone, no macro: GMP's CFLAGS) */
         || is ((unsigned char *) a, slen (a), "-pedantic") || is ((unsigned char *) a, slen (a), "-pedantic-errors")) continue;
+    /* (-pg: code of gprof's mcount calls, no predefined macro of its own on the four targets: gmon's tests) */
+    if (is ((unsigned char *) a, slen (a), "-pg")) continue;
     if (starts (a, "-x")) { x = lang_of (a + 2); continue; }
     if (is ((unsigned char *) a, slen (a), "-nostdinc")) { o->nostdinc = 1; continue; }
     if (a[1] == 'g') { o->g = !is ((unsigned char *) a, slen (a), "-g0"); continue; }

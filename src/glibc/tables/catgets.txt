@@ -1,0 +1,22 @@
+# glibc's catgets tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-15 (c6abae9); src/glibc make tests-ref AREA=catgets TESTS_PATTERN='*'. The reasons last.
+
+tests-ref catgets (riscv64): 2 tests, 2 equal, 0 differ, 0 not yet
+  test-gencat  equal: exit 0 (PASS)
+  tst-catgets  equal: exit 0 (PASS)
+
+tests-ref catgets (x86_64): 2 tests, 2 equal, 0 differ, 0 not yet
+  test-gencat  equal: exit 0 (PASS)
+  tst-catgets  equal: exit 0 (PASS)
+
+tests-ref catgets (aarch64): 2 tests, 2 equal, 0 differ, 0 not yet
+  test-gencat  equal: exit 0 (PASS)
+  tst-catgets  equal: exit 0 (PASS)
+
+tests-ref catgets (arm): 2 tests, 2 equal, 0 differ, 0 not yet
+  test-gencat  equal: exit 0 (PASS)
+  tst-catgets  equal: exit 0 (PASS)
+# reasons
+#   all equal on 4 targets; both run as glibc's make check runs them (tests-ref since 2026-12-15): tst-catgets with
+#   NLSPATH and LANG=de, de/libc.cat by the reference's gencat of po/de.po; test-gencat as test-gencat.sh, NLSPATH and
+#   ja_JP.SJIS, sample.SJIS.cat by the reference's gencat
