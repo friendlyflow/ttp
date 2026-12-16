@@ -2228,9 +2228,27 @@ TXUNITS = $(eval TXUNITS := $(sort $(if $(TXAREAS),$(shell perl -ne 'print "$$1\
 $(TOBJ)/libc.a:
 	$(RUN) -t 3600 $(MAKE) --no-print-directory BUILD=$(TBUILD) AREA= glibc-ref
 
+# Some tests a subdir's Makefile lists only with run-built-tests=yes:
+# localedata's (all but its test-srcs) and stdio-common's mtrace ones. The
+# area's subdir make builds them by name with run-built-tests=yes, and runs
+# none (only the programs are its goals); its commands go into the area's
+# log too, after make check's.
+TGATED_localedata = tst_iswalnum tst_iswalpha tst_iswcntrl tst_iswctype tst_iswdigit tst_iswgraph tst_iswlower \
+	tst_iswprint tst_iswpunct tst_iswspace tst_iswupper tst_iswxdigit tst_mblen tst_mbrlen tst_mbrtowc tst_mbsrtowcs \
+	tst_mbstowcs tst_mbtowc tst_strcoll tst_strfmon tst_strxfrm tst_swscanf tst_towctrans tst_towlower tst_towupper \
+	tst_wcrtomb tst_wcscat tst_wcschr tst_wcscmp tst_wcscoll tst_wcscpy tst_wcscspn tst_wcslen tst_wcsncat tst_wcsncmp \
+	tst_wcsncpy tst_wcspbrk tst_wcsrtombs tst_wcsspn tst_wcsstr tst_wcstod tst_wcstok tst_wcstombs tst_wcswidth \
+	tst_wcsxfrm tst_wctob tst_wctomb tst_wctrans tst_wctype tst_wcwidth \
+	bug-iconv-trans bug-setlocale1 bug-usesetlocale tst-bz12701-lc tst-bz13988 tst-c-utf8-consistency tst-digits \
+	tst-iconv-emojis-trans tst-iconv-math-trans tst-leaks tst-locale-loadlocale tst-mbswcs1 tst-mbswcs2 tst-mbswcs3 \
+	tst-mbswcs4 tst-mbswcs5 tst-mbswcs6 tst-scanf-width-digit tst-scanf-width-point tst-setlocale tst-setlocale2 \
+	tst-setlocale3 tst-sscanf tst-strfmon1 tst-wctype tst-xlocale1 tst-xlocale2 bug-setlocale1-static
+TGATED_stdio-common = tst-printf-bz18872 tst-printf-bz25691 tst-printf-fp-free tst-printf-fp-leak tst-vfprintf-width-prec
+TGATED = $(TGATED_$(AREA))
 $(TOBJ)/$(AREA).log: | $(TOBJ)/libc.a
 	@$(call refguard,$(TOBJ)) true
 	-$(call refguard,$(TOBJ)) $(RUN) -t 3600 $(MAKE) -C $(TOBJ) -k -j$(JOBS) subdirs=$(AREA) check run-built-tests=no > $@.tmp 2>&1
+	$(if $(TGATED),-$(call refguard,$(TOBJ)) $(RUN) -t 3600 $(MAKE) -C $(GLIBC_SRC)/$(AREA) ..=../ subdir=$(AREA) objdir=$(abspath $(TOBJ)) -k -j$(JOBS) run-built-tests=yes $(TGATED:%=$(abspath $(TOBJ))/$(AREA)/%) >> $@.tmp 2>&1)
 	mv $@.tmp $@
 
 $(TBUILD)/$(AREA).mk: $(TOBJ)/$(AREA).log tests.pl | $(TESTST)
@@ -2395,6 +2413,12 @@ $(TCATDIR)/de/libc.cat: $(TLOCLD) $(OBJ)/catgets/gencat $(TLOCDIR)/localedata/de
 # RUNPATH, as the gconv modules', not this path, which has no libc)
 TAENV_dlfcn = LD_LIBRARY_PATH=$(abspath $(TOBJ))/dlfcn:$(abspath $(TOBJ))/elf
 TAENV_elf = $(TAENV_dlfcn)
+# (nss's, resolv's and iconvdata's: the same for the modules a test loads,
+# libnss_files.so.2 and libnss_dns.so.2, resolv's tst-no-libidn2.so,
+# libpthread.so.0, all the tests build's)
+TAENV_nss = LD_LIBRARY_PATH=$(abspath $(TOBJ))/nss:$(abspath $(TOBJ))/resolv:$(abspath $(TOBJ))/nptl:$(abspath $(TOBJ))/dlfcn:$(abspath $(TOBJ))/elf
+TAENV_resolv = $(TAENV_nss)
+TAENV_iconvdata = $(TAENV_nss)
 # (catgets' test-gencat: make check's test-gencat.sh runs it with NLSPATH
 # its sample.SJIS.cat, gencat's of sample.SJIS, in ja_JP.SJIS)
 TAENV_catgets_test-gencat = NLSPATH=$(TCATDIR)/%N.%c.cat LC_ALL=ja_JP.SJIS
