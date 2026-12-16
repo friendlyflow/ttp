@@ -484,8 +484,8 @@ static struct cs_ex *cs_param_conv (struct cs_ty *pt, struct cs_ex *a)
   struct cs_ty *c = cs_canon (pt);
   if (c->k == TY_PTR && c->ref) return cx_bind (pt, a, a->src);
   /* (C++: a class with copy members passed by value is a class value its copy or move constructor builds in the caller,
-     who destroys it, and the callee's parameter is that temporary itself: ttpc does not pass one so yet, Q8's step C) */
-  if (T->cxx && (c->k == TY_STRUCT || c->k == TY_UNION) && c->rec && !cx_plain_copy (c->rec)) cs_fail ("not yet: a class with copy members passed by value (question 8's step C)", a->src);
+     who destroys it at the end of the full expression; ttpc passes that temporary by its address, Q8's step C) */
+  if (T->cxx) { struct cs_ex *bv = cx_byval_arg (pt, a); if (bv) return bv; }
   if (c->k == TY_UNION && c->rec->transparent && !cs_same_ty (cs_unqual (pt), cs_unqual (a->t))) {
     struct cs_field *f = c->rec->first;
     struct cs_ex *r = cs_rv (a);

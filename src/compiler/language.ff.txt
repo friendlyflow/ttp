@@ -1365,7 +1365,14 @@ ff, the language ttpc compiles
           a trivial one (the user's answer (a), 2026-12-14: a copy or move constructor, assignment or destructor whose fields' are all C's) is not written: the class copies its bytes, t2: / Triv / t1, t2 / = / t1
           a = default constructor without parameters is always written, marked default, with its body
         ttpc drops the marks implicit and default (gen/patches/cxxmark.pl): they change no code
-      not yet (csema stops): a class with copy members passed by value (step C: its temporary's address), a return of an object of such a class (step D),
+      a class with copy members (its own or a field's) taken by value (Q8's 1 y): the argument is a class value its copy or move constructor builds, the caller's temporary
+        take / (Buf const Buf & reference / a & address), keep / (Buf Buf && moved / a & address); a class value or a call's class result is that temporary already: take / (give / 4)
+        the caller destroys it at the end of the full expression, as any temporary of a class with a destructor; the function never destroys its parameter
+      ttpc passes a class that is not trivially copyable by the address of the caller's temporary and returns it in memory, on every target, as the Itanium C++ ABI and g++ do (gen/patches/cxxabi.pl)
+        not trivially copyable: a destructor, a copy or a move constructor, the class's own (not marked default) or a field's class's; a C struct goes by C's ABI
+        csema writes the destructor and the copy and move constructors of a class a function takes or returns by value, its fields' classes' too, so that ttpc sees them
+        a call's class result kept in memory is a temporary of the caller, by name or through a function pointer (gen/patches/cxxfptmp.pl), destroyed at the end of the full expression
+      not yet (csema stops): a return of an object of a class with copy members (step D), an object of a class with a destructor and no copy members passed by value,
         a global or static initialized by a copy, a copy from a value that is no object, class value or call, a member C++ makes of a class with an anonymous, array or bit field
       example
         license

@@ -28,6 +28,8 @@
 #                      tests/lex/*.ii: its tokens are tests/lex/NAME.expect
 #   make stop-check    tests/stop/NAME.cc, C++ that g++ rejects: csema must stop
 #                      on it with the message its first line names (// stops: TEXT)
+#   make abi-check     tests/abi: g++'s and csema's halves of one program call each
+#                      other with classes by value: as g++'s whole program (all-abi-check: 4)
 #   make parse-check   cparse -x c++ -p on tests/parse/*.ii (M0's C-like C++:
 #                      extern "C", a tag as a type, a condition's declaration,
 #                      f (), noexcept): the C it prints is tests/parse/NAME.expect
@@ -81,7 +83,7 @@ CPARSE ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/cparse
 PREDEF := predef-$(GTARGET).txt
 PPUNITS = $(TESTS) $(patsubst tests/%.cc,%,$(sort $(wildcard tests/pp/*.cc)))
 
-TESTS := $(filter-out pp/% stop/%,$(patsubst tests/%.cc,%,$(sort $(wildcard tests/*/*.cc))))
+TESTS := $(filter-out pp/% stop/% abi/%,$(patsubst tests/%.cc,%,$(sort $(wildcard tests/*/*.cc))))
 expect = $(firstword $(wildcard tests/$(1).$(GTARGET).expect) tests/$(1).expect)
 
 CSEMA ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/csema
@@ -109,11 +111,14 @@ glibc-ff-snapshot:
 $(B)/%.ii: tests/%.cc $(PREDEF)
 	@mkdir -p $(dir $@)
 	$(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E $< -o $@
+# csema's roots: main, and for abi/main.ff the callees g++'s side calls (its asm names them, csema does not see it)
+CSROOTS = main
+$(B)/abi/main.ff: CSROOTS = main t_take t_keep t_give t_small t_sv t_pt t_many
 $(B)/%.ff: $(B)/%.ii
 	@test -n "$(GLIBC_SRC)" || { echo "ff-check: GLIBC_SRC is not set: run it in nix develop"; exit 1; }
 	ln -sfn $(GFF)/glibc $(dir $@)glibc
 	$(RUN) -v 9000000 -t 600 $(CPRUN) $(CSEMA) -l -t $(GTARGET) -s "$(GLIBC_SRC)" -S $(TOP)/src/compiler/shared.ff -P glibc \
-	    -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics $<=$(notdir $<) -- main > $@.txt 2> $@.err || { tail -5 $@.err; exit 1; }
+	    -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics $<=$(notdir $<) -- $(CSROOTS) > $@.txt 2> $@.err || { tail -5 $@.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $@.txt > $@
 $(B)/%.prog: $(B)/%.ff
 	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
@@ -224,3 +229,26 @@ stop-check: $(PREDEF)
 	    else echo "stop-check: $$t: csema stops, not with: $$m"; tail -2 $(B)/stop/$$t.err; bad=1; fi; \
 	done; exit $$bad
 .PHONY: stop-check
+
+# The C++ ABI against g++ (tests/abi, Q8's step C): gxx.cc by g++ (gxx.sh: -S, s2ff, a page of asm) and main.cc
+# by csema, built by ttpc into one program; they call each other with classes that are not trivially copyable by
+# value (the Itanium C++ ABI: by the temporary's address, results in memory) and one that is (the C ABI), a callee
+# of each side moving out of its parameter. Its output must be g++'s own program's (both sides by g++, -DABI_REF):
+# tests/abi/abi.expect. abi-check for GTARGET (O=1: ttpc -O), all-abi-check on the four.
+$(B)/abi/gxx.ff: tests/abi/gxx.cc tests/abi/abi.h tests/abi/members.h tests/abi/gxx.sh
+	$(RUN) -t 600 sh tests/abi/gxx.sh $(GTARGET) $(GPP) $(B)/abi
+$(B)/abi/abi.ref: tests/abi/main.cc tests/abi/gxx.cc tests/abi/abi.h tests/abi/members.h
+	@mkdir -p $(dir $@)
+	$(RUN) -t 300 $(GPP) $(CXXFLAGS) -DABI_REF $(CXXINC) -static -B$(SYSLIB)/ -L$(SYSLIB) tests/abi/main.cc tests/abi/gxx.cc -o $@
+$(B)/abi/abi.prog: $(B)/abi/gxx.ff $(B)/abi/main.ff
+	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $^ $@ > $@.lst
+$(B)/abi/abi.oprog: $(B)/abi/gxx.ff $(B)/abi/main.ff
+	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) -O $(SHARED) $^ $@ > $@.lst
+abi-check: $(B)/abi/abi.ref.out $(B)/abi/abi.$(PS).out
+	@bad=0; for w in ref $(PS); do { tail -n 1 $(B)/abi/abi.$$w.out; sed '$$d' $(B)/abi/abi.$$w.out; } > $(B)/abi/abi.$$w.got; \
+	    if cmp -s $(B)/abi/abi.$$w.got tests/abi/abi.expect; then echo "abi-check: $$w ($(GTARGET)$(if $(O), -O)): as tests/abi/abi.expect"; \
+	    else echo "abi-check: $$w ($(GTARGET)$(if $(O), -O)): not tests/abi/abi.expect"; diff $(B)/abi/abi.$$w.got tests/abi/abi.expect | head; bad=1; fi; \
+	done; exit $$bad
+all-abi-check:
+	@for t in $(TARGETS); do for o in "" 1; do $(MAKE) --no-print-directory GTARGET=$$t O=$$o abi-check || exit 1; done; done
+.PHONY: abi-check all-abi-check

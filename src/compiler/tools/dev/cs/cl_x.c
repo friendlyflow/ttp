@@ -154,6 +154,25 @@ static void cl_want_structors (struct cs_ty *t, struct cs_decl *c)
   c = cx_structor_of (r, 3);
   if (c) cl_want (c->mkey);
 }
+/* (C++, Q8's step C: a class a function takes or returns by value: its destructor and copy and move constructors in the
+   tree, its fields' classes' too, so that ttpc tells a class not trivial for calls as g++ does, gen/patches/cxxabi.pl) */
+static void cl_want_abi (struct cs_ty *t, int depth)
+{
+  struct cs_ty *c = cs_canon (t);
+  struct cs_rec *r;
+  struct cs_field *f;
+  long i = 0;
+  while (c->k == TY_ARRAY) c = cs_canon (c->to);
+  if (!(c->k == TY_STRUCT || c->k == TY_UNION) || !c->rec || depth > 32) return;
+  r = c->rec;
+  while (i < r->nmeth) {
+    struct cs_decl *m = r->meth[i];
+    if (!m->mdel && m->mkey && m->body && (m->mkind == 3 || cx_is_copy_ctor (m, r))) cl_want (m->mkey);
+    i++;
+  }
+  f = r->first;
+  while (f) { cl_want_abi (f->t, depth + 1); f = f->nxt; }
+}
 static void cl_expr (struct cs_ex *n, struct cl_list *o);
 /* 1 if e is a method's call (C++: its callee a method named on an object, not a constructor's) */
 static int cl_mcall (struct cs_ex *e)
@@ -4588,6 +4607,8 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   C->cur_fn = name;
   /* (C++: a constructor or destructor has no type run, Q2) */
   if (d->mkind < 2) cl_ctype (f->to, head);
+  cl_want_abi (f->to, 0);
+  { long q = 0; while (q < d->np) { cl_want_abi (d->ps[q].t, 0); q++; } }
   while (i < d->np) {
     char *pn;
     struct cl_list *t;

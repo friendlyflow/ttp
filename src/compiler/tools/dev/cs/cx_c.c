@@ -517,6 +517,36 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outsid
   if (hasbody) { d->mdef = n; d->ps = dinf.ps; d->np = dinf.np; d->off = cx_off_in (n->kids[0]); }
   return d;
 }
+/* C++ (Q8's step C): an argument of a class with copy members by value, from an object: a class value its copy or move
+   constructor builds (f / (Buf const Buf & reference / a & address)), the caller's temporary, which ttpc passes by its
+   address; a class value or a call's class result is that temporary already (0: as C). An object of a class with a
+   destructor and no copy members: not yet (ttpc would copy its bytes into a temporary it destroys) */
+static void cx_ctor_args (struct cs_decl *c, struct cs_ex **a, long na, struct cs_ex **x, struct node *where);
+static struct cs_ex *cx_byval_arg (struct cs_ty *pt, struct cs_ex *a)
+{
+  struct cs_ty *c = cs_canon (pt);
+  struct cs_rec *r;
+  struct cs_ex *x = a, *e;
+  struct cs_decl *k;
+  if (!(c->k == TY_STRUCT || c->k == TY_UNION) || !c->rec) return 0;
+  r = c->rec;
+  while (x->k == E_PAREN && x->nk) x = x->kid[0];
+  if (x->k == E_CALL || x->k == E_CONSTRUCT) return 0;
+  if (!cs_is_rec (x->t) || cs_canon (x->t)->rec != r || !(x->lv || x->xv)) return 0;
+  if (cx_plain_copy (r)) {
+    if (cx_class_with (pt, 3)) cs_fail ("not yet: an object of a class with a destructor and no copy members passed by value (question 8's step C)", a->src);
+    return 0;
+  }
+  k = cx_pick_ctor (r, &x, 1, a->src, 1);
+  e = cs_mk (E_CONSTRUCT, cs_unqual (pt), 0);
+  e->d = k;
+  e->nk = 1;
+  e->room = 2;
+  e->kid = alloc (2 * sizeof (struct cs_ex *));
+  cx_ctor_args (k, &x, 1, e->kid, a->src);
+  e->src = a->src;
+  return e;
+}
 /* a constructor or destructor defined outside its class (F::F (int fd) : ... { }, F::~F () { }) */
 static void cx_outside_structor (struct node *n)
 {
