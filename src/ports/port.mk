@@ -169,7 +169,14 @@ sysroot-scripts:
 # and with a PATH whose first folder (PB/locale-bin) has only `locale`, the
 # same glibc's as LOCALEDEF (nix develop's PATH finds riscv64's cross glibc's
 # first, which cannot run here: diffutils' tests asked `locale charmap` and
-# skipped, no UTF-8 locale)
+# skipped, no UTF-8 locale); that `locale` is ../locale.sh, whose -a lists
+# LOCPATH's locales (glibc's reads only its own folder: gawk's charset
+# tests and bash's ask it). GCONV_PATH: the sysroot's gconv modules, where a
+# static program finds a codeset's alias (ja_JP.SJIS, en_US.iso8859-1: no
+# locale without it) and the charsets that are modules (EUC-JP, Shift_JIS,
+# GB18030, KOI8-R, ISO-8859-7: grep's and sed's tests), riscv64's in
+# lib64/lp64d
+GCONVDIR = $(firstword $(wildcard $(SYSROOT)/usr/lib*/gconv $(SYSROOT)/usr/lib*/*/gconv))
 LOCALEDEF ?= $(error LOCALEDEF is not set: run this in `nix develop`)
 LOCALES := $(GBUILD)/locales
 $(LOCALES)/.made-$(PKG): $(SYSROOT)/.installed
@@ -334,8 +341,8 @@ $(PB)/check-%.done: $(REFDIR)/$(PKG_FIRST) $(if $(PKG_LOCALES),$(LOCALES)/.made-
 	rm -rf $(PB)/check-$*; mkdir -p $(PB)/check-$*
 	cd $(REFDIR) && $(RUN) -t 1800 $(SUBMAKE) -j$(JOBS) $(PKG_BUILDFLAGS) $(PKG_CHECKPROGS) > $(PB)/check-$*/build.log 2>&1
 	$(call QWRAP,wrap)
-	mkdir -p $(PB)/locale-bin && ln -sfn $(dir $(LOCALEDEF))locale $(PB)/locale-bin/locale
-	-cd $(REFDIR) && ulimit -f $(PKG_CHECKFSIZE) && PATH=$(PB)/locale-bin:$$PATH LOCPATH=$(LOCALES) $(RUN) -t $(PKG_CHECKSECS) $(PKG_CHECKRUN) > $(PB)/check-$*/make.log 2>&1
+	mkdir -p $(PB)/locale-bin && rm -f $(PB)/locale-bin/locale && cp ../locale.sh $(PB)/locale-bin/locale && chmod +x $(PB)/locale-bin/locale
+	-cd $(REFDIR) && ulimit -f $(PKG_CHECKFSIZE) && PATH=$(PB)/locale-bin:$$PATH LOCPATH=$(LOCALES) LOCALE_REAL=$(dir $(LOCALEDEF))locale GCONV_PATH=$(GCONVDIR) $(RUN) -t $(PKG_CHECKSECS) $(PKG_CHECKRUN) > $(PB)/check-$*/make.log 2>&1
 	$(call QWRAP,unwrap)
 	for p in $(PKG_PROGRAMS); do cp $(REFDIR)/$$p.gcc $(REFDIR)/$$p && touch $(REFDIR)/$$p; done
 	cd $(REFDIR) && find . \( $(PKG_CHECKFILES) \) -newer $(PB)/check-$*/build.log | tar -cf - -T - | tar -xf - -C $(PB)/check-$*

@@ -21,9 +21,8 @@ PKG_CHECKFLAGS := SUBDIRS=.
 PKG_CHECKPROGS := testsuite/get-mb-cur-max testsuite/test-mbrtowc
 # the locales its tests look for (testsuite/init.cfg), named as glibc's
 # normal form of their codeset (en_US.utf8: en_US.UTF-8 finds it too): the
-# UTF-8 ones; not el_GR.iso88597 nor ja_JP.sjis, whose charsets a static
-# program loads as gconv modules by dlopen, which needs the sysroot's
-# libc.so.6 at run time (LD_LIBRARY_PATH, which the shell and make of the
-# run would take too)
-PKG_LOCALES := en_US:UTF-8:en_US.utf8 ru_RU:UTF-8:ru_RU.utf8
+# UTF-8 ones, el_GR.iso88597 and ja_JP.sjis (their charsets gconv modules,
+# which a static program finds by port.mk's GCONV_PATH)
+PKG_LOCALES := en_US:UTF-8:en_US.utf8 ru_RU:UTF-8:ru_RU.utf8 el_GR:ISO-8859-7:el_GR.iso88597 \
+    ja_JP:SHIFT_JIS:ja_JP.sjis
 include ../port.mk
