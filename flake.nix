@@ -48,6 +48,20 @@
       url = "file+https://github.com/openssl/openssl/releases/download/openssl-3.5.8/openssl-3.5.8.tar.gz";
       flake = false;
     };
+    # (wave C2) GMP, the base of nettle and GnuTLS
+    gmp-src = {
+      url = "file+https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.bz2";
+      flake = false;
+    };
+    # (wave C2) libtasn1 and nettle, which GnuTLS builds on (nettle on GMP)
+    libtasn1-src = {
+      url = "file+https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.21.0.tar.gz";
+      flake = false;
+    };
+    nettle-src = {
+      url = "file+https://ftp.gnu.org/gnu/nettle/nettle-3.10.2.tar.gz";
+      flake = false;
+    };
     # NIST's SHA test vectors (CAVP, byte-oriented: SHA-1 and SHA-2's short
     # and long messages), which src/ports/openssl's check runs openssl dgst
     # of gcc's and ttpc's on (the zip unpacked: its .rsp files)
@@ -57,7 +71,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, raddebugger, glibc-src, diffutils-src, gzip-src, tar-src, xz-src, make-src, zlib-src, openssl-src, nist-shavs }:
+  outputs = { self, nixpkgs, raddebugger, glibc-src, diffutils-src, gzip-src, tar-src, xz-src, make-src, zlib-src, openssl-src, nist-shavs, gmp-src, libtasn1-src, nettle-src }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f {
@@ -208,6 +222,22 @@
           ZLIB_SRC = "${zlib-src}";
           OPENSSL_SRC = "${openssl-src}";
           NIST_SHAVS = "${nist-shavs}";
+          GMP_SRC = "${gmp-src}";
+          LIBTASN1_SRC = "${libtasn1-src}";
+          NETTLE_SRC = "${nettle-src}";
+          # (GnuTLS, on nettle, GMP and libtasn1, and curl, on OpenSSL and
+          # zlib: fetched here by nixpkgs' tarball hashes, not as flake
+          # inputs, so that flake.lock stays as it is)
+          GNUTLS_SRC = "${pkgs.fetchurl { url = "https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.13.tar.xz"; hash = "sha256-/+2Owb8JwkJtTxSq43feR1O1PlN9aF5gTpmosWypyX4="; }}";
+          # (GnuTLS's configure stops without a pkg-config: one by its path, not
+          # in the shell's packages (whose hook would show every port's
+          # configure the shell's .pc files); src/ports/gnutls gives it an
+          # empty PKG_CONFIG_LIBDIR, its dependencies by explicit flags)
+          TTP_PKG_CONFIG = "${pkgs.pkg-config-unwrapped}/bin/pkg-config";
+          CURL_SRC = "${pkgs.fetchurl { url = "https://curl.se/download/curl-8.22.0.tar.xz"; hash = "sha256-9+866KIuUh8omAP+k1Q+tkwym1iqc6niJN/ZFaKl9Pc="; }}";
+          # (bash 5.3, its tarball by nixpkgs' bash.src hash, without nixpkgs'
+          # upstream patch levels, the same for gcc's build and ttpc's)
+          GNUBASH_SRC = "${pkgs.fetchurl { url = "https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz"; hash = "sha256-DVzYaWX4aaJs9k9Lcb57lvkKO6iz104n6OnZ1VUPMbo="; }}";
           # the locales a package's tests ask for, made by a localedef of
           # glibc 2.44 (the reference's version; its own localedef is a
           # dynamic program of that build's, not runnable here)

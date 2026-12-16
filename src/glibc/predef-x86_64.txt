@@ -1256,6 +1256,14 @@ predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftra
 predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE -fno-pie
 -__PIC__
 -__pic__
+predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE -fexceptions -fasynchronous-unwind-tables
++#define __EXCEPTIONS 1
++#define __PIE__ 2
++#define __pie__ 2
+predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE -fstack-protector-all
++#define __PIE__ 2
++#define __SSP_ALL__ 2
++#define __pie__ 2
 predef -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE -mrtm
 +#define __PIE__ 2
 +#define __RTM__ 1

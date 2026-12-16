@@ -16,6 +16,7 @@ struct cl_out { struct node *n; };
 /* a unit, as c2ff.pl's %own, %ownrec, %ownanon, %owntd, %constint, ...: what is its own */
 struct cl_unit {
   char *i;                     /* its .i, as c2ff names it */
+  char *ipath;                 /* the .i's own path (a csunits line's before its =) */
   int object;
   struct cs_cst *t;
   void *s;
@@ -58,9 +59,13 @@ struct cl_state {
   char *program, *indexf, *staticsf, *staticsout;
   int start;
   /* -N: the tree the files under -s are of (a program's: its name, the SPDX of a file of no header, its license file); -p with -P: the program's definitions in groups, as a page's */
-  char *tree, *tree_spdx, *tree_copying, *tree_build;   /* (-B: its build folder, of files the build makes: shown as build/...) */
+  char *tree, *tree_spdx, *tree_copying, *tree_build;
+  /* (--tree src build name spdx copying: another tree the program links units of, a port it builds on (nettle's GMP):
+     its files shown under its src or build/, its name, its license for a file of no header) */
+  char *xt_src[8], *xt_build[8], *xt_name[8], *xt_spdx[8], *xt_copying[8]; long nxt;   /* (-B: its build folder, of files the build makes: shown as build/...) */
   int groups;
   struct cl_map treedefs, treerec, zero, forceweak, constint, recfn, ownfn;
+  struct cl_map ownfnof;      /* a function's own tag (struct vet f) -> that function: its fields' tags its own too */
   struct cl_list rcpairs;      /* (b): the program's record, then the tree's, of each call copied between them (cl_rc_copy): their layouts compared at the end */
   struct cl_map treerecn;      /* the tree's records (types.ff), name to node: a program's record that is the same uses its name (cl_tree_types) */
   struct cl_map ainlown;       /* the units' own always_inline wrappers (cl_pass), own name to C name */

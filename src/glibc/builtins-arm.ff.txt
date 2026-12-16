@@ -621,6 +621,63 @@
       cast
         int
       s
+  comment
+    __builtin_add_overflow of an i64 and an int into an unsigned int (bash's mkseq, an intmax_t count into a size_t, on arm): the sum cut to an unsigned int, and whether the exact sum is not one:
+    an i64 past 2^33 either way never is, else the exact sum in an i64.
+  __builtin_add_overflow i64 int u32:
+    int
+    a:
+      i64
+    b:
+      int
+    r:
+      u32
+      * pointer
+    s:
+      i64
+      a
+      +
+      cast
+        i64
+      b
+    r
+    * pointer
+    =
+    cast
+      u32
+    :
+      cast
+        u64
+      a
+      +
+      cast
+        u64
+      cast
+        i64
+      b
+    if
+      :
+        :
+          a
+          >
+          8589934592
+        ||
+        :
+          a
+          <
+          -8589934592
+      return
+        1
+    return
+      :
+        s
+        <
+        0
+      ||
+      :
+        s
+        >
+        4294967295
   __builtin_add_overflow int int i64:
     int
     a:

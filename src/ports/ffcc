@@ -18,9 +18,18 @@
 # and for every program it links, ROOT/p: REC/l/p.cmd, as an object's.
 # Each compile's -E runs after the compile, which alone decides the exit
 # status; a failed -E stops the build (its record would be missing).
+# FFCC_LINKFLAGS: flags added to a command that links (no -c, -E, -S, -M),
+# for a configure whose own tests link with CFLAGS alone (GMP's compiler
+# test: gcc found no crt1.o of the sysroot); not recorded.
 set -u
 gcc=${FFCC_GCC:?ffcc: FFCC_GCC is not set}
-"$gcc" "$@" || exit $?
+links=1
+for a in "$@"; do case $a in -c|-E|-S|-M|-MM) links= ;; esac; done
+if test -n "$links" && test -n "${FFCC_LINKFLAGS:-}"; then
+    "$gcc" "$@" $FFCC_LINKFLAGS || exit $?
+else
+    "$gcc" "$@" || exit $?
+fi
 test -n "${FFCC_REC:-}" || exit 0
 root=${FFCC_ROOT:?ffcc: FFCC_ROOT is not set}
 

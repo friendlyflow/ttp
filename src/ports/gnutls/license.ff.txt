@@ -1,0 +1,7 @@
+license
+  LGPL-2.1-or-later AND GPL-3.0-or-later AND (LGPL-3.0-or-later OR GPL-2.0-or-later) AND GPL-3.0-only
+  gnutls-3.8.13 in ff: GnuTLS's own C (the parts of libgnutls.a its tools and C tests link, those tools and tests), translated by ttp (csema -l).
+  The library is LGPL-2.1-or-later, GnuTLS's COPYING.LESSERv2; its tools and tests GPL-3.0-or-later, COPYING.
+  With it the parts of nettle's libnettle.a and libhogweed.a (nettle-3.10.2), GMP's libgmp.a (gmp-6.3.0), both LGPL-3.0-or-later OR GPL-2.0-or-later, and libtasn1's libtasn1.a (libtasn1-4.21.0, LGPL-2.1-or-later) they link.
+  Each page holds the license header of each source file it is made of, as the file has it.
+  What ttp writes for it is GPL-3.0-only, Copyright (C) 2026 Nico Verrijdt: see ttp's LICENSE.

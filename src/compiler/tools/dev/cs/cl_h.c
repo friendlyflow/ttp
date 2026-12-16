@@ -92,6 +92,12 @@ static char *cl_spdx_one (char *h)
   if (cl_ihas (t, "The Inner Net License, Version 2.00")) lic = "Inner-Net-2.0";
   /* (BLAKE2's reference code, coreutils' src/blake2: any of three, at the user's option) */
   else if (cl_ihas (t, "under the terms of the CC0, the OpenSSL Licence, or the Apache Public License 2.0, at your option")) lic = "(CC0-1.0 OR OpenSSL OR Apache-2.0)";
+  /* (GMP's library files: either the LGPL, version 3 or later, or the GPL, version 2 or later, at the user's choice) */
+  else if (cl_ihas (t, "under the terms of either:") && cl_ihas (t, "GNU Lesser General Public License as published by the Free Software Foundation; either version 3")
+           && cl_ihas (t, "GNU General Public License as published by the Free Software Foundation; either version 2")) lic = "(LGPL-3.0-or-later OR GPL-2.0-or-later)";
+  /* (gnulib's and libunistring's dual license, GnuTLS's lib/unistring: "dual-licensed under "the GNU LGPLv3+ or the
+     GNU GPLv2+"", at the user's choice, as GMP's) */
+  else if (cl_ihas (t, "dual-licensed under \"the GNU LGPLv3+ or the GNU GPLv2+\"")) lic = "(LGPL-3.0-or-later OR GPL-2.0-or-later)";
   else if (cl_ihas (t, "GNU Lesser General Public License") || cl_ihas (t, "GNU Library General Public License")) {
     char *v = cl_version_after (t, "Lesser General Public License", 1);
     char *w = cl_version_after (t, "Library General Public License", 1);
@@ -115,6 +121,12 @@ static char *cl_spdx_one (char *h)
   /* (OpenSSL's files: "Licensed under the Apache License 2.0 (the "License")"; a contributor's block in one,
      ecp_nistp224.c's Google's, "Licensed under the Apache License, Version 2.0") */
   else if (cl_ihas (t, "Licensed under the Apache License 2.0") || cl_ihas (t, "Licensed under the Apache License, Version 2.0")) lic = "Apache-2.0";
+  /* (curl's files: "This software is licensed as described in the file COPYING", curl's own license, SPDX's curl) */
+  else if (cl_ihas (t, "This software is licensed as described in the file COPYING") && cl_ihas (t, "SPDX-License-Identifier: curl")) lic = "curl";
+  /* (ccan's files in GnuTLS's lib/extras: "CC0 license (public domain) - see LICENSE file for details") */
+  else if (cl_ihas (t, "CC0 license (public domain)") || cl_ihas (t, "CC0 (Public domain)")) lic = "CC0-1.0";
+  /* (inih's ini.c and ini.h, in GnuTLS's lib/inih: "released under the New BSD license (see LICENSE.txt)") */
+  else if (cl_ihas (t, "inih is released under the New BSD license")) lic = "BSD-3-Clause";
   else if (cl_ihas (t, "Redistribution and use in source and binary forms")) {
     long count = 0;
     i = 0;
@@ -158,6 +170,16 @@ static char *cl_spdx (char *h)
          COPYING for the software license"), inflate.c's "Not copyrighted 1992 by Mark Adler" and "You can
          do whatever you like with this source file"; the note stays in the file's header) */
       if (!id && nids && (cl_ihas (blk, "public domain") || cl_ihas (blk, "Not copyrighted") || cl_ihas (blk, "You can do whatever you like with this source file"))) continue;
+      /* (Nettle's knuth-lfib.c: after its license, a note on code copied from Knuth's TAoCP, that copying it "probably
+         requires asking for the author's explicit permission": no license of its own, the note stays in the header) */
+      if (!id && nids && cl_ihas (blk, "copied verbatim from Knuth")) continue;
+      /* (Nettle's md2.c: after its license, the original license of the Python Cryptography Toolkit's code it came from,
+         "Distribute and use freely; there are no restrictions", which the file's license covers now: kept in the header) */
+      if (!id && nids && cl_ihas (blk, "Distribute and use freely; there are no restrictions")) continue;
+      /* (Nettle's serpent-*.c: after its license, a note that the file came from Libgcrypt's cipher/serpent.c, its
+         license template replaced: no license of its own, kept in the header; the phrase on one line of the file, as
+         blk is the comment as it is) */
+      if (!id && nids && cl_ihas (blk, "This file is derived from cipher/serpent.c in Libgcrypt")) continue;
       if (!id) return 0;
       while (k < nids) { if (cl_eq (ids[k], id)) dup = 1; k++; }
       if (!dup && nids < 16) { ids[nids] = id; nids++; }
@@ -169,6 +191,13 @@ static char *cl_spdx (char *h)
   return cl_copy (b.p, b.n);
 }
 static int cl_space (int c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'; }
+/* a comment that is curl's checksrc's word alone, "!checksrc! disable COPYRIGHT all" (its build's tests/libtest/libtests.c,
+   which it makes): not a header, though it names copyright */
+static int cl_checksrc (char *h)
+{
+  while (*h && (cl_space (*h) || *h == '/' || *h == '*')) h++;
+  return cl_starts (h, "!checksrc!") && !(cl_ihas (h, "license") || cl_ihas (h, "licence") || cl_ihas (h, "permission") || cl_ihas (h, "redistribut") || cl_ihas (h, "(c)"));
+}
 static char *cl_leading_header (char *t)
 {
   long first = 0, at, end = 0, head = 0 - 1, lic = 0 - 1;
@@ -249,6 +278,22 @@ static char **cl_notice_lines (char *h, long *count)
   if (ok) return c;
   return l;
 }
+/* the build folder of the unit being read: a --tree tree's where its .i is in that tree's port's folder, the
+   parent of its build (a port's PB: ref beside ff/i, port.mk's), else -B's */
+static char *cl_unit_build (void)
+{
+  long i = 0;
+  char *f = C->cu ? C->cu->ipath : 0;
+  while (f && i < C->nxt) {
+    char *b = C->xt_build[i];
+    long m = cstrlen (b);
+    while (m > 0 && b[m - 1] == '/') m--;
+    while (m > 0 && b[m - 1] != '/') m--;
+    if (m > 1 && cl_starts (f, cl_copy ((unsigned char *) b, m))) return b;
+    i++;
+  }
+  return C->tree_build;
+}
 /* a path against a folder, without its .. parts */
 static char *cl_resolve (char *cdir, char *p)
 {
@@ -259,8 +304,9 @@ static char *cl_resolve (char *cdir, char *p)
      c2ff.pl's File::Spec->rel2abs; a round trip's unit of a program, progrt) */
   if (p[0] != '/' && cdir) r = cl_cat3 (cdir, "/", p);
   /* (a .i of a compile without -g has no second line's folder: OpenSSL's -O3, gcc -E run at the build's top, -B,
-     its sources ../src/apps/...; not where csema runs) */
-  else if (p[0] != '/' && C->tree_build) r = cl_cat3 (C->tree_build, "/", p);
+     its sources ../src/apps/...; not where csema runs; a --tree tree's unit against its own build: curl's of
+     OpenSSL's ssl/bio_ssl.c, ../src/ssl/bio_ssl.c of OpenSSL's ref, not curl's) */
+  else if (p[0] != '/' && C->tree_build) r = cl_cat3 (cl_unit_build (), "/", p);
   else if (p[0] != '/') {
     unsigned char *wd = alloc (4097);
     long m = cp_readlink ("/proc/self/cwd", wd, 4096);
@@ -337,6 +383,15 @@ static char *cl_source_of (char **cdirp)
     }
   }
   if (!src || src[0] == '<') return 0;
+  /* (a bare name without the second line's folder (no -g), of a unit in a folder of the program's own build:
+     a file the build made there and compiled where it is, curl's tests/libtest/libtests.c by `gcc -c libtests.c`
+     in tests/libtest; not one at the build's top) */
+  if (!*cdirp && !cl_has_slash (src) && C->tree_build && C->cu && C->cu->i && cl_unit_build () == C->tree_build) {
+    char *u = C->cu->i;
+    long m = cstrlen (u);
+    while (m > 0 && u[m - 1] != '/') m--;
+    if (m > 1) return cl_resolve (0, cl_cat3 (cl_copy ((unsigned char *) u, m - 1), "/", src));
+  }
   return cl_resolve (*cdirp, src);
 }
 /* the root of a path: its tree's name */
@@ -345,15 +400,28 @@ static int cl_is_gcc_file (char *p)
   if (!C->libgcc_src || (C->glibc_src && cl_starts (p, cl_cat (C->glibc_src, "/")))) return 0;
   return cl_starts (p, cl_cat (C->libgcc_src, "/"));
 }
+/* the --tree tree a path is in (its src or its build folder), or -1 */
+static long cl_xtree (char *p)
+{
+  long i = 0;
+  while (i < C->nxt) {
+    if (cl_starts (p, cl_cat (C->xt_src[i], "/")) || cl_starts (p, cl_cat (C->xt_build[i], "/"))) return i;
+    i++;
+  }
+  return -1;
+}
 static char *cl_shown (char *p)
 {
+  long xi = cl_xtree (p);
+  if (xi >= 0 && cl_starts (p, cl_cat (C->xt_src[xi], "/"))) return p + cstrlen (C->xt_src[xi]) + 1;
+  if (xi >= 0) return cl_cat ("build/", p + cstrlen (C->xt_build[xi]) + 1);
   if (C->glibc_src && cl_starts (p, cl_cat (C->glibc_src, "/"))) return p + cstrlen (C->glibc_src) + 1;
   if (C->libgcc_src && cl_starts (p, cl_cat (C->libgcc_src, "/"))) return p + cstrlen (C->libgcc_src) + 1;
   if (C->tree_build && cl_starts (p, cl_cat (C->tree_build, "/"))) return cl_cat ("build/", p + cstrlen (C->tree_build) + 1);
   return p;
 }
 static char *cl_glibc_tree (void) { return cs_pick (C->tree != 0, C->tree, "glibc-2.44"); }
-static char *cl_tree_name (char *p) { return cs_pick (cl_is_gcc_file (p), "gcc-16.2.0", cl_glibc_tree ()); }
+static char *cl_tree_name (char *p) { long xi = cl_xtree (p); if (xi >= 0) return C->xt_name[xi]; return cs_pick (cl_is_gcc_file (p), "gcc-16.2.0", cl_glibc_tree ()); }
 static char *cl_unit_label (void)
 {
   char *cdir, *s = cl_source_of (&cdir);
@@ -435,7 +503,7 @@ static struct cl_header *cl_header_of (void)
                 cl_lines_ok (f, w, nl + 1);
                 return x;
               }
-              if (cl_licensed (h)) cl_fail ("a header that names a license this cannot name", f);
+              if (cl_licensed (h) && !cl_checksrc (h)) cl_fail ("a header that names a license this cannot name", f);
               if (src && cl_eq (f, src) && !firstf) { firstf = f; firsth = h; }
             }
           }
@@ -466,6 +534,11 @@ static struct cl_header *cl_header_of (void)
   x->lines = alloc (2 * sizeof (char *));
   x->lines[0] = cs_pick (cl_is_gcc_file (src), "no header of its own; gcc-16.2.0 COPYING3 and COPYING.RUNTIME", "no header of its own; glibc-2.44 COPYING.LIB");
   if (C->tree && !cl_is_gcc_file (src)) x->lines[0] = cl_cat3 ("no header of its own; ", C->tree, cl_cat (" ", C->tree_copying));
+  if (cl_xtree (src) >= 0) {
+    long xi = cl_xtree (src);
+    x->spdx = C->xt_spdx[xi];
+    x->lines[0] = cl_cat3 ("no header of its own; ", C->xt_name[xi], cl_cat (" ", C->xt_copying[xi]));
+  }
   x->nlines = 1;
   return x;
 }

@@ -112,6 +112,12 @@ static void p_decl (struct node *d)
   }
   /* C++: a reference, & or && (question 4) */
   if ((nd_is (d, "&") || nd_is (d, "&&")) && d->count == 1) { p_leaf (d); p_decl (d->kids[0]); return; }
+  if (nd_is (d, "name [[]]")) {
+    p_decl (d->kids[0]);
+    i = 1;
+    while (i < d->count) { out_str (" "); p_attr (d->kids[i]); i++; }
+    return;
+  }
   if (nd_is (d, "( )")) {
     out_str ("(");
     i = 0;
