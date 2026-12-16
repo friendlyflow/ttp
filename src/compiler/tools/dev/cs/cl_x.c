@@ -2056,7 +2056,9 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
 
   if (cl_starts (name, "__builtin_")) {
     char *b = name + 10;
-    if (cl_starts (b, "mem") || cl_starts (b, "str") || cl_starts (b, "stp") || cl_eq (b, "free") || cl_eq (b, "malloc")) name = b;
+    /* (and libstdc++'s std::abs's and glibc's C++ index and rindex: labs, llabs, index, rindex) */
+    if (cl_starts (b, "mem") || cl_starts (b, "str") || cl_starts (b, "stp") || cl_eq (b, "free") || cl_eq (b, "malloc")
+        || cl_eq (b, "labs") || cl_eq (b, "llabs") || cl_eq (b, "index") || cl_eq (b, "rindex")) name = b;
   }
 
   /* (C's fabs and copysign as gcc's builtins, but where the unit defines the function itself: its own, as gcc
@@ -2234,7 +2236,11 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     struct cs_decl *fd = cl_get (&C->fn, cl_own (name));
     struct cs_st *r = fd ? cl_only_return (fd) : 0;
     struct cs_ex *inlv = r ? r->e : fd ? cl_inl_body (fd) : 0;
+    struct cl_inl *w = cl_inl_now;
     long a = 1;
+    /* (a wrapper's call of its own name inside it, inlined: the external's; C++'s glibc strchr (const char *, int), whose
+       __builtin_strchr is strchr) */
+    while (w) { if (w->fd == fd) inlv = 0; w = w->up; }
     if (inlv) {
       struct cl_inl in;
       struct cl_list *v = cl_l ();

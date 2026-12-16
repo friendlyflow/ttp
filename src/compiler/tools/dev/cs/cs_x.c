@@ -371,9 +371,11 @@ static struct cs_ex *cs_ident (struct node *n)
 {
   struct cs_decl *d;
   if (T->cxx && T->cls) { struct cs_ex *me = cx_member_named (n); if (me) return me; }
-  d = cs_lookup (n->text, n->len, 0);
+  d = cs_nlook (n->text, n->len, 0);
   if (!d || d->k == DK_TYPEDEF) {
     if (same (n->text, n->len, "__func__") || same (n->text, n->len, "__FUNCTION__") || same (n->text, n->len, "__PRETTY_FUNCTION__")) return cs_predef (n);
+    /* (g++'s __null, C++'s NULL: 0 of an integer of a pointer's size, glibc's headers in C++, (char **) __null) */
+    if (T->cxx && same (n->text, n->len, "__null")) return cs_num_lit (nd_text ((unsigned char *) cs_pick (T->pbytes == 8, "0L", "0"), T->pbytes == 8 ? 2 : 1));
     /* (C23's, gnu23's libgcc: a literal; nullptr in a typeof) */
     if (same (n->text, n->len, "true") || same (n->text, n->len, "false") || same (n->text, n->len, "nullptr")) {
       struct cs_ex *x = cs_mk (E_TRAIT, n->text[0] == 'n' ? T->vptr : cs_basic (TY_BOOL), 0);
@@ -530,20 +532,46 @@ static struct cs_ex *cs_call (struct node *n)
     int form = cs_atomic_form (c->text, c->len);
     if (form) return cs_atomic_call (n, form);
   }
-  /* (C++: no implicit declaration; a method named alone inside a method is this object's, cx_member_named) */
-  if (cs_is_ident (c) && !cs_lookup (c->text, c->len, 0) && !same (c->text, c->len, "__func__") && !(T->cxx && T->cls && cx_member_named (c))) {
-    /* C89's implicit declaration, int f (), which clang makes too (a builtin of gcc's it has not) */
-    struct cs_decl *idecl = alloc (sizeof (struct cs_decl));
-    struct cs_ty *ityp = cs_ty_new (TY_FUNC);
-    ityp->to = T->intt;
-    idecl->k = DK_FUNC; idecl->name = c->text; idecl->nlen = c->len; idecl->t = ityp;
-    cs_bind (idecl->name, idecl->nlen, 0, idecl);
+  /* (C++, Q9: a call of a name alone that names no block's declaration, nothing but functions: its arguments' classes'
+     namespaces' functions of its name too (argument-dependent lookup), its arguments read first) */
+  {
+    struct cs_decl *adlc[256];
+    long nadl = 0, k;
+    int adl = 0, found = 0;
+    if (T->cxx && cs_is_ident (c) && !same (c->text, c->len, "__func__") && !(T->cls && cx_member_named (c))) {
+      struct cs_bind *b = cs_nlook_b (c->text, c->len, 0);
+      found = b != 0;
+      adl = !b || (b->level == 0 && cs_is_fnbind (b));
+    }
+    if (adl) {
+      i = 0;
+      while (i < na) { args[i] = cs_ex_of (n->kids[i + 1]); i++; }
+      cx_adl (c->text, c->len, args, na, c);
+      nadl = cx_adl_n;
+      k = 0;
+      while (k < nadl) { adlc[k] = cx_adl_c[k]; k++; }
+    }
+    /* (C++: no implicit declaration; a method named alone inside a method is this object's, cx_member_named) */
+    if (cs_is_ident (c) && !cs_nlook (c->text, c->len, 0) && !same (c->text, c->len, "__func__") && !(T->cxx && T->cls && cx_member_named (c)) && !nadl) {
+      /* C89's implicit declaration, int f (), which clang makes too (a builtin of gcc's it has not) */
+      struct cs_decl *idecl = alloc (sizeof (struct cs_decl));
+      struct cs_ty *ityp = cs_ty_new (TY_FUNC);
+      ityp->to = T->intt;
+      idecl->k = DK_FUNC; idecl->name = c->text; idecl->nlen = c->len; idecl->t = ityp;
+      cs_bind (idecl->name, idecl->nlen, 0, idecl);
+    }
+    if (!adl) {
+      i = 0;
+      while (i < na) { args[i] = cs_ex_of (n->kids[i + 1]); i++; }
+    }
+    if (nadl && !found) f = cs_ref (adlc[0]); else f = cs_ex_of (c);
+    k = 0;
+    while (k < nadl) { cx_adl_c[k] = adlc[k]; k++; }
+    cx_adl_n = nadl;
   }
-  i = 0;
-  while (i < na) { args[i] = cs_ex_of (n->kids[i + 1]); i++; }
-  f = cs_ex_of (c);
   /* (C++: a call of a class's object, d (3), is its operator() (Q6)) */
   if (T->cxx && cx_op_kind (f) == 2) {
+    cx_adl_n = 0;
     struct cs_ex *ops[65];
     ops[0] = f;
     i = 0;
@@ -1002,6 +1030,12 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
   unsigned char *t = n->text;
   long len = n->len, c = n->count;
   if (cs_is (n, "_Generic")) return cs_generic (n);
+  /* (C++, Q9: a qualified name, io::put, ::put: what it names in its namespace) */
+  if (T->cxx && c && cs_is (n, "::")) {
+    struct cs_bind *b = cs_qlook_b (n, 0);
+    if (!b || ((struct cs_decl *) b->v)->k == DK_TYPEDEF) cs_fail ("an unknown name", n);
+    return cs_ref (b->v);
+  }
   if (c == 0 || cs_is (n, "token") || cs_is (n, "str")) return cs_leaf (n);
   if (same (t, len, "()")) return cs_call (n);
   if (same (t, len, ".") && c == 2) return cs_member (n, 0);

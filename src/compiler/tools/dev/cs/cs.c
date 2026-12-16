@@ -60,6 +60,13 @@ struct cs_spec {
 };
 
 struct cs_lab { unsigned char *p; long n; long k; struct cs_lab *up; };   /* a __label__ in scope; or (labcount) how many of a name so far */
+/* C++ (Q9, the user's "b, ::" of 2026-12-16): a namespace, by its full name (io::fmt; the global one's none), the one
+   around it, inline. Its entities are named flat by their full names (io::put, io::Buf), bound under them at the unit's
+   level; a namespace's name is bound (its kind 3) under its full name, an alias's under its own to what it stands for */
+struct cs_nsp { unsigned char *full; long flen; struct cs_nsp *up; int inl; };
+/* a using-directive: the namespace it names, the namespace its names are seen in as if declared there (the nearest
+   around both it and the directive), the namespace it is in, its block's level (0: at a namespace's scope) */
+struct cs_udir { struct cs_nsp *ns, *at, *in; int level; };
 struct cs_cst {
   struct cs_lab *labels, *labcount;
   int target;
@@ -93,6 +100,11 @@ struct cs_cst {
   struct node *cur_specs;
   /* C++ (lane A-cxx): the class of the method being read, the class a declarator named (S::), its const */
   struct cs_rec *cls; struct node *dqual; int dconst;
+  /* C++ (Q9): the global namespace, the one whose scope is read now, unnamed: inside an unnamed namespace (its names
+     the unit's own, C's static), the using-directives seen now, the namespace a declarator's name was qualified by */
+  struct cs_nsp *nsglob, *nsp; int unnamed;
+  struct cs_udir *dirs; long ndirs, roomdirs;
+  struct cs_nsp *dns;
 };
 static struct cs_cst *T;
 /* one of two texts (a conditional of texts is not one ttpc takes) */
@@ -232,7 +244,236 @@ static void cs_scope_out (long mark)
     long h = cs_hash (b->p, b->n);
     T->tab[h] = b->nxt;
   }
+  /* (C++: a block's using-directives end with it) */
+  while (T->ndirs && T->dirs[T->ndirs - 1].level >= T->level) T->ndirs--;
   T->level--;
+}
+/* ---- C++'s namespaces (Q9) ---- */
+/* the name p in the namespace s: s's full name, ::, p (p itself in the global namespace); in a buffer of its own */
+static unsigned char *cs_nscat (struct cs_nsp *s, unsigned char *p, long n, long *len)
+{
+  unsigned char *b;
+  long i = 0, j = 0;
+  if (!s || !s->full) { *len = n; return p; }
+  *len = s->flen + 2 + n;
+  b = alloc (*len + 1);
+  while (i < s->flen) { b[i] = s->full[i]; i++; }
+  b[i++] = ':';
+  b[i++] = ':';
+  while (j < n) { b[i++] = p[j]; j++; }
+  b[i] = 0;
+  return b;
+}
+/* the binding of p at the unit's level (a namespace's scope), none of a block's */
+static struct cs_bind *cs_lookup_top (unsigned char *p, long n, int ns)
+{
+  struct cs_bind *b = T->tab[cs_hash (p, n)];
+  while (b) { if (b->ns == ns && b->level == 0 && cs_eqb (b->p, b->n, p, n)) return b; b = b->nxt; }
+  return 0;
+}
+/* p in the namespace s, as a binding at the unit's level */
+static struct cs_bind *cs_lookup_in (struct cs_nsp *s, unsigned char *p, long n, int ns)
+{
+  long l;
+  unsigned char *q = cs_nscat (s, p, n, &l);
+  return cs_lookup_top (q, l, ns);
+}
+/* 1 if the namespace a is b or inside it */
+static int cs_ns_within (struct cs_nsp *a, struct cs_nsp *b)
+{
+  while (a) { if (a == b) return 1; a = a->up; }
+  return 0;
+}
+static int cs_chain_has (void *head, void *d);
+static int cs_is_fnbind (struct cs_bind *b);
+static int cs_same_ty (struct cs_ty *a, struct cs_ty *b);
+static struct cs_decl *cs_merge_fns (struct cs_decl *h, struct cs_decl *d);
+/* x, the binding found in the namespace s (or 0), and what the using-directives seen now show of p there: one of them,
+   or the one that has the other's functions; two others are an ambiguity */
+static struct cs_bind *cs_ndir (struct cs_bind *x, unsigned char *p, long n, int ns, struct cs_nsp *s)
+{
+  long i = 0;
+  while (i < T->ndirs) {
+    struct cs_udir *u = &T->dirs[i];
+    if (u->at == s && (u->level > 0 || cs_ns_within (T->nsp, u->in))) {
+      struct cs_bind *y = cs_lookup_in (u->ns, p, n, ns);
+      if (y && (!x || x->v == y->v)) x = y;
+      else if (y && cs_is_fnbind (x) && cs_is_fnbind (y) && cs_chain_has (y->v, x->v)) x = y;
+      else if (y && cs_is_fnbind (x) && cs_is_fnbind (y) && cs_chain_has (x->v, y->v)) ;
+      else if (y && cs_is_fnbind (x) && cs_is_fnbind (y)) {
+        /* (functions of two namespaces: one set of overloads, the call picks one, or is ambiguous) */
+        struct cs_bind *m = alloc (sizeof (struct cs_bind));
+        *m = *x;
+        m->v = cs_merge_fns (x->v, y->v);
+        x = m;
+      }
+      /* (two typedefs of one type: one type, std::size_t and size_t) */
+      else if (y && ns == 0 && ((struct cs_decl *) x->v)->k == DK_TYPEDEF && ((struct cs_decl *) y->v)->k == DK_TYPEDEF
+               && cs_same_ty (((struct cs_decl *) x->v)->t, ((struct cs_decl *) y->v)->t)) ;
+      else if (y) cs_fail ("a name that is ambiguous: a using-directive's namespace has it, and another declaration", nd_text (p, n));
+    }
+    i++;
+  }
+  return x;
+}
+/* C++: the binding a name p means where it is used (an unqualified name): a block's, then the namespace's whose scope is
+   read and each one around it, each with what the using-directives show there; C's: the newest */
+static struct cs_bind *cs_nlook_b (unsigned char *p, long n, int ns)
+{
+  struct cs_bind *b = cs_lookup_b (p, n, ns);
+  struct cs_nsp *s;
+  if (!T->cxx || !T->nsp || (!T->nsp->full && !T->ndirs)) return b;
+  if (b && b->level > 0) return b;
+  s = T->nsp;
+  while (s) {
+    struct cs_bind *x = s->full ? cs_lookup_in (s, p, n, ns) : b;
+    if (T->ndirs) x = cs_ndir (x, p, n, ns, s);
+    if (x) return x;
+    s = s->up;
+  }
+  return 0;
+}
+static void *cs_nlook (unsigned char *p, long n, int ns) { struct cs_bind *b = cs_nlook_b (p, n, ns); return b ? b->v : 0; }
+/* the namespace a name nm means where it is used (a namespace's or an alias's name), 0 if none */
+static struct cs_nsp *cs_ns_find (struct node *nm)
+{
+  struct cs_bind *b = cs_lookup_b (nm->text, nm->len, 3);
+  struct cs_nsp *s = T->nsp;
+  if (b && b->level > 0) return b->v;
+  while (s) {
+    struct cs_bind *x = cs_lookup_in (s, nm->text, nm->len, 3);
+    if (x) return x->v;
+    s = s->up;
+  }
+  return 0;
+}
+/* the namespaces and the class a qualified name's parts before its last name (cparse's node ::): *s the namespace
+   (the global one where none), *r the class after it (a class's member: S::get), 0 if none */
+static void cs_qual_split (struct node *q, struct cs_nsp **s, struct cs_rec **r)
+{
+  long i = 1, e = q->count - 1;
+  struct cs_nsp *x;
+  *r = 0;
+  if (q->kids[0]->count == 0 && cs_is (q->kids[0], "::")) x = T->nsglob;
+  else {
+    x = cs_ns_find (q->kids[0]);
+    if (!x) {
+      /* (a class: S::name) */
+      *s = T->nsglob;
+      *r = cs_nlook (q->kids[0]->text, q->kids[0]->len, 1);
+      if (!*r) cs_fail ("a qualified name's part that is no namespace and no class", q->kids[0]);
+      if (e > 1) cs_fail ("not yet: a name of a class inside a class (question 16)", q);
+      return;
+    }
+  }
+  while (i < e) {
+    struct cs_bind *b = cs_lookup_in (x, q->kids[i]->text, q->kids[i]->len, 3);
+    if (!b) {
+      struct cs_bind *c = cs_lookup_in (x, q->kids[i]->text, q->kids[i]->len, 1);
+      if (!c) cs_fail ("a qualified name's part that is no namespace and no class", q->kids[i]);
+      if (i != e - 1) cs_fail ("not yet: a name of a class inside a class (question 16)", q);
+      *r = c->v;
+      break;
+    }
+    x = b->v;
+    i++;
+  }
+  *s = x;
+}
+/* the binding of the qualified name q (its kind ns): in the namespace its parts name; 0 if none */
+static struct cs_bind *cs_qlook_b (struct node *q, int ns)
+{
+  struct cs_nsp *s;
+  struct cs_rec *r;
+  struct node *nm = q->kids[q->count - 1];
+  cs_qual_split (q, &s, &r);
+  if (r) cs_fail ("not yet: a class's member named by its class (a static member, question 13)", q);
+  return cs_lookup_in (s, nm->text, nm->len, ns);
+}
+/* the namespace a namespace's name means (a leaf, or the node :: of a qualified one) */
+static struct cs_nsp *cs_ns_named (struct node *q)
+{
+  struct cs_nsp *s;
+  struct cs_rec *r;
+  struct cs_bind *b;
+  if (q->count == 0) s = cs_ns_find (q);
+  else {
+    cs_qual_split (q, &s, &r);
+    if (r) cs_fail ("a namespace's name that is a class's", q);
+    b = cs_lookup_in (s, q->kids[q->count - 1]->text, q->kids[q->count - 1]->len, 3);
+    s = b ? b->v : 0;
+  }
+  if (!s) cs_fail ("not a namespace's name", q);
+  return s;
+}
+static int cs_is_fnbind (struct cs_bind *b) { return b && b->ns == 0 && b->v && ((struct cs_decl *) b->v)->k == DK_FUNC; }
+/* 1 if the functions of head (it, its prev, ...) have d (itself, or a using-declaration's of it) */
+static int cs_chain_has (void *head, void *d)
+{
+  struct cs_decl *x = head, *t = d;
+  if (t->ualias) t = t->ualias;
+  while (x) { if (x == t || x->ualias == t) return 1; x = x->prev; }
+  return 0;
+}
+/* d (of kind ns) bound under p too, at the unit's level: a using-declaration's name, an inline namespace's names in the
+   namespace around it. A function's joins the functions of that name there: one set of overloads, d's in front as
+   declarations of their own (ualias: the function each one is) */
+/* the functions of h (it, its prev, ...) and in front of them d's that h has not, each as a declaration of its own whose
+   ualias is the function it is */
+static struct cs_decl *cs_merge_fns (struct cs_decl *h, struct cs_decl *d)
+{
+  struct cs_decl *x = d, *fs[256];
+  long nf = 0;
+  while (x) {
+    if (x->k == DK_FUNC && !cs_chain_has (h, x)) { if (nf == 256) cs_fail ("not yet: more than 256 overloads of one name", 0); fs[nf++] = x; }
+    x = x->prev;
+  }
+  while (nf > 0) {
+    struct cs_decl *c = alloc (sizeof (struct cs_decl)), *f = fs[--nf];
+    *c = *f;
+    c->ualias = f->ualias ? f->ualias : f;
+    c->prev = h;
+    h = c;
+  }
+  return h;
+}
+static void cs_bind_also (unsigned char *p, long n, int ns, void *v)
+{
+  struct cs_bind *b = cs_lookup_top (p, n, ns);
+  struct cs_decl *d = v;
+  if (ns != 0 || !b || d->k != DK_FUNC || !cs_is_fnbind (b) || cs_chain_has (d, b->v)) { cs_bind (p, n, ns, v); return; }
+  if (cs_chain_has (b->v, d)) return;
+  cs_bind (p, n, ns, cs_merge_fns (b->v, d));
+}
+/* a declaration's name (its own, own) at the scope of the namespace read now, or of the one its declarator named
+   (T->dns): its full name (C's linkage: its own, clink), and bound as that, its namespace's full name and its own, and
+   in the namespaces an inline one is in; at a block's or a class's scope, or in C, its own */
+static unsigned char *cs_ns_decl (unsigned char *own, long on, long *len)
+{
+  struct cs_nsp *s = T->dns ? T->dns : T->nsp;
+  if (!T->cxx || !s || !s->full) { *len = on; return own; }
+  return cs_nscat (s, own, on, len);
+}
+/* a tag declared at the scope of the namespace read now: its full name (io::Buf) as a leaf; another, the tag */
+static struct node *cs_ns_tag (struct node *tag)
+{
+  long l;
+  unsigned char *q;
+  if (!T->cxx || T->level != 0 || T->currec || !T->nsp || !T->nsp->full) return tag;
+  q = cs_nscat (T->nsp, tag->text, tag->len, &l);
+  return nd_text (q, l);
+}
+static void cs_ns_also (unsigned char *own, long on, int ns, void *v)
+{
+  struct cs_nsp *s = T->dns ? T->dns : T->nsp;
+  long l;
+  unsigned char *q;
+  if (!T->cxx || !s) return;
+  while (s->inl && s->up) {
+    s = s->up;
+    q = cs_nscat (s, own, on, &l);
+    cs_bind_also (q, l, ns, v);
+  }
 }
 
 /* ---- types ---- */
@@ -665,6 +906,10 @@ static void cx_copy_check (struct cs_ty *t, struct cs_ex *x, int what, struct no
 static int cx_assigning;
 static struct cs_ex *cx_byval_arg (struct cs_ty *pt, struct cs_ex *a);
 static struct cs_ex *cx_copy_value (struct cs_ty *t, struct cs_ex *x, struct node *src);
+/* (C++, Q9: the functions argument-dependent lookup found for the call read now, cx_adl) */
+static struct cs_decl *cx_adl_c[256];
+static long cx_adl_n;
+static void cx_adl (unsigned char *p, long n, struct cs_ex **a, long na, struct node *where);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

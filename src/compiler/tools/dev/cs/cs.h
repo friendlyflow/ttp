@@ -61,6 +61,7 @@ struct cs_rec {
      constructor (1) and the copy assignment (2) it does not declare, a trivial = default one too (cx_class_done) */
   int delcopy;
   int mdone;               /* its methods' bodies read (cx_class_done): a member C++ makes later gets its body at once */
+  struct cs_nsp *nsp;      /* C++ (Q9): the namespace it is declared in (its methods' names are looked up there) */
 };
 struct cs_decl {
   int k;                /* DK_ */
@@ -104,6 +105,8 @@ struct cs_decl {
   /* C++ (the user's answer of 2026-12-14 to 2(b)): a member = default, read when its class is complete: its kind as
      cx_impl_node's, where it is declared */
   int mdk; struct node *mdwhere;
+  /* C++ (Q9): a using-declaration's own declaration of a function in a set of overloads it joins: the function it is */
+  struct cs_decl *ualias;
 };
 struct cs_ex {
   int k;                /* E_ */

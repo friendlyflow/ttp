@@ -285,13 +285,25 @@ static struct cs_decl *cx_overload_of (struct cs_decl *old, struct cs_ty *ft)
   return 0;
 }
 /* the distinct overloads of d's name (d, its prev, ...: one of each parameters, the newest), into c (room 256) */
+/* 1 if a and b are one function: itself, or of one full name (a redeclaration, extern "C" ones of one C name) */
+static int cx_same_fn (struct cs_decl *a, struct cs_decl *b)
+{
+  long i = 0;
+  if (a == b) return 1;
+  if (a->nlen != b->nlen) return 0;
+  while (i < a->nlen) { if (a->name[i] != b->name[i]) return 0; i++; }
+  return 1;
+}
 static long cx_overloads (struct cs_decl *d, struct cs_decl **c, struct node *where)
 {
   long n = 0, i;
   while (d) {
     if (d->k == DK_FUNC) {
       i = 0;
-      while (i < n && !cx_same_ps (c[i]->t, d->t)) i++;
+      /* (a redeclaration is the function again; one of another namespace with the same parameters, which a
+         using-directive or -declaration shows beside it, is another function: Q9) */
+      struct cs_decl *t = d->ualias ? d->ualias : d;
+      while (i < n && !(cx_same_ps (c[i]->t, d->t) && cx_same_fn (c[i]->ualias ? c[i]->ualias : c[i], t))) i++;
       if (i == n) { if (n == 256) cs_fail ("not yet: more than 256 overloads of one name", where); c[n++] = d; }
     }
     d = d->prev;
@@ -312,12 +324,15 @@ static void cx_fn_named (struct cs_decl *d, struct cs_decl *was, struct node *wh
   struct cs_ty *c = cs_canon (d->t);
   struct cs_decl *x;
   d->clink = (d->sp && (d->sp->linkc || d->sp->asmlabel)) || (was && was->clink) || same (d->name, d->nlen, "main") || d->builtin;
+  /* (clink 2: of an asm label, its own or of the declaration it redeclares: glibc's C++ overloads of memchr, each its
+     asm label's, redeclared by an extern inline definition) */
+  if ((d->sp && d->sp->asmlabel) || (was && was->clink == 2)) d->clink = 2;
   if (!d->clink && (c->np || c->var)) d->mkey = cx_vkey (0, d->name, d->nlen, d->t, 0);
-  if (d->mkey || (d->sp && d->sp->asmlabel)) return;
+  if (d->mkey || d->clink == 2) return;
   /* (two overloads that both keep the plain name: an extern "C" one and one without parameters, two extern "C" ones) */
   x = d->prev;
   while (x) {
-    if (x->k == DK_FUNC && !x->mkey && !(x->sp && x->sp->asmlabel) && !cx_same_ps (x->t, d->t))
+    if (x->k == DK_FUNC && !x->mkey && x->clink != 2 && !cx_same_ps (x->t, d->t))
       cs_fail ("not yet: two overloads of one name that both keep the plain name (extern \"C\" ones, or one without parameters)", where);
     x = x->prev;
   }
@@ -379,17 +394,60 @@ static int cx_named_by_types (struct cs_decl *d)
 }
 /* the call of f (a function's name, or a method named on an object) with the arguments a (na): of overloads, the one
    that they mean (f's declaration then that one) */
+/* ---- argument-dependent lookup (Q9) ---- */
+/* c (n of them) and the function d, if it is none of them (itself, a using-declaration's of it) */
+static long cx_add_fn (struct cs_decl **c, long n, struct cs_decl *d, struct node *where)
+{
+  long i = 0;
+  struct cs_decl *t = d->ualias ? d->ualias : d;
+  while (i < n) { struct cs_decl *x = c[i]->ualias ? c[i]->ualias : c[i]; if (x == t) return n; i++; }
+  if (n == 256) cs_fail ("not yet: more than 256 overloads of one name", where);
+  c[n] = d;
+  return n + 1;
+}
+/* the functions of the name p in the namespaces of the arguments' classes and enums (a pointer's, a reference's to one
+   too), into cx_adl_c (cx_adl_n of them) */
+static void cx_adl (unsigned char *p, long n, struct cs_ex **a, long na, struct node *where)
+{
+  struct cs_nsp *seen[64];
+  long ns = 0, i = 0, j;
+  cx_adl_n = 0;
+  while (i < na) {
+    struct cs_ty *t = cs_canon (a[i]->t);
+    while (t->k == TY_PTR || t->k == TY_ARRAY) t = cs_canon (t->to);
+    if ((t->k == TY_STRUCT || t->k == TY_UNION || t->k == TY_ENUM) && t->rec && t->rec->nsp && t->rec->nsp->full) {
+      struct cs_nsp *s = t->rec->nsp;
+      j = 0;
+      while (j < ns && seen[j] != s) j++;
+      if (j == ns && ns < 64) {
+        struct cs_bind *b = cs_lookup_in (s, p, n, 0);
+        seen[ns++] = s;
+        if (cs_is_fnbind (b)) {
+          struct cs_decl *x = b->v;
+          while (x) { if (x->k == DK_FUNC) cx_adl_n = cx_add_fn (cx_adl_c, cx_adl_n, x, where); x = x->prev; }
+        }
+      }
+    }
+    i++;
+  }
+}
 static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, struct node *where)
 {
   struct cs_decl *c[256], *d;
-  long n = 0, i = 0;
+  long n = 0, i = 0, nadl = cx_adl_n;
+  cx_adl_n = 0;
   if (f->k == E_REF && f->d && f->d->k == DK_FUNC && !f->d->builtin) {
     f->ovl = 0;
     n = cx_overloads (f->d, c, where);
-    if (n < 2) { cx_usable (f->d, where); return f; }
-    d = cx_usable (cx_best (c, n, 0, 0, a, na, where), where);
+    /* (Q9: the functions argument-dependent lookup found, and a using-declaration's: the function it is) */
+    while (i < nadl) { n = cx_add_fn (c, n, cx_adl_c[i], where); i++; }
+    if (n < 2) d = cx_usable (n ? c[0] : f->d, where);
+    else d = cx_usable (cx_best (c, n, 0, 0, a, na, where), where);
+    if (d->ualias) d = d->ualias;
     f->d = d;
     f->t = d->t;
+    f->name = d->name;
+    f->nlen = d->nlen;
     return f;
   }
   if (f->k == E_MEM && f->d && f->d->cls && f->d->mkind == 1) {
@@ -558,7 +616,11 @@ static void cx_outside_structor (struct node *n)
   struct cs_rec *r;
   struct cs_decl *d;
   if (!cs_is (q, "::")) cs_fail ("a constructor outside its class without its class's name", n);
-  r = cs_lookup (q->kids[0]->text, q->kids[0]->len, 1);
+  {
+    /* (Q9: io::F::F, a class of a namespace) */
+    struct cs_nsp *qs;
+    cs_qual_split (q, &qs, &r);
+  }
   if (!r || !r->complete) cs_fail ("a constructor of no class", q->kids[0]);
   if (!cx_structor_of (r, cs_is (n, "dtor") ? 3 : 2)) cs_fail ("a constructor or destructor its class does not declare", q);
   d = cx_structor (r, n, 1);
@@ -1072,7 +1134,10 @@ static void cx_method_body (struct cs_decl *d)
   struct cs_rec *scls = T->cls;
   struct cs_ty *sret = T->fnret, *ct = cs_rec_ty (d->cls);
   struct cs_lab *slab = T->labels, *slc = T->labcount;
+  struct cs_nsp *sns = T->nsp;
   long m = cs_scope_in (), i = 0;
+  /* (Q9: its names looked up in its class's namespace) */
+  if (d->cls->nsp) T->nsp = d->cls->nsp;
   th->k = DK_PARAM;
   th->name = (unsigned char *) "this";
   th->nlen = 4;
@@ -1112,6 +1177,7 @@ static void cx_method_body (struct cs_decl *d)
   T->labels = slab;
   T->labcount = slc;
   cs_scope_out (m);
+  T->nsp = sns;
   cs_top_add (TOP_FN, d, 0, n, 0);
 }
 /* 1 if r's member = default of kind (cx_impl_node's) is trivial, as g++ has it: a copy or move constructor of fields
@@ -1194,14 +1260,20 @@ static int cx_outside_def (struct node *n)
   q = n->kids[1];
   while (q->count && !cs_is (q, "::")) q = q->kids[0];
   if (!cs_is (q, "::")) return 0;
+  /* (Q9: io::put, a namespace's function, is no method; io::Buf::size is io::Buf's) */
+  {
+    struct cs_nsp *qs;
+    cs_qual_split (q, &qs, &r);
+    if (!r) return 0;
+  }
   cs_type_of_specs (n->kids[0], &spc);
   dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0; dinf.where = 0;
   T->dqual = 0; T->dconst = 0;
   t = cs_declarator (n->kids[1], spc.t, &dinf, &spc);
-  r = cs_lookup (q->kids[0]->text, q->kids[0]->len, 1);
+  T->dns = 0;
   if (!r || !r->complete) cs_fail ("a method of no class", q->kids[0]);
   cx_conv_canon (&dinf, t, q);
-  if (!cx_find_sig (r, dinf.name, dinf.nlen, 1, t, T->dconst)) cs_fail ("a method its class does not declare", q->kids[1]);
+  if (!cx_find_sig (r, dinf.name, dinf.nlen, 1, t, T->dconst)) cs_fail ("a method its class does not declare", q->kids[q->count - 1]);
   d = cx_method_of (r, &spc, t, &dinf, n, q);
   cx_method_body (d);
   return 1;
@@ -1781,11 +1853,15 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
     }
   }
   if (!mem) {
-    struct cs_decl *f = cs_lookup (name, nl, 0), *fns[256];
-    if (f && f->k == DK_FUNC) {
-      long nf = cx_overloads (f, fns, where), j = 0;
-      while (j < nf) { if (n == 256) cs_fail ("not yet: more than 256 operator functions of one operator", where); isobj[n] = 0; c[n++] = fns[j]; j++; }
-    }
+    struct cs_decl *f = cs_nlook (name, nl, 0), *fns[256];
+    long nf = 0, j = 0;
+    if (f && f->k == DK_FUNC) nf = cx_overloads (f, fns, where);
+    /* (Q9: and the operator functions of its operands' classes' namespaces, argument-dependent lookup) */
+    cx_adl (name, nl, a, na, where);
+    while (j < cx_adl_n) { nf = cx_add_fn (fns, nf, cx_adl_c[j], where); j++; }
+    cx_adl_n = 0;
+    j = 0;
+    while (j < nf) { if (n == 256) cs_fail ("not yet: more than 256 operator functions of one operator", where); isobj[n] = 0; c[n++] = fns[j]; j++; }
   }
   s = alloc ((n + 1) * (nops + 1) * sizeof (struct cx_ics));
   ok = alloc ((n + 1) * sizeof (int));
@@ -1865,7 +1941,7 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
     i = 0;
     while (i < nops - 1) { cs_add (e, cs_param_conv (ft->ps[i], ops[i + 1])); i++; }
   } else {
-    struct cs_ex *f = cs_ref (d);
+    struct cs_ex *f = cs_ref (d->ualias ? d->ualias : d);
     f->ovl = 0;
     cs_add (e, cs_rv (f));
     i = 0;

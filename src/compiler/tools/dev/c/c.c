@@ -64,7 +64,7 @@ static char *cxxwords[] = {
   "class", "namespace", "template", "typename", "this", "new", "delete", "virtual", "operator",
   "public", "private", "protected", "friend", "mutable", "explicit", "using", "try", "catch", "throw",
   "true", "false", "nullptr", "dynamic_cast", "static_cast", "const_cast", "reinterpret_cast", "typeid",
-  "decltype", "noexcept", "export", "wchar_t", "char16_t", "char32_t", 0
+  "decltype", "noexcept", "export", "wchar_t", "char16_t", "char32_t", "__decltype", 0
 };
 static char *conlywords[] = { "restrict", "typeof_unqual", 0 };
 /* C++'s alternative tokens: an operator, spelled as a word */
@@ -91,9 +91,16 @@ static int kclass[] = {
   K_IF, K_ELSE, K_WHILE, K_DO, K_FOR, K_SWITCH, K_CASE, K_DEFAULT, K_GOTO, K_CONTINUE, K_BREAK, K_RETURN
 };
 
-struct sym { unsigned char *p; long len; int kw; int istype; int level; int decl; struct tok *tag; };
+struct sym { unsigned char *p; long len; int kw; int istype; int level; int decl; struct tok *tag; struct cns *ns; int qty; struct tok *qtag; };
 /* (istype 2: in C++, a struct's, union's or enum's tag, a type by its name alone (tag: its struct, union
    or enum token); decl: the name has a binding now, an ordinary one if istype is 0) */
+/* (C++, Q9: a name as a namespace's full name (io::fmt; a global one's is the name itself): ns the namespace it
+   names (an alias's, the namespace it stands for), qty its kind as a qualified name (io::Buf: 2 a tag, 1 a typedef,
+   0 none of them) and qtag a tag's struct, union or enum token) */
+/* C++'s namespaces (Q9): one by its full name, the one around it, inline; what its openings declared at its scope (the
+   names cparse tells types by), and its using-directives' namespaces, bound again where it is opened again */
+struct cent { struct sym *s; int ty; struct tok *tag; };
+struct cns { struct sym *full; struct cns *up; int inl; struct cent *ents; long nents, rooments; struct cns **dirs; long ndirs, roomdirs; };
 struct tok { int kind; int id; long len; unsigned char *p; long ln; struct sym *sym; };
 struct binding { struct sym *s; int istype; int level; int decl; };
 
@@ -108,6 +115,9 @@ struct cstate {
   struct node *none;
   unsigned char *src;
   struct cmark *marks; long nmarks; long roommarks;
+  /* C++ (Q9): the global namespace, the namespace whose scope is open now and its level; nsquiet: names bound again,
+     not declared */
+  struct cns *nsroot, *nsc; int nslevel, nsquiet; long qmark;
 };
 static struct cstate *S;
 
@@ -343,6 +353,7 @@ static struct sym *intern (unsigned char *p, long n)
     return s;
   }
 }
+static void ns_bound (struct sym *s, int ty);
 static void bind_sym (struct sym *s, int ty)
 {
   if (S->nundo == S->roomundo) {
@@ -360,6 +371,65 @@ static void bind_sym (struct sym *s, int ty)
   s->istype = ty;
   s->level = S->level;
   s->decl = 1;
+  if (c_cxx && !S->nsquiet && S->nsc && S->level == S->nslevel) ns_bound (s, ty);
+}
+/* ---- C++'s namespaces (Q9) ---- */
+/* the name s in the namespace c, as its full name (s itself in the global namespace) */
+static struct sym *ns_qsym (struct cns *c, struct sym *s)
+{
+  unsigned char *b;
+  long n, i = 0, j = 0;
+  if (!c->full) return s;
+  n = c->full->len + 2 + s->len;
+  b = alloc (n);
+  while (i < c->full->len) { b[i] = c->full->p[i]; i++; }
+  b[i++] = ':';
+  b[i++] = ':';
+  while (j < s->len) { b[i++] = s->p[j]; j++; }
+  return intern (b, n);
+}
+/* s bound in c's scope as ty (with its tag): in c's list, and the kind of its full name */
+static void ns_note (struct cns *c, struct sym *s, int ty)
+{
+  struct sym *q = ns_qsym (c, s);
+  q->qty = ty;
+  q->qtag = s->tag;
+  if (!c->full) return;
+  if (c->nents == c->rooments) {
+    long m = c->rooments * 2 + 16, i = 0;
+    struct cent *a = alloc (m * sizeof (struct cent));
+    while (i < c->nents) { a[i] = c->ents[i]; i++; }
+    c->ents = a;
+    c->rooments = m;
+  }
+  c->ents[c->nents].s = s;
+  c->ents[c->nents].ty = ty;
+  c->ents[c->nents].tag = s->tag;
+  c->nents++;
+}
+/* a name declared at the scope of the namespace open now: its, and its outer ones' while it is inline */
+static void ns_bound (struct sym *s, int ty)
+{
+  struct cns *c = S->nsc;
+  ns_note (c, s, ty);
+  while (c->inl && c->up) { c = c->up; ns_note (c, s, ty); }
+}
+/* c's names bound again in the scope open now (its opening, a using-directive of it) */
+static void ns_bind_all (struct cns *c, long from)
+{
+  long i = from;
+  S->nsquiet++;
+  while (i < c->nents) { struct cent *e = &c->ents[i]; e->s->tag = e->tag; bind_sym (e->s, e->ty); i++; }
+  S->nsquiet--;
+}
+/* the namespace named s in c (an alias's: the one it stands for), 0 if none */
+static struct cns *ns_child (struct cns *c, struct sym *s) { return ns_qsym (c, s)->ns; }
+/* the namespace a name s means from where the parser is: in the namespace open now, then the ones around it */
+static struct cns *ns_find (struct sym *s)
+{
+  struct cns *c = S->nsc;
+  while (c) { struct cns *r = ns_child (c, s); if (r) return r; c = c->up; }
+  return 0;
 }
 static long scope_in (void) { S->level++; return S->nundo; }
 static void scope_out (long mark)
@@ -529,6 +599,41 @@ static void expect (int id)
   next ();
 }
 static int is_typename (long k) { struct tok *t = tk (k); return t->kind == T_ID && t->sym->kw == K_NONE && t->sym->istype; }
+/* C++ (Q9): a qualified name at token k, [::] a :: b :: x, each part a name: its tokens (0 if none: no :: in it) */
+static long qual_len (long k)
+{
+  long i = k;
+  int glob = 0;
+  if (!c_cxx) return 0;
+  if (isp (i, P_SCOPE)) { glob = 1; i++; }
+  if (!(tk (i)->kind == T_ID && kw (i) == K_NONE)) return 0;
+  i++;
+  while (isp (i, P_SCOPE) && tk (i + 1)->kind == T_ID && kw (i + 1) == K_NONE) i += 2;
+  if (!glob && i == k + 1) return 0;
+  return i - k;
+}
+/* the full name of the qualified name at k of n tokens, its namespaces found (an alias's, the one it stands for);
+   0 where a part before the last is no namespace (a class's name: S::x) */
+static struct sym *qual_sym (long k, long n)
+{
+  long i = k, e = k + n - 1;
+  struct cns *c;
+  if (isp (i, P_SCOPE)) { c = S->nsroot; i++; }
+  else { c = ns_find (tk (i)->sym); i += 2; }
+  while (c && i < e) { c = ns_child (c, tk (i)->sym); i += 2; }
+  if (!c) return 0;
+  return ns_qsym (c, tk (e)->sym);
+}
+/* the tokens of a qualified name at k that is a type (a typedef's, a tag's), 0 if none */
+static long is_qtype (long k)
+{
+  long n = qual_len (k);
+  struct sym *q;
+  if (!n) return 0;
+  q = qual_sym (k, n);
+  if (!q || !q->qty) return 0;
+  return n;
+}
 
 /* UTF-8, strictly: no overlong form, no surrogate, at most 0x10ffff; the
    length of the form at p, 0 if none */
@@ -589,6 +694,22 @@ static struct node *tok_node (struct tok *t)
 static struct node *take (void) { struct node *n = tok_node (tk (0)); next (); return n; }
 static struct node *nd1 (char *k, struct node *a) { struct node *n = nd (k); nd_add (n, a); return n; }
 static struct node *nd2 (char *k, struct node *a, struct node *b) { struct node *n = nd1 (k, a); nd_add (n, b); return n; }
+/* C++ (Q9): the qualified name of n tokens as the node :: holding its parts, the leaf :: first for the global
+   namespace's (::put, ::io::put); csema finds what it names */
+static struct node *qual_node (long n)
+{
+  struct node *q = nd ("::");
+  long e = S->at + n;
+  unsigned char *at = tk (0)->p;
+  if (isp (0, P_SCOPE)) { nd_add (q, nd ("::")); next (); }
+  for (;;) {
+    nd_add (q, take ());
+    if (S->at >= e) break;
+    next ();
+  }
+  mark_off (q, at);
+  return q;
+}
 
 /* ---- attributes, strings ---- */
 static struct node *string_lit (void)
@@ -839,6 +960,20 @@ static struct node *primary (void)
     expect (P_RPAR);
     return v;
   }
+  /* C++ (Q9): a qualified name, io::put, ::put (the node ::); a qualified type's T (args) the node construct */
+  if (c_cxx && qual_len (0)) {
+    long qn = qual_len (0);
+    struct sym *q = qual_sym (0, qn);
+    if (q && q->qty && isp (qn, P_LPAR)) {
+      struct node *c = nd ("construct"), *ty = nd ("type"), *sp = nd ("specs");
+      nd_add (sp, qual_node (qn));
+      nd_add (ty, sp);
+      nd_add (c, ty);
+      nd_add (c, call_args ("args"));
+      return c;
+    }
+    return qual_node (qn);
+  }
   /* C++: T (args), a value of type T built from its arguments (a functional cast, a temporary of a
      class): the node construct holding the type and the args (before a name's own case, which took it) */
   if (c_cxx && t->kind == T_ID && k == K_NONE && t->sym->istype && isp (1, P_LPAR)) {
@@ -995,7 +1130,8 @@ static int starts_type (long k)
   if (c == K_QUAL || c == K_TYPE || c == K_STRUCT || c == K_ENUM || c == K_TYPEOF || c == K_ATOMIC || c == K_BITINT
       || c == K_ALIGNAS || c == K_ATTR) return 1;
   if (c == K_EXT) return starts_type (k + 1);
-  return is_typename (k);
+  if (c == K_CXX && (iskw (k, "decltype") || iskw (k, "__decltype") || iskw (k, "wchar_t") || iskw (k, "char16_t") || iskw (k, "char32_t"))) return 1;
+  return is_typename (k) || is_qtype (k);
 }
 static int starts_decl (long k)
 {
@@ -1051,8 +1187,8 @@ static void cxx_tag (struct tok *kwt, struct tok *name)
   if (!c_cxx) return;
   if (!(isp (0, P_LBRACE) || isp (0, P_SEMI) || isp (0, P_COLON))) return;
   if (y->decl && y->istype == 0 && y->level == S->level) return;
-  bind_sym (y, 2);
   y->tag = kwt;
+  bind_sym (y, 2);
 }
 static struct node *struct_spec (void)
 {
@@ -1096,6 +1232,16 @@ static struct node *decl_specs (int *flags)
     else if (c == K_ENUM) { *flags |= F_TYPE; nd_add (s, enum_spec ()); }
     else if (at_attr (0)) nd_add (s, any_attribute ());
     else if (c == K_EXT) nd_add (s, take ());
+    else if (c == K_CXX && (iskw (0, "decltype") || iskw (0, "__decltype"))) {
+      /* (C++: decltype (e), the node decltype holding e) */
+      struct node *a = nd ("decltype");
+      next ();
+      expect (P_LPAR);
+      nd_add (a, expr ());
+      expect (P_RPAR);
+      nd_add (s, a);
+      *flags |= F_TYPE;
+    }
     else if (c == K_TYPEOF || c == K_ALIGNAS || c == K_BITINT) {
       struct node *a = nd_text (t->p, t->len);
       next ();
@@ -1104,6 +1250,12 @@ static struct node *decl_specs (int *flags)
       expect (P_RPAR);
       nd_add (s, a);
       if (c != K_ALIGNAS) *flags |= F_TYPE;
+    }
+    else if (c == K_CXX && (iskw (0, "wchar_t") || iskw (0, "char16_t") || iskw (0, "char32_t"))) { *flags |= F_TYPE; nd_add (s, take ()); }
+    else if (c_cxx && !(*flags & F_TYPE) && is_qtype (0)) {
+      /* (C++, Q9: a type by its qualified name, io::Buf, std::size_t: the node ::) */
+      *flags |= F_TYPE;
+      nd_add (s, qual_node (is_qtype (0)));
     }
     else if (c == K_NONE && t->kind == T_ID && t->sym->istype == 2 && !(*flags & F_TYPE)) {
       /* (C++: a tag's name alone is struct S, as C's tree has it) */
@@ -1184,14 +1336,39 @@ static struct node *direct (struct dinfo *dinf, int abstract)
   struct node *d = 0;
   int named = 0, isop = 0, isconv = 0;
   if (c_cxx && tk (0)->kind == T_ID && isp (1, P_SCOPE) && tk (2)->kind == T_ID && abstract != 1) {
-    /* C++: S::name, a member defined outside its class (the node :: holding S and name; S::operator+ too) */
+    /* C++: S::name, a member defined outside its class (the node :: holding S and name; S::operator+ too); io::put,
+       io::Buf::size, a namespace's (Q9): the node :: holding each part */
     unsigned char *at = tk (0)->p;
-    struct node *c = take ();
-    next ();
-    if (is_opname (0)) { isconv = S->at == conv_at; d = nd2 ("::", c, op_name (&dinf->name)); isop = 1; }
-    else { dinf->name = tk (0)->sym; d = nd2 ("::", c, take ()); }
+    struct sym *qs[64];
+    long nq = 0;
+    d = nd ("::");
+    for (;;) {
+      if (nq < 64) qs[nq++] = tk (0)->sym;
+      nd_add (d, take ());
+      next ();
+      if (!(tk (0)->kind == T_ID && kw (0) == K_NONE && isp (1, P_SCOPE) && tk (2)->kind == T_ID)) break;
+    }
+    if (is_opname (0)) { isconv = S->at == conv_at; nd_add (d, op_name (&dinf->name)); isop = 1; }
+    else { dinf->name = tk (0)->sym; nd_add (d, take ()); }
     mark_off (d, at);
     named = 1;
+    /* (Q9: after a name of a namespace's, io::put, its namespace's names seen, and those of the ones around it: the
+       parameters' and the body's (a scope of its own, until the declaration ends, externals)) */
+    if (S->nsc && S->level == S->nslevel && S->qmark < 0) {
+      struct cns *c = ns_find (qs[0]), *chain[64];
+      long i = 1, nc = 0;
+      while (c && i < nq) { struct cns *x = ns_child (c, qs[i]); if (!x) break; c = x; i++; }
+      if (c) {
+        S->qmark = scope_in ();
+        while (c && nc < 64) { chain[nc++] = c; c = c->up; }
+        while (nc > 0) {
+          struct cns *x = chain[--nc];
+          long j = 0;
+          ns_bind_all (x, 0);
+          while (j < x->ndirs) { ns_bind_all (x->dirs[j], 0); j++; }
+        }
+      }
+    }
   } else if (is_opname (0) && abstract != 1) {
     /* C++: operator+, an operator function's name (Q6), operator bool a conversion operator's (Q7) */
     isconv = S->at == conv_at;
@@ -1504,6 +1681,7 @@ static struct node *struct_body (void)
 /* ---- statements ---- */
 static struct node *statement (void);
 static struct node *block_item (void);
+static struct node *using_decl (void);
 static struct node *asm_operands (void)
 {
   struct node *c = nd (":");
@@ -1704,6 +1882,9 @@ static struct node *block_item1 (void)
     expect (P_SEMI);
     return n;
   }
+  /* (C++, Q9: a using-declaration or -directive in a block) */
+  if (c_cxx && k == K_CXX && iskw (0, "using")) return using_decl ();
+  if (c_cxx && k == K_CXX && iskw (0, "namespace")) perr ("not yet: a namespace's alias in a block");
   if (k == K_EXT && starts_decl (1)) { next (); return nd1 ("__extension__", block_item ()); }
   if (k == K_EXT && kw (1) == K_EXT) { next (); return nd1 ("__extension__", block_item ()); }
   if (tk (0)->kind == T_ID && k == K_NONE && isp (1, P_COLON)) return statement ();
@@ -1765,26 +1946,35 @@ static int linkage_spec (void)
 }
 static struct node *cxx_structor (struct node *name, int dtor);
 static struct node *conv_decl (int expl, int where);
+static struct node *ns_def (void);
+static struct node *using_decl (void);
 static struct node *external (void)
 {
   int k = kw (0);
   if (c_cxx && tk (0)->kind == T_ID && isp (1, P_SCOPE)) {
-    /* C++: F::F (...) and F::~F () outside the class */
-    if (tk (2)->kind == T_ID && tk (2)->sym == tk (0)->sym && isp (3, P_LPAR)) {
-      struct node *c = take (), *f;
-      next ();
-      f = take ();
-      return cxx_structor (nd2 ("::", c, f), 0);
+    /* C++: F::F (...) and F::~F () outside the class (io::F::F, a class of a namespace, Q9: the node :: of each part) */
+    long i = 0;
+    while (tk (i)->kind == T_ID && kw (i) == K_NONE && isp (i + 1, P_SCOPE)) i += 2;
+    if (i >= 2 && tk (i)->kind == T_ID && tk (i)->sym == tk (i - 2)->sym && isp (i + 1, P_LPAR)) {
+      struct node *q = nd ("::");
+      while (i > 0) { nd_add (q, take ()); next (); i -= 2; }
+      nd_add (q, take ());
+      return cxx_structor (q, 0);
     }
-    if (isp (2, P_TILDE) && tk (3)->kind == T_ID && tk (3)->sym == tk (0)->sym) {
-      struct node *c = take (), *f;
-      next (); next ();
-      f = take ();
-      return cxx_structor (nd2 ("::", c, nd1 ("~", f)), 1);
+    if (i >= 2 && isp (i, P_TILDE) && tk (i + 1)->kind == T_ID && tk (i + 1)->sym == tk (i - 2)->sym) {
+      struct node *q = nd ("::");
+      while (i > 0) { nd_add (q, take ()); next (); i -= 2; }
+      next ();
+      nd_add (q, nd1 ("~", take ()));
+      return cxx_structor (q, 1);
     }
     /* (S::operator bool () const { ... }: a conversion operator outside its class) */
-    if (is_convname (2)) return conv_decl (0, 0);
+    if (i >= 2 && is_convname (i)) return conv_decl (0, 0);
   }
+  /* C++ (Q9): a namespace's definition or alias, a using-declaration or -directive */
+  if (c_cxx && kw (0) == K_CXX && iskw (0, "namespace")) return ns_def ();
+  if (c_cxx && kw (0) == K_FUNC && iskw (0, "inline") && kw (1) == K_CXX && iskw (1, "namespace")) return ns_def ();
+  if (c_cxx && kw (0) == K_CXX && iskw (0, "using")) return using_decl ();
   if (tk (0)->kind == T_DIR) return nd1 ("directive", take ());
   if (isp (0, P_SEMI)) return take ();
   if (k == K_STATICASSERT) return static_assert_decl ();
@@ -1799,6 +1989,168 @@ static struct node *external (void)
     mark_off (s, at);
     if (lc) nd_add (s, nd ("extern \"C\""));
     return decl_rest (s, f, 0);
+  }
+}
+/* the declarations up to the end of the unit, or (inns) to the } of a namespace: into to; extern "C" { } and
+   extern "C++" { } skipped (their declarations to's) */
+static void externals (struct node *to, int inns)
+{
+  long open = 0;
+  for (;;) {
+    if (tk (0)->kind == T_EOF) { if (inns) perr ("a namespace without its }"); break; }
+    if (linkage_spec ()) { open++; continue; }
+    if (open && isp (0, P_RBRACE)) { next (); open--; c_linkc = c_links[--c_nlinks]; continue; }
+    if (inns && isp (0, P_RBRACE)) { next (); return; }
+    S->qmark = -1;
+    nd_add (to, external ());
+    if (S->qmark >= 0) { scope_out (S->qmark); S->qmark = -1; }
+  }
+  if (open) perr ("an extern \"C\" { without its }");
+}
+/* a namespace's name, [::] a :: b, as a leaf or the node ::, the namespace it names in c */
+static struct node *ns_name (struct cns **c)
+{
+  long n = qual_len (0), i = 2;
+  struct cns *x;
+  if (!n) {
+    if (tk (0)->kind != T_ID || kw (0) != K_NONE) perr ("expected a namespace's name");
+    x = ns_find (tk (0)->sym);
+    if (!x) perr ("not a namespace's name");
+    *c = x;
+    return take ();
+  }
+  if (isp (0, P_SCOPE)) { x = S->nsroot; i = 1; } else x = ns_find (tk (0)->sym);
+  while (x && i < n) { x = ns_child (x, tk (i)->sym); i += 2; }
+  if (!x) perr ("not a namespace's name");
+  *c = x;
+  return qual_node (n);
+}
+/* the namespace s in the one open now opened (made where new): its names and its using-directives' bound in a scope of
+   its own; the undo mark of that scope */
+static long ns_open (struct sym *nm, int inl)
+{
+  struct sym *q = ns_qsym (S->nsc, nm);
+  struct cns *c = q->ns;
+  long mark, i = 0;
+  if (c && c->full != q) perr ("not yet: a namespace's alias opened as a namespace");
+  if (!c) {
+    c = alloc (sizeof (struct cns));
+    c->full = q;
+    c->up = S->nsc;
+    c->inl = inl;
+    q->ns = c;
+  } else if (inl && !c->inl) perr ("an inline namespace that was not inline before");
+  mark = scope_in ();
+  S->nsc = c;
+  S->nslevel = S->level;
+  ns_bind_all (c, 0);
+  while (i < c->ndirs) { ns_bind_all (c->dirs[i], 0); i++; }
+  return mark;
+}
+/* C++ (Q9): namespace a { ... }, namespace a::b { ... } (the node namespace in the node namespace), inline namespace a
+   { ... }, namespace { ... } (the node unnamed namespace: its names are the namespace's around it), namespace f = a::b;
+   (the node namespace =): each node a namespace's name, then its declarations */
+static struct node *ns_def (void)
+{
+  struct node *top = 0, *cur = 0, *k;
+  struct sym *names[64];
+  struct cns *outer = S->nsc, *opened[64];
+  long marks[64], n0[64], np = 0, i;
+  int inl = 0, lvl = S->nslevel;
+  if (S->level != S->nslevel) perr ("a namespace's definition in a block");
+  if (kw (0) == K_FUNC) { inl = 1; next (); }
+  next ();
+  if (!inl && tk (0)->kind == T_ID && kw (0) == K_NONE && isp (1, P_ASSIGN)) {
+    struct sym *a = tk (0)->sym;
+    struct cns *to;
+    k = nd ("namespace =");
+    nd_add (k, take ());
+    next ();
+    nd_add (k, ns_name (&to));
+    expect (P_SEMI);
+    ns_qsym (S->nsc, a)->ns = to;
+    return k;
+  }
+  if (isp (0, P_LBRACE) || (at_attr (0) && !inl)) {
+    struct node *a = nd ("q");
+    attributes (a);
+    expect (P_LBRACE);
+    k = nd ("unnamed namespace");
+    externals (k, 1);
+    return k;
+  }
+  for (;;) {
+    if (tk (0)->kind != T_ID || kw (0) != K_NONE) perr ("expected a namespace's name");
+    if (np == 64) perr ("namespaces nested more than 64 deep in one definition");
+    k = nd (inl ? "inline namespace" : "namespace");
+    names[np++] = tk (0)->sym;
+    nd_add (k, take ());
+    if (cur) nd_add (cur, k); else top = k;
+    cur = k;
+    if (!isp (0, P_SCOPE)) break;
+    if (inl) perr ("an inline namespace of a nested name");
+    next ();
+  }
+  { struct node *a = nd ("q"); attributes (a); }
+  expect (P_LBRACE);
+  i = 0;
+  while (i < np) {
+    marks[i] = ns_open (names[i], inl);
+    opened[i] = S->nsc;
+    n0[i] = S->nsc->nents;
+    i++;
+  }
+  externals (cur, 1);
+  while (np > 0) {
+    struct cns *c;
+    np--;
+    c = opened[np];
+    scope_out (marks[np]);
+    S->nsc = np ? opened[np - 1] : outer;
+    S->nslevel = np ? lvl + np : lvl;
+    /* (an inline namespace's names stay the namespace's around it) */
+    if (c->inl) ns_bind_all (c, n0[np]);
+  }
+  return top;
+}
+/* C++ (Q9): using a::x; (the node using holding the name: x bound here as what a::x is, a type or not) and using
+   namespace a::b; (the node using namespace: its names bound here, and again where this namespace is opened again) */
+static struct node *using_decl (void)
+{
+  struct node *n;
+  next ();
+  if (kw (0) == K_CXX && iskw (0, "namespace")) {
+    struct cns *c, *at = S->nsc;
+    next ();
+    n = nd1 ("using namespace", ns_name (&c));
+    expect (P_SEMI);
+    ns_bind_all (c, 0);
+    if (S->level == S->nslevel && at != S->nsroot) {
+      if (at->ndirs == at->roomdirs) {
+        long m = at->roomdirs * 2 + 4, i = 0;
+        struct cns **a = alloc (m * sizeof (struct cns *));
+        while (i < at->ndirs) { a[i] = at->dirs[i]; i++; }
+        at->dirs = a;
+        at->roomdirs = m;
+      }
+      at->dirs[at->ndirs++] = c;
+    }
+    return n;
+  }
+  {
+    long qn = qual_len (0);
+    struct sym *q, *last;
+    if (!qn) {
+      if (tk (0)->kind == T_ID && isp (1, P_ASSIGN)) perr ("not yet: an alias declaration (using X = T)");
+      perr ("expected a qualified name after using");
+    }
+    q = qual_sym (0, qn);
+    last = tk (qn - 1)->sym;
+    n = nd1 ("using", qual_node (qn));
+    expect (P_SEMI);
+    if (q && q->qty) { last->tag = q->qtag; bind_sym (last, q->qty); }
+    else bind_sym (last, 0);
+    return n;
   }
 }
 static void keywords (void)
@@ -1847,15 +2199,8 @@ struct node *c_parse (unsigned char *src, long n, char *name)
   lex (src, n);
   S->at = 0;
   c_linkc = 0; c_link1 = 0; c_nlinks = 0;
-  {
-    long open = 0;
-    while (tk (0)->kind != T_EOF) {
-      if (linkage_spec ()) { open++; continue; }
-      if (open && isp (0, P_RBRACE)) { next (); open--; c_linkc = c_links[--c_nlinks]; continue; }
-      nd_add (root, external ());
-    }
-    if (open) perr ("an extern \"C\" { without its }");
-  }
+  if (c_cxx) { S->nsroot = alloc (sizeof (struct cns)); S->nsc = S->nsroot; S->nslevel = S->level; }
+  externals (root, 0);
   return root;
 }
 #include "cpr.c"

@@ -1473,6 +1473,166 @@ ff, the language ttpc compiles
             +
             y
               v
+    namespaces (C++, the user's choice of 2026-12-15: Q9 b, ::)
+      a namespace is no node: each thing in it is named by its full name, its namespaces' names and its own with :: between them, where C's would be
+        io::count:, io::put:, io::fmt::put:; a struct io::Buf: (its methods under it by their own names, its key io::Buf::size const), an enum geo::Axis: with geo::X: and geo::Y:
+        the global namespace's keeps its plain name: ::put is put:; one defined outside its namespace (int geo::norm (...) { }, int geo::made = 0;) is named the same, geo::norm:, geo::made:
+      every use writes the full name: io::put / 1, a / io::Buf, geo::X; put called inside io (io::twice's) is io::put / v
+      an overload's variant has its parameters' types after the full name (Q5): geo::scale int:, geo::scale int, int:
+        a constructor is named as its struct: geo::Pt:, a::b::V int:, a::b::V int, int:, and the destructor ~geo::Pt; a method keeps its own name under its struct (get:, f int const:)
+      an unnamed namespace's names are the unit's own, as C's static: plain (hidden:), with the unit's name after a space where the tree or another unit has that name
+      an inline namespace is part of the name: v2::version:; version () where the namespace around v2 sees it is v2::version too
+      extern "C" in a namespace keeps the C name: net::c_put is c_put:
+      using-declarations (using io::Buf;), using-directives (using namespace std;), aliases (namespace f = io::fmt;) and argument-dependent lookup leave nothing in the tree
+        csema finds the entity as C++ does and writes its full name: f::put / 1 is io::fmt::put / 1, len / x of an io::Buf x io::len / (x / & address), p + q of geo::Pt's geo::operator+ / ...
+        a using-declaration's functions join the overloads of that name where it is; libstdc++'s using ::strlen; in std makes std::strlen glibc's strlen
+      ttpc takes the :: in a name as any of its bytes (no patch)
+      not yet (cparse or csema stops): a namespace alias in a block, an alias declaration (using X = T), a name of a class inside a class (question 16), a class's static member by S::name (question 13),
+        an alias reopened as a namespace; wchar_t, char16_t and char32_t are taken as the integer types under them (no overloads of their own); decltype of an expression that is no name
+      example
+        license
+          LGPL-2.1-or-later
+          no header of its own; glibc-2.44 COPYING.LIB
+        include
+          glibc
+        io::Buf:
+          struct
+          n:
+            int
+          size:
+            const
+            int
+            return
+              n
+        main:
+          int
+          a:
+            int
+            io::put
+              1
+            +
+            net::put
+              2
+            +
+            io::fmt::put
+              3
+          b:
+            int
+            put
+              4
+            +
+            io::twice
+              5
+            +
+            io::fmt::put
+              1
+          x:
+            io::Buf
+            7
+          c:
+            int
+            io::len
+              x
+              & address
+            +
+            x
+              size
+              .
+          :
+            c
+            +=
+            io::fmt::width
+          printf
+            cast
+              char
+              * pointer
+            %d %d %d %d %d %d %d %d\n
+            a
+            b
+            c
+            io::count
+            io::fmt::width
+            hidden
+            v2::version
+            v2::version
+            +
+            c_put
+              0
+          return
+            0
+        io::put:
+          int
+          v:
+            int
+          io::count
+          ++
+          return
+            v
+        net::put:
+          int
+          v:
+            int
+          return
+            v
+            +
+            100
+        io::fmt::put:
+          int
+          v:
+            int
+          return
+            v
+            *
+            10
+        put:
+          int
+          v:
+            int
+          return
+            :
+              -
+              v
+        io::twice:
+          int
+          v:
+            int
+          return
+            io::put
+              v
+            *
+            2
+        io::len:
+          int
+          b:
+            io::Buf
+            & reference
+          return
+            :
+              b
+              * pointer
+              .
+              n
+        io::fmt::width:
+          int
+          8
+        io::count:
+          int
+          0
+        hidden:
+          int
+          5
+        v2::version:
+          int
+          return
+            2
+        c_put:
+          int
+          v:
+            int
+          return
+            v
+            +
+            1
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

@@ -140,7 +140,7 @@ static long long cs_attr_term (struct node *a, long *i, long end)
   if (cs_is (t, "-")) { (*i)++; return -cs_attr_term (a, i, end); }
   if (t->len && t->text[0] >= '0' && t->text[0] <= '9') { struct cs_ex *x = cs_num_lit (t); (*i)++; return x->val; }
   if (cs_is_ident (t)) {
-    struct cs_decl *d = cs_lookup (t->text, t->len, 0);
+    struct cs_decl *d = cs_nlook (t->text, t->len, 0);
     (*i)++;
     if (d && d->k == DK_ENUMC) return d->val;
     return 0;
@@ -190,7 +190,7 @@ static struct cs_ty *cs_attr_type (struct node *a, long *i, long end)
     else if (cs_is (w, "__int128")) cnt[8] = 1;
     else if (cs_is (w, "const") || cs_is (w, "volatile")) ;
     else {
-      struct cs_decl *d = cs_lookup (w->text, w->len, 0);
+      struct cs_decl *d = cs_nlook (w->text, w->len, 0);
       if (d && d->k == DK_TYPEDEF) t = d->t;
     }
     (*i)++;
@@ -318,6 +318,9 @@ static void cs_attrs (struct node *a, struct cs_spec *spc)
 static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc);
 static struct cs_ty *cs_declarator (struct node *d, struct cs_ty *t, struct cs_dinfo *dinf, struct cs_spec *spc);
 static void cs_declare (struct cs_spec *spc, struct node *id, int where);
+static void cs_using (struct node *q);
+static void cs_using_dir (struct node *nm);
+static void cs_declare1 (struct cs_spec *spc, struct node *id, int where, struct cs_dinfo *dp, struct cs_spec *dap, struct cs_ty *t, struct node *init, struct node *cargs, unsigned char *own, long on);
 static void cs_layout_and_dump (struct cs_rec *r);
 static struct cs_ty *cs_basic_of (int *cnt, int sg, int uns, int lng)
 {
@@ -367,6 +370,7 @@ static struct cs_ty *cs_mode_type (struct cs_ty *t, int m)
   return t;
 }
 static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone);
+static struct cs_ty *cs_rec_ty (struct cs_rec *r);
 static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alone);
 static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
 {
@@ -428,8 +432,12 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
       else if (same (p, n, "_Accum")) cnt[11] = 1;
       else if (same (p, n, "_Sat")) cnt[12] = 1;
       else if (same (p, n, "__auto_type")) spc->autotype = 1;
+      /* (C++'s wchar_t, char16_t, char32_t: the target's wchar_t, unsigned short, unsigned int; not yet types of their own) */
+      else if (T->cxx && same (p, n, "wchar_t")) t = cs_basic (T->wchar_k);
+      else if (T->cxx && same (p, n, "char16_t")) t = cs_basic (TY_USHORT);
+      else if (T->cxx && same (p, n, "char32_t")) t = cs_basic (TY_UINT);
       else {
-        struct cs_decl *d = cs_lookup (p, n, 0);
+        struct cs_decl *d = cs_nlook (p, n, 0);
         struct cs_ty *sugt;
         if (!d || d->k != DK_TYPEDEF) cs_fail ("an unknown type name", w);
         sugt = cs_ty_new (TY_TYPEDEF);
@@ -440,6 +448,31 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
         t = sugt;
       }
     } else if (cs_is (w, "struct") || cs_is (w, "union")) { t = cs_rec_spec (w, spc, alone); }
+    else if (T->cxx && cs_is (w, "::")) {
+      /* (C++, Q9: a type by its qualified name, a typedef's or a class's) */
+      struct cs_bind *b = cs_qlook_b (w, 0);
+      struct cs_decl *d = b ? b->v : 0;
+      if (d && d->k == DK_TYPEDEF) {
+        struct cs_ty *sugt = cs_ty_new (TY_TYPEDEF);
+        sugt->name = d->name;
+        sugt->nlen = d->nlen;
+        sugt->to = d->t;
+        sugt->algn = d->algn;
+        t = sugt;
+      } else {
+        b = cs_qlook_b (w, 1);
+        if (!b) cs_fail ("an unknown type name", w);
+        t = cs_rec_ty (b->v);
+      }
+    }
+    else if (T->cxx && cs_is (w, "decltype")) {
+      /* (C++: decltype (e): a name's or a member's declared type, a value's type; an lvalue's, a reference, not yet) */
+      struct cs_ex *e = cs_ex_of (w->kids[0]);
+      struct node *k = w->kids[0];
+      if (e->lv && !(k->count == 0 || cs_is (k, "::") || cs_is (k, ".") || cs_is (k, "->"))) cs_fail ("not yet: decltype of an lvalue that is no name (a reference)", w);
+      t = e->t;
+      if (e->k == E_REF && e->d && e->d->k == DK_FUNC && e->d->builtin) t = e->d->t;
+    }
     else if (cs_is (w, "enum")) t = cs_enum_spec (w, spc, alone);
     else if (cs_is (w, "__attribute__")) cs_attrs (w, spc);
     else if (cs_is (w, "[[]]")) ;
@@ -487,6 +520,7 @@ static struct cs_rec *cs_new_rec (int k, struct node *tag, struct node *where)
   struct cs_rec *r = alloc (sizeof (struct cs_rec));
   struct cs_buf b;
   r->k = k;
+  r->nsp = T->nsp;
   if (tag) { r->tag = tag->text; r->tlen = tag->len; }
   else {
     cs_b_init (&b);
@@ -556,10 +590,12 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
     i++;
   }
   if (tag) {
-    struct cs_bind *b = cs_lookup_b (tag->text, tag->len, 1);
-    if (body || alone) { if (b && b->level == T->level) r = b->v; }
-    else if (b) r = b->v;
-    if (!r) { r = cs_new_rec (k, tag, n); cs_bind (tag->text, tag->len, 1, r); }
+    struct cs_bind *b;
+    /* (C++, Q9: a class of a namespace is named by its full name, io::Buf) */
+    struct node *ft = cs_ns_tag (tag);
+    if (body || alone) { b = cs_lookup_b (ft->text, ft->len, 1); if (b && b->level == T->level) r = b->v; }
+    else { b = cs_nlook_b (tag->text, tag->len, 1); if (b) r = b->v; }
+    if (!r) { r = cs_new_rec (k, ft, n); cs_bind (ft->text, ft->len, 1, r); cs_ns_also (tag->text, tag->len, 1, r); }
   } else r = cs_new_rec (k, 0, n);
   if (body) {
     if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("record"); cs_o_f (cs_pick (k == TY_STRUCT, "struct", "union")); cs_o_name (r->tag, r->tlen); cs_o_str ("\n"); }
@@ -678,10 +714,11 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
     while (i < n->count) { if (cs_is (n->kids[i], "__attribute__")) cs_attrs (n->kids[i], spc); i++; }
   }
   if (tag) {
-    struct cs_bind *b = cs_lookup_b (tag->text, tag->len, 1);
-    if (body || alone) { if (b && b->level == T->level) r = b->v; }
-    else if (b) r = b->v;
-    if (!r) { r = cs_new_rec (TY_ENUM, tag, n); cs_bind (tag->text, tag->len, 1, r); }
+    struct cs_bind *b;
+    struct node *ft = cs_ns_tag (tag);
+    if (body || alone) { b = cs_lookup_b (ft->text, ft->len, 1); if (b && b->level == T->level) r = b->v; }
+    else { b = cs_nlook_b (tag->text, tag->len, 1); if (b) r = b->v; }
+    if (!r) { r = cs_new_rec (TY_ENUM, ft, n); cs_bind (ft->text, ft->len, 1, r); cs_ns_also (tag->text, tag->len, 1, r); }
   } else r = cs_new_rec (TY_ENUM, 0, n);
   if (body) {
     long ne = body->count, j = 0;
@@ -703,6 +740,8 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
       d->k = DK_ENUMC;
       d->name = nm->text;
       d->nlen = nm->len;
+      /* (C++, Q9: an enumerator of a namespace's enum is named by its full name, io::red) */
+      if (T->cxx && T->level == 0 && !T->currec) d->name = cs_ns_decl (nm->text, nm->len, &d->nlen);
       inits[j] = 0;
       while (a < en->count) {
         if (cs_is (en->kids[a], "=")) {
@@ -735,6 +774,7 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
         }
       }
       cs_bind (d->name, d->nlen, 0, d);
+      if (T->cxx && T->level == 0 && !T->currec) cs_ns_also (nm->text, nm->len, 0, d);
       enums[j] = d;
       last = d;
       j++;
@@ -813,11 +853,40 @@ static struct cs_ty *cs_param_type (struct node *p, struct cs_pdecl *pd)
   pd->t = t;
   return t;
 }
+static struct cs_ty *cs_declarator0 (struct node *d, struct cs_ty *t, struct cs_dinfo *dinf, struct cs_spec *spc);
+/* (Q9: the declarator of io::put (Buf b): its parameters' names looked up in io, its name's namespace (a class's, io::Buf::f:
+   its class's)) */
 static struct cs_ty *cs_declarator (struct node *d, struct cs_ty *t, struct cs_dinfo *dinf, struct cs_spec *spc)
+{
+  struct node *q = d;
+  struct cs_nsp *sns = T->nsp;
+  if (!T->cxx || !T->nsp) return cs_declarator0 (d, t, dinf, spc);
+  while (q->count && !cs_is (q, "::")) q = q->kids[0];
+  if (cs_is (q, "::") && q->count >= 2) {
+    struct cs_nsp *ns;
+    struct cs_rec *r;
+    cs_qual_split (q, &ns, &r);
+    if (r && r->nsp) T->nsp = r->nsp;
+    else if (!r && ns) T->nsp = ns;
+  }
+  t = cs_declarator0 (d, t, dinf, spc);
+  T->nsp = sns;
+  return t;
+}
+static struct cs_ty *cs_declarator0 (struct node *d, struct cs_ty *t, struct cs_dinfo *dinf, struct cs_spec *spc)
 {
   for (;;) {
     /* C++: S::name (T->dqual the class's name), a method's const (T->dconst) */
-    if (cs_is (d, "::") && d->count == 2) { T->dqual = d->kids[0]; d = d->kids[1]; continue; }
+    /* (Q9: io::put, a namespace's member: T->dns that namespace) */
+    if (cs_is (d, "::") && d->count >= 2) {
+      struct cs_nsp *ns;
+      struct cs_rec *r;
+      cs_qual_split (d, &ns, &r);
+      if (!r) T->dns = ns;
+      T->dqual = d->kids[0];
+      d = d->kids[d->count - 1];
+      continue;
+    }
     if (d->count == 0) {
       if (!cs_is (d, "?")) { dinf->name = d->text; dinf->nlen = d->len; dinf->where = d; }
       return t;
@@ -927,7 +996,7 @@ static struct cs_ty *cs_declarator (struct node *d, struct cs_ty *t, struct cs_d
       }
       while (cs_is (in, "( )") && in->count && in->kids[in->count - 1]->count) in = in->kids[in->count - 1];
       if (cs_is (in, "name [[]]")) in = in->kids[0];
-      if ((in->count == 0 || (cs_is (in, "::") && in->count == 2)) && !dinf->fn) { dinf->fn = 1; dinf->ps = ps; dinf->np = np; dinf->kr = kr; }
+      if ((in->count == 0 || (cs_is (in, "::") && in->count >= 2)) && !dinf->fn) { dinf->fn = 1; dinf->ps = ps; dinf->np = np; dinf->kr = kr; }
       t = f;
       d = d->kids[0];
       continue;
@@ -1050,6 +1119,7 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
     else if (cs_is (k, "args")) cargs = k;
     j++;
   }
+  T->dns = 0;
   t = cs_declarator (id->kids[0], spc->t, &dinf, &da);
   if (da.mode) t = cs_mode_type (t, da.mode);
   /* (arm's pcs ("aapcs") of a pointer to a function: the function type's) */
@@ -1059,7 +1129,21 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
     t = cs_ptr_to (f);
   }
   if (da.vec) { struct cs_ty *v = cs_ty_new (TY_VECTOR); v->to = t; v->n = da.vec; t = v; }
-  if (!dinf.name) return;
+  if (!dinf.name) { T->dns = 0; return; }
+  /* (C++, Q9: at a namespace's scope, or named by its namespace (io::put), a declaration's name is its full name; own its
+     own) */
+  {
+    unsigned char *own = dinf.name;
+    long on = dinf.nlen;
+    if (where == 0) dinf.name = cs_ns_decl (own, on, &dinf.nlen);
+    cs_declare1 (spc, id, where, &dinf, &da, t, init, cargs, own, on);
+    T->dns = 0;
+  }
+}
+static void cs_declare1 (struct cs_spec *spc, struct node *id, int where, struct cs_dinfo *dp, struct cs_spec *dap, struct cs_ty *t, struct node *init, struct node *cargs, unsigned char *own, long on)
+{
+  struct cs_dinfo dinf = *dp;
+  struct cs_spec da = *dap;
   if (spc->istypedef) {
     struct cs_decl *d = alloc (sizeof (struct cs_decl));
     struct cs_ty *c = cs_canon (t);
@@ -1085,11 +1169,22 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
       c->rec->tdlen = dinf.nlen;
     }
     cs_bind (dinf.name, dinf.nlen, 0, d);
+    if (where == 0) cs_ns_also (own, on, 0, d);
     cs_o_decl ("typedef", dinf.name, dinf.nlen, t, 0);
     return;
   }
+  /* (C++, Q9: a function or a variable of an unnamed namespace is the unit's own, C's static) */
+  if (T->cxx && T->unnamed && where == 0 && spc->sc == SC_NONE) spc->sc = SC_STATIC;
+  /* (C++: a function declared in a block is its namespace's, io::f; its name in the block its own) */
+  if (T->cxx && where != 0 && cs_canon (t)->k == TY_FUNC && !da.linkc && T->nsp && T->nsp->full) dinf.name = cs_nscat (T->nsp, own, on, &dinf.nlen);
   if (cs_canon (t)->k == TY_FUNC) {
     struct cs_decl *d = cs_declare_fn (dinf.name, dinf.nlen, t, spc->sc, &da), *was = cs_fn_was;
+    if (dinf.name != own) {
+      /* (C's linkage: its own name, c_put, bound as its full name too, net::c_put) */
+      if (where == 0 && da.linkc) { d->name = own; d->nlen = on; }
+      if (where == 0) cs_ns_also (own, on, 0, d);
+      else cs_bind (own, on, 0, d);
+    }
     d->sp = alloc (sizeof (struct cs_spec));
     *d->sp = da;
     if (was) cs_sp_inherit (d->sp, was);
@@ -1122,6 +1217,7 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
     if (where == 0) cs_top_add (TOP_VAR, d, 0, id, 0);
     else { d->local = 1; cs_dl_add (d, 0); if (spc->sc == SC_EXTERN) cs_top_add (TOP_VAR, d, 0, id, 1); cs_fn_local (d); }
     cs_bind (dinf.name, dinf.nlen, 0, d);
+    if (where == 0 && dinf.name != own) { if (da.linkc) { d->name = own; d->nlen = on; } cs_ns_also (own, on, 0, d); }
     /* (C++: a variable of a class with a constructor or destructor runs its constructor, F f (3), G g, F h = 4;
        T x (v) of another type is T x = v) */
     if (T->cxx) {
@@ -1236,6 +1332,9 @@ static struct cs_st *cs_item (struct node *n)
     return cs_st_new (S_DECL, n);
   }
   if (cs_is (n, "directive")) { cs_top_add (TOP_WEAK, 0, 0, n->kids[0], 1); return 0; }
+  /* (C++, Q9: a block's using-declaration or -directive: nothing in the tree) */
+  if (cs_is (n, "using")) { cs_using (n->kids[0]); return cs_st_new (S_DECL, n); }
+  if (cs_is (n, "using namespace")) { cs_using_dir (n->kids[0]); return cs_st_new (S_DECL, n); }
   return cs_stmt (n);
 }
 static struct cs_ex *cs_cond_of (struct node *n) { return cs_rv (cx_truth (cs_ex_of (n), n)); }
@@ -1508,7 +1607,9 @@ static void cs_fundef (struct node *n)
   struct cs_ty *t, *f;
   struct cs_decl *d;
   struct node *body = n->kids[n->count - 1];
-  long i = 2, m;
+  long i = 2, m, on;
+  unsigned char *own;
+  struct cs_nsp *outerns;
   if (T->cxx && cx_outside_def (n)) return;
   cs_type_of_specs (n->kids[0], &spc);
   dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0;
@@ -1518,6 +1619,7 @@ static void cs_fundef (struct node *n)
     else if (cs_is (n->kids[i], "asm")) da.asmlabel = cs_attr_text (n->kids[i], 0, n->kids[i]->count);
     i++;
   }
+  T->dns = 0;
   t = cs_declarator (n->kids[1], spc.t, &dinf, &da);
   if (dinf.kr) {
     /* K&R: the declarations' types for the names */
@@ -1543,9 +1645,22 @@ static void cs_fundef (struct node *n)
       k++;
     }
   }
+  /* (C++, Q9: a function of a namespace, or named by its namespace (io::put): its full name, its body read in that
+     namespace; of an unnamed one, the unit's own (static)) */
+  own = dinf.name;
+  on = dinf.nlen;
+  dinf.name = cs_ns_decl (own, on, &dinf.nlen);
+  outerns = T->nsp;
+  if (T->dns) T->nsp = T->dns;
+  if (T->cxx && T->unnamed && spc.sc == SC_NONE) spc.sc = SC_STATIC;
   {
     struct cs_decl *was;
     d = cs_declare_fn (dinf.name, dinf.nlen, t, spc.sc, &da);
+    if (dinf.name != own) {
+      if (da.linkc) { d->name = own; d->nlen = on; }
+      cs_ns_also (own, on, 0, d);
+    }
+    T->dns = 0;
     was = cs_fn_was;
     d->hasbody = 1;
     d->sp = alloc (sizeof (struct cs_spec));
@@ -1583,6 +1698,79 @@ static void cs_fundef (struct node *n)
   T->fn = 0;
   T->fnret = 0;
   cs_scope_out (m);
+  T->nsp = outerns;
+}
+/* C++ (Q9): a namespace's definition (namespace io { ... }, inline namespace v2 { ... }): its declarations read with it the
+   namespace whose scope is read */
+static void cs_external (struct node *n);
+static void cs_ns_def (struct node *n)
+{
+  struct cs_nsp *outer = T->nsp, *s;
+  struct node *nm = n->kids[0];
+  struct cs_bind *b;
+  long l, i = 1;
+  unsigned char *q = cs_nscat (outer, nm->text, nm->len, &l);
+  b = cs_lookup_top (q, l, 3);
+  if (b) {
+    s = b->v;
+    if (!cs_eqb (s->full, s->flen, q, l)) cs_fail ("not yet: a namespace's alias opened as a namespace", nm);
+  } else {
+    s = alloc (sizeof (struct cs_nsp));
+    s->full = q;
+    s->flen = l;
+    s->up = outer;
+    s->inl = cs_is (n, "inline namespace");
+    cs_bind (q, l, 3, s);
+  }
+  T->nsp = s;
+  while (i < n->count) { cs_external (n->kids[i]); i++; }
+  T->nsp = outer;
+}
+/* C++ (Q9): using a::x; (q the node :: of its name): what a::x is (a function's, a variable's, a typedef's, a class's) bound
+   as x where it is: in a block, or in the namespace whose scope is read (its full name and x, with that name's functions
+   one set of overloads); nothing in the tree, a use of x is of a::x */
+static void cs_using (struct node *q)
+{
+  struct cs_nsp *s;
+  struct cs_rec *r;
+  struct node *nm = q->kids[q->count - 1];
+  struct cs_bind *bord, *btag;
+  cs_qual_split (q, &s, &r);
+  if (r) cs_fail ("not yet: a using-declaration of a class's member (question 16)", q);
+  bord = cs_lookup_in (s, nm->text, nm->len, 0);
+  btag = cs_lookup_in (s, nm->text, nm->len, 1);
+  if (!bord && !btag) cs_fail ("a using-declaration of no declaration", q);
+  if (T->level > 0) {
+    if (bord) cs_bind (nm->text, nm->len, 0, bord->v);
+    if (btag) cs_bind (nm->text, nm->len, 1, btag->v);
+    return;
+  }
+  {
+    long l;
+    unsigned char *k = cs_nscat (T->nsp, nm->text, nm->len, &l);
+    if (bord) { cs_bind_also (k, l, 0, bord->v); cs_ns_also (nm->text, nm->len, 0, bord->v); }
+    if (btag) { cs_bind (k, l, 1, btag->v); cs_ns_also (nm->text, nm->len, 1, btag->v); }
+  }
+}
+/* C++ (Q9): using namespace a::b; its names seen where it is (a block, or the namespace whose scope is read and its
+   openings), as if declared in the nearest namespace around both (cs_nlook_b); nothing in the tree */
+static void cs_using_dir (struct node *nm)
+{
+  struct cs_nsp *x = cs_ns_named (nm), *a = T->nsp;
+  struct cs_udir *u;
+  while (a && !cs_ns_within (x, a)) a = a->up;
+  if (T->ndirs == T->roomdirs) {
+    long m = T->roomdirs * 2 + 8, i = 0;
+    struct cs_udir *v = alloc (m * sizeof (struct cs_udir));
+    while (i < T->ndirs) { v[i] = T->dirs[i]; i++; }
+    T->dirs = v;
+    T->roomdirs = m;
+  }
+  u = &T->dirs[T->ndirs++];
+  u->ns = x;
+  u->at = a ? a : T->nsglob;
+  u->in = T->nsp;
+  u->level = T->level;
 }
 static void cs_external (struct node *n)
 {
@@ -1598,6 +1786,23 @@ static void cs_external (struct node *n)
   if (cs_is (n, "_Static_assert")) { cs_item (n); return; }
   if (cs_is (n, "asm")) { cs_top_add (TOP_ASM, 0, 0, n, 0); return; }
   if (cs_is (n, "directive")) { cs_top_add (TOP_WEAK, 0, 0, n->kids[0], 0); return; }
+  /* C++ (Q9): namespaces and using */
+  if (cs_is (n, "namespace") || cs_is (n, "inline namespace")) { cs_ns_def (n); return; }
+  if (cs_is (n, "unnamed namespace")) {
+    long i = 0;
+    T->unnamed++;
+    while (i < n->count) { cs_external (n->kids[i]); i++; }
+    T->unnamed--;
+    return;
+  }
+  if (cs_is (n, "namespace =")) {
+    long l;
+    unsigned char *q = cs_nscat (T->nsp, n->kids[0]->text, n->kids[0]->len, &l);
+    cs_bind (q, l, 3, cs_ns_named (n->kids[1]));
+    return;
+  }
+  if (cs_is (n, "using")) { cs_using (n->kids[0]); return; }
+  if (cs_is (n, "using namespace")) { cs_using_dir (n->kids[0]); return; }
 }
 
 /* ---- the unit ---- */
@@ -1626,6 +1831,7 @@ void cs_run (struct node *root, unsigned char *src, long n, long skip, int targe
   T->tree = mode == 0;
   T->keep = 1;
   T->cxx = c_is_cxx ();
+  if (T->cxx) { T->nsglob = alloc (sizeof (struct cs_nsp)); T->nsp = T->nsglob; }
   if (mode == 2) cl_begin ();
   cs_markers ();
   d = alloc (sizeof (struct cs_decl));

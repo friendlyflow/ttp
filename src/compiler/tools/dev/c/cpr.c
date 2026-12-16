@@ -43,6 +43,17 @@ static int is_kw (struct node *n, char *a, char *b, char *c, char *d, char *e)
 {
   return nd_is (n, a) || (b && nd_is (n, b)) || (c && nd_is (n, c)) || (d && nd_is (n, d)) || (e && nd_is (n, e));
 }
+/* C++ (Q9): a qualified name, the node :: of its parts (the leaf :: first for the global namespace's) */
+static void p_qual (struct node *q)
+{
+  long i = 0;
+  while (i < q->count) {
+    struct node *k = q->kids[i];
+    if (i && !(i == 1 && nd_leaf (q->kids[0]) && nd_is (q->kids[0], "::"))) out_str ("::");
+    if (nd_leaf (k) && nd_is (k, "::")) out_str ("::"); else p_leaf (k);
+    i++;
+  }
+}
 static void p_specs (struct node *s)
 {
   long i = 0;
@@ -51,6 +62,7 @@ static void p_specs (struct node *s)
     if (nd_is (k, "__attribute__") || nd_is (k, "[[]]")) p_attr (k);
     else if (nd_is (k, "extern \"C\"")) ;
     else if (nd_leaf (k)) { p_leaf (k); out_str (" "); }
+    else if (nd_is (k, "::")) { p_qual (k); out_str (" "); }
     else if (is_kw (k, "struct", "union", "enum", 0, 0)) {
       long j = 0;
       int en = nd_is (k, "enum");
@@ -137,11 +149,11 @@ static void p_decl (struct node *d)
     out_str ("]");
     return;
   }
-  if (nd_is (d, "::") && d->count == 2) {
-    /* C++: S::name, S::~F */
-    p_leaf (d->kids[0]);
-    out_str ("::");
-    p_decl (d->kids[1]);
+  if (nd_is (d, "::") && d->count >= 2) {
+    /* C++: S::name, S::~F, io::Buf::size */
+    long q = 0;
+    while (q < d->count - 1) { p_leaf (d->kids[q]); out_str ("::"); q++; }
+    p_decl (d->kids[d->count - 1]);
     return;
   }
   if (nd_is (d, "~") && d->count == 1) { out_str ("~"); p_leaf (d->kids[0]); return; }
@@ -190,6 +202,7 @@ static void p_expr (struct node *e)
 {
   long n = e->count;
   if (n == 0 || nd_is (e, "token")) { p_leaf (e); return; }
+  if (nd_is (e, "::")) { p_qual (e); return; }
   if (nd_is (e, "str")) { p_str (e); return; }
   if (n == 2 && is_binop (e)) {
     out_str ("(");
@@ -343,7 +356,7 @@ static struct node *p_convfn (struct node *d)
   while (!nd_leaf (d) && (nd_is (d, "*") || nd_is (d, "&") || nd_is (d, "&&"))) d = d->kids[0];
   if (nd_leaf (d) || !(nd_is (d, "()") || nd_is (d, "() const"))) return 0;
   n = d->kids[0];
-  if (!nd_leaf (n) && nd_is (n, "::") && n->count == 2) n = n->kids[1];
+  if (!nd_leaf (n) && nd_is (n, "::") && n->count >= 2) n = n->kids[n->count - 1];
   if (nd_leaf (n) && n->len > 9 && n->text[0] == 'o' && n->text[8] == ' ') return d;
   return 0;
 }
@@ -424,6 +437,17 @@ static void p_item (struct node *n)
     return;
   }
   if (nd_is (n, "directive")) { out_str ("\n"); p_leaf (n->kids[0]); out_str ("\n"); return; }
+  /* C++ (Q9): namespaces, using */
+  if (nd_is (n, "namespace") || nd_is (n, "inline namespace") || nd_is (n, "unnamed namespace")) {
+    long i = 1;
+    if (nd_is (n, "unnamed namespace")) { out_str ("namespace {\n"); i = 0; }
+    else { p_leaf (n); out_str (" "); p_leaf (n->kids[0]); out_str (" {\n"); }
+    while (i < c) { p_item (n->kids[i]); i++; }
+    out_str ("}\n");
+    return;
+  }
+  if (nd_is (n, "namespace =")) { out_str ("namespace "); p_leaf (n->kids[0]); out_str (" = "); p_expr (n->kids[1]); out_str (";\n"); return; }
+  if (nd_is (n, "using") || nd_is (n, "using namespace")) { p_leaf (n); out_str (" "); p_expr (n->kids[0]); out_str (";\n"); return; }
   if (nd_is (n, ";")) { long i = 0; while (i < c) { p_attr (n->kids[i]); i++; } out_str (";\n"); return; }
   if (nd_is (n, "_Static_assert")) {
     out_str ("_Static_assert (");

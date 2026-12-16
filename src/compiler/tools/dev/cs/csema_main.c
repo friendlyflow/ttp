@@ -135,10 +135,11 @@ static void one_unit (char *file, char *name, int target, int mode)
   long bytes = 0, n = 0, i = 0;
   unsigned char *src, *buf;
   struct node *root;
+  int cxx;
   src = cp_file (file, &bytes);
   buf = alloc (bytes + 65536);
   /* a .ii is C++ (gcc's driver), its unit parsed as C++ (lane A-cxx) */
-  { long fl = cstrlen (file); c_lang (fl > 3 && same ((unsigned char *) file + fl - 3, 3, ".ii")); }
+  { long fl = cstrlen (file); cxx = fl > 3 && same ((unsigned char *) file + fl - 3, 3, ".ii"); c_lang (cxx); }
   /* the target's va_list (clang's __builtin_va_list): AAPCS64's and AAPCS's records, the SysV x86_64 one's array */
   if (target == 1) put (buf, &n, "struct __va_list_tag { unsigned int gp_offset; unsigned int fp_offset; void *overflow_arg_area; void *reg_save_area; };\ntypedef struct __va_list_tag __builtin_va_list[1];\n", 0);
   if (target == 2) put (buf, &n, "typedef float __Float32x4_t __attribute__ ((__vector_size__ (16)));\ntypedef double __Float64x2_t __attribute__ ((__vector_size__ (16)));\ntypedef int __SVFloat32_t;\ntypedef int __SVFloat64_t;\ntypedef int __SVBool_t;\ntypedef int __SVInt32_t;\ntypedef int __SVInt64_t;\ntypedef int __SVUint32_t;\ntypedef int __SVUint64_t;\n", 0);
@@ -147,6 +148,9 @@ static void one_unit (char *file, char *name, int target, int mode)
   /* (x86_64's SSE4 units: what gcc's headers call and clangvec.pl leaves) */
   if (target == 1) put (buf, &n, "typedef char __csema_v16qi __attribute__ ((__vector_size__ (16)));\nint __builtin_ia32_pmovmskb128 (__csema_v16qi);\n__csema_v16qi __builtin_ia32_pshufb128 (__csema_v16qi, __csema_v16qi);\ntypedef double __csema_v2df __attribute__ ((__vector_size__ (16)));\ntypedef float __csema_v4sf __attribute__ ((__vector_size__ (16)));\n__csema_v4sf __builtin_ia32_cvtpd2ps (__csema_v2df);\n", 0);
   while (builtins[i]) {
+    /* (C++'s, builtins too: libstdc++'s std::abs and glibc's C++ index and rindex call them) */
+    if (cxx && same ((unsigned char *) builtins[i], 23, "typedef int __csema_mid"))
+      put (buf, &n, "long __builtin_labs (long);\nlong long __builtin_llabs (long long);\nchar *__builtin_index (const char *, int);\nchar *__builtin_rindex (const char *, int);\n", 0);
     /* (x86_64's va_list an array: its builtins take the pointer it decays to, va_start more) */
     if (target == 1 && same ((unsigned char *) builtins[i], 23, "void __builtin_va_start")) put (buf, &n, "void __builtin_va_start (__builtin_va_list, ...);", 0);
     else if (target == 1 && same ((unsigned char *) builtins[i], 25, "void __builtin_va_copy (V")) put (buf, &n, "void __builtin_va_copy (__builtin_va_list, __builtin_va_list);", 0);
