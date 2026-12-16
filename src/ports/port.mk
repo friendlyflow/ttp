@@ -56,10 +56,15 @@ GLIBC_FROM ?=
 GBF := $(if $(GLIBC_FROM),$(GLIBC_FROM)$(if $(filter-out riscv64,$(GTARGET)),/$(GTARGET)),$(GB))
 SYSROOT := $(GBF)/sysroot
 PKG_PROGRAMS ?= $(PKG_PROGRAM)
-NAMES := $(notdir $(PKG_PROGRAMS))
+# (a program's NAME: the last part of its path; PKG_NAMEDROP=prefix: its path
+# less that prefix, each / a -, for a package of programs of one name in
+# several folders: GMP's tests/mpz/t-cmp, tests/mpq/t-cmp are mpz-t-cmp, mpq-t-cmp)
+PKG_NAMEDROP ?=
+nameof = $(if $(PKG_NAMEDROP),$(subst /,-,$(patsubst $(PKG_NAMEDROP)%,%,$(1))),$(notdir $(1)))
+NAMES := $(foreach p,$(PKG_PROGRAMS),$(call nameof,$(p)))
 PKG_FIRST := $(firstword $(PKG_PROGRAMS))
 # (a name's program: $(call progof,NAME))
-progof = $(filter %/$(1) $(1),$(PKG_PROGRAMS))
+progof = $(firstword $(foreach p,$(PKG_PROGRAMS),$(if $(filter $(1),$(call nameof,$(p))),$(p))))
 REC := $(PB)/rec
 PFF := $(PB)/ff
 SRCDIR := $(PB)/src
@@ -76,15 +81,27 @@ GCCINC = $(shell $(GCC) -print-file-name=include)
 XPRE = $(if $(shell command -v $(TRIPLE)-objdump),$(TRIPLE)-)
 # the headers: gcc's own, then glibc's (installed) and the kernel's, never
 # the C library gcc was built against (its native system header dir)
-PKG_CPPFLAGS = -nostdinc -isystem $(GCCINC) -isystem $(SYSROOT)/usr/include -isystem $(KHEADERS)
+PKG_CPPFLAGS = -nostdinc -isystem $(GCCINC) -isystem $(SYSROOT)/usr/include -isystem $(KHEADERS) $(DEPSTAGES:%=-I%/usr/local/include)
 # static, glibc's startup files and libc.a from the sysroot (its lib64 on
 # x86_64, lib64/lp64d on riscv64: where libc.a is), libgcc gcc's
 SYSLIB = $(patsubst %/,%,$(dir $(firstword $(wildcard $(SYSROOT)/usr/lib*/libc.a $(SYSROOT)/usr/lib*/*/libc.a))))
-PKG_LDFLAGS = -static -B$(SYSLIB)/ -L$(SYSLIB)
+# (a stage's lib64 too where it has one: OpenSSL's on x86_64, for curl)
+PKG_LDFLAGS = -static -B$(SYSLIB)/ -L$(SYSLIB) $(DEPSTAGES:%=-L%/usr/local/lib) $(patsubst %,-L%,$(wildcard $(DEPSTAGES:%=%/usr/local/lib64)))
+# (PKG_DEPS: other ports this one builds on, nettle's gmp: each one's
+# reference build installed into its PB/stage (make install DESTDIR=, its
+# default prefix /usr/local), whose headers and archives this one's builds
+# take, gcc's and ttpc's)
+PKG_DEPS ?=
+DEPPB = $(HOME)/.cache/ttp/build/$(WT)/ports/$(1)/$(GTARGET)
+DEPSTAGES = $(foreach d,$(PKG_DEPS),$(call DEPPB,$(d))/stage)
 
 FFCC := $(abspath ../ffcc)
 export FFCC_GCC = $(GCC)
 export FFCC_ROOT = $(REFDIR)
+# (PKG_FFCC_LINKFLAGS: ffcc adds them to each link, FFCC_LINKFLAGS: GMP's
+# configure links its compiler tests with CFLAGS alone, not LDFLAGS)
+PKG_FFCC_LINKFLAGS ?=
+export FFCC_LINKFLAGS = $(PKG_FFCC_LINKFLAGS)
 
 ifeq ($(shell uname -m),x86_64)
 TTPC ?= $(TOP)/build/compiler/x86_64/stage2
@@ -188,13 +205,16 @@ CONFIGURE_env = env CC=$(FFCC) CFLAGS="-g -O2 $(PKG_CPPFLAGS) $(PKG_DEFINES)" LD
 	$(SRCDIR)/configure $(PKG_CONFIGURE)
 CONFIGURE_openssl = perl $(SRCDIR)/Configure $(PKG_CONFIGURE) \
 	CC=$(FFCC) CPPFLAGS="$(PKG_CPPFLAGS) $(PKG_DEFINES)" LDFLAGS="$(PKG_LDFLAGS)" AR=$(XPRE)ar RANLIB=$(XPRE)ranlib
-$(REFDIR)/config.status: $(SRCDIR)/configure $(SYSROOT)/.installed $(FFCC)
+$(REFDIR)/config.status: $(SRCDIR)/configure $(SYSROOT)/.installed $(FFCC) $(DEPSTAGES:%=%/.installed)
 	rm -rf $(REFDIR) $(REC); mkdir -p $(REFDIR)
 	cd $(REFDIR) && $(RUN) -t 1800 $(CONFIGURE_$(PKG_CONFIGURE_STYLE)) > configure.log 2>&1 \
 	    || { tail -30 configure.log; exit 1; }
 	$(if $(filter env openssl,$(PKG_CONFIGURE_STYLE)),touch $@)
 $(REFDIR)/$(PKG_FIRST): $(REFDIR)/config.status
 	rm -rf $(REC); mkdir -p $(REC)
+	# (a build again after one that stopped (libtasn1's first link): its objects made
+	# again, so that ffcc records each; the record was made new above)
+	-cd $(REFDIR) && $(SUBMAKE) clean > /dev/null 2>&1
 	cd $(REFDIR) && FFCC_REC=$(REC) $(RUN) -t 3600 $(SUBMAKE) -j$(JOBS) $(PKG_BUILDFLAGS) > build.log 2>&1 || { tail -30 build.log; exit 1; }
 	$(if $(PKG_REFMORE),cd $(REFDIR) && FFCC_REC=$(REC) $(RUN) -t 3600 $(SUBMAKE) -j$(JOBS) $(PKG_REFMORE) >> build.log 2>&1 || { tail -30 build.log; exit 1; })
 	for p in $(PKG_PROGRAMS); do \
@@ -202,16 +222,30 @@ $(REFDIR)/$(PKG_FIRST): $(REFDIR)/config.status
 	    cp -p $(REFDIR)/$$p $(REFDIR)/$$p.gcc; \
 	done
 
+# ---- a port's reference build installed for the ports that build on it
+# (PKG_DEPS), and the stages of this one's PKG_DEPS (each made by its port)
+stage: $(PB)/stage/.installed
+$(PB)/stage/.installed: $(REFDIR)/$(PKG_FIRST)
+	rm -rf $(PB)/stage; mkdir -p $(PB)/stage
+	cd $(REFDIR) && $(RUN) -t 1800 $(SUBMAKE) install DESTDIR=$(PB)/stage > $(PB)/stage.log 2>&1 || { tail -20 $(PB)/stage.log; exit 1; }
+	touch $@
+$(DEPSTAGES:%=%/.installed): %/.installed:
+	$(SUBMAKE) -C $(CURDIR)/../$(notdir $(patsubst %/$(GTARGET)/stage,%,$*)) GTARGET=$(GTARGET) $@
+
 # ---- each program's units: its link's objects (-O: their constructors are
 # roots) and its archives' members (PFF/NAME.units); each unit of them all
 # (PFF/units) by cpp from its command, its .i compared with gcc's
 # (from the link's record, not the program: the check puts another in its place)
+# (a PKG_DEPS port's archive, nettle's libgmp.a: its members are that port's
+# units, @name/unit, whose .i its own units step made and checked)
+UNITSDEPS = $(foreach d,$(PKG_DEPS),$(d)=$(call DEPPB,$(d))/stage=$(call DEPPB,$(d))/ref=$(call DEPPB,$(d))/rec)
+DEPUNITS = $(foreach d,$(PKG_DEPS),$(call DEPPB,$(d))/ff/units.same)
 $(PFF)/%.units: $(REC)/l/$(PKG_FIRST).cmd ../units.sh
 	mkdir -p $(PFF)
-	sh ../units.sh $(REFDIR) $(REC) $(REC)/l/$(call progof,$*).cmd > $@.tmp
+	UNITS_DEPS="$(UNITSDEPS)" sh ../units.sh $(REFDIR) $(REC) $(REC)/l/$(call progof,$*).cmd > $@.tmp
 	mv $@.tmp $@
 $(PFF)/units: $(NAMES:%=$(PFF)/%.units)
-	sed 's/^-O //' $^ | sort -u > $@.tmp
+	sed 's/^-O //' $^ | grep -v '^@' | sort -u > $@.tmp
 	mv $@.tmp $@
 units: $(PFF)/units.same
 $(PFF)/units.same: $(PFF)/units ../cppunits.sh $(PREDEF) | $(CPP)
@@ -245,11 +279,17 @@ $(GBF)/ff/glibc/index.ff: $(if $(GLIBC_FROM),,FORCE)
 	test -e $(GB)/obj || { mkdir -p $(GB) && ln -sfn $$(readlink -f $(GREF)) $(GB)/obj; }
 	$(GLIBCMAKE) -j$(GLIBCJ) $@
 ff: $(NAMES:%=$(PFF)/%)
-$(PFF)/%.ff: $(PFF)/units.same $(PFF)/%.units $(GBF)/ff/glibc/index.ff $(CSEMA) $(CURDIR)/license.ff.txt
+$(DEPUNITS): %/ff/units.same:
+	$(SUBMAKE) -C $(CURDIR)/../$(notdir $(patsubst %/$(GTARGET),%,$*)) GTARGET=$(GTARGET) units
+# (PKG_DEPTREE_<name>: a PKG_DEPS port's tree name, license and license
+# file for csema --tree: its sources and build are another tree of the units)
+XTREES = $(foreach d,$(PKG_DEPS),--tree $(call DEPPB,$(d))/src $(call DEPPB,$(d))/ref $(PKG_DEPTREE_$(d)))
+DEPSED = $(foreach d,$(PKG_DEPS),-e 's|^@$(d)/\(.*\)$$|$(call DEPPB,$(d))/ff/i/\1.i=$(d)/\1.i|')
+$(PFF)/%.ff: $(PFF)/units.same $(DEPUNITS) $(PFF)/%.units $(GBF)/ff/glibc/index.ff $(CSEMA) $(CURDIR)/license.ff.txt
 	ln -sfn $(GBF)/ff/glibc $(PFF)/glibc
 	cp $(CURDIR)/license.ff.txt $(PFF)/$*.ff.txt
-	sed 's|^\(-O \)\?\(.*\)$$|\1$(PFF)/i/\2.i=\2.i|' $(PFF)/$*.units | tr ' ' '\n' > $(PFF)/$*.csunits
-	$(RUN) -v $(CSCAPKB) -t 3600 $(CPRUN) $(CSEMA) -l $(CSFLAGS) $(if $(PKG_CSHEAP),-M $(PFF)/$*.heap $(PKG_CSHEAP)) -p $* -N $(PKG)-$(PKG_VERSION) $(PKG_LICENSE) $(PKG_COPYING) -B $(REFDIR) \
+	sed -e '/^@/!s|^\(-O \)\?\(.*\)$$|\1$(PFF)/i/\2.i=\2.i|' $(DEPSED) $(PFF)/$*.units | tr ' ' '\n' > $(PFF)/$*.csunits
+	$(RUN) -v $(CSCAPKB) -t 3600 $(CPRUN) $(CSEMA) -l $(CSFLAGS) $(if $(PKG_CSHEAP),-M $(PFF)/$*.heap $(PKG_CSHEAP)) -p $* -N $(PKG)-$(PKG_VERSION) '$(PKG_LICENSE)' $(PKG_COPYING) -B $(REFDIR) $(XTREES) \
 	    -P glibc -I $(GBF)/ff/glibc/index.ff -J $(GBF)/ff/glibc.statics @$(PFF)/$*.csunits -- main >> $(PFF)/$*.ff.txt 2> $(PFF)/$*.csema.err \
 	    || { tail -5 $(PFF)/$*.csema.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $(PFF)/$*.ff.txt > $@
@@ -290,9 +330,7 @@ QWRAP = $(if $(QEMU),QWRAP_ARGV0=$(PKG_QWRAPARGV0) sh ../qwrap.sh $(1) $(REFDIR)
 check: $(PB)/check.table
 $(PB)/check-%.done: $(REFDIR)/$(PKG_FIRST) $(if $(PKG_LOCALES),$(LOCALES)/.made-$(PKG))
 	@echo "check: make check with $*'s $(NAMES)"
-	for p in $(PKG_PROGRAMS); do \
-	    cp $(if $(filter ff,$*),$(PFF)/$$(basename $$p),$(REFDIR)/$$p.gcc) $(REFDIR)/$$p && touch $(REFDIR)/$$p || exit 1; \
-	done
+	$(foreach p,$(PKG_PROGRAMS),cp $(if $(filter ff,$*),$(PFF)/$(call nameof,$(p)),$(REFDIR)/$(p).gcc) $(REFDIR)/$(p) && touch $(REFDIR)/$(p) &&) true
 	rm -rf $(PB)/check-$*; mkdir -p $(PB)/check-$*
 	cd $(REFDIR) && $(RUN) -t 1800 $(SUBMAKE) -j$(JOBS) $(PKG_BUILDFLAGS) $(PKG_CHECKPROGS) > $(PB)/check-$*/build.log 2>&1
 	$(call QWRAP,wrap)
@@ -315,9 +353,9 @@ $(PB)/check.table: $(PB)/check-gcc.done $(PB)/check-ff.done ../checktable.sh $(P
 # of check
 PKG_ROUNDTRIP ?=
 roundtrip: $(if $(PKG_ROUNDTRIP),$(PB)/roundtrip.table)
-$(PB)/roundtrip.table: $(PFF)/$(notdir $(PKG_FIRST)) $(REFDIR)/$(PKG_FIRST) $(PKG_ROUNDTRIP) ../rttable.sh
+$(PB)/roundtrip.table: $(PFF)/$(call nameof,$(PKG_FIRST)) $(REFDIR)/$(PKG_FIRST) $(PKG_ROUNDTRIP) ../rttable.sh
 	rm -rf $(PB)/roundtrip; mkdir -p $(PB)/roundtrip
-	ulimit -f $(PKG_CHECKFSIZE) && $(RUN) -t 3600 sh $(PKG_ROUNDTRIP) $(REFDIR)/$(PKG_FIRST).gcc $(PFF)/$(notdir $(PKG_FIRST)) "$(QEMU)" $(PB)/roundtrip $(SRCDIR) > $(PB)/roundtrip.results 2> $(PB)/roundtrip.err \
+	ulimit -f $(PKG_CHECKFSIZE) && $(RUN) -t 3600 sh $(PKG_ROUNDTRIP) $(REFDIR)/$(PKG_FIRST).gcc $(PFF)/$(call nameof,$(PKG_FIRST)) "$(QEMU)" $(PB)/roundtrip $(SRCDIR) > $(PB)/roundtrip.results 2> $(PB)/roundtrip.err \
 	    || { tail -5 $(PB)/roundtrip.err; exit 1; }
 	sh ../rttable.sh $(PB)/roundtrip.results > $@
 	head -1 $@

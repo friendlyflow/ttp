@@ -964,6 +964,13 @@ static struct node *direct (struct dinfo *dinf, int abstract)
     d = take ();
     mark_off (d, at);
     named = 1;
+    /* (C23's attributes of the name, before its [] or (): x [[...]]: the name, then them; GnuTLS's crau.h,
+       struct crau_context_stack_st *stack [[__maybe_unused__]]) */
+    if (isp (0, P_LBRACK) && isp (1, P_LBRACK)) {
+      struct node *a = nd1 ("name [[]]", d);
+      while (isp (0, P_LBRACK) && isp (1, P_LBRACK)) nd_add (a, std_attribute ());
+      d = a;
+    }
   } else if (isp (0, P_LPAR) && (abstract == 0 || isp (1, P_STAR) || isp (1, P_LPAR) || isp (1, P_LBRACK) || kw (1) == K_ATTR
                                  || (abstract == 2 && tk (1)->kind == T_ID && kw (1) == K_NONE && !tk (1)->sym->istype))) {
     struct node *p = 0;

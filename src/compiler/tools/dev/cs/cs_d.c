@@ -82,6 +82,8 @@ static void cs_dump_ex (struct cs_ex *e)
   else if (k == E_ATOMIC) { cs_o_kind ("ATOMIC"); cs_o_name (e->name, e->nlen); cs_o_ty (e->t); cs_o_vc (e); }
   else if (k == E_TRAIT) { cs_o_kind ("TRAIT"); cs_o_ty (e->t); cs_o_str ("\n"); }
   T->depth++;
+  /* (an index swapped, C's i[p] (op 1): its lines in the source's order, as clang's) */
+  if (k == E_IDX && e->op == 1 && e->nk == 2) { cs_dump_ex (e->kid[1]); cs_dump_ex (e->kid[0]); i = 2; }
   while (i < e->nk) { cs_dump_ex (e->kid[i]); i++; }
   T->depth--;
 }
@@ -899,11 +901,14 @@ static struct cs_ty *cs_declarator (struct node *d, struct cs_ty *t, struct cs_d
         while (i < np) { f->ps[i] = ps[i].t; i++; }
       }
       while (cs_is (in, "( )") && in->count && in->kids[in->count - 1]->count) in = in->kids[in->count - 1];
+      if (cs_is (in, "name [[]]")) in = in->kids[0];
       if (in->count == 0 && !dinf->fn) { dinf->fn = 1; dinf->ps = ps; dinf->np = np; dinf->kr = kr; }
       t = f;
       d = d->kids[0];
       continue;
     }
+    /* (C23's attributes of a name, cparse's name [[]]: the name, its attributes after it, none csema takes) */
+    if (cs_is (d, "name [[]]")) { d = d->kids[0]; continue; }
     if (cs_is (d, "( )")) {
       long i = 0;
       while (i < d->count - 1) { if (cs_is (d->kids[i], "__attribute__")) { struct cs_spec a; a.noret = 0; a.mode = 0; a.vec = 0; a.algn = 0; a.packed = 0; a.transparent = 0; a.thr = 0; cs_attrs (d->kids[i], &a); if (a.noret && spc) spc->noret = 1; } i++; }

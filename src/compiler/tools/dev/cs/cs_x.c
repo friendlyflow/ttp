@@ -508,12 +508,13 @@ static struct cs_decl *cs_overload (struct cs_decl *d, struct cs_ex *a)
 static struct cs_ex *cs_call (struct node *n)
 {
   struct node *c = n->kids[0];
-  struct cs_ex *f, *e, *args[64];
+  struct cs_ex *f, *e, **args;
   struct cs_ty *ft;
   struct cs_decl *d = 0;
   long i, na = n->count - 1;
   int rule = BA_NORMAL;
-  if (na > 64) cs_fail ("a call of more than 64 arguments", c);
+  /* (any count of arguments: curl's lib557, curl_msnprintf of 131, its MAX_PARAMETERS 128 test) */
+  args = alloc ((na + 1) * sizeof (struct cs_ex *));
   if (cs_is_ident (c)) {
     int form = cs_atomic_form (c->text, c->len);
     if (form) return cs_atomic_call (n, form);
@@ -965,6 +966,9 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
     et = cs_is_ptr (l->t) ? cs_canon (l->t)->to : cs_is_ptr (r->t) ? cs_canon (r->t)->to : 0;
     if (!et) cs_fail ("[] of what is not a pointer", n);
     e = cs_mk (E_IDX, et, !(cs_kind (et) == TY_FUNC || (cs_is_void (et) && !cs_quals (et))));
+    /* (C's i[p], the same as p[i]: the pointer first, as ff indexes it; bash's parse_dparen,
+       compoundcmd_top[compoundcmd_lineno].lineno) */
+    if (!cs_is_ptr (l->t) && cs_is_ptr (r->t)) { struct cs_ex *x = l; l = r; r = x; e->op = 1; }
     cs_add (e, l);
     cs_add (e, r);
     return e;

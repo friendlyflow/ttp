@@ -109,6 +109,12 @@ static void p_decl (struct node *d)
     p_decl (d->kids[0]);
     return;
   }
+  if (nd_is (d, "name [[]]")) {
+    p_decl (d->kids[0]);
+    i = 1;
+    while (i < d->count) { out_str (" "); p_attr (d->kids[i]); i++; }
+    return;
+  }
   if (nd_is (d, "( )")) {
     out_str ("(");
     i = 0;

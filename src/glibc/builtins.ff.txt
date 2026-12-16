@@ -603,6 +603,73 @@ builtins:
       <
       0
   comment
+    __builtin_add_overflow of an unsigned int and an int into an unsigned int (wcsmbsload's counter; GnuTLS's gnutls_x509_trust_list_verify_crt2):
+    the exact sum in an i64, cut to an unsigned int, and whether it is below 0 or past what an unsigned int holds (builtins-arm.ff.txt has it too).
+  __builtin_add_overflow u32 int u32:
+    int
+    a:
+      u32
+    b:
+      int
+    r:
+      u32
+      * pointer
+    s:
+      i64
+      cast
+        i64
+      a
+      +
+      cast
+        i64
+      b
+    r
+    * pointer
+    =
+    cast
+      u32
+    s
+    return
+      :
+        s
+        <
+        0
+      ||
+      :
+        s
+        >
+        4294967295
+  comment
+    __builtin_mul_overflow of an unsigned int by an int into a u64 (GnuTLS's str_escape): the exact product in an i64, as a u64, and whether it is below 0.
+  __builtin_mul_overflow u32 int u64:
+    int
+    a:
+      u32
+    b:
+      int
+    r:
+      u64
+      * pointer
+    s:
+      i64
+      cast
+        i64
+      a
+      *
+      cast
+        i64
+      b
+    r
+    * pointer
+    =
+    cast
+      u64
+    s
+    return
+      s
+      <
+      0
+  comment
     __builtin_add_overflow on a word and an int into an unsigned int (dl-open): the sum, and whether it is below 0 or more than an unsigned int holds.
   __builtin_add_overflow u64 int u32:
     int
@@ -660,6 +727,114 @@ builtins:
         s
         >
         4294967295
+  comment
+    __builtin_add_overflow of a word and an int into an int (bash's printf_builtin, a size_t precision): the sum cut to an int, and whether the exact sum is not an int's:
+    a word past what an unsigned int holds never is, else the exact sum in a long.
+  __builtin_add_overflow u64 int int:
+    int
+    a:
+      u64
+    b:
+      int
+    r:
+      int
+      * pointer
+    s:
+      long
+      cast
+        long
+      a
+      +
+      cast
+        long
+      b
+    r
+    * pointer
+    =
+    cast
+      int
+    :
+      a
+      +
+      cast
+        u64
+      cast
+        long
+      b
+    if
+      :
+        a
+        >
+        4294967295
+      return
+        1
+    return
+      :
+        s
+        <
+        -2147483648
+      ||
+      :
+        s
+        >
+        2147483647
+  comment
+    __builtin_add_overflow of a long and an int into a word (bash's mkseq, an intmax_t count into a size_t): the sum wrapped, and whether the exact sum is below 0 (it is never past a word):
+    with b below 0, a below 0 or a + b below 0 (no long overflow when a is not); with b not, both of a below 0 and a + b below 0.
+  __builtin_add_overflow long int u64:
+    int
+    a:
+      long
+    b:
+      int
+    r:
+      u64
+      * pointer
+    s:
+      long
+      cast
+        long
+      :
+        cast
+          u64
+        a
+        +
+        cast
+          u64
+        cast
+          long
+        b
+    r
+    * pointer
+    =
+    cast
+      u64
+    s
+    if
+      :
+        b
+        <
+        0
+      return
+        :
+          a
+          <
+          0
+        ||
+        :
+          s
+          <
+          0
+    return
+      :
+        a
+        <
+        0
+      &&
+      :
+        s
+        <
+        0
   comment
     __builtin_add_overflow on two words into an int (printf's count of what it wrote): the sum, and whether it wrapped or is more than an int holds.
   __builtin_add_overflow u64 u64 int:
@@ -1081,6 +1256,43 @@ builtins:
           a
         !=
         b
+  comment
+    __builtin_mul_overflow of a word by an unsigned int (GnuTLS's gnutls_x509_name_constraints_check_crt): the product wrapped, and whether it did.
+  __builtin_mul_overflow u64 u32 u64:
+    int
+    a:
+      u64
+    b:
+      u32
+    r:
+      u64
+      * pointer
+    s:
+      u64
+      a
+      *
+      cast
+        u64
+      b
+    r
+    * pointer
+    =
+    s
+    return
+      :
+        b
+        !=
+        0
+      &&
+      :
+        :
+          s
+          /
+          cast
+            u64
+          b
+        !=
+        a
   comment
     __builtin_add_overflow of a word and an unsigned int into a word (dl-cache's tunables): the sum wrapped, and whether it did.
   __builtin_add_overflow u64 u32 u64:

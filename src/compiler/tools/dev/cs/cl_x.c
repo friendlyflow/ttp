@@ -945,8 +945,8 @@ static int cl_builtin_listed (char *name)
 }
 static int cl_ovf_ok (char *name, char *sig)
 {
-  static char *addv[] = { "u64 u64 u64", "i128 i128 i128", "u32 u32 u32", "u32 u32 u64", "u32 u64 u64", "u64 int u32", "u64 u64 int", "int int int", "long int long", "long long long", "u64 u32 u64", "u64 int u64", "long int int", "long u64 long", "int int long", "int long int", "int long long", "u64 int long", "u64 int u8", "u64 long u64", "u32 int u64", 0 };
-  static char *mulv[] = { "u64 u64 u64", "u32 u64 u64", "u64 int u32", "int int int", "long long long", "long int long", "u64 int u64", "u64 u64 long", "int int long", "u64 long long", "u32 int u32", 0 };
+  static char *addv[] = { "u64 u64 u64", "i128 i128 i128", "u32 u32 u32", "u32 u32 u64", "u32 u64 u64", "u64 int u32", "u64 u64 int", "int int int", "long int long", "long long long", "u64 u32 u64", "u64 int u64", "long int int", "long u64 long", "int int long", "int long int", "int long long", "u64 int long", "u64 int u8", "u64 long u64", "u32 int u64", "u32 int u32", "u64 int int", "long int u64", 0 };
+  static char *mulv[] = { "u64 u64 u64", "u32 u64 u64", "u64 int u32", "int int int", "long long long", "long int long", "u64 int u64", "u64 u64 long", "int int long", "u64 long long", "u32 int u32", "u32 int u64", "u64 u32 u64", 0 };
   static char *subv[] = { "long long long", "int long int", "long int long", "i128 i128 i128", "int i128 i128", "int int int", "int long long", "u64 u64 u64", "long int int", "long long int", 0 };
   long i = 0;
   char **a = addv;
@@ -955,7 +955,7 @@ static int cl_ovf_ok (char *name, char *sig)
   while (a[i]) { if (cl_eq (sig, a[i])) return 1; i++; }
   if (C->target == 3) {
     if (cl_eq (name, "__builtin_mul_overflow") && (cl_eq (sig, "u32 u32 u32") || cl_eq (sig, "u32 int u32") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "i64 int long") || cl_eq (sig, "u32 u32 int") || cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "int int i64") || cl_eq (sig, "u32 u32 u64") || cl_eq (sig, "u64 i64 i64") || cl_eq (sig, "u32 i64 i64"))) return 1;
-    if (cl_eq (name, "__builtin_add_overflow") && (cl_eq (sig, "u32 int u32") || cl_eq (sig, "int u32 int") || cl_eq (sig, "u64 u32 int") || cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "u32 int int") || cl_eq (sig, "int int i64") || cl_eq (sig, "i64 int int") || cl_eq (sig, "int i64 i64") || cl_eq (sig, "int i64 int") || cl_eq (sig, "i64 u32 i64") || cl_eq (sig, "u64 i64 u64") || cl_eq (sig, "u64 int i64") || cl_eq (sig, "i64 int long"))) return 1;
+    if (cl_eq (name, "__builtin_add_overflow") && (cl_eq (sig, "u32 int u32") || cl_eq (sig, "int u32 int") || cl_eq (sig, "u64 u32 int") || cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "u32 int int") || cl_eq (sig, "int int i64") || cl_eq (sig, "i64 int int") || cl_eq (sig, "int i64 i64") || cl_eq (sig, "int i64 int") || cl_eq (sig, "i64 u32 i64") || cl_eq (sig, "u64 i64 u64") || cl_eq (sig, "u64 int i64") || cl_eq (sig, "i64 int long") || cl_eq (sig, "i64 int u32"))) return 1;
     if (cl_eq (name, "__builtin_sub_overflow") && (cl_eq (sig, "i64 i64 i64") || cl_eq (sig, "int i64 i64") || cl_eq (sig, "u32 u32 u32") || cl_eq (sig, "i64 i64 long") || cl_eq (sig, "int long i64") || cl_eq (sig, "i64 int i64") || cl_eq (sig, "i64 int int") || cl_eq (sig, "int i64 int") || cl_eq (sig, "i64 i64 int"))) return 1;
   }
   return 0;
@@ -1028,6 +1028,28 @@ static void cl_atomic (struct cs_ex *n, struct cl_list *o)
     name = a;
     cl_push (x, sz);
     cl_itemx (p, x); cl_itemx (cl_k (n, 2), x); cl_itemx (ord, x);
+  } else if (cl_eq (a, "__atomic_exchange")) {
+    /* (gcc's generic exchange, by address: stdatomic.h's atomic_exchange_explicit, of curl's atomic_bool
+       in curl_simple_lock_lock; its kids the pointer, the order, the value's address and the result's:
+       of a value of 1, 2, 4 or 8 bytes, *ret = __atomic_exchange_n (p, *val, order), as gcc expands it,
+       through the _n form above) */
+    struct cs_ty *pc = cs_canon (p->t), *vt;
+    struct cs_ex *val = cl_k (n, 2), *ret = cl_k (n, 3), *dv, *dr, *xn, *as;
+    long sz;
+    if (pc->k != TY_PTR) cl_fail ("an atomic of no pointer", a);
+    vt = cs_unqual (pc->to);
+    if (cs_kind (vt) == TY_ATOMIC) vt = cs_unqual (cs_canon (vt)->to);
+    sz = cl_csize (vt);
+    if (!(cs_is_int (vt) || cs_is_ptr (vt)) || (sz != 1 && sz != 2 && sz != 4 && sz != 8)) cl_fail ("the atomic of that size", a);
+    dv = cs_named (cs_mk1 (E_UN, cs_canon (val->t)->to, 1, val), "*");
+    dv = cs_ice (dv, vt, CK_LVALUETORVALUE);
+    xn = cs_named (cs_mk (E_ATOMIC, vt, 0), "__atomic_exchange_n");
+    cs_add (xn, p); cs_add (xn, ord); cs_add (xn, dv);
+    dr = cs_named (cs_mk1 (E_UN, cs_canon (ret->t)->to, 1, ret), "*");
+    as = cs_named (cs_mk (E_BIN, vt, 0), "=");
+    cs_add (as, dr); cs_add (as, xn);
+    cl_expr (as, o);
+    return;
   } else if (cl_eq (a, "__atomic_compare_exchange_n")) {
 
     name = cl_cat ("__atomic_compare_exchange_", cl_num (cl_csize (cl_k (n, 4)->t)));
@@ -1777,7 +1799,15 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   if (c->k == E_MEM || c->k == E_IDX) {
     struct cl_list *p = cl_ex (c);
     if (p->n != 1 || !p->v[0]->count) cl_fail ("a call through a path that is not one node", 0);
-    if (na) cl_add_all (p->v[0], cl_args (n, 1)); else nd_add (p->v[0], cl_n ("."));
+    if (na) cl_add_all (p->v[0], cl_args (n, 1));
+    else {
+      /* (without arguments, a path from a value, : / x / . / f, the field read in a : of its own and then called,
+         : / (: / x / . / f) / .: its own . after the path's, OpenSSL's (&s->ssl)->method->get_timeout (), ttpc "a leaf of
+         C names no value: ."; as callmem's) */
+      struct node *h = cl_cutok (p->v[0]);
+      if (h != p->v[0]) { p = cl_l (); cl_push (p, h); }
+      nd_add (h, cl_n ("."));
+    }
     cl_append (o, p);
     return;
   }

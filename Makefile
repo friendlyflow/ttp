@@ -38,7 +38,7 @@
 #                   against all of glibc in ff, sed's test suite with both
 #                   programs (PORT_TARGETS; an hour a target the first time)
 #   make ports-grep, ports-bc, ports-gawk, ports-findutils, ports-coreutils,
-#   ports-diffutils, ports-gzip, ports-tar, ports-xz, ports-make
+#   ports-diffutils, ports-gzip, ports-tar, ports-xz, ports-make, ports-bash
 #                   the same for each of those (src/ports/<name>; gzip, tar
 #                   and xz also their round trip, <name>-<target>.roundtrip)
 #   make clean      remove ./build
@@ -93,7 +93,7 @@ bootstrap:
 # a gc root, ~/.cache/ttp/gcroots/<name>, which `make gcroots` points at
 # what the flake names now.
 GCROOTS := $(HOME)/.cache/ttp/gcroots
-GCROOT_VARS := GLIBC_SRC GLIBC_CC GLIBC_CC_aarch64 GLIBC_CC_x86_64 GLIBC_HEADERS GLIBC_HEADERS_aarch64 GLIBC_HEADERS_x86_64 GLIBC_CC_arm GLIBC_HEADERS_arm C2FF_CLANG LIBGCC_HEADERS LIBGCC_HEADERS_aarch64 LIBGCC_HEADERS_x86_64 LIBGCC_HEADERS_arm SED_SRC GREP_SRC BC_SRC GAWK_SRC FINDUTILS_SRC COREUTILS_SRC DIFFUTILS_SRC GZIP_SRC TAR_SRC XZ_SRC MAKE_SRC ZLIB_SRC OPENSSL_SRC NIST_SHAVS
+GCROOT_VARS := GLIBC_SRC GLIBC_CC GLIBC_CC_aarch64 GLIBC_CC_x86_64 GLIBC_HEADERS GLIBC_HEADERS_aarch64 GLIBC_HEADERS_x86_64 GLIBC_CC_arm GLIBC_HEADERS_arm C2FF_CLANG LIBGCC_HEADERS LIBGCC_HEADERS_aarch64 LIBGCC_HEADERS_x86_64 LIBGCC_HEADERS_arm SED_SRC GREP_SRC BC_SRC GAWK_SRC FINDUTILS_SRC COREUTILS_SRC DIFFUTILS_SRC GZIP_SRC TAR_SRC XZ_SRC MAKE_SRC ZLIB_SRC OPENSSL_SRC NIST_SHAVS GMP_SRC LIBTASN1_SRC NETTLE_SRC GNUTLS_SRC CURL_SRC
 gcroots:
 	@mkdir -p $(GCROOTS)
 	@for v in $(GCROOT_VARS); do \
@@ -460,7 +460,7 @@ datacheck:
 # the table of each in CHECKLOG/<name>-<target>.table, which fails where a
 # test's result differs between gcc's program and ttpc's. PORT_FLAGS goes
 # to each port's make (GLIBC_FROM=..., see src/ports/port.mk).
-PORTS := sed grep bc gawk findutils coreutils diffutils gzip tar xz make zlib openssl
+PORTS := sed grep bc gawk findutils coreutils diffutils gzip tar xz make zlib openssl gmp libtasn1 nettle bash
 PORT_TARGETS ?= x86_64 riscv64 aarch64 arm
 PORT_FLAGS ?=
 .PHONY: $(PORTS:%=ports-%)
