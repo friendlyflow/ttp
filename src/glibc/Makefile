@@ -2255,11 +2255,21 @@ $(TBUILD)/$(AREA).mk: $(TOBJ)/$(AREA).log tests.pl | $(TESTST)
 	$(TESTS_FF) mk $(TOBJ) $(AREA) '$(TESTS_PATTERN)' > $@.tmp
 	mv $@.tmp $@
 
+# glibc's own environment of each test, its <test>-ENV (-ENV-only), as the
+# area's subdir make gives it beside tests-env.mk, which prints it as make
+# lines: TENVG_<test>, on the run line before the tests build's own TAENV
+$(TBUILD)/$(AREA).env: $(TOBJ)/$(AREA).log tests-env.mk
+	@$(call refguard,$(TOBJ)) true
+	$(RUN) -t 600 $(MAKE) -s --no-print-directory -C $(GLIBC_SRC)/$(AREA) ..=../ subdir=$(AREA) objdir=$(abspath $(TOBJ)) run-built-tests=yes \
+	    -f Makefile -f $(abspath tests-env.mk) TTP_LOCDIR=$(TLOCDIR) TTP_TZDATA=$(TZDATA) ttp-print-env > $@.tmp
+	mv $@.tmp $@
+
 ifneq ($(AREA),)
 ifneq ($(filter %/tests,$(BUILD)),)
 $(error AREA=$(AREA) in a tests build ($(BUILD)): its tests would be one folder deeper, without end)
 endif
 -include $(TBUILD)/$(AREA).mk
+-include $(TBUILD)/$(AREA).env
 endif
 
 .NOTINTERMEDIATE: $(TI)/%.i $(TI)/%.c2ff $(TFF)/%-prog.ff $(TFF)/%.ref $(TFF)/%-prog
@@ -2301,7 +2311,7 @@ $(TI)/%.c2ff: $(TI)/%.i clang-prelude.h ../compiler/gen/c2ff.pl unit.sh clangvec
 $(TI)/support.ready: $(TBUILD)/$(AREA).mk
 	-@$(MAKE) --no-print-directory -k $(SUPPORT:%=$(TI)/%.i)
 	@touch $@
-tests-passes: $(sort $(foreach t,$(TESTS),$(TOBJS_$(t):%=$(TI)/%.c2ff))) $(SUPPORT:%=$(TI)/%.c2ff)
+tests-passes: $(sort $(foreach t,$(TESTS),$(patsubst %,$(TI)/%.c2ff,$(filter-out $(TNOTFF_$(GTARGET)),$(TOBJS_$(t)))))) $(SUPPORT:%=$(TI)/%.c2ff)
 .PHONY: tests-passes
 
 # gcc's: glibc's objects of the test, glibc's startup, libsupport, and the
@@ -2318,12 +2328,17 @@ $(TFF)/%.ref: $(OBJ)/libc.a $(TBUILD)/$(AREA).mk
 # ttpc's: c2ff of the test's objects and libsupport's, from main, the
 # program including glibc in ff (TFF/glibc, a link to FF/glibc), whose
 # index says which of the program's weak names glibc defines
+# (a test's object of gcc's link that ttpc's program has no use for, and
+# no .i: arm's csu/libc-do-syscall, the Thumb syscall helper of the .S
+# Makefiles add to some links (nss's tst-rfc3484*), which glibc in ff,
+# not Thumb, never calls)
+TNOTFF_arm = csu/libc-do-syscall
 .SECONDEXPANSION:
-$(TFF)/%-prog.ff: $$(foreach o,$$(TOBJS_$$*),$(TI)/$$(o).i) $(SUPPORT:%=$(TI)/%.i) $(FF)/glibc/index.ff $(CSEMA) $(CSVIEW) | $$(FFTEXTT)
+$(TFF)/%-prog.ff: $$(foreach o,$$(filter-out $(TNOTFF_$(GTARGET)),$$(TOBJS_$$*)),$(TI)/$$(o).i) $(SUPPORT:%=$(TI)/%.i) $(FF)/glibc/index.ff $(CSEMA) $(CSVIEW) | $$(FFTEXTT)
 	mkdir -p $(TFF)
 	ln -sfn $(abspath $(FF))/glibc $(TFF)/glibc
 	$(RUN) -v 9000000 -t 300 $(CPRUN) $(CSEMA) -l $(CSFLAGS) -P glibc -I $(FF)/glibc/index.ff -J $(FF)/glibc.statics $(if $(GLIBC_START),,-T) \
-	    $(foreach o,$(TOBJS_$*),-O $(TI)/$(o).i) $(SUPPORT:%=$(TI)/%.i) -- main > $(TFF)/$*-prog.ff.txt
+	    $(foreach o,$(filter-out $(TNOTFF_$(GTARGET)),$(TOBJS_$*)),-O $(TI)/$(o).i) $(SUPPORT:%=$(TI)/%.i) -- main > $(TFF)/$*-prog.ff.txt
 	$(FFTEXT) ff $(TFF)/$*-prog.ff.txt > $@
 
 TTPCFLAGS_tests := $(if $(LIBGCC_glibc),-g)
@@ -2437,6 +2452,14 @@ $(TICONVL)/tst-translit/LC_CTYPE: $(TLOCLD) $(OBJ)/locale/localedef | $(TGCONV)/
 	mkdir -p $(TICONVL)
 	cd $(GLIBC_SRC)/iconv && { env $(TENV) I18NPATH=../localedata $(TBPROG)/locale/localedef --quiet -i tst-translit-locale -f UTF-8 $(TICONVL)/tst-translit; test $$? -le 1; }
 	test -e $@
+# (localedata's tst-digits: the locale test7 of tests/test7.cm and
+# test7.def, as tst-locale.sh makes it, I18NPATH its folder; localedef may
+# warn, exit 1)
+TADATA_localedata = $(TLOCDIR)/localedata/test7/LC_CTYPE
+$(TLOCDIR)/localedata/test7/LC_CTYPE: $(TLOCLD) $(OBJ)/locale/localedef | $(TGCONV)/gconv-modules
+	mkdir -p $(TLOCDIR)/localedata
+	cd $(GLIBC_SRC)/localedata && { env $(TENV) I18NPATH=. $(TBPROG)/locale/localedef --quiet -c -f tests/test7.cm -i tests/test7.def $(TLOCDIR)/localedata/test7; test $$? -le 1; }
+	test -e $@
 # (intl's: what its scripts make before they run its tests, tst-gettext.sh
 # and the others: the message catalogs (msgfmt) and the locales' copies, in
 # the folder its tests name at build time too, OBJPFX "domaindir", the
@@ -2511,7 +2534,7 @@ $(TFF)/%.result: $(TBUILD)/$(AREA).mk $(TI)/support.ready $(FF)/glibc/index.ff $
 	$(call TSTEP,-prog,ttpc,ttpc); \
 	if test -n "$(filter $*,$(TPROF))"; then echo "not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)" > $@; exit 0; fi; \
 	in=$(GLIBC_SRC)/$(AREA)/$*.input; test -e $$in || in=/dev/null; \
-	$(TESTS_FF) run $(TFF) $* $$in $(TENV) $(TAENV_$(AREA)) $(TAENV_$(AREA)_$*) $(TRUNSLOT) -t 600 -- $(TRUN) $(if $(TARGS_$(AREA)_$*),-- $(TARGS_$(AREA)_$*)) > $@
+	$(TESTS_FF) run $(TFF) $* $$in $(TENV) $(TENVG_$*) $(TAENV_$(AREA)) $(TAENV_$(AREA)_$*) $(TRUNSLOT) -t 600 -- $(TRUN) $(if $(TARGS_$(AREA)_$*),-- $(TARGS_$(AREA)_$*)) > $@
 
 # (the .mk first: where glibc's tests build failed, it stops here, before
 # a make of each test would try that build again)
