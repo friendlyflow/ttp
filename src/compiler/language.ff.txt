@@ -353,6 +353,8 @@ ff, the language ttpc compiles
       destructor, the same way, runs it at exit (C's __attribute__ ((destructor))): between __fini_array_start and __fini_array_end, walked from the end
       section and a name, first under a global's name (after its align), places it with the other globals of that section, between __start_name and __stop_name (named so where the name is a C name)
       the name is written as C has it, one leaf, dots too: section / .data.rel.ro (the user's choice b, 2026-12-15); a leaf that starts with a dot is a plain leaf, only . alone is a member's
+        ttpc makes 16 sections a program; a global of one more is a global of none, where it stands, and the compile goes on (glibc's link_warning .gnu.warning.<name>, one section each, were 110)
+        csema leaves out a name the source spells with an escape or a quote (link_warning's "\\n\\t#" after it, a comment for gcc's assembler), a blank or a control byte
       a global of .preinit_array, .init_array or .fini_array is laid out between __preinit_array_start, __init_array_start or __fini_array_start and its end instead, as gcc's static startup and exit run it:
         after the constructors (destructors) of a priority, among those of none in the order of the definitions; the preinit ones first, before _init and the init ones (glibc's call_init)
       example
