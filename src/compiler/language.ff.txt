@@ -1372,7 +1372,15 @@ ff, the language ttpc compiles
         not trivially copyable: a destructor, a copy or a move constructor, the class's own (not marked default) or a field's class's; a C struct goes by C's ABI
         csema writes the destructor and the copy and move constructors of a class a function takes or returns by value, its fields' classes' too, so that ttpc sees them
         a call's class result kept in memory is a temporary of the caller, by name or through a function pointer (gen/patches/cxxfptmp.pl), destroyed at the end of the full expression
-      not yet (csema stops): a return of an object of a class with copy members (step D), an object of a class with a destructor and no copy members passed by value,
+      a return of an object (Q8's 4a, like g++ 16, the same at -O0 and -O2): the named return value is built in the caller's object
+        it is the local the function's first return returns by its name (return t; or return (t);, not a parameter, not a reference), unless a later return inside its scope returns another value
+        a return of it is return / t, no copy, and it is not destroyed there; every other return of a local or a parameter moves it, of another object copies it
+          through csema's local returned, before the destructors: returned: / B / (B B && moved / u & address), u / ~B / ., return / returned
+        a class with only a destructor copies as C (returned: / D / u); its named return value is not destroyed either
+      ttpc builds such an object in its own place, no copy of its bytes after its constructor (gen/patches/cxxnrv.pl): this in the constructor is the object the caller sees
+        a local of the result's class that a later return / name returns (up to a declaration of that name in a group) is the caller's object: its address is the result's
+        a local declared with a class value or a call's class result is built in that local, a return of one in the result's place: return / (B int / 9), return / (make / 5)
+      not yet (csema stops): an object of a class with a destructor and no copy members passed by value,
         a global or static initialized by a copy, a copy from a value that is no object, class value or call, a member C++ makes of a class with an anonymous, array or bit field
       example
         license

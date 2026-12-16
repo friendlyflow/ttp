@@ -141,6 +141,8 @@ struct cs_st {
   struct cs_dl *dl, *dlast;
   struct cs_ex **ops; long nops;   /* an asm statement's operands, the outputs first */
   struct node *src;
+  int objret;           /* C++ (Q8's 4a): a return of an object of a class with copy members or a destructor: cx_locals builds
+                           it in the result's place (the named return value) or writes its copy or move */
 };
 /* the unit's declarations, in their order (T3c) */
 enum { TOP_VAR, TOP_FN, TOP_TYPEDEF, TOP_REC, TOP_ENUM, TOP_ASM, TOP_WEAK };

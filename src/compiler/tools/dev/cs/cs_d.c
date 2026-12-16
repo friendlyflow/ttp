@@ -1324,21 +1324,24 @@ static struct cs_st *cs_stmt1 (struct node *n)
       if (T->fnret && cs_is_void (T->fnret)) { if (!cs_is_void (e->t)) e = cs_ice (cs_rv (e), cs_basic (TY_VOID), CK_TOVOID); }
       else if (T->fnret && T->cxx && cx_is_ref (T->fnret)) e = cx_bind (T->fnret, e, n->kids[0]);
       else if (T->fnret) {
-        /* (C++: a return of an object of a class with copy members: its copy or move into the result, Q8's step D) */
+        /* (C++: a return of an object of its class with copy members or a destructor: cx_locals builds it in the result's
+           place or writes its copy or move, Q8's 4a) */
         struct cs_ty *rc = cs_canon (T->fnret);
         struct cs_ex *x = e;
         while (x->k == E_PAREN && x->nk) x = x->kid[0];
-        if (T->cxx && (rc->k == TY_STRUCT || rc->k == TY_UNION) && rc->rec && (x->lv || x->xv) && !cx_plain_copy (rc->rec))
-          cs_fail ("not yet: a return of an object of a class with copy members (question 8's step D)", n);
-        /* (a return of a local or a parameter by its name moves it, C++'s: no copy C++ deletes) */
-        if (T->cxx && x->k == E_REF && !x->xv && x->d && (x->d->k == DK_PARAM || (x->d->k == DK_VAR && x->d->local && x->d->sc != SC_STATIC && x->d->sc != SC_EXTERN))) {
-          struct cs_ex *y = alloc (sizeof (struct cs_ex));
-          *y = *x;
-          y->lv = 0;
-          y->xv = 1;
-          e = y;
+        if (T->cxx && (rc->k == TY_STRUCT || rc->k == TY_UNION) && rc->rec && (x->lv || x->xv) && cs_is_rec (x->t)
+            && cs_canon (x->t)->rec == rc->rec && (!cx_plain_copy (rc->rec) || cx_class_with (T->fnret, 3))) s->objret = 1;
+        else {
+          /* (a return of a local or a parameter by its name moves it, C++'s: no copy C++ deletes) */
+          if (T->cxx && x->k == E_REF && !x->xv && x->d && (x->d->k == DK_PARAM || (x->d->k == DK_VAR && x->d->local && x->d->sc != SC_STATIC && x->d->sc != SC_EXTERN))) {
+            struct cs_ex *y = alloc (sizeof (struct cs_ex));
+            *y = *x;
+            y->lv = 0;
+            y->xv = 1;
+            e = y;
+          }
+          e = cs_assign_conv (T->fnret, e);
         }
-        e = cs_assign_conv (T->fnret, e);
       }
       cs_dump_ex (e);
       s->e = e;

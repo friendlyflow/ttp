@@ -517,17 +517,29 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outsid
   if (hasbody) { d->mdef = n; d->ps = dinf.ps; d->np = dinf.np; d->off = cx_off_in (n->kids[0]); }
   return d;
 }
+static void cx_ctor_args (struct cs_decl *c, struct cs_ex **a, long na, struct cs_ex **x, struct node *where);
+/* the class value of t's copy or move constructor (an xvalue x picks the move one) that copies x, an object */
+static struct cs_ex *cx_copy_value (struct cs_ty *t, struct cs_ex *x, struct node *src)
+{
+  struct cs_decl *k = cx_pick_ctor (cs_canon (t)->rec, &x, 1, src, 1);
+  struct cs_ex *e = cs_mk (E_CONSTRUCT, cs_unqual (t), 0);
+  e->d = k;
+  e->nk = 1;
+  e->room = 2;
+  e->kid = alloc (2 * sizeof (struct cs_ex *));
+  cx_ctor_args (k, &x, 1, e->kid, src);
+  e->src = src;
+  return e;
+}
 /* C++ (Q8's step C): an argument of a class with copy members by value, from an object: a class value its copy or move
    constructor builds (f / (Buf const Buf & reference / a & address)), the caller's temporary, which ttpc passes by its
    address; a class value or a call's class result is that temporary already (0: as C). An object of a class with a
    destructor and no copy members: not yet (ttpc would copy its bytes into a temporary it destroys) */
-static void cx_ctor_args (struct cs_decl *c, struct cs_ex **a, long na, struct cs_ex **x, struct node *where);
 static struct cs_ex *cx_byval_arg (struct cs_ty *pt, struct cs_ex *a)
 {
   struct cs_ty *c = cs_canon (pt);
   struct cs_rec *r;
-  struct cs_ex *x = a, *e;
-  struct cs_decl *k;
+  struct cs_ex *x = a;
   if (!(c->k == TY_STRUCT || c->k == TY_UNION) || !c->rec) return 0;
   r = c->rec;
   while (x->k == E_PAREN && x->nk) x = x->kid[0];
@@ -537,15 +549,7 @@ static struct cs_ex *cx_byval_arg (struct cs_ty *pt, struct cs_ex *a)
     if (cx_class_with (pt, 3)) cs_fail ("not yet: an object of a class with a destructor and no copy members passed by value (question 8's step C)", a->src);
     return 0;
   }
-  k = cx_pick_ctor (r, &x, 1, a->src, 1);
-  e = cs_mk (E_CONSTRUCT, cs_unqual (pt), 0);
-  e->d = k;
-  e->nk = 1;
-  e->room = 2;
-  e->kid = alloc (2 * sizeof (struct cs_ex *));
-  cx_ctor_args (k, &x, 1, e->kid, a->src);
-  e->src = a->src;
-  return e;
+  return cx_copy_value (pt, x, a->src);
 }
 /* a constructor or destructor defined outside its class (F::F (int fd) : ... { }, F::~F () { }) */
 static void cx_outside_structor (struct node *n)
@@ -1347,6 +1351,7 @@ struct cx_lv {
   long blks[64]; long nblk; long nextblk;
   struct cx_lab labs[256]; long nlabs;
   struct cs_decl *fn; long nret;
+  struct cs_decl *nrv;           /* the named return value (cx_nrv) or 0 */
 };
 static struct cx_lv *CXL;
 /* the call of the method d on the object o, the arguments a (na, converted already) */
@@ -1393,14 +1398,83 @@ static void cx_labs (struct cs_st *s)
   cx_labs (s->b);
 }
 /* the destructor calls of live[from..] into out, newest first */
-static void cx_dtors (long from, struct cs_st *out, struct cs_st *at)
+static void cx_dtors_but (long from, struct cs_st *out, struct cs_st *at, struct cs_decl *but)
 {
   long i = CXL->n;
   while (i > from) {
     struct cs_decl *d = CXL->live[i - 1].d, *x = cx_structor_of (cs_canon (d->t)->rec, 3);
-    cs_st_add (out, cx_st_of (cx_call_ex (cs_ref (d), x, 0, 0), at->src, at->off));
+    if (d != but) cs_st_add (out, cx_st_of (cx_call_ex (cs_ref (d), x, 0, 0), at->src, at->off));
     i--;
   }
+}
+static void cx_dtors (long from, struct cs_st *out, struct cs_st *at) { cx_dtors_but (from, out, at, 0); }
+/* ---- C++ (Q8's 4a, the user's "like g++"): the named return value, the local a function's returns build in the
+   result's place, as g++ 16 picks it (the same at -O0 and -O2): the function's first return in its order returns a
+   local of its result's class by name (return t; or return (t);, not a parameter, not a reference, not (B &&) t), and
+   no later return inside that local's scope returns another value; else none. A return of it is no copy and destroys
+   it not; every other return of a local or a parameter moves it, of another object copies it ---- */
+/* the local a return (objret) returns by its name, or 0 */
+static struct cs_decl *cx_ret_local (struct cs_st *s)
+{
+  struct cs_ex *x = s->e;
+  if (!s->objret || !x) return 0;
+  while (x->k == E_PAREN && x->nk) x = x->kid[0];
+  if (x->k != E_REF || x->xv || !x->d || x->d->k != DK_VAR || !x->d->local || x->d->sc == SC_STATIC || x->d->sc == SC_EXTERN) return 0;
+  return x->d;
+}
+struct cx_nrvw { int first, drop; struct cs_decl *v; struct cs_decl *scope[1024]; long n; };
+static void cx_nrv_walk (struct cs_st *s, struct cx_nrvw *w)
+{
+  long i = 0, h;
+  if (!s) return;
+  if (s->k == S_BLOCK) {
+    h = w->n;
+    while (i < s->nk) { cx_nrv_walk (s->kid[i], w); i++; }
+    w->n = h;
+    return;
+  }
+  if (s->k == S_DECL) {
+    struct cs_dl *l = s->dl;
+    while (l) {
+      if (l->kind == 0 && l->d) {
+        if (w->n == 1024) cs_fail ("not yet: more than 1024 locals in scope in a function that returns a class's object", s->src);
+        w->scope[w->n++] = l->d;
+      }
+      l = l->nxt;
+    }
+    return;
+  }
+  if (s->k == S_RETURN) {
+    struct cs_decl *d = cx_ret_local (s);
+    if (!w->first) { w->first = 1; w->v = d; return; }
+    while (w->v && d != w->v && i < w->n) { if (w->scope[i] == w->v) w->drop = 1; i++; }
+    return;
+  }
+  cx_nrv_walk (s->a, w);
+  cx_nrv_walk (s->b, w);
+}
+static struct cs_decl *cx_nrv (struct cs_st *body)
+{
+  struct cx_nrvw *w = alloc (sizeof (struct cx_nrvw));
+  cx_nrv_walk (body, w);
+  return w->drop ? 0 : w->v;
+}
+/* a return's (objret) value that is no named return value: a local's or a parameter's move, another object's copy (a
+   class of copy members), or the object itself, copied as C copies (a class with only a destructor) */
+static struct cs_ex *cx_ret_value (struct cs_st *s)
+{
+  struct cs_ty *rt = cs_canon (CXL->fn->t)->to;
+  struct cs_ex *x = s->e, *y;
+  while (x->k == E_PAREN && x->nk) x = x->kid[0];
+  if (x->k == E_REF && !x->xv && x->d && (x->d->k == DK_PARAM || (x->d->k == DK_VAR && x->d->local && x->d->sc != SC_STATIC && x->d->sc != SC_EXTERN))) {
+    y = alloc (sizeof (struct cs_ex));
+    *y = *x;
+    y->lv = 0;
+    y->xv = 1;
+    x = y;
+  }
+  if (cx_plain_copy (cs_canon (rt)->rec)) return cs_assign_conv (rt, x);
+  return cx_copy_value (rt, x, s->src);
 }
 static int cx_jumps (struct cs_st *s) { return s && (s->k == S_RETURN || s->k == S_BREAK || s->k == S_CONTINUE || s->k == S_GOTO); }
 static void cx_lw (struct cs_st *s, struct cs_st *out);
@@ -1468,11 +1542,17 @@ static void cx_lw (struct cs_st *s, struct cs_st *out)
     return;
   }
   switch (s->k) {
-  case S_RETURN:
+  case S_RETURN: {
+    struct cs_decl *nv = 0;
+    if (s->objret) {
+      if (CXL->nrv && cx_ret_local (s) == CXL->nrv) nv = CXL->nrv;
+      else s->e = cx_ret_value (s);
+    }
     if (CXL->n) {
-      if (s->e && !cs_is_void (s->e->t)) {
+      /* (a return's value first, in csema's local returned of the function's result type: a class's value is that
+         local itself, never destroyed, the caller's; then the destructors) */
+      if (s->e && !cs_is_void (s->e->t) && !nv) {
         long long v;
-        if (cs_is_rec (s->e->t)) cs_fail ("not yet: a return of a class's value from where a class's local has a destructor", s->src);
         if (!cs_eval (s->e, &v)) {
           /* (its value first, in a local of the function's result type, then the destructors) */
           struct cs_decl *r = alloc (sizeof (struct cs_decl));
@@ -1500,10 +1580,10 @@ static void cx_lw (struct cs_st *s, struct cs_st *out)
           s->e = cs_rv (cs_ref (r));
         }
       }
-      cx_dtors (0, out, s);
+      cx_dtors_but (0, out, s, nv);
     }
     cs_st_add (out, s);
-    return;
+    return; }
   case S_BREAK:
     if (CXL->brk >= 0) cx_dtors (CXL->brk, out, s);
     cs_st_add (out, s);
@@ -1568,6 +1648,7 @@ static struct cs_st *cx_locals (struct cs_decl *fn, struct cs_st *body)
   CXL->brk = -1;
   CXL->cont = -1;
   CXL->fn = fn;
+  CXL->nrv = cx_nrv (body);
   cx_labs (body);
   CXL->nextblk = 0;
   out = cs_st_new (S_BLOCK, body->src);

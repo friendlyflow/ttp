@@ -664,6 +664,7 @@ static int cx_plain_copy (struct cs_rec *r);
 static void cx_copy_check (struct cs_ty *t, struct cs_ex *x, int what, struct node *where);
 static int cx_assigning;
 static struct cs_ex *cx_byval_arg (struct cs_ty *pt, struct cs_ex *a);
+static struct cs_ex *cx_copy_value (struct cs_ty *t, struct cs_ex *x, struct node *src);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"
