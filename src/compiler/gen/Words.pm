@@ -164,7 +164,8 @@ sub lit_count {
     $r->{kind} eq 'union' ? -1 : scalar places($t, $n->{content});
 }
 sub oct_or_dec { $_[0] =~ /^0x/i ? hex $_[0] : $_[0] + 0 }
-# a struct's places: its named fields, an anonymous member's in place, no
+# a struct's places: its named fields, an anonymous member's in place (an
+# anonymous union one, its first member's, as ttpc's literals take it), no
 # padding: [field, ...]
 sub places {
     my ($t, $name, $depth) = @_;
@@ -172,7 +173,8 @@ sub places {
     map {
         $_->{pad} ? () : $_->{anon} ? do {
             my $r = $t->{rec}{ $_->{run}[0]{content} } or die "words: an anonymous member that is not a struct\n";
-            $r->{kind} eq 'union' ? die "words: an anonymous union in a literal\n" : places($t, $_->{run}[0]{content}, ($depth // 0) + 1);
+            # (an anonymous union is one place, its first member's: ttpc's places and litinit)
+            $r->{kind} eq 'union' ? $_ : places($t, $_->{run}[0]{content}, ($depth // 0) + 1);
         } : $_
     } @{ rec($t, $name)->{fields} };
 }
@@ -496,6 +498,18 @@ sub new_fields {
         next if $f->{pad};
         if ($f->{anon}) {
             my @sub = $it ? ($it->[0]{content} eq ':' && @$it == 1 ? items_of([kids($it->[0])], $t, 0) : die "words: an anonymous member's item that is not a :\n") : ();
+            my $in = rec($t, $f->{run}[0]{content});
+            if ($in->{kind} eq 'union') {
+                # (an anonymous union in place is one place, its first member's, as
+                # ttpc's literals take it; its items before are the zeros of the
+                # members before the one set)
+                die "words: a literal's anonymous union set through a member after its first\n" if @sub > 1;
+                my $f0 = $in->{fields}[0];
+                die "words: a literal's anonymous union whose first member has no name\n" if !$f0 || $f0->{pad} || $f0->{anon};
+                my ($run) = newrun($t, $f0->{run}, 0);
+                push @out, new_place($t, $run, $sub[0], $depth);
+                next;
+            }
             push @out, new_fields($t, $f->{run}[0]{content}, \@sub, $depth + 1);
             next;
         }
@@ -654,7 +668,8 @@ sub oldlit {
 sub old_fields {
     my ($t, $name, $items) = @_;
     map {
-        $_->{pad} ? node('0') : $_->{anon} ? node(':', old_fields($t, $_->{run}[0]{content}, $items)) : old_place($t, shift @$items // die "words: a literal without an item for $_->{name}\n")
+        $_->{pad} ? node('0') : $_->{anon} && rec($t, $_->{run}[0]{content})->{kind} eq 'union' ? node(':', old_place($t, shift @$items // die "words: a literal without an item for an anonymous union\n"))
+            : $_->{anon} ? node(':', old_fields($t, $_->{run}[0]{content}, $items)) : old_place($t, shift @$items // die "words: a literal without an item for $_->{name}\n")
     } @{ rec($t, $name)->{fields} };
 }
 # an item of a literal: a literal in its place is a : of its items before

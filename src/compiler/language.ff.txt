@@ -449,6 +449,7 @@ ff, the language ttpc compiles
               ap
               long
       a struct name as a value, its items the siblings after it, one for each of its places, is a temporary of that type (a compound literal, C's (point){1, 2} is point, 1, 2): its named fields, an anonymous member's in place, padding none; zeros written out
+        an anonymous union is one place, its first member's: its item is that member's (C's { .lock = PTHREAD_MUTEX_INITIALIZER } on arm, whose mutex ends in one); a member after the first has no item of its own, csema stops on it
       a complex type as a value is one too, its two places its real and its imaginary part (complex double, 3, 4)
       a union name as a value, then a field's name, then its item, is one of a union: (union val){ .str = "x" } is val, str, x
       an array node with its count as a value, its count's items after it, is a temporary array, its value its address (C's (char *[]){ "sh", 0 } is (array / char / * pointer / 2), sh, 0)
