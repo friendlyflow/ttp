@@ -23,11 +23,11 @@ PKG_CONFIGURE := --disable-nls --disable-perl-regexp \
 # (gnulib-tests/, which never run grep); its helper built before the run
 PKG_CHECKTARGET := -C tests check
 PKG_CHECKPROGS := -C tests get-mb-cur-max
-# the locales its tests ask for, the UTF-8 ones and fr_FR's ISO-8859-1
-# (glibc's own charset, no gconv module); not those whose charsets a static
-# program loads by dlopen (KOI8-R, EUC-JP, Shift_JIS, ISO-8859-7, Big5-HKSCS,
-# GB18030: see ../sed/Makefile)
+# the locales its tests ask for: the UTF-8 ones, fr_FR's ISO-8859-1, and
+# those whose charsets are gconv modules (port.mk's GCONV_PATH): GB18030,
+# EUC-JP, Shift_JIS, KOI8-R
 PKG_LOCALES := en_US:UTF-8:en_US.utf8 tr_TR:UTF-8:tr_TR.utf8 cs_CZ:UTF-8:cs_CZ.utf8 \
     zh_CN:UTF-8:zh_CN.utf8 de_DE:UTF-8:de_DE.utf8 fr_FR:UTF-8:fr_FR.utf8 \
-    fr_FR:ISO-8859-1:fr_FR.iso88591
+    fr_FR:ISO-8859-1:fr_FR.iso88591 zh_CN:GB18030:zh_CN.gb18030 ja_JP:EUC-JP:ja_JP.eucjp \
+    ja_JP:SHIFT_JIS:ja_JP.sjis ru_RU:KOI8-R:ru_RU.koi8r
 include ../port.mk
