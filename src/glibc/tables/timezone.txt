@@ -1,0 +1,33 @@
+# glibc's timezone tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-15 (c6abae9); src/glibc make tests-ref AREA=timezone TESTS_PATTERN='*'. The reasons last.
+
+tests-ref timezone (riscv64): 5 tests, 5 equal, 0 differ, 0 not yet
+  test-tz       equal: exit 0 (PASS)
+  tst-bz28707   equal: exit 0 (PASS)
+  tst-bz29951   equal: exit 0 (PASS)
+  tst-timezone  equal: exit 0 (PASS)
+  tst-tzset     equal: exit 0 (PASS)
+
+tests-ref timezone (x86_64): 5 tests, 5 equal, 0 differ, 0 not yet
+  test-tz       equal: exit 0 (PASS)
+  tst-bz28707   equal: exit 0 (PASS)
+  tst-bz29951   equal: exit 0 (PASS)
+  tst-timezone  equal: exit 0 (PASS)
+  tst-tzset     equal: exit 0 (PASS)
+
+tests-ref timezone (aarch64): 5 tests, 5 equal, 0 differ, 0 not yet
+  test-tz       equal: exit 0 (PASS)
+  tst-bz28707   equal: exit 0 (PASS)
+  tst-bz29951   equal: exit 0 (PASS)
+  tst-timezone  equal: exit 0 (PASS)
+  tst-tzset     equal: exit 0 (PASS)
+
+tests-ref timezone (arm): 5 tests, 5 equal, 0 differ, 0 not yet
+  test-tz       equal: exit 0 (PASS)
+  tst-bz28707   equal: exit 0 (PASS)
+  tst-bz29951   equal: exit 0 (PASS)
+  tst-timezone  equal: exit 0 (PASS)
+  tst-tzset     equal: exit 0 (PASS)
+# reasons
+#   all equal (PASS) on 4 targets, with TZDIR the testdata glibc's make check makes (the reference's zic on glibc's
+#   zone files, the XT files; tests-ref since 2026-12-15)

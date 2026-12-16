@@ -1,0 +1,41 @@
+# glibc's assert tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-15 (0728ee2); src/glibc make tests-ref AREA=assert TESTS_PATTERN='*'. The reasons last.
+
+tests-ref assert (riscv64): 7 tests, 7 equal, 0 differ, 0 not yet
+  test-assert              equal: exit 0 (PASS)
+  test-assert-2            equal: exit 139 (FAIL, signal 11)
+  test-assert-c99          equal: exit 0 (PASS)
+  test-assert-gnu99        equal: exit 0 (PASS)
+  test-assert-perr         equal: exit 0 (PASS)
+  test-assert-variadic     equal: exit 0 (PASS)
+  tst-assert-sa-2025-0001  equal: exit 0 (PASS)
+
+tests-ref assert (x86_64): 7 tests, 7 equal, 0 differ, 0 not yet
+  test-assert              equal: exit 0 (PASS)
+  test-assert-2            equal: exit 139 (FAIL, signal 11)
+  test-assert-c99          equal: exit 0 (PASS)
+  test-assert-gnu99        equal: exit 0 (PASS)
+  test-assert-perr         equal: exit 0 (PASS)
+  test-assert-variadic     equal: exit 0 (PASS)
+  tst-assert-sa-2025-0001  equal: exit 0 (PASS)
+
+tests-ref assert (aarch64): 7 tests, 7 equal, 0 differ, 0 not yet
+  test-assert              equal: exit 0 (PASS)
+  test-assert-2            equal: exit 139 (FAIL, signal 11)
+  test-assert-c99          equal: exit 0 (PASS)
+  test-assert-gnu99        equal: exit 0 (PASS)
+  test-assert-perr         equal: exit 0 (PASS)
+  test-assert-variadic     equal: exit 0 (PASS)
+  tst-assert-sa-2025-0001  equal: exit 0 (PASS)
+
+tests-ref assert (arm): 7 tests, 7 equal, 0 differ, 0 not yet
+  test-assert              equal: exit 0 (PASS)
+  test-assert-2            equal: exit 139 (FAIL, signal 11)
+  test-assert-c99          equal: exit 0 (PASS)
+  test-assert-gnu99        equal: exit 0 (PASS)
+  test-assert-perr         equal: exit 0 (PASS)
+  test-assert-variadic     equal: exit 0 (PASS)
+  tst-assert-sa-2025-0001  equal: exit 0 (PASS)
+
+# reasons of what is not equal
+#   fixed in round 27 (0728ee2, predef: their option sets -std=c99, -std=gnu99): test-assert-c99, test-assert-gnu99 (were not yet: mki); all equal on 4 targets now

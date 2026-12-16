@@ -1,0 +1,59 @@
+# glibc's intl tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-15 (c6abae9); src/glibc make tests-ref AREA=intl TESTS_PATTERN='*'. The reasons last.
+
+tests-ref intl (riscv64): 11 tests, 11 equal, 0 differ, 0 not yet
+  tst-codeset         equal: exit 0 (PASS)
+  tst-gettext         equal: exit 1 (FAIL)
+  tst-gettext-c-utf8  equal: exit 0 (PASS)
+  tst-gettext2        equal: exit 0 (PASS)
+  tst-gettext3        equal: exit 0 (PASS)
+  tst-gettext4        equal: exit 0 (PASS)
+  tst-gettext5        equal: exit 0 (PASS)
+  tst-gettext6        equal: exit 0 (PASS)
+  tst-ngettext        equal: exit 0 (PASS)
+  tst-plural-eval     equal: exit 0 (PASS)
+  tst-translit        equal: exit 0 (PASS)
+
+tests-ref intl (x86_64): 11 tests, 11 equal, 0 differ, 0 not yet
+  tst-codeset         equal: exit 0 (PASS)
+  tst-gettext         equal: exit 1 (FAIL)
+  tst-gettext-c-utf8  equal: exit 0 (PASS)
+  tst-gettext2        equal: exit 0 (PASS)
+  tst-gettext3        equal: exit 0 (PASS)
+  tst-gettext4        equal: exit 0 (PASS)
+  tst-gettext5        equal: exit 0 (PASS)
+  tst-gettext6        equal: exit 0 (PASS)
+  tst-ngettext        equal: exit 0 (PASS)
+  tst-plural-eval     equal: exit 0 (PASS)
+  tst-translit        equal: exit 0 (PASS)
+
+tests-ref intl (aarch64): 11 tests, 11 equal, 0 differ, 0 not yet
+  tst-codeset         equal: exit 0 (PASS)
+  tst-gettext         equal: exit 1 (FAIL)
+  tst-gettext-c-utf8  equal: exit 0 (PASS)
+  tst-gettext2        equal: exit 0 (PASS)
+  tst-gettext3        equal: exit 0 (PASS)
+  tst-gettext4        equal: exit 0 (PASS)
+  tst-gettext5        equal: exit 0 (PASS)
+  tst-gettext6        equal: exit 0 (PASS)
+  tst-ngettext        equal: exit 0 (PASS)
+  tst-plural-eval     equal: exit 0 (PASS)
+  tst-translit        equal: exit 0 (PASS)
+
+tests-ref intl (arm): 11 tests, 11 equal, 0 differ, 0 not yet
+  tst-codeset         equal: exit 0 (PASS)
+  tst-gettext         equal: exit 1 (FAIL)
+  tst-gettext-c-utf8  equal: exit 0 (PASS)
+  tst-gettext2        equal: exit 0 (PASS)
+  tst-gettext3        equal: exit 0 (PASS)
+  tst-gettext4        equal: exit 0 (PASS)
+  tst-gettext5        equal: exit 0 (PASS)
+  tst-gettext6        equal: exit 0 (PASS)
+  tst-ngettext        equal: exit 0 (PASS)
+  tst-plural-eval     equal: exit 0 (PASS)
+  tst-translit        equal: exit 0 (PASS)
+# reasons
+#   all equal on 4 targets; the tests run as intl's scripts run them (tst-gettext.sh and the others: msgfmt's
+#   catalogs, the locales' copies, LOCPATH, the domaindir argument; tests-ref since 2026-12-15)
+#   tst-gettext: equal, FAIL in both builds: past its LANGUAGE and LC_ALL subtests, the LC_MESSAGES-deciding ones get
+#   the untranslated messages; gcc's build the same, by hand too with a clean environment; not chased further
