@@ -616,12 +616,14 @@ static void cl_ps_names (struct cs_decl *d)
   while (i < d->np) { cl_local_name (d->ps[i].name, d->ps[i].nlen); i++; }
 }
 /* a section's name is written as C has it, one leaf, dots too (the user's choice "b", 2026-12-15: .init_array,
-   .data.rel.ro); one of a blank or a control byte, or past a leaf's 255 bytes, is dropped */
+   .data.rel.ro); one of a blank, a control byte, an escape or a quote (the name as the source spells it: glibc's
+   link_warning, ".gnu.warning.gets" "\n\t#", where gcc's assembler takes the rest for a comment), or past a
+   leaf's 255 bytes, is dropped */
 static int cl_section_name_ok (char *s)
 {
   long i = 0;
   if (!s[0]) return 0;
-  while (s[i]) { if (s[i] <= ' ' || s[i] == 127 || i >= 255) return 0; i++; }
+  while (s[i]) { if (s[i] <= ' ' || s[i] == 127 || s[i] == '\\' || s[i] == '"' || i >= 255) return 0; i++; }
   return 1;
 }
 /* (a global of .preinit_array, .init_array or .fini_array: run by the start code or at exit, as a constructor is) */
