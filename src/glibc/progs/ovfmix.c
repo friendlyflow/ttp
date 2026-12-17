@@ -13,6 +13,8 @@
    0 5 1 -7 1 -2147483648 0 -100 1 0 0 7 0 0 1 1 */
 #include <stdio.h>
 #include <stdint.h>
+/* (no <stddef.h>: gcc 16 preprocesses as C23, whose stddef.h has nullptr_t, which sends csemacheck's
+   clang to gnu23, where the builtins read as (...); size_t comes from stdio.h) */
 static volatile unsigned int ua = 10, ub = 4294967295u, uc = 0;
 static volatile int ia = -3, ib = 0, ic = 2, id = -1, ie = 3;
 int main (void)
