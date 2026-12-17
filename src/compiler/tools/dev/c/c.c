@@ -1001,6 +1001,30 @@ static struct node *primary (void)
     nd_add (c, call_args ("args"));
     return c;
   }
+  /* C++: the functional cast of a type's keyword, int (d), long (x): the node construct as for a typedef's name (csema:
+     C's cast (int) d, Q11) */
+  if (c_cxx && (k == K_TYPE || (k == K_CXX && (iskw (0, "wchar_t") || iskw (0, "char16_t") || iskw (0, "char32_t")))) && isp (1, P_LPAR)) {
+    struct node *c = nd ("construct"), *ty = nd ("type"), *sp = nd ("specs");
+    nd_add (sp, take ());
+    nd_add (ty, sp);
+    nd_add (c, ty);
+    nd_add (c, call_args ("args"));
+    return c;
+  }
+  /* C++ (Q11, the user's (b)): static_cast<T> (x), const_cast<T> (x), reinterpret_cast<T> (x): the nodes static cast, const
+     cast, reinterpret cast, holding the type and the value as C's cast does; dynamic_cast not yet (M2) */
+  if (k == K_CXX && (iskw (0, "static_cast") || iskw (0, "const_cast") || iskw (0, "reinterpret_cast"))) {
+    struct node *c = nd (iskw (0, "static_cast") ? "static cast" : iskw (0, "const_cast") ? "const cast" : "reinterpret cast");
+    next ();
+    expect (P_LT);
+    nd_add (c, type_name ());
+    expect (P_GT);
+    expect (P_LPAR);
+    nd_add (c, expr ());
+    expect (P_RPAR);
+    return c;
+  }
+  if (k == K_CXX && iskw (0, "dynamic_cast")) perr ("not yet: dynamic_cast (M2)");
   if (t->kind == T_ID && k == K_NONE) return take ();
   /* C++: operator+ (a, b), an operator function called by its name (Q6) */
   if (is_opname (0)) return op_name (0);

@@ -205,6 +205,19 @@ comment
 delete array:
   address
 comment
+  static cast to: C++, static_cast<T> (x), C's cast with its name (Q11): to the type run, the value after it, as cast (i: / int / static cast / int / d), the same code.
+  Before a class value (static cast / Fd, then Fd / 7) or a move's object (static cast / Buf / && moved, then a / & address) it converts nothing: ttpc drops it (gen/patches/cxxcast.pl).
+static cast:
+  to
+comment
+  const cast to: C++, const_cast<T> (x), C's cast with its name (Q11): only const or volatile taken away or added, the same address (w: / char / * pointer / const cast / char / * pointer / s).
+const cast:
+  to
+comment
+  reinterpret cast to: C++, reinterpret_cast<T> (x), C's cast with its name (Q11): the same bits as another type, an address as a number and back or as another address (u: / u64 / reinterpret cast / u64 / p).
+reinterpret cast:
+  to
+comment
   array element count: C, a type: count elements of the type element, a type run, both array's children (no count: C's [], no elements of its own).
   As a value, the count's items after it, siblings, are a compound literal (C's (char *[]){ "sh", 0 } is (array / char / * pointer / 2), then sh, then 0).
 array:

@@ -921,10 +921,12 @@ static struct cs_ex *cs_size_of (struct node *n)
   e->isval = !(cs_canon (t)->k == TY_ARRAY && cs_canon (t)->n == -2);
   return e;
 }
-static struct cs_ex *cs_cast (struct node *n)
+static struct cs_ex *cs_cast_v (struct node *n, struct cs_ty *t, struct cs_ex *v);
+static struct cs_ex *cs_cast (struct node *n) { return cs_cast_v (n, cs_type_in_ex (n->kids[0]), cs_ex_of (n->kids[1])); }
+/* C's cast (T) v of the node n (C++: the casts by name too, cx_named_cast) */
+static struct cs_ex *cs_cast_v (struct node *n, struct cs_ty *t, struct cs_ex *v)
 {
-  struct cs_ty *t = cs_type_in_ex (n->kids[0]);
-  struct cs_ex *v = cs_ex_of (n->kids[1]), *e;
+  struct cs_ex *e;
   int k;
   /* (C++: a cast of a class value to another type, or of a value to a class: its user-defined conversion, explicit ones
      too (Q7); a class's value is the constructor's, no cast) */
@@ -1065,6 +1067,7 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
     return e;
   }
   if (same (t, len, "cast")) return cs_cast (n);
+  if (T->cxx && (same (t, len, "static cast") || same (t, len, "const cast") || same (t, len, "reinterpret cast"))) return cx_named_cast (n);
   if (same (t, len, "sizeof") || same (t, len, "_Alignof") || same (t, len, "alignof") || same (t, len, "__alignof__") || same (t, len, "__alignof")) return cs_size_of (n);
   if (same (t, len, "construct") && c == 2) return cx_construct (n);
   if (T->cxx && same (t, len, "new")) return cx_new (n);

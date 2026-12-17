@@ -2774,7 +2774,34 @@ static void cl_testx (struct cs_ex *e, struct cl_list *o)
   while (s->k == E_PAREN) s = cl_k (s, 0);
   if (cl_cx_is (s->t)) cl_cx_truth (s, o); else cl_itemx (e, o);
 }
+/* C++ (Q11): a cast by name's word, static cast, const cast or reinterpret cast (n->ncast), in the old form name: holding
+   the type run, as cast: (the words pass writes the name, then the type's words): in the place of the cast: C's cast
+   writes (cl_expr0 wrote one node cast:), else around what it wrote, the value converted already (a conversion to bool
+   written as a comparison); before a value that is no C conversion, a class value or a move's object (1b, 3b) */
+static char *cl_ncast_w[] = { "cast:", "static cast:", "const cast:", "reinterpret cast:" };
+static void cl_expr0 (struct cs_ex *n, struct cl_list *o);
 static void cl_expr (struct cs_ex *n, struct cl_list *o)
+{
+  int c = n->ncast;
+  struct cl_list *x, *t;
+  if (!c) { cl_expr0 (n, o); return; }
+  if (n->k != E_CAST) { cl_push (o, cl_nl (cl_ncast_w[c], cl_ct (n->ncty))); cl_expr0 (n, o); return; }
+  n->ncast = 0;
+  x = cl_ex (n);
+  n->ncast = c;
+  if (x->n == 1 && cl_is (x->v[0], "cast:") && x->v[0]->count) {
+    struct node *h = x->v[0];
+    long i = 0;
+    t = cl_l ();
+    while (i < h->count) { cl_push (t, h->kids[i]); i++; }
+    cl_push (o, cl_nl (cl_ncast_w[c], t));
+    return;
+  }
+  t = cl_ct (n->t);
+  cl_append (t, x);
+  cl_push (o, cl_nl (cl_ncast_w[c], t));
+}
+static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
 {
   int k = n->k;
   /* (C++: a name of overloads that is not called means one by the type it goes to: Q5 has no choice of it yet) */

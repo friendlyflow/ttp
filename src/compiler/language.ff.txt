@@ -1245,7 +1245,7 @@ ff, the language ttpc compiles
       explicit is kept as a mark, first under the name of a constructor or a conversion operator, before const; it changes no code (ttpc drops it, gen/patches/cxxexpl.pl)
       not yet (csema stops): a.operator int () written in the source,
         an operator function that takes an operand by a conversion beside C's own operator through a conversion operator, C's operator on a class of two conversion operators,
-        a global or static declared with a conversion operator's class value, copying (question 8), C++'s casts by name (question 11)
+        a global or static declared with a conversion operator's class value, copying (question 8)
       example
         Fd:
           struct
@@ -1752,6 +1752,140 @@ ff, the language ttpc compiles
             .
           return
             0
+    casts by name (C++, the user's choices of 2026-12-17: Q11 (b), and b b b for the class casts)
+      a cast by name keeps its name as a word where C's cast stands, holding the type run as cast does: static cast, const cast, reinterpret cast
+        static_cast<int> (d) is i: / int / static cast / int / d; const_cast<char *> (s) is const cast / char / * pointer, then : / s; reinterpret_cast<unsigned long> (p) is reinterpret cast / u64, then p
+        ttpc takes each as cast: the same conversion, the same code, a leaf after one to char / * pointer text as after cast (gen/patches/cxxcast.pl); csema stops on the misuses g++ refuses (const_cast of a value, static_cast of an address to a number, ...)
+      where the cast is no conversion C's cast makes, the word stands before the value, and ttpc drops it (it converts nothing):
+        a class value its converting constructor builds: static_cast<Fd> (7) is static cast / Fd, then Fd / 7 (1b)
+        a move's object: Buf b = static_cast<Buf &&> (a) is b / Buf Buf && moved / static cast / Buf / && moved / a / & address (3b), what std::move (a) is
+        ttpc drops a cast by name whose type run holds & reference or && moved, or names a struct of the program page, before it compiles anything
+      a conversion operator's call inside one is C's cast of its result: static_cast<int> (f) is static cast / int, then f / operator int / . (2b), explicit ones too
+      C's cast (T) x and the functional cast T (x) of a C type (int (d), unsigned (2), size_t (n), Color (4)) are C's cast; of a class T (x) is the class value (Q2)
+      not yet (csema stops): dynamic_cast (virtual classes, M2); a cast by name to a reference but an object's to its class's &&; of a class's object to its own class (a copy);
+        between addresses of other types (class hierarchies, question 16); T () of a C type; casts to a template's type (M5)
+      example
+        Fd:
+          struct
+          fd:
+            int
+          Fd:
+            f:
+              int
+            fd
+            =
+            f
+          operator int:
+            explicit
+            const
+            int
+            return
+              fd
+        Buf:
+          struct
+          n:
+            int
+          Buf int:
+            k:
+              int
+            n
+            =
+            k
+          Buf Buf && moved:
+            o:
+              Buf
+              && moved
+            n
+            =
+            :
+              o
+              * pointer
+              .
+              n
+            :
+              o
+              * pointer
+              .
+              n
+            =
+            0
+        main:
+          int
+          d:
+            double
+            0x1.ep+1
+          i:
+            int
+            static cast
+              int
+            d
+          s:
+            char
+            * pointer
+            :
+              cast
+                char
+                * pointer
+              abc
+          w:
+            char
+            * pointer
+            const cast
+              char
+              * pointer
+            :
+              s
+          u:
+            u64
+            reinterpret cast
+              u64
+            w
+          f:
+            Fd
+            static cast
+              Fd
+            Fd
+            7
+          n:
+            int
+            static cast
+              int
+            f
+              operator int
+              .
+          m:
+            int
+            cast
+              int
+            d
+          a:
+            Buf
+          a
+            Buf int
+            5
+          b:
+            Buf
+          b
+            Buf Buf && moved
+            static cast
+              Buf
+              && moved
+            a
+            & address
+          return
+            i
+            +
+            n
+            +
+            m
+            +
+            b
+              n
+            +
+            :
+              u
+              !=
+              0
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

@@ -100,7 +100,23 @@ static int cl_word (char *s) { return cl_val (&C->word, s) != 0; }
 static struct cl_list *cl_newnode (struct node *n, int ctx);
 static void cl_newlist (struct cl_list *l, int ctx, struct cl_list *o);
 enum { CX_NONE, CX_PAGE, CX_FN, CX_REC };
-static int cl_is_prefix (struct node *n) { return (cl_leaf (n) && cl_suffix_type (cl_txt (n))) || (cl_is (n, "cast") && !cl_leaf (n)); }
+static int cl_is_castw (struct node *n) { return !cl_leaf (n) && (cl_is (n, "cast") || cl_is (n, "static cast") || cl_is (n, "const cast") || cl_is (n, "reinterpret cast")); }
+static int cl_is_prefix (struct node *n) { return (cl_leaf (n) && cl_suffix_type (cl_txt (n))) || cl_is_castw (n); }
+/* (C++'s cast by name, Q11: the first cast node in *p or under it, in order, renamed nw (a new node); 1 if there was one) */
+static int cl_cast_named (struct node **p, char *nw)
+{
+  struct node *h = *p;
+  long q = 0;
+  if (cl_leaf (h)) return 0;
+  if (cl_is (h, "cast")) {
+    struct cl_list *y = cl_l ();
+    while (q < h->count) { cl_push (y, h->kids[q]); q++; }
+    *p = cl_nl (nw, y);
+    return 1;
+  }
+  while (q < h->count) { if (cl_cast_named (&h->kids[q], nw)) return 1; q++; }
+  return 0;
+}
 static int cl_is_post (struct node *n) { return n && cl_leaf (n) && (cl_is (n, C->w_ptr) || cl_is (n, C->w_addr)); }
 static long cl_lit_end (struct cl_list *l, long i);
 static long cl_item_end (struct cl_list *l, long i, int lit)
@@ -286,10 +302,28 @@ static long cl_dot_at (struct cl_list *k)
 /* the shapes with_path takes */
 enum { WP_CONTENT, WP_ADDRESS, WP_CASTA, WP_CAST, WP_WORD, WP_REC, WP_ARR, WP_CTOR };
 static void cl_new_lit (struct cl_list *ty, struct cl_list *old, int depth, struct cl_list *o);
+/* (C++, Q11: an old form cast by name holding its type run alone, written before the value it casts) */
+static int cl_ncast_bare (struct node *n)
+{
+  long j;
+  struct cl_list *k;
+  if (!(cl_is (n, "static cast:") || cl_is (n, "const cast:") || cl_is (n, "reinterpret cast:"))) return 0;
+  k = cl_sub (n, 0);
+  return cl_newrun (k, 0, &j) && j == k->n;
+}
 static void cl_wp_body (int how, struct cl_list *v, struct cl_list *ty, struct cl_list *o)
 {
   if (how == WP_CONTENT) { cl_w_operand (0, v, o); cl_push (o, cl_n (C->w_ptr)); return; }
-  if (how == WP_ADDRESS) { cl_w_operand (0, v, o); cl_push (o, cl_n (C->w_addr)); return; }
+  if (how == WP_ADDRESS) {
+    /* (C++, Q11's 3b: a cast by name before the object bound, static cast / Buf / && moved, then a / & address: the word first,
+       the object's address after it) */
+    long s = 0;
+    while (s + 1 < v->n && cl_ncast_bare (v->v[s])) { cl_append (o, cl_newnode (v->v[s], CX_FN)); s++; }
+    if (s) v = cl_slice (v, s, v->n);
+    cl_w_operand (0, v, o);
+    cl_push (o, cl_n (C->w_addr));
+    return;
+  }
   if (how == WP_CASTA) {
     if (!v->n) cl_fail ("words: address of a type without a value", 0);
     cl_push (o, cl_nl ("cast", ty));
@@ -393,6 +427,20 @@ static struct cl_list *cl_newnode1 (struct node *n, int ctx)
     struct cl_list *k = cl_sub (n, 0), *r = cl_newrun (k, 0, &j);
     if (!r) cl_fail ("words: cast: without a type", 0);
     cl_with_path (WP_CAST, cl_slice (k, j, k->n), r, o);
+    return o;
+  }
+  /* (C++'s casts by name, Q11: as cast:, with their own word; one with no value (before a class value or a move's object,
+     the value after it) the word and the type run alone) */
+  if (cl_eq (w, "static cast:") || cl_eq (w, "const cast:") || cl_eq (w, "reinterpret cast:")) {
+    struct cl_list *k = cl_sub (n, 0), *r = cl_newrun (k, 0, &j), *x = cl_l ();
+    char *nw = cl_copy ((unsigned char *) w, cstrlen (w) - 1);
+    long i = 0;
+    if (!r) cl_fail ("words: a cast by name without a type", 0);
+    if (j == k->n) { cl_push (o, cl_nl (nw, r)); return o; }
+    cl_with_path (WP_CAST, cl_slice (k, j, k->n), r, x);
+    while (i < x->n && !cl_cast_named (&x->v[i], nw)) i++;
+    if (i == x->n) cl_fail ("words: a cast by name lost its cast", w);
+    cl_append (o, x);
     return o;
   }
   if (cl_suffix_type (w) && n->count == 1 && cl_leaf (n->kids[0]) && cl_is_num (cl_txt (n->kids[0]))) {

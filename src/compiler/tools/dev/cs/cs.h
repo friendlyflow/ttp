@@ -133,6 +133,9 @@ struct cs_ex {
   struct cs_ty **tys;   /* _Generic: each association's type, 0 for its default; val the one selected, its kids x and then their values */
   int ovl;              /* C++: a function's name that has overloads, not yet called (cs_call picks one) */
   int xv;               /* C++: an object cast to its class's && ((T &&) x): no lvalue, but bound as one (Q8) */
+  int ncast;            /* C++ (Q11): a cast by name made it: 1 static_cast, 2 const_cast, 3 reinterpret_cast (its word in the
+                           tree: static cast, const cast, reinterpret cast, where C's cast stands or before the value) */
+  struct cs_ty *ncty;   /* C++ (Q11): that cast's type, as written (T &&) */
 };
 /* a statement (T3c) */
 enum { S_BLOCK, S_EXPR, S_IF, S_WHILE, S_DO, S_FOR, S_SWITCH, S_CASE, S_DEFAULT, S_LABEL, S_GOTO, S_IGOTO, S_RETURN, S_ASM, S_BREAK, S_CONTINUE, S_NULL, S_DECL };

@@ -890,6 +890,7 @@ static void cx_outside_structor (struct node *n);
 static struct cs_rec *cx_class_with (struct cs_ty *t, int kind);
 static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where, int at);
 static struct cs_ex *cx_construct (struct node *n);
+static struct cs_ex *cx_named_cast (struct node *n);
 static struct cs_ex *cx_new (struct node *n);
 static int cx_usual_op (struct cs_decl *d);
 static int cx_newdel_name (unsigned char *p, long n);

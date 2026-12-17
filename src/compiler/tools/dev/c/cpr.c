@@ -229,6 +229,11 @@ static void p_expr (struct node *e)
   if (nd_is (e, "[]")) { p_expr (e->kids[0]); out_str ("["); p_expr (e->kids[1]); out_str ("]"); return; }
   if (nd_is (e, ".") || nd_is (e, "->")) { p_expr (e->kids[0]); p_leaf (e); p_leaf (e->kids[1]); return; }
   if (nd_is (e, "cast")) { out_str ("(("); p_type (e->kids[0]); out_str (") "); p_expr (e->kids[1]); out_str (")"); return; }
+  /* (C++'s casts by name, Q11: static_cast<T> (x)) */
+  if (nd_is (e, "static cast") || nd_is (e, "const cast") || nd_is (e, "reinterpret cast")) {
+    out_str (nd_is (e, "static cast") ? "static_cast<" : nd_is (e, "const cast") ? "const_cast<" : "reinterpret_cast<");
+    p_type (e->kids[0]); out_str ("> ("); p_expr (e->kids[1]); out_str (")"); return;
+  }
   if (is_kw (e, "sizeof", "_Alignof", "alignof", "__alignof", "__alignof__")) {
     out_str ("(");
     p_leaf (e);

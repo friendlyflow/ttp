@@ -891,6 +891,58 @@ static struct cs_ex *cx_construct (struct node *n)
   e->src = n;
   return e;
 }
+/* ---- C++ (Q11, the user's (b) of 2026-12-17, and "b b b" for the class casts): a cast by name keeps its name as a word where
+   C's cast stands, static cast, const cast, reinterpret cast, holding the type run: i: / int / static cast / int / : / d.
+   It makes what C's cast (T) v makes (cs_cast_v); the expression it gives carries the name (ncast, ncty) and cl writes the
+   word: in cast's place where C's cast is written (a conversion operator's call inside, 2b), else before the value: a class
+   value (static cast / Fd, then Fd / 7: 1b), a move's binding (static cast / Buf / && moved, then a / & address: 3b). ttpc
+   takes the word as cast and drops it where it is no C conversion (cxxcast.pl). csema checks each name's rules as g++
+   does (only what it allows: g++ stops on the others); dynamic_cast is not yet (cparse) ---- */
+/* the type a pointer of t points to (an array's element, a function's own type), else 0 */
+static struct cs_ty *cx_nc_to (struct cs_ty *t)
+{
+  struct cs_ty *c = cs_canon (t);
+  if (c->k == TY_PTR && !c->ref) return c->to;
+  if (c->k == TY_ARRAY) return c->to;
+  if (c->k == TY_FUNC) return t;
+  return 0;
+}
+static struct cs_ex *cx_named_cast (struct node *n)
+{
+  int nc = cs_is (n, "static cast") ? 1 : cs_is (n, "const cast") ? 2 : 3;
+  struct cs_ty *t = cs_type_in_ex (n->kids[0]), *ct = cs_canon (t);
+  struct cs_ex *v = cs_ex_of (n->kids[1]), *e;
+  struct cs_ty *vt = v->t, *tto = cx_nc_to (t), *vto = vt ? cx_nc_to (vt) : 0;
+  if (!vt) cs_fail ("a cast by name of what has no type", n);
+  if (ct->k == TY_PTR && ct->ref && !(nc == 1 && ct->ref == 2 && cs_is_rec (ct->to)))
+    cs_fail ("not yet: a cast by name to a reference (but static_cast<T &&> of an object of the class T)", n);
+  if (cs_is_rec (t) && cs_is_rec (vt) && cs_same_ty (cs_canon (cs_unqual (t)), cs_canon (cs_unqual (vt))))
+    cs_fail ("not yet: a cast by name of a class's object to its own class (a copy, as C's cast of it)", n);
+  if (nc == 2) {
+    /* (const_cast: only const and volatile, at the first level: the same address) */
+    if (!tto || !vto || cs_kind (vt) == TY_FUNC || !cs_same_ty (cs_canon (cs_unqual (tto)), cs_canon (cs_unqual (vto))))
+      cs_fail ("const_cast of more than const or volatile (g++: invalid const_cast)", n);
+  } else if (nc == 3) {
+    /* (reinterpret_cast: the same bits; an address as a number and back, an address as another; no value converted) */
+    if (cs_is_flt (t) || cs_is_flt (vt) || cs_is_rec (t) || cs_is_rec (vt) || cs_is_void (t) || (!tto && !vto && !cs_same_ty (cs_canon (cs_unqual (t)), cs_canon (cs_unqual (vt)))))
+      cs_fail ("reinterpret_cast of a value (g++: invalid cast)", n);
+    if (tto && vto && (cs_quals (vto) & ~cs_quals (tto)))
+      cs_fail ("reinterpret_cast takes const or volatile away (g++: casts away qualifiers)", n);
+  } else {
+    /* (static_cast: what C++ converts implicitly, and back; no address as a number, nor one of another type) */
+    if ((tto && !vto && !cs_is_void (t) && !(cs_is_int (vt) && cs_is_npc (v))) || (vto && !tto && !cs_is_void (t) && !cs_is_rec (t) && cs_kind (t) != TY_BOOL))
+      cs_fail ("static_cast between an address and a number (g++: invalid static_cast)", n);
+    if (tto && vto) {
+      if (!cs_is_void (tto) && !cs_is_void (vto) && !cs_same_ty (cs_canon (cs_unqual (tto)), cs_canon (cs_unqual (vto))))
+        cs_fail ("not yet: static_cast between addresses of other types (class hierarchies, question 16; else g++: invalid static_cast)", n);
+      if (cs_quals (vto) & ~cs_quals (tto)) cs_fail ("static_cast takes const or volatile away (g++: invalid static_cast)", n);
+    }
+  }
+  e = cs_cast_v (n, t, v);
+  e->ncast = nc;
+  e->ncty = t;
+  return e;
+}
 /* ---- C++ (Q10, the user's "b" of 2026-12-16): new and delete have words of their own, ttpc makes the calls: new / Buf int
    / 7 (a class value: its constructor's variant and arguments), new / int / 5, new / int (no value), new array / Buf /
    3 / items (class values; fewer: C's rest), new in / place / Buf int / 9 (built at place, nothing allocated), delete /
