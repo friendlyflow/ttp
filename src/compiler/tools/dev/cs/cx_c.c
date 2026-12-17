@@ -223,7 +223,7 @@ static int cx_viable (struct cs_decl *c, int obj, int oq, struct cs_ex **a, long
   long i = 0;
   cx_ics_none (&s[0]);
   s[0].ok = 1;
-  if (na < ft->np || (na > ft->np && !ft->var)) return 0;
+  if (na < cx_nreq (c) || (na > ft->np && !ft->var)) return 0;
   if (obj) {
     if ((oq & Q_CONST) && !c->mconst) return 0;
     s[0].refb = 3;
@@ -498,6 +498,7 @@ static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, stru
     cx_add_meth (r, d);
   }
   if (defn) { d->mdef = defn; d->ps = dinf->ps; d->np = dinf->np; d->off = c_off_of (dinf->where); d->inl = spc->inl; }
+  cx_dflt_add (d, dinf->ps, dinf->np, 0, where);
   return d;
 }
 static void cx_method_body (struct cs_decl *d);
@@ -560,6 +561,7 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outsid
     cx_add_meth (r, d);
   }
   if (kind == 3 && dinf.np) cs_fail ("a destructor with parameters", n);
+  cx_dflt_add (d, dinf.ps, dinf.np, 0, n);
   /* (= delete: a call of it stops csema; the tree has it under its class marked delete, no body, Q8's 3) */
   if (cs_is (last, "= delete")) { d->mdel = 1; d->ps = dinf.ps; d->np = dinf.np; }
   if (cs_is (last, "= default")) {
@@ -575,17 +577,17 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outsid
   if (hasbody) { d->mdef = n; d->ps = dinf.ps; d->np = dinf.np; d->off = cx_off_in (n->kids[0]); }
   return d;
 }
-static void cx_ctor_args (struct cs_decl *c, struct cs_ex **a, long na, struct cs_ex **x, struct node *where);
+static struct cs_ex **cx_ctor_args (struct cs_decl *c, struct cs_ex **a, long *pna, struct node *where);
 /* the class value of t's copy or move constructor (an xvalue x picks the move one) that copies x, an object */
 static struct cs_ex *cx_copy_value (struct cs_ty *t, struct cs_ex *x, struct node *src)
 {
   struct cs_decl *k = cx_pick_ctor (cs_canon (t)->rec, &x, 1, src, 1);
   struct cs_ex *e = cs_mk (E_CONSTRUCT, cs_unqual (t), 0);
+  long n1 = 1;
   e->d = k;
-  e->nk = 1;
-  e->room = 2;
-  e->kid = alloc (2 * sizeof (struct cs_ex *));
-  cx_ctor_args (k, &x, 1, e->kid, src);
+  e->kid = cx_ctor_args (k, &x, &n1, src);
+  e->nk = n1;
+  e->room = n1 + 1;
   e->src = src;
   return e;
 }
@@ -634,6 +636,105 @@ static struct cs_ex **cx_args_of (struct node **a, long na)
   while (i < na) { x[i] = cs_ex_of (a[i]); i++; }
   return x;
 }
+/* ---- default arguments (Q12, the user's (c) of 2026-12-17): a parameter's default is kept in the definition as the
+   parameter's value (by: / int / 10), documentation only; every call writes all its arguments out (scale / 2 / 10 / 0),
+   a left-out one as a copy of the default, read where the function is declared (its names the declaration's: one a local
+   of the caller hides stops csema). The defaults of a function's declarations add up (area's h = 2, then w = 3); a
+   pointer to a function has none ---- */
+/* the default argument n of a parameter of the type pt, read where its function is declared */
+static struct cs_ex *cx_dflt_read (struct node *n, struct cs_ty *pt)
+{
+  struct cs_ex *e;
+  if (!T->cxx) cs_fail ("a default argument in C", n);
+  if (cs_is (n, "{}") || cs_is (n, "{")) cs_fail ("not yet: a default argument in braces", n);
+  T->exdepth++;
+  e = cs_ex_of (n);
+  T->exdepth--;
+  if (!e->src) e->src = n;
+  return e;
+}
+/* the defaults of a declaration of d (its parameters ps, np of them; was the declaration it redeclares, 0 none) added
+   to d's (shared with was's): each parameter's from the declaration that gives it */
+static void cx_dflt_add (struct cs_decl *d, struct cs_pdecl *ps, long np, struct cs_decl *was, struct node *where)
+{
+  long i = 0;
+  int seen = 0;
+  if (was && was != d && was->dfl && !d->dfl && cs_canon (was->t)->np == np) d->dfl = was->dfl;
+  while (i < np) {
+    if (ps && ps[i].dx) {
+      if (!d->dfl) d->dfl = alloc (2 * (np + 1) * sizeof (struct cs_ex *));
+      /* (one default a parameter: another declaration's for it stops, as g++; the same declaration read again is none) */
+      if (d->dfl[i] && d->dfl[i]->src != ps[i].dx->src) cs_fail ("a parameter's default argument given again (one declaration gives it)", where);
+      d->dfl[i] = ps[i].dx;
+    }
+    i++;
+  }
+  if (!d->dfl) return;
+  if (was && was != d && !was->dfl && cs_canon (was->t)->np == np) was->dfl = d->dfl;
+  i = 0;
+  while (i < np) {
+    struct cs_ty *pt = cs_canon (d->t)->ps[i];
+    if (d->dfl[i]) {
+      seen = 1;
+      /* (as the definition writes it: the value a call passes, converted to the parameter's type) */
+      if (!d->dfl[np + 1 + i]) d->dfl[np + 1 + i] = cs_param_conv (pt, cx_dflt_copy (d->dfl[i], where));
+    }
+    else if (seen) cs_fail ("a parameter without a default argument after one with one", where);
+    i++;
+  }
+}
+/* the value the definition of d writes as its parameter i's (its default converted), 0 none */
+static struct cs_ex *cx_dflt_written (struct cs_decl *d, long i)
+{
+  long np = cs_canon (d->t)->np;
+  if (!d->dfl || i >= np || !d->dfl[i]) return 0;
+  return d->dfl[np + 1 + i];
+}
+/* how many arguments a call of d needs: its parameters before the first with a default */
+static long cx_nreq (struct cs_decl *d)
+{
+  long n = cs_canon (d->t)->np;
+  if (d->dfl) while (n > 0 && d->dfl[n - 1]) n--;
+  return n;
+}
+/* a copy of the default argument e for one call: its own nodes (a subtree is not shared between calls); a name in it
+   that a local or parameter of the caller hides stops csema (the tree would name the local) */
+static struct cs_ex *cx_dflt_copy (struct cs_ex *e, struct node *where)
+{
+  struct cs_ex *c;
+  long i = 0;
+  if (!e) return 0;
+  c = alloc (sizeof (struct cs_ex));
+  *c = *e;
+  if (e->kid) {
+    c->room = e->room > e->nk ? e->room : e->nk + 1;
+    c->kid = alloc ((c->room + 1) * sizeof (struct cs_ex *));
+    while (i < e->nk) { c->kid[i] = cx_dflt_copy (e->kid[i], where); i++; }
+  }
+  if (e->k == E_REF && e->d && e->d->name && e->d->k != DK_PARAM) {
+    struct cs_bind *b = cs_nlook_b (e->d->name, e->d->nlen, 0);
+    if (b && b->level > 0 && b->v != e->d) cs_fail ("not yet: a default argument naming what a local or parameter of the caller hides", where);
+  }
+  return c;
+}
+/* the arguments of a call of d, *pa (na of them), with the defaults of the parameters it leaves out after them (a new
+   array in *pa); their count */
+static long cx_dflt_fill (struct cs_decl *d, struct cs_ex ***pa, long na, struct node *where)
+{
+  struct cs_ty *ft = cs_canon (d->t);
+  struct cs_ex **x;
+  long i = 0;
+  if (!T->cxx || ft->k != TY_FUNC || na >= ft->np) return na;
+  if (!d->dfl || !d->dfl[na]) {
+    if (ft->proto && !d->builtin) cs_fail ("a call that leaves out an argument whose parameter has no default", where);
+    return na;
+  }
+  x = alloc ((ft->np + 1) * sizeof (struct cs_ex *));
+  while (i < na) { x[i] = (*pa)[i]; i++; }
+  while (i < ft->np) { x[i] = cx_dflt_copy (d->dfl[i], where); i++; }
+  *pa = x;
+  return ft->np;
+}
 /* the call of method d on the object o (an lvalue of its class, this one's member or a variable), the arguments
    a (na of them), converted to its parameters' types: o / F / 1 (a constructor), b / ~F / . */
 static struct cs_ex *cx_call_on (struct cs_ex *o, struct cs_decl *d, struct cs_ex **a, long na, struct node *where)
@@ -644,7 +745,8 @@ static struct cs_ex *cx_call_on (struct cs_ex *o, struct cs_decl *d, struct cs_e
   m->name = d->name;
   m->nlen = d->nlen;
   m->d = d;
-  if (na != ft->np) cs_fail ("not yet: a constructor's arguments not one for each parameter (default arguments, question 12)", where);
+  na = cx_dflt_fill (d, &a, na, where);
+  if (na != ft->np) cs_fail ("a constructor's or method's arguments not one for each parameter", where);
   e = cs_mk (E_CALL, cs_unqual (ft->to), 0);
   cs_add (e, cs_rv (m));
   while (i < na) { cs_add (e, cs_param_conv (ft->ps[i], a[i])); i++; }
@@ -754,12 +856,15 @@ static void cx_dtor_fields (struct cs_decl *d, struct cs_st *b)
   }
 }
 /* the arguments a (na) converted to the constructor c's parameters' types, into x (room for na) */
-static void cx_ctor_args (struct cs_decl *c, struct cs_ex **a, long na, struct cs_ex **x, struct node *where)
+static struct cs_ex **cx_ctor_args (struct cs_decl *c, struct cs_ex **a, long *pna, struct node *where)
 {
   struct cs_ty *ft = cs_canon (c->t);
-  long i = 0;
-  if (na != ft->np) cs_fail ("not yet: a constructor's arguments not one for each parameter (default arguments, question 12)", where);
+  long i = 0, na = cx_dflt_fill (c, &a, *pna, where);
+  struct cs_ex **x = alloc ((na + 1) * sizeof (struct cs_ex *));
+  if (na != ft->np) cs_fail ("a constructor's arguments not one for each parameter", where);
   while (i < na) { x[i] = cs_param_conv (ft->ps[i], a[i]); i++; }
+  *pna = na;
+  return x;
 }
 /* 1 if e is a method's call on an object that is no name, field or element (o / * pointer, *this, a call's value): a
    declaration's value ttpc does not take yet (gap 6a: x: / W / (: / o * pointer . g .) reads as a brace list) */
@@ -853,9 +958,8 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
   /* (a global's constructor is ttpc's to call: of overloaded ones the variant stands where the type is, g: / Fd int / 5,
      the user's choice of 2026-12-14; cl_decl, ttpc's cxxgvar.pl) */
   d->ctor = c;
+  d->cargs = cx_ctor_args (c, xs, &na, where);
   d->ncargs = na;
-  d->cargs = alloc ((na + 1) * sizeof (struct cs_ex *));
-  cx_ctor_args (c, xs, na, d->cargs, where);
   return 0;
 }
 /* T (args): of a class with a constructor a temporary it builds (F (fd), Q2's value form F / fd); of another
@@ -882,11 +986,11 @@ static struct cs_ex *cx_construct (struct node *n)
     /* (the class value form names the constructor: the class's name, or of overloaded ones the variant's, Fd int / 5, the
        user's choice of 2026-12-13; ttpc's cxxvlit.pl) */
     e = cs_mk (E_CONSTRUCT, cs_unqual (t), 0);
+    long nx = args->count;
     e->d = c;
-    e->nk = args->count;
-    e->room = args->count + 1;
-    e->kid = alloc ((args->count + 1) * sizeof (struct cs_ex *));
-    cx_ctor_args (e->d, xs, args->count, e->kid, n);
+    e->kid = cx_ctor_args (e->d, xs, &nx, n);
+    e->nk = nx;
+    e->room = nx + 1;
   }
   e->src = n;
   return e;
@@ -999,6 +1103,13 @@ static int cx_member_op (struct node *m, struct cs_rec *r)
   }
   return 1;
 }
+/* the constructor of r that builds new array's items past its values (ttpc calls it without arguments): one of default
+   arguments has none written there, not yet (Q12) */
+static void cx_new_rest (struct cs_rec *r, struct node *where)
+{
+  struct cs_decl *c = cx_pick_ctor (r, 0, 0, where, 0);
+  if (c && cs_canon (c->t)->np) cs_fail ("not yet: new array whose items its class's constructor of default arguments builds (Q12)", where);
+}
 /* one item of a new: a class's value its constructor builds from the arguments a (na of them), or C's value */
 static struct cs_ex *cx_new_item (struct cs_ty *t, struct cs_ex **a, long na, struct node *where)
 {
@@ -1017,10 +1128,9 @@ static struct cs_ex *cx_new_item (struct cs_ty *t, struct cs_ex **a, long na, st
     c = cx_pick_ctor (r, a, na, where, 0);
     e = cs_mk (E_CONSTRUCT, cs_unqual (t), 0);
     e->d = c;
+    e->kid = cx_ctor_args (c, a, &na, where);
     e->nk = na;
     e->room = na + 1;
-    e->kid = alloc ((na + 1) * sizeof (struct cs_ex *));
-    cx_ctor_args (c, a, na, e->kid, where);
     e->src = where;
     return e;
   }
@@ -1078,13 +1188,13 @@ static struct cs_ex *cx_new (struct node *n)
         cs_add (e, cx_new_item (el, &x, 1, k));
         ni++;
       }
-      if (cx_class_with (el, 2) && (a->n < 0 || init->count < a->n)) cx_pick_ctor (cx_class_with (el, 2), 0, 0, n, 0);
+      if (cx_class_with (el, 2) && (a->n < 0 || init->count < a->n)) cx_new_rest (cx_class_with (el, 2), n);
     } else if (init) {
       /* (new int[4] (): C's one 0, the rest zero; a class's each by its constructor without parameters) */
       if (init->count) cs_fail ("new array with values in parentheses", n);
       if (!cs_is_rec (el)) { struct cs_ex *z = cs_num_lit (nd_text ((unsigned char *) "0", 1)); cs_add (e, cs_assign_conv (cs_unqual (el), z)); }
-      else if (cx_class_with (el, 2)) cx_pick_ctor (cx_class_with (el, 2), 0, 0, n, 0);
-    } else if (cx_class_with (el, 2)) cx_pick_ctor (cx_class_with (el, 2), 0, 0, n, 0);
+      else if (cx_class_with (el, 2)) cx_new_rest (cx_class_with (el, 2), n);
+    } else if (cx_class_with (el, 2)) cx_new_rest (cx_class_with (el, 2), n);
   } else {
     struct cs_ex **xs = 0;
     long na = 0;
@@ -2173,8 +2283,13 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
     m->nlen = d->nlen;
     m->d = d;
     cs_add (e, cs_rv (m));
-    i = 0;
-    while (i < nops - 1) { cs_add (e, cs_param_conv (ft->ps[i], ops[i + 1])); i++; }
+    {
+      /* (operator () of defaults: the left-out arguments written, Q12) */
+      struct cs_ex **xa = ops + 1;
+      long nx = cx_dflt_fill (d, &xa, nops - 1, where);
+      i = 0;
+      while (i < nx) { cs_add (e, cs_param_conv (ft->ps[i], xa[i])); i++; }
+    }
   } else {
     struct cs_ex *f = cs_ref (d->ualias ? d->ualias : d);
     f->ovl = 0;
@@ -2272,7 +2387,8 @@ static void cx_user_find (struct cs_ex *x, struct cs_ty *at, struct cs_ty *pt, i
       struct cs_decl *m = r->meth[i];
       struct cs_ty *ft = cs_canon (m->t);
       i++;
-      if (m->mkind != 2 || ft->np != 1 || ft->var || (m->mexpl && ctx != 1)) continue;
+      /* (a converting constructor: one argument, its other parameters' defaults written at its call, Q12) */
+      if (m->mkind != 2 || ft->np < 1 || cx_nreq (m) > 1 || ft->var || (m->mexpl && ctx != 1)) continue;
       cx_ics (x, ft->ps[0], &s);
       if (!s.ok) continue;
       if (!bc) { bc = m; sb0 = s; tiec = 0; continue; }
@@ -2323,11 +2439,11 @@ static struct cs_ex *cx_user_conv (struct cs_ty *pt, struct cs_ex *x, int ctx, s
   if (u.byctor) {
     /* (a class value names its constructor: of overloaded ones the variant, Fd int / 5, the user's choice of 2026-12-13) */
     e = cs_mk (E_CONSTRUCT, cs_unqual (pt), 0);
+    long n1 = 1;
     e->d = u.f;
-    e->nk = 1;
-    e->room = 2;
-    e->kid = alloc (2 * sizeof (struct cs_ex *));
-    cx_ctor_args (u.f, &x, 1, e->kid, where);
+    e->kid = cx_ctor_args (u.f, &x, &n1, where);
+    e->nk = n1;
+    e->room = n1 + 1;
     e->src = where;
     return e;
   }

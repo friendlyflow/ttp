@@ -1340,6 +1340,8 @@ static void params (struct node *f, struct dinfo *dinf)
         nd_add (p, decl_specs (&fl));
         if (!isp (0, P_COMMA) && !isp (0, P_RPAR)) nd_add (p, declarator (&d, 2));
         attributes (p);
+        /* C++'s default argument, int by = 10: the node default holding its value, last (Q12) */
+        if (c_cxx && isp (0, P_ASSIGN)) { next (); nd_add (p, nd1 ("default", initializer ())); }
         if (d.name) { bind_sym (d.name, 0); if (nn < 256) names[nn++] = d.name; }
         nd_add (f, p);
       }

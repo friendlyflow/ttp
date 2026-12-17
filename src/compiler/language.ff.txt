@@ -419,6 +419,7 @@ ff, the language ttpc compiles
       name:, its return type run, its parameters, its statements
       a parameter is name: with a type run as its only children; no untyped leaf parameters
       the parameters are the leading such nodes: a local first in a body with only its type is one more parameter, so give it a value (r:, point, 0); in _start such declarations are locals, as a later one with only its type is: nothing calls _start
+      a parameter may hold, after its type run, the word default and a value: C++'s default argument, documentation only (default arguments, below); a value without the word is a local's
       a call is name with its arguments in order, the first 8 in the argument registers, the others on the stack; its value is what return gives
       a leaf ... after the parameters takes more arguments: va_list is a word, va_start ap points it at the first after the parameters, va_arg ap type takes one, va_end ap, va_copy to from
       an extra argument of a type kept in memory (a struct, long double) goes as its value, the address of its object; va_arg of that type is the object, which a declaration of it copies
@@ -1886,6 +1887,108 @@ ff, the language ttpc compiles
               u
               !=
               0
+    default arguments (C++, the user's choices of 2026-12-17: Q12 (c), and q12b (1) for the word)
+      a parameter's default stays in the definition: after its type run the word default, then its value as a declaration's (int scale (int v, int by = 10) is by: / int / default / 10)
+        it is documentation only: ttpc takes the declaration as a parameter and reads nothing after its type run (gen/patches/cxxdflt.pl); every call writes all its arguments out
+        the word marks the parameter: a first local with a value and no default word (n: / long / 0 after the parameters) is a local, as before
+      a call that leaves arguments out has them written by csema, each its parameter's default: scale (2) is scale / 2 / 10 / 0, a.get () is a / get / 1, tag () is tag / next_id
+        a default is evaluated at each call that leaves it out, in the caller, before the call (tag () calls next_id each time; tag (100) never)
+        its names are the declaration's, looked up where the function is declared (io::pad (3) of pad (int k, int w = width) in io is io::pad / 3 / io::width)
+        its value is written as the call passes it, converted to the parameter's type: half (double d = 3) has d: / double / default / cast / double / 3
+      defaults belong to the declarations, not the function's type: a later declaration in one scope may add more (area (int w, int h = 2), then area (int w = 3, int h): area () is area / 3 / 2)
+        the definition shows all of them; a pointer to the function has none (fp (1, 2, 3) writes every argument)
+      a constructor whose parameters all have defaults is its class's default constructor: Buf a; is a: / Buf, then a / Buf / 4; a global gb: / Buf / 4; new Buf is new / Buf / 4
+        a field built by it (a constructor's list leaves it out) is a / Buf / 4 there; a converting constructor may have more parameters with defaults (Fd (int f, int fl = 7): fdsum (5) passes Fd / 5 / 7)
+      with overloads a default counts as written: a call is ambiguous if two take it (f (int) and f (int, int = 0): f (1) stops csema, as g++)
+      csema stops, as g++, on a default given twice for one parameter, a parameter without one after one with one, a call leaving out one without a default
+      not yet (csema stops): a default in braces; a name in a default that a local or parameter of the caller hides (the call would name the local);
+        new array whose items its class's constructor of defaults builds (ttpc calls it without arguments); defaults of a template's parameters (M5); a virtual method's (question 16)
+      example
+        scale:
+          int
+          v:
+            int
+          by:
+            int
+            default
+            10
+          plus':
+            int
+            default
+            0
+          return
+            v
+            *
+            by
+            +
+            plus'
+        tag:
+          int
+          id:
+            int
+            default
+            next_id
+          return
+            id
+        Buf:
+          struct
+          n:
+            int
+          Buf:
+            k:
+              int
+              default
+              4
+            n
+            =
+            k
+          get:
+            const
+            int
+            extra:
+              int
+              default
+              1
+            return
+              n
+              +
+              extra
+        main:
+          int
+          a:
+            Buf
+          a
+            Buf
+            4
+          x:
+            int
+            scale
+              2
+              10
+              0
+            +
+            scale
+              2
+              3
+              0
+          y:
+            int
+            a
+              get
+              1
+          t:
+            int
+            tag
+              next_id
+            +
+            tag
+              100
+          return
+            x
+            +
+            y
+            +
+            t
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

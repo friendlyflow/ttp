@@ -836,9 +836,11 @@ static struct cs_ty *cs_param_type (struct node *p, struct cs_pdecl *pd)
   cs_type_of_specs (p->kids[0], &spc);
   dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0;
   t = spc.t;
+  struct node *dn = 0;
   while (i < p->count) {
     struct node *k = p->kids[i];
     if (cs_is (k, "__attribute__")) cs_attrs (k, &spc);
+    else if (cs_is (k, "default") && k->count == 1) dn = k->kids[0];
     else t = cs_declarator (k, spc.t, &dinf, &spc);
     i++;
   }
@@ -851,6 +853,9 @@ static struct cs_ty *cs_param_type (struct node *p, struct cs_pdecl *pd)
   pd->name = dinf.name;
   pd->nlen = dinf.nlen;
   pd->t = t;
+  /* (C++'s default argument (Q12): read here, where the function is declared, so its names are the declaration's;
+     a call that leaves the argument out gets a copy, cx_dflt_fill) */
+  pd->dx = dn ? cx_dflt_read (dn, t) : 0;
   return t;
 }
 static struct cs_ty *cs_declarator0 (struct node *d, struct cs_ty *t, struct cs_dinfo *dinf, struct cs_spec *spc);
@@ -1192,6 +1197,7 @@ static void cs_declare1 (struct cs_spec *spc, struct node *id, int where, struct
     if (T->cxx) cx_fn_defdel (d, id);
     d->ps = dinf.ps;
     d->np = dinf.np;
+    if (T->cxx) cx_dflt_add (d, dinf.ps, dinf.np, was, id);
     d->off = c_off_of (dinf.where);
     if (where == 0) cs_top_add (TOP_FN, d, 0, id, 0);
     else { d->local = 1; cs_dl_add (d, 0); if (spc->sc == SC_EXTERN) cs_top_add (TOP_FN, d, 0, id, 1); cs_fn_local (d); }
@@ -1668,6 +1674,7 @@ static void cs_fundef (struct node *n)
     if (was) cs_sp_inherit (d->sp, was);
     if (T->cxx) cx_fn_named (d, was, n->kids[1]);
     if (T->cxx && !T->preludeend && cx_newdel_name (d->name, d->nlen)) d->rtop = 1;
+    if (T->cxx) cx_dflt_add (d, dinf.ps, dinf.np, was, n);
   }
   d->inl = spc.inl;
   d->ps = dinf.ps;

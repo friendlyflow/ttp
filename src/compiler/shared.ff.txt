@@ -102,6 +102,7 @@ case:
   body
 comment
   default body: C, in a switch. C++: also a mark first under a member's name, with no body (= default): the member C++ would make, written out; it changes no code (gen/patches/cxxmark.pl).
+  C++: also after a parameter's type run, before its default argument's value (by:, int, default, 10): documentation only, every call writes its arguments out (gen/patches/cxxdflt.pl).
 default:
   body
 comment

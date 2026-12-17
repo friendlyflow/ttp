@@ -111,6 +111,9 @@ struct cs_decl {
   int rtop;
   /* C++ (Q9): a using-declaration's own declaration of a function in a set of overloads it joins: the function it is */
   struct cs_decl *ualias;
+  /* C++ (Q12): its parameters' default arguments (np of them, 0 where none), read where each declaration gives them and
+     shared by its redeclarations; a call that leaves arguments out gets copies of them (cx_dflt_fill) */
+  struct cs_ex **dfl;
 };
 struct cs_ex {
   int k;                /* E_ */

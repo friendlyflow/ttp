@@ -4911,6 +4911,9 @@ static struct node *cl_function (char *name, struct cs_decl *d)
     if (d->ps[i].name && d->ps[i].nlen) pn = cl_copy (d->ps[i].name, d->ps[i].nlen);
     else pn = cl_cat ("p", cl_num (i + 1));
     t = cl_ct (d->ps[i].t);
+    /* (C++: a parameter's default, the word default and its value after the type run, documentation only: every call
+       writes its arguments out; the user's (c) and q12b (1) of 2026-12-17) */
+    if (cx_dflt_written (d, i)) { cl_push (t, cl_n ("default")); cl_itemx (cl_p (cx_dflt_written (d, i)), t); }
     cl_push (head, cl_nl (cl_cat (cl_lname (pn), ":"), t));
     i++;
   }

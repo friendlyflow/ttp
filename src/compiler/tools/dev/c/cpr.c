@@ -169,7 +169,9 @@ static void p_decl (struct node *d)
         long j = 1;
         p_specs (p->kids[0]);
         while (j < p->count) {
-          if ((nd_is (p->kids[j], "__attribute__") || nd_is (p->kids[j], "[[]]"))) p_attr (p->kids[j]); else p_decl (p->kids[j]);
+          if ((nd_is (p->kids[j], "__attribute__") || nd_is (p->kids[j], "[[]]"))) p_attr (p->kids[j]);
+          else if (nd_is (p->kids[j], "default") && p->kids[j]->count == 1) { out_str (" = "); p_init (p->kids[j]->kids[0]); }
+          else p_decl (p->kids[j]);
           j++;
         }
       }
@@ -446,7 +448,7 @@ static void p_item (struct node *n)
     p_decl (n->kids[0]);
     out_str (" (");
     { long j = 0; struct node *f = n->kids[1];
-      while (j < f->count) { struct node *p = f->kids[j]; long q = 1; if (j) out_str (", "); if (nd_leaf (p)) p_leaf (p); else { p_specs (p->kids[0]); while (q < p->count) { p_decl (p->kids[q]); q++; } } j++; } }
+      while (j < f->count) { struct node *p = f->kids[j]; long q = 1; if (j) out_str (", "); if (nd_leaf (p)) p_leaf (p); else { p_specs (p->kids[0]); while (q < p->count) { if (nd_is (p->kids[q], "default") && p->kids[q]->count == 1) { out_str (" = "); p_init (p->kids[q]->kids[0]); } else p_decl (p->kids[q]); q++; } } j++; } }
     out_str (")");
     if (i < c && nd_is (n->kids[i], "inits")) {
       long j = 0;

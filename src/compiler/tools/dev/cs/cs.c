@@ -50,7 +50,7 @@ enum { BA_NORMAL, BA_NONE, BA_RVALUE, BA_PROMOTE, BA_UAC, BA_FPCLASS };
 
 struct cs_bind { unsigned char *p; long n; int ns; int level; void *v; struct cs_bind *nxt; };
 struct cs_mark { long off; long line; unsigned char *f; long fl; };
-struct cs_pdecl { unsigned char *name; long nlen; struct cs_ty *t; };
+struct cs_pdecl { unsigned char *name; long nlen; struct cs_ty *t; struct cs_ex *dx; };   /* dx: C++'s default argument, read where it is declared (Q12) */
 struct cs_dinfo { unsigned char *name; long nlen; struct cs_pdecl *ps; long np; int fn; int kr; struct node *where; };
 struct cs_spec {
   struct cs_ty *t; int sc; int istypedef; int inl; int noret; long long algn; int mode; int modebits;
@@ -920,6 +920,13 @@ static struct cs_ex *cx_copy_value (struct cs_ty *t, struct cs_ex *x, struct nod
 static struct cs_decl *cx_adl_c[256];
 static long cx_adl_n;
 static void cx_adl (unsigned char *p, long n, struct cs_ex **a, long na, struct node *where);
+/* C++'s default arguments (Q12) */
+static struct cs_ex *cx_dflt_read (struct node *n, struct cs_ty *pt);
+static void cx_dflt_add (struct cs_decl *d, struct cs_pdecl *ps, long np, struct cs_decl *was, struct node *where);
+static long cx_dflt_fill (struct cs_decl *d, struct cs_ex ***pa, long na, struct node *where);
+static long cx_nreq (struct cs_decl *d);
+static struct cs_ex *cx_dflt_copy (struct cs_ex *e, struct node *where);
+static struct cs_ex *cx_dflt_written (struct cs_decl *d, long i);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

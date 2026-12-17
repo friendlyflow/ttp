@@ -580,6 +580,8 @@ static struct cs_ex *cs_call (struct node *n)
   }
   /* (C++: of overloads, the one the arguments mean, Q5) */
   if (T->cxx) f = cx_call_pick (f, args, na, c);
+  /* (C++: the arguments a call leaves out are its function's or method's defaults, written out, Q12) */
+  if (T->cxx && (f->k == E_REF || f->k == E_MEM) && f->d && f->d->k == DK_FUNC) na = cx_dflt_fill (f->d, &args, na, c);
   if (f->k == E_REF && f->d && f->d->k == DK_FUNC && f->d->prev && na > 0 && f->nlen > 15 && same (f->name, 15, "__builtin_stdc_")) {
     f->d = cs_overload (f->d, args[0]);
     f->t = f->d->t;
