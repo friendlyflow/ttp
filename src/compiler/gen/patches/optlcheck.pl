@@ -5,7 +5,9 @@
 # have without -O.
 #
 #   optimm.pl's primitives of a constant (cc_addpi ... cc_j<cond>ni, and li
-#   into L before cc_mul) leave L other than it was (the left operand): each
+#   into L before cc_mul), optspf.pl's cc_spfpi (syncsp's li into L left
+#   out) and optrf.pl's cc_raddpi (a cc_addpi of a local in a register) and
+#   cc_j<cond>rr (L = r1 left out) leave L other than it was: each
 #   one marks L poisoned (lck_p), and so does a label a cc_j<cond>pi or
 #   cc_j<cond>ni jumps to (its target, in pass 2, lck_t). A primitive that
 #   sets L clears it; one that reads L while it is poisoned stops ttpc with
@@ -79,7 +81,7 @@ my $tab = sub { my @n = @_; my @l; my $s = ''; for (@n) { $s .= "$_\\x00"; if (l
 # ---- the variables and the names
 once(\$t, "  optc_s:\n    reserve\n      8\n", "  optc_s:\n    reserve\n      8\n" . join('', map { "  $_->[0]:\n    reserve\n      $_->[1]\n" }
     [lck_p => 8], [lck_pend => 8], [lck_fn => 8], [lck_tn => 8], [lck_t => 8 * 2000]), 'optc_s');
-# (one label, lck_tab, its lists at offsets: layer 2 is full)
+# (its lists in optx_tab, at offsets: layer 2 is full)
 my @lt = ([lck_msg => "ttpc: -O check: L read where a constant fused into its operator left it other than it was, in:\\x20\\x00"],
     [lck_pw => $tab->(qw(cc_setreg cc_li_pos cc_li_neg cc_li_big cc_li_pos32 cc_li_neg32))],
     [lck_pr => $tab->(qw(cc_getreg cc_addreg cc_subreg))], [lck_lr => $tab->(qw(cc_l t0 r10 x9 r12))],
@@ -93,9 +95,13 @@ for (@lt) {
     $_->[1] = $v;
     for my $l ($v =~ /^      (.*)$/mg) { (my $b = $l) =~ s/\\x[0-9a-f]{2}/X/g; $lo += length $b }
 }
-die "optlcheck: lck_tab past 2047 before its last list\n" if $loff{lck_rd} > 2047;
-once(\$t, "  optc_nm:\n", "  lck_tab:\n" . join('', map { $_->[1] } @lt) . "  optc_nm:\n", 'optc_nm');
-my $lla = sub { my $c = shift; $c =~ s/^(\s*)la (lck_(?:msg|pw|pr|lr|wr|rd)) (\S+)$/$1la lck_tab $3\n$1addi $loff{$2} $3 $3/mg; $c };
+# (appended to optidx.pl's optx_tab, at its offset: layer 2 is full; a byte each escape of FF.pm's, \\ \n \xNN)
+$t =~ /^  optx_tab:\n((?:    ascii\n      .*\n)+)/m or die "optlcheck: no optx_tab (optidx.pl first)\n";
+my ($xend, $xoff) = ($+[1], 0);
+for my $l ($1 =~ /^      (.*)$/mg) { next if $l eq '\e'; (my $b = $l) =~ s/\\(?:\\|n|x[0-9a-fA-F]{2})/X/g; $xoff += length $b }
+substr($t, $xend, 0) = join('', map { $_->[1] } @lt);
+my $xla = sub { my ($i, $o, $r) = @_; my $c = "${i}la optx_tab $r\n"; while ($o > 2000) { $c .= "${i}addi 2000 $r $r\n"; $o -= 2000 } "$c${i}addi $o $r $r" };
+my $lla = sub { my $c = shift; $c =~ s/^(\s*)la (lck_(?:msg|pw|pr|lr|wr|rd)) (\S+)$/$xla->($1, $xoff + $loff{$2}, $3)/mge; $c };
 
 # ---- optc: its fused primitives of a constant mark L (lck_pend, taken by lckprim)
 my $pend = "    la lck_pend t0\n    li 1 t1\n    sd 0 t1 t0\n";
@@ -123,6 +129,126 @@ edit(\$t, 'optc', asm(8, "
     $pend
     j OCE0
     "));
+
+# ---- optd.pl's stage D, where it is: a fused primitive it holds keeps its
+# mark (lck_dc, the one in hand; lck_dm, a bit each held; lck_dr, those being
+# emitted) to its emission where it emits them as they were (optdf); at the
+# pop, where L = V comes before them, they leave L as the pop did (what
+# stage D holds neither reads nor writes L: optpush.pl's okv lists)
+if ($t =~ /^      optd:$/m) {
+    once(\$t, "  lck_p:\n", "  lck_dc:\n    reserve\n      8\n  lck_dm:\n    reserve\n      8\n  lck_dr:\n    reserve\n      8\n  lck_p:\n", 'lck_p');
+    edit(\$t, 'optd', asm(8, "
+    mv a5 s9
+    "), asm(8, "
+    mv a5 s9
+    la lck_pend t0
+    ld 0 t0 t1
+    sd 0 zero t0
+    la lck_dc t0
+    sd 0 t1 t0
+    "), asm(10, "
+    mv s9 a5
+    call optdem
+    leave8
+    ") . "        DH:\n", asm(10, "
+    mv s9 a5
+    la lck_dc t0
+    ld 0 t0 t1
+    la lck_pend t0
+    sd 0 t1 t0
+    call optdem
+    leave8
+    ") . "        DH:\n", asm(10, "
+    sd 40 s9 t0
+    leave8
+    "), asm(10, "
+    sd 40 s9 t0
+    la optd_n t0
+    ld 0 t0 t1
+    addi -1 t1 t1
+    la lck_dc t0
+    ld 0 t0 t2
+    sll t1 t2 t2
+    la lck_dm t0
+    ld 0 t0 t1
+    or t2 t1 t1
+    sd 0 t1 t0
+    leave8
+    "));
+    # (at the pop, L is set before them, as the pop set it after them: their marks go)
+    edit(\$t, 'optd', asm(10, "
+    la opt_l a5
+    call optdem
+    call optdre
+    "), asm(10, "
+    la opt_l a5
+    call optdem
+    la lck_dm t0
+    sd 0 zero t0
+    call optdre
+    "));
+    edit(\$t, 'optdre', asm(8, "
+    DR2:
+    li 0 s6
+    "), asm(8, "
+    DR2:
+    la lck_dm t0
+    ld 0 t0 t1
+    sd 0 zero t0
+    la lck_dr t0
+    sd 0 t1 t0
+    li 0 s6
+    "), asm(10, "
+    ld 40 t0 a5
+    call optdem
+    "), asm(10, "
+    ld 40 t0 a5
+    la lck_dr t1
+    ld 0 t1 t2
+    andi 1 t2 t3
+    srli 1 t2 t2
+    sd 0 t2 t1
+    la lck_pend t1
+    sd 0 t3 t1
+    call optdem
+    "));
+}
+
+# ---- optrf.pl's fused primitive of a local in a register: the mark of the one it was (lck_dc: cc_raddpi a cc_addpi's), where it is
+edit(\$t, 'optrem', asm(8, "
+    addi -16 sp sp
+    sd 0 ra sp
+    "), asm(8, "
+    addi -16 sp sp
+    sd 0 ra sp
+    la lck_dc t0
+    ld 0 t0 t1
+    la lck_pend t0
+    sd 0 t1 t0
+    ")) if $t =~ /^      optrem:$/m;
+# (a cc_j<cond>rr: L not its r1, as after optimm.pl's branches, there and at its target)
+edit(\$t, 'optrej', asm(8, "
+    addi -16 sp sp
+    sd 0 ra sp
+    "), asm(8, "
+    addi -16 sp sp
+    sd 0 ra sp
+    $pend
+    ")) if $t =~ /^      optrej:$/m;
+
+# ---- prim0: optspf.pl's cc_spfpi marks L too (syncsp's li into L left out), where it is
+edit(\$t, 'prim0', asm(10, "
+    la opt_spfu t0
+    ld 0 t0 t1
+    beqz S9 t1
+    sd 0 zero t0
+    "), asm(10, "
+    la opt_spfu t0
+    ld 0 t0 t1
+    beqz S9 t1
+    sd 0 zero t0
+    $pend
+    ")) if $t =~ /^  opt_spfu:$/m;
 
 # ---- prim0: each primitive emitted checked
 edit(\$t, 'prim0', "        Z9:\n        enter8\n", "        Z9:\n" . asm(8, "
