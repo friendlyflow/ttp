@@ -101,7 +101,7 @@ case:
   value
   body
 comment
-  default body: C, in a switch.
+  default body: C, in a switch. C++: also a mark first under a member's name, with no body (= default): the member C++ would make, written out; it changes no code (gen/patches/cxxmark.pl).
 default:
   body
 comment
@@ -162,6 +162,48 @@ comment
 comment
   && moved: C++, a type word after the type it names (C++'s T &&): F / && moved is F &&: an address as & reference is, the same code; the two differ only for overloading (not yet).
 && moved:
+comment
+  this: C++, a word inside a method: the address of the object the method runs on, a struct / * pointer (ttpc gives the method this first parameter, gen/patches/cxxmeth.pl).
+this:
+comment
+  const: C++, a mark first under a method's name (after explicit): the method runs on a const object, get () const is get const: / const / int; it changes no code.
+  C's own const is no word: csema leaves it out of the tree.
+const:
+comment
+  explicit: C++, a mark first under the name of a constructor or a conversion operator, before const (Fd const char * pointer: / explicit / path: ...).
+  csema has written every conversion out, so it changes no code: ttpc drops it (gen/patches/cxxexpl.pl).
+explicit:
+comment
+  implicit: C++, a mark first under a member's name: a member C++ makes, written by csema as an ordinary member (Buf const Buf & reference: / implicit / ...); it changes no code (gen/patches/cxxmark.pl).
+implicit:
+comment
+  new type value: C++, a new expression: operator new (the size of type), then the object built there; its value the object's address (gen/patches/cxxnew.pl).
+  type is a constructor's variant (new / Buf int / 7: its arguments after it) or a type run (new / int / 5: the value stored, none without one); the class's own operator new first (Pool::operator new:).
+new:
+  object
+  value
+comment
+  new array type count items: C++, new T[count] { items }: operator new[] (count elements, and before them the count where the class has a destructor), each item built first to last as a class value.
+  The rest by the constructor without parameters (a C type with items: 0); its value the first element's address. A cookie of 8 bytes: the count, or arm's element size then count.
+new array:
+  element
+  count
+  items
+comment
+  new in place type value: C++, placement new with one address: nothing allocated, the object built at place as new builds it (new in / place / Buf int / 9); its value place.
+new in:
+  place
+  object
+  value
+comment
+  delete address: C++, a delete expression: nothing where address is 0; else the object's destructor (where its class has one), then operator delete (the class's own first).
+  As a mark, first under a member's name with no other children (= delete): ttpc leaves that member out of its struct (gen/patches/cxxmark.pl).
+delete:
+  address
+comment
+  delete array address: C++, delete[]: nothing where address is 0; else the elements' destructors last to first (the count read from the cookie before them), then operator delete[].
+delete array:
+  address
 comment
   array element count: C, a type: count elements of the type element, a type run, both array's children (no count: C's [], no elements of its own).
   As a value, the count's items after it, siblings, are a compound literal (C's (char *[]){ "sh", 0 } is (array / char / * pointer / 2), then sh, then 0).
