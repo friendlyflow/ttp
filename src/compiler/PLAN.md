@@ -152,6 +152,12 @@ trimmed to riscv64's section (and the host's) for building ttpc3.
   its own is assembled inside the target's `frame:` (`elf:`): `origin`, the ELF
   header, its children where `frame:` says `program`, then `file_end:`,
   `bss`, `mem_end:`. A page that lays itself out is left as it is.
+  The frame's program is runs, each from a page of its own (64K on
+  aarch64): code, R-X, with the texts (of functions, and of a round of
+  globals after it, rotexts.pl), and data, RW, the globals; its word
+  `loads` lays out a load (the target's `load_header`) per run
+  (gen/patches/segments.pl; as a macro, one RWX load, for ttpc3 compiling
+  the tools). A write to a text faults (SIGSEGV).
 - **Builtins**: `ascii`, `align`, `reserve`, `origin`, `bss`, `size`, and
   `comment` (any children, text that is not evaluated). It is the one
   comment, anywhere: in code and at assemble time it does nothing; beside
@@ -490,11 +496,12 @@ number); `fail` item... stops the compile, printing its items (text, or
 
 It runs natively, so it can do anything: ttpc assembles it, with the whole
 program page (C and asm, which it may call), into its own memory past what
-is emitted (programs ttpc makes have one RWX segment; `origin` and `bss` do
-nothing there), in a space of labels of its own, and calls it. Its value
-and what it emits are kept per node: it runs once, in pass 1. A lambda
-that runs while another one is assembled splices only its own code
-(`cct2`). stage0 cannot do this (GNU ld gives it no executable bss); ttpc1
+is emitted (ttpc's own image is one RWX segment, unlike the programs it
+makes; `origin` and `bss` do nothing there), in a space of labels of its
+own, and calls it. Its value and what it emits are kept per node: it runs
+once, in pass 1. A lambda that runs while another one is assembled splices
+only its own code (`cct2`).
+stage0 cannot do this (GNU ld gives it no executable bss); ttpc1
 and later can. Compile time runs on the machine ttpc runs on, its host,
 whatever the target: the asm it calls is the host's asm, and asm on the
 program page it would assemble with it must be the host's too (`ctasm`,

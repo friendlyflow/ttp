@@ -615,12 +615,21 @@ static void cl_ps_names (struct cs_decl *d)
   long i = 0;
   while (i < d->np) { cl_local_name (d->ps[i].name, d->ps[i].nlen); i++; }
 }
+/* a section's name is written as C has it, one leaf, dots too (the user's choice "b", 2026-12-15: .init_array,
+   .data.rel.ro); one of a blank, a control byte, an escape or a quote (the name as the source spells it: glibc's
+   link_warning, ".gnu.warning.gets" "\n\t#", where gcc's assembler takes the rest for a comment), or past a
+   leaf's 255 bytes, is dropped */
 static int cl_section_name_ok (char *s)
 {
   long i = 0;
-  if (!cl_alpha (s[0])) return 0;
-  while (s[i]) { if (!cl_alpha (s[i]) && !cl_digit (s[i])) return 0; i++; }
+  if (!s[0]) return 0;
+  while (s[i]) { if (s[i] <= ' ' || s[i] == 127 || s[i] == '\\' || s[i] == '"' || i >= 255) return 0; i++; }
   return 1;
+}
+/* (a global of .preinit_array, .init_array or .fini_array: run by the start code or at exit, as a constructor is) */
+static int cl_section_runs (char *s)
+{
+  return cl_eq (s, ".preinit_array") || cl_eq (s, ".init_array") || cl_eq (s, ".fini_array");
 }
 /* asm ("memset = __memset_generic") at the top of a unit: its calls of memset are of __memset_generic */
 /* a top-level asm's lines ".globl N" and ".set N, V" or "N = V", V a number: an absolute symbol the unit defines
@@ -1206,6 +1215,8 @@ static void cl_pass_one (struct cs_top *t)
   if (d->sc != SC_EXTERN || cl_val (&C->zero, name)) {
     char *k = cl_own_name (&C->var, cl_own_asm (name, d), d);
     if (d->sp && d->sp->used && C->cu) cl_push (&C->cu->used, cl_n (k));
+    /* (one of .init_array and the like is on its unit's constructor list: wanted with the unit, as its constructors are) */
+    if (!cl_has (&C->var, k) && d->sp && d->sp->section && cl_section_runs (d->sp->section) && C->cu) cl_push (&C->cu->ctors, cl_n (k));
     if (!cl_has (&C->var, k) && d->sp && d->sp->section && cl_section_name_ok (d->sp->section)) {
       /* (a global of a named section: reached with the section's bounds) */
       struct cl_list *l = cl_get (&C->section, d->sp->section);
