@@ -70,7 +70,9 @@ if ($tf =~ m{(?:^|/)(x86_64|riscv64|aarch64|arm)\.ff\.txt$}) {
     $m .= fn("cc_ldrl_$_", "r\n$ldl{$_}") for grep { %ldl } @tx;
     $m .= fn("cc_ldrm_$_", "r\n$ldm{$_}") for @tx;
     $m .= fn('cc_raddpi', "r\nvalue\n$add");
-    $line = "    cc_ldrm_X r, cc_raddpi r value (optrf.pl): V = the load at register r (as cc_load_X), V = r + value (value of cc_addpi).\n"
+    (my $addd = $add) =~ s/value/d/;
+    $m .= fn('cc_raddxd', "r\nd\n$addd");
+    $line = "    cc_ldrm_X r, cc_raddpi r value, cc_raddxd r d (optrf.pl): V = the load at register r (as cc_load_X), V = r + value (of cc_addpi), r + d (of cc_addxd).\n"
         . "    cc_j<cond>r r target, cc_j<cond>rr r1 target r2 (optrf.pl): to target if L <cond> r, if r1 <cond> r2 (as cc_j<cond>; L, V not set)"
         . (%ldl ? "; cc_ldrl_X r: L = register r as cc_ldr_X reads it" : '') . ".\n";
     $t =~ s/^(opt:\n  comment\n(?:    .*\n)+)/$1$line/m or die "optrf: no opt: group in $tf\n";
@@ -102,6 +104,8 @@ my %ro;
 $ro{ldrm} = xtab_add("    ascii\n      " . $s12->(map { "cc_ldrm_$_" } @tx) . "\n");
 $ro{raddpi} = xtab_add("    ascii\n      cc_raddpi\\x00\n");
 $ro{addpi} = xtab_add("    ascii\n      cc_addpi\\x00\n");
+$ro{addxd} = xtab_add("    ascii\n      cc_addxd\\x00\n");
+$ro{raddxd} = xtab_add("    ascii\n      cc_raddxd\\x00\n");
 my @cj = qw(eq ne lt ltu gt gtu le leu ge geu);
 $ro{ldr} = xtab_add("    ascii\n      " . $s12->(qw(cc_ldr_i64 cc_ldr_u64)) . "\n");
 $ro{ldrl} = xtab_add("    ascii\n      " . $s12->(qw(cc_ldrl_i64 cc_ldrl_u64)) . "\n");
@@ -147,7 +151,7 @@ once(\$t, "  optc_s:\n    reserve\n      8\n", "  optc_s:\n    reserve\n      8\
     }
     my %dead = map { (split ' ')[1] => 1 } keys %kill;
     my @keep = sort grep { !$dead{$_} } keys %all;
-    die "optrf: cc_raddpi not kept by optsync\n" unless grep { $_ eq 'cc_raddpi' } @keep;
+    die "optrf: cc_raddpi, cc_raddxd not kept by optsync\n" unless 2 == grep { $_ eq 'cc_raddpi' || $_ eq 'cc_raddxd' } @keep;
     sub h { my $h = 0; $h = ($h * 31 + ord) & 0xffffffff for split //, $_[0]; $h & 511 }
     my (@slot, $blob, $off) = ((0) x 512);
     $blob = "\\x00"; $off = 1;
@@ -204,7 +208,7 @@ edit(\$t, 'optd', asm(8, "
     leave8
     DT:
 "));
-$t =~ s/^(      optd:\n        comment\n(?:          .*\n)*)/$1          optr_h 1 a local's cc_ldr_i64 or cc_ldr_u64 r held (optrh): a load after it cc_ldrm_X r, a cc_addpi k cc_raddpi r k (optrf.pl)\n/m or die "optrf: optd's comment\n";
+$t =~ s/^(      optd:\n        comment\n(?:          .*\n)*)/$1          optr_h what it holds of locals in registers (optrh): a load, cc_addpi, cc_addxd, cc_j<cond> after them fused (optrf.pl)\n/m or die "optrf: optd's comment\n";
 
 # ---- optdf: the cc_ldr held emitted
 edit(\$t, 'optdf', asm(8, "
@@ -363,11 +367,18 @@ $f .= fn('optrh', $rla->("
     mv s4 a0
     la optr:addpi a2
     call cstreq
+    la optr:raddpi s11
+    bnez RH5 a0
+    mv s4 a0
+    la optr:addxd a2
+    call cstreq
+    la optr:raddxd s11
     beqz RH4 a0
+    RH5:
     call optrfl
     la optr_h t0
     sd 0 zero t0
-    la optr:raddpi a0
+    mv s11 a0
     li 2 a1
     la optr_r t0
     ld 0 t0 a2
