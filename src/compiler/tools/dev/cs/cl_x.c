@@ -3375,6 +3375,39 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
     cl_push (o, cl_nl ("construct", a));
     return;
   }
+  if (k == E_NEW || k == E_DELETE) {
+    /* (C++, Q10: new / Buf int / 7, new / int / 5, new array / Buf / 3 / items, new in / place / Buf int / 9, delete / b,
+       delete array / a: ttpc makes the calls; the operator function, constructors and destructor they call are wanted
+       here, so that the tree has them) */
+    struct cl_list *a = cl_l ();
+    struct cs_rec *r = cx_class_with (n->resty, 0);
+    long q = 0;
+    char *w = k == E_NEW ? cs_pick (n->op == 1, "new array", cs_pick (n->op == 2, "new in", "new")) : cs_pick (n->op == 1, "delete array", "delete");
+    if (n->d) cl_want (cl_own (cl_dn (n->d)));
+    if (r) {
+      struct cs_decl *x = cx_structor_of (r, 3);
+      if (x) cl_want (x->mkey);
+    }
+    if (k == E_DELETE) { cl_arg (cl_k (n, 0), a); cl_push (o, cl_nl (w, a)); return; }
+    if (n->op == 2) { cl_arg (cl_k (n, 0), a); q = 1; }
+    if (n->op == 1) {
+      cl_append (a, cl_ct (n->resty));
+      cl_arg (cl_k (n, 0), a);
+      q = 1;
+      /* (a class's items each built by a constructor, the one without parameters where they are fewer than the count:
+         wanted) */
+      if (cx_class_with (n->resty, 2)) {
+        long i = 0;
+        struct cs_rec *rc = cx_class_with (n->resty, 2);
+        while (i < rc->nmeth) { if (rc->meth[i]->mkind == 2 && rc->meth[i]->np == 0) cl_want (rc->meth[i]->mkey); i++; }
+      }
+    }
+    /* (the type, but where its item is a class value, which names it: new / Buf int / 7) */
+    else if (!(q < n->nk && cl_k (n, q)->k == E_CONSTRUCT)) cl_append (a, cl_ct (n->resty));
+    while (q < n->nk) { cl_arg (cl_k (n, q), a); q++; }
+    cl_push (o, cl_nl (w, a));
+    return;
+  }
   if (k == E_CLIT) {
     struct cs_ex *il = cl_k (n, 0);
     if (C->has_cur_global) {

@@ -30,7 +30,10 @@ enum {
   E_ICE, E_CAST, E_REF, E_INT, E_CHR, E_FLT, E_STR, E_UN, E_BIN, E_CASS, E_COND, E_BCOND, E_OVE, E_CALL,
   E_MEM, E_IDX, E_SIZEOF, E_CONST, E_INIT, E_IVI, E_CLIT, E_STMTX, E_OFFSETOF, E_VAARG, E_PREDEF, E_ADDRLABEL,
   E_ATOMIC, E_TRAIT, E_OTHER, E_PAREN, E_GENERIC, E_FIX,
-  E_CONSTRUCT   /* C++: T (args) of a class with a constructor, a temporary: d the constructor, the kids its arguments */
+  E_CONSTRUCT,  /* C++: T (args) of a class with a constructor, a temporary: d the constructor, the kids its arguments */
+  E_NEW,        /* C++ (Q10): new (op 0), new array (op 1), new in (op 2): resty the type built, d operator new (0 for new in);
+                   the kids: the count (new array) or the address (new in) first, then the items (class values or values) */
+  E_DELETE      /* C++ (Q10): delete (op 0), delete array (op 1): its kid the address, resty the type it points at, d operator delete */
 };
 enum {
   CK_LVALUETORVALUE, CK_INTEGRALCAST, CK_FUNCTIONTOPOINTERDECAY, CK_ARRAYTOPOINTERDECAY, CK_NOOP, CK_BITCAST,
@@ -90,6 +93,8 @@ struct cs_cst {
   char *fname;
   /* (T3c) what the C layer reads */
   int keep, nodump;
+  /* (C++, Q10) the prelude is read: a definition now is the unit's own */
+  int preludeend;
   struct cs_top *top1, *toplast;
   struct cs_top *ext1, *extlast;      /* extern declarations in blocks: after the unit's own */
   struct cs_rec *allrec1, *allreclast;
@@ -104,7 +109,7 @@ struct cs_cst {
      the unit's own, C's static), the using-directives seen now, the namespace a declarator's name was qualified by */
   struct cs_nsp *nsglob, *nsp; int unnamed;
   struct cs_udir *dirs; long ndirs, roomdirs;
-  struct cs_nsp *dns;
+  struct cs_nsp *dns, *dforce;
 };
 static struct cs_cst *T;
 /* one of two texts (a conditional of texts is not one ttpc takes) */
@@ -450,7 +455,7 @@ static void cs_bind_also (unsigned char *p, long n, int ns, void *v)
    in the namespaces an inline one is in; at a block's or a class's scope, or in C, its own */
 static unsigned char *cs_ns_decl (unsigned char *own, long on, long *len)
 {
-  struct cs_nsp *s = T->dns ? T->dns : T->nsp;
+  struct cs_nsp *s = T->dforce ? T->dforce : T->dns ? T->dns : T->nsp;
   if (!T->cxx || !s || !s->full) { *len = on; return own; }
   return cs_nscat (s, own, on, len);
 }
@@ -885,6 +890,10 @@ static void cx_outside_structor (struct node *n);
 static struct cs_rec *cx_class_with (struct cs_ty *t, int kind);
 static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where, int at);
 static struct cs_ex *cx_construct (struct node *n);
+static struct cs_ex *cx_new (struct node *n);
+static int cx_usual_op (struct cs_decl *d);
+static int cx_newdel_name (unsigned char *p, long n);
+static struct cs_ex *cx_delete (struct node *n);
 static int cx_is_ref (struct cs_ty *t);
 static struct cs_ex *cx_deref (struct cs_ex *e);
 static struct cs_ex *cx_bind (struct cs_ty *rt, struct cs_ex *a, struct node *where);

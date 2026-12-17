@@ -1667,6 +1667,7 @@ static void cs_fundef (struct node *n)
     *d->sp = da;
     if (was) cs_sp_inherit (d->sp, was);
     if (T->cxx) cx_fn_named (d, was, n->kids[1]);
+    if (T->cxx && !T->preludeend && cx_newdel_name (d->name, d->nlen)) d->rtop = 1;
   }
   d->inl = spc.inl;
   d->ps = dinf.ps;
@@ -1777,6 +1778,7 @@ static void cs_external (struct node *n)
   if (cs_is (n, "decl")) {
     cs_decl_item (n, 0);
     if (!T->dump && !T->nodump && n->count > 1 && n->kids[1]->count && n->kids[1]->kids[0]->count == 0 && same (n->kids[1]->kids[0]->text, n->kids[1]->kids[0]->len, "__csema_end")) T->dump = 1;
+    if (n->count > 1 && n->kids[1]->count && n->kids[1]->kids[0]->count == 0 && same (n->kids[1]->kids[0]->text, n->kids[1]->kids[0]->len, "__csema_end")) T->preludeend = 1;
     if (n->count > 1 && n->kids[1]->count && n->kids[1]->kids[0]->count == 0 && same (n->kids[1]->kids[0]->text, n->kids[1]->kids[0]->len, "__csema_mid")) T->builtins = 0;
     return;
   }

@@ -117,7 +117,7 @@ struct cstate {
   struct cmark *marks; long nmarks; long roommarks;
   /* C++ (Q9): the global namespace, the namespace whose scope is open now and its level; nsquiet: names bound again,
      not declared */
-  struct cns *nsroot, *nsc; int nslevel, nsquiet; long qmark;
+  struct cns *nsroot, *nsc; int nslevel, nsquiet; long qmark; int newtype;
 };
 static struct cstate *S;
 
@@ -855,7 +855,12 @@ static struct node *op_name (struct sym **sy)
   else if (t->kind == T_P && (t->id == P_ARROWSTAR || (t->id < P_N && t->id != P_ELL && t->id != P_HASHHASH && t->id != P_LBRACK && t->id != P_RBRACK
            && t->id != P_LPAR && t->id != P_RPAR && t->id != P_LBRACE && t->id != P_RBRACE && t->id != P_DOT && t->id != P_QUEST
            && t->id != P_COLON && t->id != P_SEMI && t->id != P_HASH && t->id != P_AT))) sign = ptext[t->id];
-  else if (iskw (0, "new") || iskw (0, "delete")) perr ("not yet: operator new and operator delete (question 10)");
+  /* (Q10: operator new, operator delete, operator new[], operator delete[]: one name each, as C++ spells them) */
+  else if (iskw (0, "new") || iskw (0, "delete")) {
+    int arr = isp (1, P_LBRACK) && isp (2, P_RBRACK);
+    sign = iskw (0, "new") ? (arr ? " new[]" : " new") : (arr ? " delete[]" : " delete");
+    if (arr) { next (); next (); }
+  }
   else if (t->kind == T_STR) perr ("not yet: a literal operator (operator \"\")");
   else perr ("not yet: a conversion operator named in an expression (a.operator T ())");
   next ();
@@ -883,6 +888,17 @@ static struct node *postfix (struct node *e)
     else if (isp (0, P_DOT) || isp (0, P_ARROW)) {
       char *k = isp (0, P_DOT) ? "." : "->";
       next ();
+      /* (C++, Q10: q->~Buf (), a destructor called by hand: the member ~Buf, one name) */
+      if (c_cxx && isp (0, P_TILDE) && tk (1)->kind == T_ID) {
+        unsigned char *b = alloc (tk (1)->len + 1);
+        long i = 0;
+        b[0] = '~';
+        while (i < tk (1)->len) { b[i + 1] = tk (1)->p[i]; i++; }
+        next ();
+        next ();
+        e = nd2 (k, e, nd_text (b, i + 1));
+        continue;
+      }
       if (tk (0)->kind != T_ID) perr ("expected a field name");
       /* (C++: a.operator+ (b), an operator function named on its object) */
       e = nd2 (k, e, is_opname (0) ? op_name (0) : take ());
@@ -995,6 +1011,7 @@ static struct node *primary (void)
   perr ("expected an expression");
   return 0;
 }
+static struct node *new_delete (void);
 static struct node *unary (void)
 {
   struct tok *t = tk (0);
@@ -1026,6 +1043,8 @@ static struct node *unary (void)
     nd_add (s, unary ());
     return s;
   }
+  if (c_cxx && ((k == K_CXX && (iskw (0, "new") || iskw (0, "delete"))) || (isp (0, P_SCOPE) && kw (1) == K_CXX && (iskw (1, "new") || iskw (1, "delete")))))
+    return new_delete ();
   if (k == K_EXT) { next (); return nd1 ("__extension__", cast_expr ()); }
   if (k == K_REAL) { struct node *s = nd_text (t->p, t->len); next (); nd_add (s, cast_expr ()); return s; }
   return postfix (primary ());
@@ -1388,7 +1407,7 @@ static struct node *direct (struct dinfo *dinf, int abstract)
       while (isp (0, P_LBRACK) && isp (1, P_LBRACK)) nd_add (a, std_attribute ());
       d = a;
     }
-  } else if (isp (0, P_LPAR) && (abstract == 0 || isp (1, P_STAR) || isp (1, P_LPAR) || isp (1, P_LBRACK) || kw (1) == K_ATTR
+  } else if (isp (0, P_LPAR) && !S->newtype && (abstract == 0 || isp (1, P_STAR) || isp (1, P_LPAR) || isp (1, P_LBRACK) || kw (1) == K_ATTR
                                  || (abstract == 2 && tk (1)->kind == T_ID && kw (1) == K_NONE && !tk (1)->sym->istype))) {
     struct node *p = 0;
     next ();
@@ -1412,7 +1431,7 @@ static struct node *direct (struct dinfo *dinf, int abstract)
       else if (!isp (0, P_RBRACK)) nd_add (a, assign ());
       expect (P_RBRACK);
       d = a;
-    } else if (isp (0, P_LPAR)) {
+    } else if (isp (0, P_LPAR) && !S->newtype) {
       struct node *f = nd1 ("()", d);
       next ();
       params (f, named ? dinf : 0);
@@ -1461,6 +1480,59 @@ static struct node *type_name (void)
   nd_add (t, decl_specs (&f));
   if (!isp (0, P_RPAR) && !isp (0, P_COMMA) && !isp (0, P_COLON)) nd_add (t, declarator (&d, 1));
   return t;
+}
+/* C++ (Q10): new T, new T (args), new T { items }, new T[n] ..., new (args) T ... (the node new: the node placement
+   holding args first if any, then the node type, then the node () holding the arguments or the node {}), and
+   delete e, delete[] e (the nodes delete and delete []) */
+static struct node *new_delete (void)
+{
+  unsigned char *at = tk (0)->p;
+  struct node *n;
+  if (isp (0, P_SCOPE)) perr ("not yet: ::new and ::delete (the global operator new or delete named)");
+  if (iskw (0, "delete")) {
+    next ();
+    if (isp (0, P_LBRACK) && isp (1, P_RBRACK)) { next (); next (); n = nd ("delete []"); }
+    else n = nd ("delete");
+    nd_add (n, cast_expr ());
+    mark_off (n, at);
+    return n;
+  }
+  next ();
+  n = nd ("new");
+  if (isp (0, P_LPAR) && !starts_type (1)) {
+    struct node *p = nd ("placement");
+    next ();
+    while (!isp (0, P_RPAR)) { nd_add (p, assign ()); if (!isp (0, P_RPAR)) expect (P_COMMA); }
+    next ();
+    nd_add (n, p);
+  }
+  if (isp (0, P_LPAR)) {
+    /* (new (T): the type in parentheses, a declarator's () there too) */
+    next ();
+    nd_add (n, type_name ());
+    expect (P_RPAR);
+  } else {
+    int f = 0;
+    struct dinfo d;
+    struct node *t = nd ("type");
+    d.name = 0; d.params = 0; d.nparams = 0; d.func = 0;
+    nd_add (t, decl_specs (&f));
+    if (isp (0, P_STAR) || isp (0, P_LBRACK) || isp (0, P_AMP) || isp (0, P_ANDAND)) {
+      S->newtype++;
+      nd_add (t, declarator (&d, 1));
+      S->newtype--;
+    }
+    nd_add (n, t);
+  }
+  if (isp (0, P_LPAR)) {
+    struct node *a = nd ("()");
+    next ();
+    while (!isp (0, P_RPAR)) { nd_add (a, assign ()); if (!isp (0, P_RPAR)) expect (P_COMMA); }
+    next ();
+    nd_add (n, a);
+  } else if (isp (0, P_LBRACE)) nd_add (n, initializer ());
+  mark_off (n, at);
+  return n;
 }
 static struct node *initializer (void)
 {

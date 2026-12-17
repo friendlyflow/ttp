@@ -62,6 +62,7 @@ struct cs_rec {
   int delcopy;
   int mdone;               /* its methods' bodies read (cx_class_done): a member C++ makes later gets its body at once */
   struct cs_nsp *nsp;      /* C++ (Q9): the namespace it is declared in (its methods' names are looked up there) */
+  struct cs_decl *ops[4];  /* C++ (Q10): its own operator new, delete, new[], delete[] (functions of the page, S::operator new) */
 };
 struct cs_decl {
   int k;                /* DK_ */
@@ -105,6 +106,9 @@ struct cs_decl {
   /* C++ (the user's answer of 2026-12-14 to 2(b)): a member = default, read when its class is complete: its kind as
      cx_impl_node's, where it is declared */
   int mdk; struct node *mdwhere;
+  /* C++ (Q10): the C++ runtime's operator new, delete, new[] or delete[] of the prelude (csema_main.c): a program's own
+     definition of that function replaces it (cl_t.c) */
+  int rtop;
   /* C++ (Q9): a using-declaration's own declaration of a function in a set of overloads it joins: the function it is */
   struct cs_decl *ualias;
 };

@@ -241,6 +241,30 @@ static void p_expr (struct node *e)
   if (is_kw (e, "__real__", "__real", "__imag__", "__imag", "__extension__")) { out_str ("("); p_leaf (e); out_str (" "); p_expr (e->kids[0]); out_str (")"); return; }
   if (nd_is (e, "?")) { out_str ("("); p_expr (e->kids[0]); out_str (" ? "); p_expr (e->kids[1]); out_str (" : "); p_expr (e->kids[2]); out_str (")"); return; }
   if (nd_is (e, "?:")) { out_str ("("); p_expr (e->kids[0]); out_str (" ?: "); p_expr (e->kids[1]); out_str (")"); return; }
+  if (nd_is (e, "delete") || nd_is (e, "delete []")) { out_str ("("); out_str (nd_is (e, "delete") ? "delete " : "delete[] "); p_expr (e->kids[0]); out_str (")"); return; }
+  if (nd_is (e, "new")) {
+    long i = 0, j;
+    out_str ("(new ");
+    if (nd_is (e->kids[0], "placement")) {
+      out_str ("(");
+      j = 0;
+      while (j < e->kids[0]->count) { if (j) out_str (", "); p_expr (e->kids[0]->kids[j]); j++; }
+      out_str (") ");
+      i = 1;
+    }
+    out_str ("(");
+    p_type (e->kids[i]);
+    out_str (")");
+    if (i + 1 < e->count && nd_is (e->kids[i + 1], "()")) {
+      struct node *a = e->kids[i + 1];
+      out_str (" (");
+      j = 0;
+      while (j < a->count) { if (j) out_str (", "); p_expr (a->kids[j]); j++; }
+      out_str (")");
+    } else if (i + 1 < e->count) { out_str (" "); p_init (e->kids[i + 1]); }
+    out_str (")");
+    return;
+  }
   if (nd_is (e, "compound literal")) { out_str ("(("); p_type (e->kids[0]); out_str (") "); p_init (e->kids[1]); out_str (")"); return; }
   if (nd_is (e, "stmt expr")) { out_str ("("); p_item (e->kids[0]); out_str (")"); return; }
   if (nd_is (e, "_Generic")) {
@@ -357,6 +381,7 @@ static struct node *p_convfn (struct node *d)
   if (nd_leaf (d) || !(nd_is (d, "()") || nd_is (d, "() const"))) return 0;
   n = d->kids[0];
   if (!nd_leaf (n) && nd_is (n, "::") && n->count >= 2) n = n->kids[n->count - 1];
+  if (nd_leaf (n) && (nd_is (n, "operator new") || nd_is (n, "operator delete") || nd_is (n, "operator new[]") || nd_is (n, "operator delete[]"))) return 0;
   if (nd_leaf (n) && n->len > 9 && n->text[0] == 'o' && n->text[8] == ' ') return d;
   return 0;
 }

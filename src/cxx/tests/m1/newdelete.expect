@@ -1,0 +1,14 @@
+exit 0
+Buf 7
+Buf 1
+Buf 2
+Buf ()
+Pool new 8
+Buf 9
+5 7 2 -1 0 9 6 8
+~Buf 7
+~Buf -1
+~Buf 2
+~Buf 1
+Pool delete
+~Buf 9

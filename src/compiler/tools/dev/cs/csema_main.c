@@ -177,6 +177,17 @@ static void one_unit (char *file, char *name, int target, int mode)
     i++;
   }
   if (target == 2) put (buf, &n, "extern unsigned int __builtin_aarch64_get_fpcr (void);\nextern void __builtin_aarch64_set_fpcr (unsigned int);\nextern unsigned int __builtin_aarch64_get_fpsr (void);\nextern void __builtin_aarch64_set_fpsr (unsigned int);\n", 0);
+  /* (C++, Q10: the global operator new and delete, the C++ runtime's of M1 (the user's plan of 2026-12-16): malloc and
+     free; where malloc gives none, what g++'s program does with the std::bad_alloc nothing catches: libstdc++'s
+     message, abort; the [] ones call them, as libsupc++'s do (a program's own operator new is then theirs too). A
+     unit's tree has them where a new or delete calls them (M4: libsupc++'s, the same names); what they call is
+     declared in a namespace of their own (its extern "C" functions keep their C names), so that a program's own
+     declaration of malloc, free or fputs (copies.cc's malloc (unsigned long), on arm too) is no overload of it) */
+  if (cxx) put (buf, &n, "struct _IO_FILE; namespace __csema_rt { extern \"C\" { void *malloc (SZ); void free (void *); void abort (void) __attribute__ ((__noreturn__)); "
+    "extern struct _IO_FILE *stderr; int fputs (const char *, struct _IO_FILE *); } }\n"
+    "void *operator new (SZ __n) { void *__p = __csema_rt::malloc (__n ? __n : 1); if (!__p) { __csema_rt::fputs (\"terminate called after throwing an instance of 'std::bad_alloc'\\n  what():  std::bad_alloc\\n\", __csema_rt::stderr); __csema_rt::abort (); } return __p; }\n"
+    "void *operator new[] (SZ __n) { return operator new (__n); }\n"
+    "void operator delete (void *__p) noexcept { __csema_rt::free (__p); }\nvoid operator delete[] (void *__p) noexcept { operator delete (__p); }\n", target);
   put (buf, &n, "typedef int __csema_end;\n", 0);
   i = 0;
   while (i < bytes) { buf[n + i] = src[i]; i++; }

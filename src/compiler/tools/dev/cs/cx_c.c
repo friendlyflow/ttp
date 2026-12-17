@@ -327,7 +327,7 @@ static void cx_fn_named (struct cs_decl *d, struct cs_decl *was, struct node *wh
   /* (clink 2: of an asm label, its own or of the declaration it redeclares: glibc's C++ overloads of memchr, each its
      asm label's, redeclared by an extern inline definition) */
   if ((d->sp && d->sp->asmlabel) || (was && was->clink == 2)) d->clink = 2;
-  if (!d->clink && (c->np || c->var)) d->mkey = cx_vkey (0, d->name, d->nlen, d->t, 0);
+  if (!d->clink && (c->np || c->var) && !cx_usual_op (d)) d->mkey = cx_vkey (0, d->name, d->nlen, d->t, 0);
   if (d->mkey || d->clink == 2) return;
   /* (two overloads that both keep the plain name: an extern "C" one and one without parameters, two extern "C" ones) */
   x = d->prev;
@@ -891,6 +891,180 @@ static struct cs_ex *cx_construct (struct node *n)
   e->src = n;
   return e;
 }
+/* ---- C++ (Q10, the user's "b" of 2026-12-16): new and delete have words of their own, ttpc makes the calls: new / Buf int
+   / 7 (a class value: its constructor's variant and arguments), new / int / 5, new / int (no value), new array / Buf /
+   3 / items (class values; fewer: C's rest), new in / place / Buf int / 9 (built at place, nothing allocated), delete /
+   b, delete array / a. csema checks them as g++ does and keeps the operator functions, constructors and destructor
+   they call in the tree (ttpc names them again); a class's own operator new or delete: not yet (asked) ---- */
+/* the global operator function of the name p (n bytes), as the unit sees it (the C++ prelude's: csema_main.c) */
+static struct cs_decl *cx_global_op (char *p, struct node *where)
+{
+  struct cs_decl *d = cs_nlook ((unsigned char *) p, cstrlen (p), 0);
+  if (!d || d->k != DK_FUNC) cs_fail ("no global operator function of new or delete", where);
+  while (d && !(d->k == DK_FUNC && cx_usual_op (d))) d = d->prev;
+  if (!d) cs_fail ("no global operator function of new or delete of one parameter", where);
+  return d->ualias ? d->ualias : d;
+}
+/* a class's own operator function of the name p (its kind k: 1 new, 2 delete, 3 new[], 4 delete[]), or 0 */
+static struct cs_decl *cx_own_op (struct cs_ty *t, char *p, struct node *where)
+{
+  struct cs_ty *c = cs_canon (t);
+  if ((c->k != TY_STRUCT && c->k != TY_UNION) || !c->rec) return 0;
+  return c->rec->ops[cx_newdel_name ((unsigned char *) p, cstrlen (p)) - 1];
+}
+/* (Q10, the user's (a) of 2026-12-16) a member operator new, delete, new[] or delete[] of r (m a member's node): a
+   function of the page named by the class's full name, S::operator new, no this (static, as C++ makes it); defined
+   in the class. 1 if m is one */
+static int cx_member_op (struct node *m, struct cs_rec *r)
+{
+  struct node *dd;
+  int k;
+  if (!(cs_is (m, "fun def") || cs_is (m, "decl")) || m->count < 2) return 0;
+  dd = cs_is (m, "decl") ? m->kids[1] : m->kids[1];
+  while (dd->count && !cs_is (dd, "::")) dd = dd->kids[0];
+  if (dd->count || !(k = cx_newdel_name (dd->text, dd->len))) return 0;
+  if (cs_is (m, "decl")) cs_fail ("not yet: a class's own operator new or delete declared in it and defined outside it", m);
+  {
+    struct cs_nsp *fake = alloc (sizeof (struct cs_nsp));
+    struct cs_rec *sr = T->currec;
+    struct cs_nsp *sns = T->nsp;
+    long fl;
+    unsigned char *full;
+    struct cs_decl *d;
+    fake->full = r->tag;
+    fake->flen = r->tlen;
+    fake->up = r->nsp ? r->nsp : T->nsglob;
+    T->currec = 0;
+    T->dforce = fake;
+    cs_fundef (m);
+    T->dforce = 0;
+    T->currec = sr;
+    T->nsp = sns;
+    full = cs_nscat (fake, dd->text, dd->len, &fl);
+    d = cs_lookup (full, fl, 0);
+    if (d->k != DK_FUNC || !cx_usual_op (d)) cs_fail ("not yet: a class's own operator new or delete of other parameters than its size or address", m);
+    r->ops[k - 1] = d;
+  }
+  return 1;
+}
+/* one item of a new: a class's value its constructor builds from the arguments a (na of them), or C's value */
+static struct cs_ex *cx_new_item (struct cs_ty *t, struct cs_ex **a, long na, struct node *where)
+{
+  struct cs_rec *r = cx_class_with (t, 2);
+  if (r) {
+    struct cs_decl *c;
+    struct cs_ex *e;
+    /* (a class value of the class itself, new Buf[2] { 1, Buf (2) }: the element itself, C++17's, no copy; a call's class
+       result: not yet (new's items are class values, Q10)) */
+    if (na == 1 && cs_is_rec (a[0]->t) && cs_canon (a[0]->t)->rec == r) {
+      struct cs_ex *x = a[0];
+      while (x->k == E_PAREN && x->nk) x = x->kid[0];
+      if (x->k == E_CONSTRUCT) return x;
+      if (x->k == E_CALL) cs_fail ("not yet: new of a class built by a call's class result", where);
+    }
+    c = cx_pick_ctor (r, a, na, where, 0);
+    e = cs_mk (E_CONSTRUCT, cs_unqual (t), 0);
+    e->d = c;
+    e->nk = na;
+    e->room = na + 1;
+    e->kid = alloc ((na + 1) * sizeof (struct cs_ex *));
+    cx_ctor_args (c, a, na, e->kid, where);
+    e->src = where;
+    return e;
+  }
+  if (cs_is_rec (t)) cs_fail ("not yet: new of a class without a constructor, with a value", where);
+  if (na != 1) cs_fail ("not yet: new of a C type with more than one value", where);
+  return cs_assign_conv (cs_unqual (t), a[0]);
+}
+static struct cs_ex *cx_new (struct node *n)
+{
+  long i = 0, ni;
+  struct node *pl = 0, *ty, *init = 0;
+  struct cs_ty *t, *el;
+  struct cs_ex *e;
+  if (cs_is (n->kids[0], "placement")) { pl = n->kids[0]; i = 1; }
+  ty = n->kids[i];
+  if (i + 1 < n->count) init = n->kids[i + 1];
+  t = cs_type_in_ex (ty);
+  e = cs_mk (E_NEW, 0, 0);
+  e->src = n;
+  if (pl) {
+    struct cs_ex *p;
+    if (pl->count != 1) cs_fail ("not yet: new with placement arguments but one address (question 10)", n);
+    p = cs_rv (cs_ex_of (pl->kids[0]));
+    if (!cs_is_ptr (p->t)) cs_fail ("not yet: new with a placement argument that is no address (question 10)", n);
+    if (cs_canon (t)->k == TY_ARRAY) cs_fail ("not yet: new in of an array (question 10)", n);
+    e->op = 2;
+    cs_add (e, p);
+  }
+  if (cs_canon (t)->k == TY_ARRAY) {
+    struct cs_ty *a = cs_canon (t);
+    struct cs_ex *cnt;
+    el = a->to;
+    if (a->n == -2 && a->countx) cnt = a->countx;
+    else if (a->n >= 0) {
+      char buf[32];
+      long long v = a->n;
+      int k = 31;
+      buf[k] = 0;
+      if (!v) buf[--k] = '0';
+      while (v) { buf[--k] = '0' + v % 10; v /= 10; }
+      cnt = cs_num_lit (nd_text ((unsigned char *) buf + k, 31 - k));
+    } else cs_fail ("new of an array without its count", n);
+    e->op = 1;
+    cs_add (e, cnt);
+    e->d = cx_own_op (el, "operator new[]", n);
+    if (!e->d) e->d = cx_global_op ("operator new[]", n);
+    if (init && cs_is (init, "{}")) {
+      ni = 0;
+      if (a->n >= 0 && init->count > a->n) cs_fail ("new array with more items than its count", n);
+      while (ni < init->count) {
+        struct node *k = init->kids[ni];
+        struct cs_ex *x;
+        if (cs_is (k, "{}") || cs_is (k, "designated")) cs_fail ("not yet: new array of an item in braces or designated", k);
+        x = cs_ex_of (k);
+        cs_add (e, cx_new_item (el, &x, 1, k));
+        ni++;
+      }
+      if (cx_class_with (el, 2) && (a->n < 0 || init->count < a->n)) cx_pick_ctor (cx_class_with (el, 2), 0, 0, n, 0);
+    } else if (init) {
+      /* (new int[4] (): C's one 0, the rest zero; a class's each by its constructor without parameters) */
+      if (init->count) cs_fail ("new array with values in parentheses", n);
+      if (!cs_is_rec (el)) { struct cs_ex *z = cs_num_lit (nd_text ((unsigned char *) "0", 1)); cs_add (e, cs_assign_conv (cs_unqual (el), z)); }
+      else if (cx_class_with (el, 2)) cx_pick_ctor (cx_class_with (el, 2), 0, 0, n, 0);
+    } else if (cx_class_with (el, 2)) cx_pick_ctor (cx_class_with (el, 2), 0, 0, n, 0);
+  } else {
+    struct cs_ex **xs = 0;
+    long na = 0;
+    el = t;
+    if (!e->op) { e->d = cx_own_op (el, "operator new", n); if (!e->d) e->d = cx_global_op ("operator new", n); }
+    if (init && cs_is (init, "()")) { xs = cx_args_of (init->kids, init->count); na = init->count; }
+    else if (init) { xs = cx_args_of (init->kids, init->count); na = init->count; }
+    if (cx_class_with (el, 2)) cs_add (e, cx_new_item (el, xs, na, n));
+    else if (init && !na && !cs_is_rec (el)) { struct cs_ex *z = cs_num_lit (nd_text ((unsigned char *) "0", 1)); cs_add (e, cs_assign_conv (cs_unqual (el), z)); }
+    else if (na) cs_add (e, cx_new_item (el, xs, na, n));
+    else if (init && cs_is_rec (el)) cs_fail ("not yet: new of a class without a constructor, with () or {}", n);
+  }
+  if (cs_canon (el)->k == TY_VOID || cs_canon (el)->k == TY_FUNC || cs_canon (el)->ref) cs_fail ("new of no object type", n);
+  e->resty = el;
+  e->t = cs_ptr_to (el);
+  return e;
+}
+static struct cs_ex *cx_delete (struct node *n)
+{
+  struct cs_ex *e = cs_mk (E_DELETE, cs_basic (TY_VOID), 0), *p = cs_rv (cs_ex_of (n->kids[0]));
+  struct cs_ty *pt = cs_canon (p->t);
+  int arr = cs_is (n, "delete []");
+  if (pt->k != TY_PTR || pt->ref) cs_fail ("delete of no address", n);
+  e->op = arr;
+  e->resty = pt->to;
+  e->d = cx_own_op (pt->to, arr ? "operator delete[]" : "operator delete", n);
+  if (!e->d) e->d = cx_global_op (arr ? "operator delete[]" : "operator delete", n);
+  if (cs_canon (pt->to)->k == TY_VOID) cs_fail ("not yet: delete of a void * pointer", n);
+  cs_add (e, p);
+  e->src = n;
+  return e;
+}
 /* a C++ member of r: a method's definition or declaration (or, later, a constructor or the destructor);
    0 for what cs_member_decl takes (fields) */
 static int cx_member (struct node *m, struct cs_rec *r)
@@ -899,6 +1073,7 @@ static int cx_member (struct node *m, struct cs_rec *r)
   struct cs_dinfo dinf;
   struct cs_ty *t;
   if (cs_is (m, "ctor") || cs_is (m, "ctor explicit") || cs_is (m, "dtor")) { cx_structor (r, m, 0); return 1; }
+  if (T->cxx && cx_member_op (m, r)) return 1;
   if (cs_is (m, "fun def")) {
     cs_type_of_specs (m->kids[0], &spc);
     dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0; dinf.where = 0;
@@ -1283,6 +1458,14 @@ static struct cs_ex *cx_method_ref (struct cs_ex *b, int arrow, struct cs_rec *r
 {
   struct cs_decl *d = cx_find_meth (r, nm->text, nm->len, 1);
   struct cs_ex *m;
+  /* (Q10: q->~Buf (), the destructor called by hand: as csema writes a destructor's call) */
+  if (!d && nm->len > 1 && nm->text[0] == '~') {
+    long k = r->tlen;
+    while (k > 0 && r->tag[k - 1] != ':') k--;
+    if (!cs_eqb (nm->text + 1, nm->len - 1, r->tag + k, r->tlen - k)) cs_fail ("a destructor's name that is not its class's", nm);
+    d = cx_structor_of (r, 3);
+    if (!d) cs_fail ("not yet: a destructor called by hand of a class without one", nm);
+  }
   if (!d) return 0;
   m = cs_mk1 (E_MEM, d->t, 0, b);
   m->name = d->name;
@@ -1957,9 +2140,37 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
    conversions before and after it; one ranks below C's own in overloading (Q5's), two that tie stop. A conversion
    operator is named operator and its type's words (operator bool, operator const char * pointer: cl_vmeth); explicit
    is a mark in the tree, first under the name, before const ---- */
+static int cx_newdel_name (unsigned char *p, long n);
+/* 1 if d is a global operator new or new[] of one parameter (its size) or operator delete or delete[] of one (the
+   address): the ones a new or delete calls, which keep their plain names beside their overloads (placement's), as ttpc
+   calls them (Q10) */
+static int cx_usual_op (struct cs_decl *d)
+{
+  struct cs_ty *c = cs_canon (d->t);
+  long b = d->nlen;
+  int k;
+  /* (a class's own: S::operator new, the user's (a) of 2026-12-16) */
+  while (b > 1 && !(d->name[b - 1] == ':' && d->name[b - 2] == ':')) b--;
+  if (b <= 1) b = 0;
+  k = cx_newdel_name (d->name + b, d->nlen - b);
+  if (!k || d->cls || c->k != TY_FUNC || c->np != 1 || c->var) return 0;
+  if (k == 1 || k == 3) return cs_canon (c->ps[0])->k == cs_canon (T->sizet)->k;
+  return cs_is_ptr (c->ps[0]) && cs_is_void (cs_canon (c->ps[0])->to);
+}
+/* 1 if p (n bytes) is operator new (1), operator delete (2), operator new[] (3) or operator delete[] (4) */
+static int cx_newdel_name (unsigned char *p, long n)
+{
+  if (n == 12 && cs_eqb (p, 12, (unsigned char *) "operator new", 12)) return 1;
+  if (n == 15 && cs_eqb (p, 15, (unsigned char *) "operator delete", 15)) return 2;
+  if (n == 14 && cs_eqb (p, 14, (unsigned char *) "operator new[]", 14)) return 3;
+  if (n == 17 && cs_eqb (p, 17, (unsigned char *) "operator delete[]", 17)) return 4;
+  return 0;
+}
 /* 1 if p (n bytes) is a conversion operator's name as cparse spells it: operator, a space, its type */
 static int cx_conv_name (unsigned char *p, long n)
 {
+  /* (not operator new, operator delete and their [] ones: Q10's) */
+  if (cx_newdel_name (p, n)) return 0;
   return n > 9 && p[0] == 'o' && p[8] == ' ' && cs_eqb (p, 8, (unsigned char *) "operator", 8);
 }
 /* a conversion operator's name in csema (dinf's, of its function type t): operator, byte 3, its result's signature, one

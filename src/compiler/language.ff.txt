@@ -1097,7 +1097,7 @@ ff, the language ttpc compiles
       a local declared with a call's value of its struct, or a struct value, is that value (C++17's, the user's choice of 2026-12-12): C's declared-with-value form
         c: / V struct prog / (a / operator+ / b): no constructor runs; the destructor is called at the block's exits as any local's (c / ~V struct prog / .), the call's result is no temporary of its own
       the operator function's name is its name in -g too
-      not yet (csema stops): operator new and delete (question 10), an implicit operator= that a field's operator= makes (question 8),
+      not yet (csema stops): an implicit operator= that a field's operator= makes (question 8),
         an overloaded &&, || or , or unary &, -> of a struct (operator->), a literal operator; a copy from an object (V old = *this, question 8);
         a method's struct result bound to a reference (c += a + b, Q4's), a global or static declared with a call's struct value,
         a local declared with the struct result of a method called on what is no name, field or element (W x = o.g (); of a reference o, W x = (*this).g ();)
@@ -1633,6 +1633,125 @@ ff, the language ttpc compiles
             v
             +
             1
+    new and delete (C++, the user's choices of 2026-12-16: Q10 b, a class's own operator functions flat (a))
+      new and delete have words of their own; csema writes the expression, ttpc makes its calls (gen/patches/cxxnew.pl)
+        new / Buf int / 7: operator new (the size of Buf), then Buf (int) built there: a class value, its constructor's variant (or the class's name) and its arguments; its value the address
+        new / int / 5: operator new (4), then 5 stored there; new / int: nothing stored (C++'s new int); new int () is new / int / 0, written out
+        new array / Buf / 3 / (Buf int / 1) / (Buf int / 2), the items siblings: operator new[], then each item built first to last as a class value (a value of the class itself, Buf int / 2 for Buf (2), is the element itself, C++17's, no copy)
+          the rest by the constructor without parameters (a C type with items: zeroed, as C's rest); no items: a class's each by that constructor, a C type's nothing (new array / int / 4)
+          the count any expression (new array / Pt / * pointer / m); new int[4] () is new array / int / 4 / 0
+        new in / place / Buf int / 9: nothing allocated, Buf (int) built at the address place (C++'s placement new (place) Buf (9) with one address); its value place
+        delete / b: nothing where b is 0; else b's destructor (where its class has one), then operator delete (b)
+        delete array / a: nothing where a is 0; else the destructors of its elements last to first, then operator delete[]
+        a destructor called by hand (q->~Buf ()) is the destructor's call as everywhere: q / * pointer / . / ~Buf / .
+      the array's cookie: new array of a class with a destructor allocates 8 bytes more, before the array, as the Itanium C++ ABI and g++ do
+        riscv64, x86_64, aarch64: the count in them; arm (the ARM C++ ABI): the element's size, then the count, 4 bytes each; delete array reads the count back there and frees from the cookie
+        a class without a destructor and a C type have no cookie: delete array frees the address itself
+      the operator function ttpc calls, by its name on the page: the class's own (Pool::operator new) where the page has it, else operator new, operator new[], operator delete, operator delete[]
+        a class's own operator new, delete, new[], delete[] (static members, as C++ makes them) are written flat on the page by the class's full name, no this: Pool::operator new: / void / * pointer / sz: / u64 ...
+          C++'s static members in general are question 13 (not yet)
+        the global ones: the program's own (a replacement, defined in any unit), else the C++ runtime's of M1, which csema writes where something reaches them
+          operator new: malloc (the size, at least 1); where it gives 0, libstdc++'s message (terminate called after throwing an instance of 'std::bad_alloc', what(): std::bad_alloc) and abort
+          operator delete: free; operator new[] calls operator new, operator delete[] calls operator delete, as libsupc++'s; M4 takes libsupc++'s in their place, of the same names
+          a program's own global one replaces the runtime's in every unit and in the runtime's other three (csema keeps the definition that is no runtime's)
+        the operator new and operator delete of one parameter (the size, the address) keep their plain names, overloaded or not; ttpc calls only those
+      not yet (csema stops): placement arguments other than one address (new (std::nothrow) T, new (a, b) T), ::new and ::delete, aligned new (align_val_t),
+        a class's own operator new or delete declared in it and defined outside it, or of other parameters; new of a class without a constructor with a value (new Pt {1, 2}, new Pt ());
+        new array items in braces or designated; delete of a void * pointer; new in of an array
+        and in neither: the new handler (std::set_new_handler), the sized delete (C++14's operator delete (p, size): the unsized one is called),
+        exceptions (a constructor that throws frees nothing: M4); a delete through a base class's pointer (virtual destructors: question 16)
+      example
+        Buf:
+          struct
+          n:
+            int
+          Buf int:
+            k:
+              int
+            n
+            =
+            k
+          Buf:
+            n
+            =
+            -
+            1
+          ~Buf:
+            printf
+              cast
+                char
+                * pointer
+              ~Buf %d\n
+              n
+        Pool:
+          struct
+          v:
+            array
+              int
+              2
+        Pool::operator new:
+          void
+          * pointer
+          sz:
+            u64
+          return
+            malloc
+              sz
+        main:
+          int
+          i:
+            int
+            * pointer
+            new
+              int
+              5
+          b:
+            Buf
+            * pointer
+            new
+              Buf int
+              7
+          a:
+            Buf
+            * pointer
+            new array
+              Buf
+              3
+              Buf int
+              1
+              Buf int
+              2
+          p:
+            Pool
+            * pointer
+            new
+              Pool
+          place:
+            align
+              4
+            array
+              char
+              4
+          q:
+            Buf
+            * pointer
+            new in
+              place
+              Buf int
+              9
+          delete
+            i
+          delete
+            b
+          delete array
+            a
+          delete
+            p
+          q
+            ~Buf
+            .
+          return
+            0
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

@@ -1196,7 +1196,8 @@ static void cl_pass_one (struct cs_top *t)
       fkey = k;
       /* (gnu89's extern inline is no definition where a plain one exists: wctob of wchar.h calls __wctob_alias) */
       first = cl_get (&C->fn, k);
-      if (!first || (cl_extern_inline (first) && !cl_extern_inline (d))) cl_put (&C->fn, k, d);
+      /* (C++, Q10: a program's own operator new or delete replaces the C++ runtime's of the prelude, in any unit) */
+      if (!first || (cl_extern_inline (first) && !cl_extern_inline (d)) || (first->rtop && !d->rtop)) cl_put (&C->fn, k, d);
       if (d->sp && d->sp->ctor) { cl_put (&C->ctor, k, d); cl_push (&C->cu->ctors, cl_n (k)); }
     }
     cl_ps_names (d);

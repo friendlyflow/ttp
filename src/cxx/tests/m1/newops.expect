@@ -1,0 +1,13 @@
+exit 0
+Pool new[] 24
+geo::P 3
+geo::P 5
+geo::P 6
+4 3 1.5 0 42 102 9 9800
+~Pool 2
+~Pool 1
+Pool delete[]
+~geo::P 3
+~geo::P 6
+~geo::P 5
+1 8
