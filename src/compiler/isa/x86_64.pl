@@ -24,7 +24,10 @@
 #   a SIB byte and a 32-bit displacement (mod 10; index 100 for none), so
 #   that every base works the same, rsp, rbp, r12 and r13 too; or
 #   rip-relative to a label. scale is 1, 2, 4 or 8 and rsp is no index
-#   (neither is checked).
+#   (neither is checked). The group short memory (below) has the forms of
+#   mov, lea, movzx and movsx with a displacement of 0 or 8 bits that -O
+#   picks, each of one fixed size too: GNU as's, named as
+#   isa/x86_64gnu.pl names them (.m0 .m8 .s0 .s8 .x0 .x8).
 # - Jumps to a label are rel32, the .8 forms rel8.
 # - Forms without operands (the string instructions, in and out, the
 #   system ones) have no REX unless they need W.
@@ -698,16 +701,44 @@ for my $s (["d", 0, "l"], ["q", 1, "q"]) {
         modrm_body([0x66], $w, [0x0f, 0x7e], "xs", "rd"));
 }
 
+# The short memory forms that -O picks (gen/patches/optsh.pl): mov's
+# loads, stores and stores of an immediate, movzx's, movsx's and lea's
+# with a displacement of 0 or 8 bits, each of one fixed size. They are
+# GNU as's own forms (isa/x86_64gnu.pl makes them, named and tested as
+# its other forms are: in @X86_GNU, gnu.ff), but they go in this section,
+# in the group short memory: every compile has them, as -O on x86_64
+# needs. The memory operand, as in isa/x86_64gnu.pl:
+#
+#   m0 m8   disp(base), no SIB: base not rsp or r12 (for m0 not rbp or
+#           r13 either), disp 0 or -128..127
+#   s0 s8   disp(base) with a SIB: base rsp or r12
+#   x0 x8   disp(base,index,scale) (for x0 base not rbp or r13)
+#
+#   movq.m8 / 8 / rbx / rax          48 8b 43 08
+#   movzbq.m0 / 0 / rax / rax        48 0f b6 00
+#   leaq.s8 / -16 / r12 / rax        49 8d 44 24 f0
+$isa->group("short memory");
+{
+    our $X86_OWN_GROUP = $isa->{current};
+    my @k = qw(m0 m8 s0 s8 x0 x8);
+    our %X86_OWN = map { ($_ => 1) }
+        (map { my $nm = "mov$_"; map { ("$nm.$_", "$nm.${_}r", "$nm.${_}i") } @k } qw(b w l q)),
+        (map { my $nm = $_; map { "$nm.$_" } @k } qw(movzbw movzbl movzbq movzwl movzwq movsbw movsbl movsbq movswl movswq movslq leal leaq));
+}
+
 # the forms GNU as picks, for glibc's asm (isa/x86_64gnu.pl), named apart
 # from the ones above
 {
     our $X86_ISA = $isa;
     our %X86_HAVE = map { ($_->[0] => 1) } @X86_WIDE;
+    our %X86_OWN;
     (my $dir = __FILE__) =~ s{[^/]*$}{};
     do "${dir}x86_64gnu.pl" or die "x86_64: x86_64gnu.pl: " . ($@ || $!) . "\n";
     # its forms go in a tree of their own (x86_64gnu.ff, gen/mkgnuff.pl),
     # which only a build of x86_64 asm reads: of its groups, only the
     # encodings stay in the section (the forms call them)
+    my @lost = grep { !$X86_HAVE{$_} } sort keys %X86_OWN;
+    die "x86_64: short memory forms isa/x86_64gnu.pl does not make: @lost\n" if @lost;
     our @X86_GNU_DEFS = map { @{ $_->{children} } } grep { $_->{content} =~ /^gnu / && $_->{content} ne "gnu encodings:" } @{ $isa->{groups} };
     $isa->{groups} = [grep { $_->{content} !~ /^gnu / || $_->{content} eq "gnu encodings:" } @{ $isa->{groups} }];
 }
