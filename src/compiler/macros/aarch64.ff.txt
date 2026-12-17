@@ -2940,8 +2940,10 @@ opt:
     cc_uwl (optu.pl): L zero-extended from 32 bits, cc_uw's second half.
     cc_spfpi value (optspf.pl): sp = FP + N in one instruction, syncsp's li of N into L and cc_spfp (sub sp,x29,#value, value -N 0..4095); L is not N after it.
     cc_addsl n (optidxn.pl): V = L + V * 2^n (add, lsl #n); cc_lddx_X d: the load at V + d (ldur, d -256..255); cc_addxd d: V + d (d 0..4095); cc_ptrd1: L - V, as cc_ptrdiff of chars.
-    cc_ldrm_X r, cc_raddpi r value (optrf.pl): V = the load at register r (as cc_load_X), V = r + value (value of cc_addpi).
+    cc_ldrm_X r, cc_raddpi r value, cc_raddxd r d (optrf.pl): V = the load at register r (as cc_load_X), V = r + value (of cc_addpi), r + d (of cc_addxd).
     cc_j<cond>r r target, cc_j<cond>rr r1 target r2 (optrf.pl): to target if L <cond> r, if r1 <cond> r2 (as cc_j<cond>; L, V not set); cc_ldrl_X r: L = register r as cc_ldr_X reads it.
+    cc_ldrd_X r d, cc_raddrr r1 r2 (optrd.pl): V = the load at register r + d (as cc_lddx_X d, r in place of V), V = r1 + r2 (L not set).
+    with -O on aarch64 (optbc.pl) the jumps of a condition are one b.cond to target (+-1 MiB), not the other condition's b.cond over a b.
   cc_ldfp_i8:
     off
     ldursb
@@ -3511,9 +3513,7 @@ opt:
       x0
       x9
       xzr
-    b.ne
-      8
-    b
+    b.eq
       rel
         target
   cc_jne:
@@ -3522,9 +3522,7 @@ opt:
       x0
       x9
       xzr
-    b.eq
-      8
-    b
+    b.ne
       rel
         target
   cc_jlt:
@@ -3533,9 +3531,7 @@ opt:
       x0
       x9
       xzr
-    b.ge
-      8
-    b
+    b.lt
       rel
         target
   cc_jltu:
@@ -3544,9 +3540,7 @@ opt:
       x0
       x9
       xzr
-    b.hs
-      8
-    b
+    b.lo
       rel
         target
   cc_jgt:
@@ -3555,9 +3549,7 @@ opt:
       x0
       x9
       xzr
-    b.le
-      8
-    b
+    b.gt
       rel
         target
   cc_jgtu:
@@ -3566,9 +3558,7 @@ opt:
       x0
       x9
       xzr
-    b.ls
-      8
-    b
+    b.hi
       rel
         target
   cc_jle:
@@ -3577,9 +3567,7 @@ opt:
       x0
       x9
       xzr
-    b.gt
-      8
-    b
+    b.le
       rel
         target
   cc_jleu:
@@ -3588,9 +3576,7 @@ opt:
       x0
       x9
       xzr
-    b.hi
-      8
-    b
+    b.ls
       rel
         target
   cc_jge:
@@ -3599,9 +3585,7 @@ opt:
       x0
       x9
       xzr
-    b.lt
-      8
-    b
+    b.ge
       rel
         target
   cc_jgeu:
@@ -3610,9 +3594,7 @@ opt:
       x0
       x9
       xzr
-    b.lo
-      8
-    b
+    b.hs
       rel
         target
   cc_addpi:
@@ -3733,9 +3715,7 @@ opt:
       value
       x0
       xzr
-    b.ne
-      8
-    b
+    b.eq
       rel
         target
   cc_jeqni:
@@ -3748,9 +3728,7 @@ opt:
         a0
       x0
       xzr
-    b.ne
-      8
-    b
+    b.eq
       rel
         target
   cc_jnepi:
@@ -3760,9 +3738,7 @@ opt:
       value
       x0
       xzr
-    b.eq
-      8
-    b
+    b.ne
       rel
         target
   cc_jneni:
@@ -3775,9 +3751,7 @@ opt:
         a0
       x0
       xzr
-    b.eq
-      8
-    b
+    b.ne
       rel
         target
   cc_jltpi:
@@ -3787,9 +3761,7 @@ opt:
       value
       x0
       xzr
-    b.ge
-      8
-    b
+    b.lt
       rel
         target
   cc_jltni:
@@ -3802,9 +3774,7 @@ opt:
         a0
       x0
       xzr
-    b.ge
-      8
-    b
+    b.lt
       rel
         target
   cc_jltupi:
@@ -3814,9 +3784,7 @@ opt:
       value
       x0
       xzr
-    b.hs
-      8
-    b
+    b.lo
       rel
         target
   cc_jltuni:
@@ -3829,9 +3797,7 @@ opt:
         a0
       x0
       xzr
-    b.hs
-      8
-    b
+    b.lo
       rel
         target
   cc_jgtpi:
@@ -3841,9 +3807,7 @@ opt:
       value
       x0
       xzr
-    b.le
-      8
-    b
+    b.gt
       rel
         target
   cc_jgtni:
@@ -3856,9 +3820,7 @@ opt:
         a0
       x0
       xzr
-    b.le
-      8
-    b
+    b.gt
       rel
         target
   cc_jgtupi:
@@ -3868,9 +3830,7 @@ opt:
       value
       x0
       xzr
-    b.ls
-      8
-    b
+    b.hi
       rel
         target
   cc_jgtuni:
@@ -3883,9 +3843,7 @@ opt:
         a0
       x0
       xzr
-    b.ls
-      8
-    b
+    b.hi
       rel
         target
   cc_jlepi:
@@ -3895,9 +3853,7 @@ opt:
       value
       x0
       xzr
-    b.gt
-      8
-    b
+    b.le
       rel
         target
   cc_jleni:
@@ -3910,9 +3866,7 @@ opt:
         a0
       x0
       xzr
-    b.gt
-      8
-    b
+    b.le
       rel
         target
   cc_jleupi:
@@ -3922,9 +3876,7 @@ opt:
       value
       x0
       xzr
-    b.hi
-      8
-    b
+    b.ls
       rel
         target
   cc_jleuni:
@@ -3937,9 +3889,7 @@ opt:
         a0
       x0
       xzr
-    b.hi
-      8
-    b
+    b.ls
       rel
         target
   cc_jgepi:
@@ -3949,9 +3899,7 @@ opt:
       value
       x0
       xzr
-    b.lt
-      8
-    b
+    b.ge
       rel
         target
   cc_jgeni:
@@ -3964,9 +3912,7 @@ opt:
         a0
       x0
       xzr
-    b.lt
-      8
-    b
+    b.ge
       rel
         target
   cc_jgeupi:
@@ -3976,9 +3922,7 @@ opt:
       value
       x0
       xzr
-    b.lo
-      8
-    b
+    b.hs
       rel
         target
   cc_jgeuni:
@@ -3991,9 +3935,7 @@ opt:
         a0
       x0
       xzr
-    b.lo
-      8
-    b
+    b.hs
       rel
         target
   cc_ldr_i8:
@@ -4157,9 +4099,7 @@ opt:
       r
       x9
       xzr
-    b.ne
-      8
-    b
+    b.eq
       rel
         target
   cc_jeqrr:
@@ -4170,9 +4110,7 @@ opt:
       r2
       r1
       xzr
-    b.ne
-      8
-    b
+    b.eq
       rel
         target
   cc_jner:
@@ -4182,9 +4120,7 @@ opt:
       r
       x9
       xzr
-    b.eq
-      8
-    b
+    b.ne
       rel
         target
   cc_jnerr:
@@ -4195,9 +4131,7 @@ opt:
       r2
       r1
       xzr
-    b.eq
-      8
-    b
+    b.ne
       rel
         target
   cc_jltr:
@@ -4207,9 +4141,7 @@ opt:
       r
       x9
       xzr
-    b.ge
-      8
-    b
+    b.lt
       rel
         target
   cc_jltrr:
@@ -4220,9 +4152,7 @@ opt:
       r2
       r1
       xzr
-    b.ge
-      8
-    b
+    b.lt
       rel
         target
   cc_jltur:
@@ -4232,9 +4162,7 @@ opt:
       r
       x9
       xzr
-    b.hs
-      8
-    b
+    b.lo
       rel
         target
   cc_jlturr:
@@ -4245,9 +4173,7 @@ opt:
       r2
       r1
       xzr
-    b.hs
-      8
-    b
+    b.lo
       rel
         target
   cc_jgtr:
@@ -4257,9 +4183,7 @@ opt:
       r
       x9
       xzr
-    b.le
-      8
-    b
+    b.gt
       rel
         target
   cc_jgtrr:
@@ -4270,9 +4194,7 @@ opt:
       r2
       r1
       xzr
-    b.le
-      8
-    b
+    b.gt
       rel
         target
   cc_jgtur:
@@ -4282,9 +4204,7 @@ opt:
       r
       x9
       xzr
-    b.ls
-      8
-    b
+    b.hi
       rel
         target
   cc_jgturr:
@@ -4295,9 +4215,7 @@ opt:
       r2
       r1
       xzr
-    b.ls
-      8
-    b
+    b.hi
       rel
         target
   cc_jler:
@@ -4307,9 +4225,7 @@ opt:
       r
       x9
       xzr
-    b.gt
-      8
-    b
+    b.le
       rel
         target
   cc_jlerr:
@@ -4320,9 +4236,7 @@ opt:
       r2
       r1
       xzr
-    b.gt
-      8
-    b
+    b.le
       rel
         target
   cc_jleur:
@@ -4332,9 +4246,7 @@ opt:
       r
       x9
       xzr
-    b.hi
-      8
-    b
+    b.ls
       rel
         target
   cc_jleurr:
@@ -4345,9 +4257,7 @@ opt:
       r2
       r1
       xzr
-    b.hi
-      8
-    b
+    b.ls
       rel
         target
   cc_jger:
@@ -4357,9 +4267,7 @@ opt:
       r
       x9
       xzr
-    b.lt
-      8
-    b
+    b.ge
       rel
         target
   cc_jgerr:
@@ -4370,9 +4278,7 @@ opt:
       r2
       r1
       xzr
-    b.lt
-      8
-    b
+    b.ge
       rel
         target
   cc_jgeur:
@@ -4382,9 +4288,7 @@ opt:
       r
       x9
       xzr
-    b.lo
-      8
-    b
+    b.hs
       rel
         target
   cc_jgeurr:
@@ -4395,9 +4299,7 @@ opt:
       r2
       r1
       xzr
-    b.lo
-      8
-    b
+    b.hs
       rel
         target
   cc_ldrl_i8:
@@ -4496,6 +4398,76 @@ opt:
     addi
       value
       r
+      x0
+  cc_raddxd:
+    r
+    d
+    addi
+      d
+      r
+      x0
+  cc_ldrd_i8:
+    r
+    d
+    ldursb
+      d
+      r
+      x0
+  cc_ldrd_i16:
+    r
+    d
+    ldursh
+      d
+      r
+      x0
+  cc_ldrd_i32:
+    r
+    d
+    ldursw
+      d
+      r
+      x0
+  cc_ldrd_i64:
+    r
+    d
+    ldur
+      d
+      r
+      x0
+  cc_ldrd_u8:
+    r
+    d
+    ldurb
+      d
+      r
+      x0
+  cc_ldrd_u16:
+    r
+    d
+    ldurh
+      d
+      r
+      x0
+  cc_ldrd_u32:
+    r
+    d
+    ldurw
+      d
+      r
+      x0
+  cc_ldrd_u64:
+    r
+    d
+    ldur
+      d
+      r
+      x0
+  cc_raddrr:
+    r1
+    r2
+    add
+      r2
+      r1
       x0
 linux:
   comment

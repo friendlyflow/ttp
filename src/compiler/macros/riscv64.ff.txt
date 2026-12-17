@@ -2514,8 +2514,10 @@ opt:
     cc_uwl (optu.pl): L zero-extended from 32 bits, cc_uw's second half.
     cc_spfpi value (optspf.pl): sp = FP + N in one instruction, syncsp's li of N into L and cc_spfp (addi sp,s0,N, N -2048..2047); L is not N after it.
     cc_addsl n (optidxn.pl): V = L + V * 2^n (slli, add); cc_lddx_X d, cc_addxd d: the load at V + d, V + d (d -2048..2047); cc_ptrd1, cc_ptrdp k-1 n: (L - V) / 1, / 2^n toward zero, as cc_ptrdiff (X not set).
-    cc_ldrm_X r, cc_raddpi r value (optrf.pl): V = the load at register r (as cc_load_X), V = r + value (value of cc_addpi).
+    cc_ldrm_X r, cc_raddpi r value, cc_raddxd r d (optrf.pl): V = the load at register r (as cc_load_X), V = r + value (of cc_addpi), r + d (of cc_addxd).
     cc_j<cond>r r target, cc_j<cond>rr r1 target r2 (optrf.pl): to target if L <cond> r, if r1 <cond> r2 (as cc_j<cond>; L, V not set); cc_ldrl_X r: L = register r as cc_ldr_X reads it.
+    cc_ldg_X target (optgl.pl): V = the load at target, a global's (as cc_global target, cc_load_X).
+    cc_ldrd_X r d, cc_raddrr r1 r2 (optrd.pl): V = the load at register r + d (as cc_lddx_X d, r in place of V), V = r1 + r2 (L not set).
   cc_ldfp_i8:
     off
     lb
@@ -3833,6 +3835,164 @@ opt:
     addi
       value
       r
+      a0
+  cc_raddxd:
+    r
+    d
+    addi
+      d
+      r
+      a0
+  cc_ldg_i8:
+    target
+    auipc
+      pcrel_hi
+        target
+      a0
+    lb
+      pcrel_lo
+        target
+      a0
+      a0
+  cc_ldg_i16:
+    target
+    auipc
+      pcrel_hi
+        target
+      a0
+    lh
+      pcrel_lo
+        target
+      a0
+      a0
+  cc_ldg_i32:
+    target
+    auipc
+      pcrel_hi
+        target
+      a0
+    lw
+      pcrel_lo
+        target
+      a0
+      a0
+  cc_ldg_i64:
+    target
+    auipc
+      pcrel_hi
+        target
+      a0
+    ld
+      pcrel_lo
+        target
+      a0
+      a0
+  cc_ldg_u8:
+    target
+    auipc
+      pcrel_hi
+        target
+      a0
+    lbu
+      pcrel_lo
+        target
+      a0
+      a0
+  cc_ldg_u16:
+    target
+    auipc
+      pcrel_hi
+        target
+      a0
+    lhu
+      pcrel_lo
+        target
+      a0
+      a0
+  cc_ldg_u32:
+    target
+    auipc
+      pcrel_hi
+        target
+      a0
+    lwu
+      pcrel_lo
+        target
+      a0
+      a0
+  cc_ldg_u64:
+    target
+    auipc
+      pcrel_hi
+        target
+      a0
+    ld
+      pcrel_lo
+        target
+      a0
+      a0
+  cc_ldrd_i8:
+    r
+    d
+    lb
+      d
+      r
+      a0
+  cc_ldrd_i16:
+    r
+    d
+    lh
+      d
+      r
+      a0
+  cc_ldrd_i32:
+    r
+    d
+    lw
+      d
+      r
+      a0
+  cc_ldrd_i64:
+    r
+    d
+    ld
+      d
+      r
+      a0
+  cc_ldrd_u8:
+    r
+    d
+    lbu
+      d
+      r
+      a0
+  cc_ldrd_u16:
+    r
+    d
+    lhu
+      d
+      r
+      a0
+  cc_ldrd_u32:
+    r
+    d
+    lwu
+      d
+      r
+      a0
+  cc_ldrd_u64:
+    r
+    d
+    ld
+      d
+      r
+      a0
+  cc_raddrr:
+    r1
+    r2
+    add
+      r1
+      r2
       a0
 linux:
   comment
