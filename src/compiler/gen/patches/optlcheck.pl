@@ -251,7 +251,7 @@ edit(\$t, 'prim0', asm(10, "
     ")) if $t =~ /^  opt_spfu:$/m;
 
 # ---- prim0: each primitive emitted checked
-edit(\$t, 'prim0', "        Z9:\n        enter8\n", "        Z9:\n" . asm(8, "
+edit(\$t, 'prim0', "        Z9:\n", "        Z9:\n" . asm(8, "
     addi -64 sp sp
     sd 0 ra sp
     sd 8 a0 sp
@@ -269,7 +269,7 @@ edit(\$t, 'prim0', "        Z9:\n        enter8\n", "        Z9:\n" . asm(8, "
     ld 40 sp a4
     ld 48 sp a5
     addi 64 sp sp
-") . "        enter8\n");
+"));
 
 # ---- label: a target of a fused branch poisons L (pass 2)
 edit(\$t, 'label', "        la\n          pass\n          t0\n", asm(8, "
