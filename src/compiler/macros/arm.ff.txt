@@ -4114,6 +4114,8 @@ opt:
     cc_jeq ... cc_jgeu target (optcmp.pl): to target if L <cond> V, as cc_eq ... cc_geu and a cc_jnz do (with -O stage C makes a compare and a condition's jump one of them).
     cc_addpi k, cc_subpi k (k 0..2047), cc_andpi k cc_andni k cc_orpi ... (k of li_pos, li_neg), cc_shli k cc_sari k cc_shri k, cc_jltpi k target cc_jltni ... (optimm.pl): V op k, to target if V <cond> k; L is not set.
     cc_ldr_X r, cc_str_N r (optreg.pl): V = register r as cc_load_X reads (extended), r = V's low N bits (zero extended): a local in a callee-saved register; cc_rsave r off, cc_rrest r off: r kept at FP + off and back.
+    cc_uwl (optu.pl): L zero-extended from 32 bits, cc_uw's second half (nothing, as cc_uw).
+    cc_spfpi value (optspf.pl): sp = FP + N in one instruction, syncsp's li of N into L and cc_spfp (sub sp,r11,#value, value -N 0..255; cc_spfpi4 value: value -N/4 rotated (#value*4), -N a multiple of 4 up to 1020); L is not N after it.
   cc_ldfp_i8:
     off
     ldrsb
@@ -4960,6 +4962,21 @@ opt:
       off
       r11
       r
+  cc_uwl:
+  cc_spfpi:
+    value
+    subi
+      0
+      value
+      r11
+      sp
+  cc_spfpi4:
+    value
+    subi
+      30
+      value
+      r11
+      sp
 linux:
   comment
     The Linux system calls by name, for syscall: the arm EABI numbers (mmap is mmap2, its offset in pages).
