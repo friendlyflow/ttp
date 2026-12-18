@@ -4399,6 +4399,13 @@ opt:
       value
       r
       x0
+  cc_rincpi:
+    r
+    value
+    addi
+      value
+      r
+      r
   cc_raddxd:
     r
     d
