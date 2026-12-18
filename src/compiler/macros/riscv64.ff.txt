@@ -2080,6 +2080,58 @@ c:
       0
       t1
       ra
+  comment
+    A call whose stack arguments are past 2000 bytes from SP (rvfar2.pl): cc_rv_base5 k: t5 = SP + k;
+    cc_rv_stg d, cc_rv_stkwg s d k, cc_rv_stadrg c d, cc_rv_adrg r c: as cc_rv_st ..., what is read at t6 + s (c), what is written at t5 + d.
+  cc_rv_base5:
+    k
+    li32
+      k
+      t5
+    add
+      sp
+      t5
+      t5
+  cc_rv_stg:
+    d
+    sd
+      d
+      t1
+      t5
+  cc_rv_stkwg:
+    s
+    d
+    k
+    ld
+      s
+      t6
+      t2
+    ld
+      k
+      t2
+      t1
+    sd
+      d
+      t1
+      t5
+  cc_rv_stadrg:
+    c
+    d
+    addi
+      c
+      t6
+      t1
+    sd
+      d
+      t1
+      t5
+  cc_rv_adrg:
+    r
+    c
+    addi
+      c
+      t6
+      r
   cc_rv_fwx:
     r
     add
