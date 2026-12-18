@@ -642,7 +642,7 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
   struct cs_spec spc;
   long i = 1;
   if (cs_is (m, "__extension__")) { cs_member_decl (m->kids[0], r); return; }
-  if (T->cxx && cx_member (m, r)) return;
+  if (T->cxx && (cx_static_member (m, r) || cx_member (m, r))) return;
   if (cs_is (m, "_Static_assert") || cs_is (m, "directive") || cs_is (m, ";")) {
     if (cs_is (m, "_Static_assert")) { struct cs_ex *c = cs_rv (cs_ex_of (m->kids[0])); int k = cs_scalar_kind (&c, cs_basic (TY_BOOL)); c = cs_ice (c, cs_basic (TY_BOOL), k); if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("static_assert"); cs_o_str ("\n"); cs_dump_in (c); } }
     return;
@@ -705,6 +705,8 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
   while (i < n->count) {
     struct node *w = n->kids[i];
     if (cs_is (w, "{")) body = w;
+    /* (enum E : short, C23's and C++'s underlying type: ttpc's enum is an int, so not yet; no C input has one, 2026-12-17) */
+    else if (cs_is (w, ":") && w->count) cs_fail ("not yet: an enum's underlying type (question 14)", w);
     else if (w->count == 0) tag = w;
     i++;
   }
@@ -1115,6 +1117,8 @@ static void cs_declare (struct cs_spec *spc, struct node *id, int where)
   struct node *init = 0, *cargs = 0;
   long j = 1;
   dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0;
+  /* (C++, Q13: int Pool::count = 0;, a static data member's definition: moved into its class) */
+  if (T->cxx && where == 0 && !T->dforce && !T->currec && cx_sdat_outside (spc, id)) return;
   da = *spc;
   while (j < id->count) {
     struct node *k = id->kids[j];

@@ -1989,6 +1989,80 @@ ff, the language ttpc compiles
             y
             +
             t
+    static members (C++, the user's choice of 2026-12-17: Q13 (b))
+      a class's static members stay under its struct, marked static: the first word under the member's name, as a method's const
+        a static data member stands among the fields with its value (static int count; and int Pool::count = 0; outside the class are count: / static / int / 0); one without a value is 0
+        a static method stands among the methods, without this (static int left () { ... } is left: / static / int / ...)
+      ttpc moves each to the page as P1 moves the methods, named by its struct: Pool::count: a global of the page, Pool::left: a function (gen/patches/cxxstatic.pl)
+        it takes no room in the object and nothing is passed for it; static is dropped
+      inside its struct's methods (constructors, destructors and static methods too) a static member is named alone, as a field is (count, left, tab / i)
+        a local of its name hides it: the method then writes its full name (Pool::count)
+      elsewhere it is written by its full name, an ordinary name of the page: Pool::count, Pool::left / 3, Pool::count / & address, Pool::left / & address (a plain function's address)
+        a.left () and p->left () are Pool::left: the object is not passed; a.count is Pool::count
+      a class's own operator new and delete are static without the word: they stay flat, Pool::operator new: (Q10)
+      csema stops, as g++, on a static method that is const, a static data member declared twice or defined twice, a definition of one its class does not declare, this in a static method
+      not yet (csema stops): a static member named on an object that is more than a name (make ()->left ()); overloads of a static method and one that is not;
+        a static member of a class without a name or of a function's class; a member that is not static named by its class (a base's, question 16)
+      example
+        Pool:
+          struct
+          count:
+            static
+            int
+            0
+          limit:
+            static
+            int
+            4
+          id:
+            int
+          Pool:
+            count
+            ++
+            id
+            =
+            count
+          left:
+            static
+            int
+            return
+              limit
+              -
+              count
+          rank:
+            const
+            int
+            return
+              id
+              *
+              10
+              +
+              left
+        main:
+          int
+          a:
+            Pool
+          a
+            Pool
+            .
+          x:
+            int
+            Pool::left
+          y:
+            int
+            Pool::left
+          c:
+            int
+            * pointer
+            Pool::count
+            & address
+          return
+            x
+            +
+            y
+            +
+            c
+            * pointer
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

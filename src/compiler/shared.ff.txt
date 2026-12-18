@@ -178,6 +178,10 @@ comment
   implicit: C++, a mark first under a member's name: a member C++ makes, written by csema as an ordinary member (Buf const Buf & reference: / implicit / ...); it changes no code (gen/patches/cxxmark.pl).
 implicit:
 comment
+  static: C++, a mark first under the name of a struct's member (Q13 (b)): a static data member among the fields with its value (count: / static / int / 0), a static method among the methods (left: / static / int / ...).
+  ttpc moves it to the page as Pool::count: or Pool::left: (no room in the object, no this), named alone inside the struct's functions, by full name elsewhere (gen/patches/cxxstatic.pl).
+static:
+comment
   new type value: C++, a new expression: operator new (the size of type), then the object built there; its value the object's address (gen/patches/cxxnew.pl).
   type is a constructor's variant (new / Buf int / 7: its arguments after it) or a type run (new / int / 5: the value stored, none without one); the class's own operator new first (Pool::operator new:).
 new:

@@ -695,6 +695,7 @@ static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm)
   q = cs_quals (rty);
   f = cs_find_field (rty->rec, nm->text, nm->len, path, &np);
   if (!f && T->cxx) { struct cs_ex *me = cx_method_ref (b, arrow, rty->rec, nm); if (me) return me; }
+  if (!f && T->cxx) { struct cs_ex *se = cx_static_on (b, rty->rec, nm); if (se) return se; }
   if (!f) cs_fail ("no such member", nm);
   path[np] = f;
   while (i <= np) {
@@ -1036,7 +1037,19 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
   if (cs_is (n, "_Generic")) return cs_generic (n);
   /* (C++, Q9: a qualified name, io::put, ::put: what it names in its namespace) */
   if (T->cxx && c && cs_is (n, "::")) {
-    struct cs_bind *b = cs_qlook_b (n, 0);
+    struct cs_bind *b;
+    /* (Q13: Pool::count, Pool::left: a class's static member) */
+    {
+      struct cs_nsp *qs;
+      struct cs_rec *r;
+      cs_qual_split (n, &qs, &r);
+      if (r) {
+        struct cs_ex *x = cx_static_named (r, n->kids[n->count - 1], 0);
+        if (!x) cs_fail ("not yet: a class's member that is not static named by its class (question 16)", n);
+        return x;
+      }
+    }
+    b = cs_qlook_b (n, 0);
     if (!b || ((struct cs_decl *) b->v)->k == DK_TYPEDEF) cs_fail ("an unknown name", n);
     return cs_ref (b->v);
   }

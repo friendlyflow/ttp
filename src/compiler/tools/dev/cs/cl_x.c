@@ -117,6 +117,11 @@ static char *cl_vmeth (struct cs_decl *d)
   if (!cx_named_by_types (d)) return d->mkind >= 2 ? base : cl_ffname (base);
   return cl_vfull (base, d);
 }
+/* a static data member's own name (Q13): its full name's, after its class's and :: */
+static char *cl_sown (struct cs_decl *d)
+{
+  return cl_ffname (cl_copy (d->name + d->cls->tlen + 2, d->nlen - d->cls->tlen - 2));
+}
 /* the name written for a key of cx_vkey (and what follows it: a unit's name of a static), 0 for another name */
 static char *cl_vname_key (char *k)
 {
@@ -2291,6 +2296,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     if (c->d->k == DK_VAR && c->d->global) sn = c->d->global;
     /* (a parameter's or a local's name as cl_lname writes it: tsearch's trecurse calls its parameter action,
        which another unit has as a type's name: the call was of action, the parameter action') */
+    if (!sn && c->bare && c->d->cls && c->d->mstatic) sn = cl_vmeth (c->d);
     if (!sn) sn = c->d->k == DK_PARAM || (c->d->k == DK_VAR && c->d->local) ? cl_lname (name) : cl_ffname (name);
     if (c->d->k == DK_FUNC && cl_wref (cl_dn (c->d))) cl_push (o, cl_n1 ("weak", cl_call_node (sn, n)));
     else {
@@ -3141,6 +3147,12 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
     char *nm = cl_dn (d);
     if (d->k == DK_ENUMC) { char *tag = cl_get (&C->enumof, nm); if (tag) cl_set (&C->wanttag, tag); }
     if (d->k == DK_VAR && d->global) { cl_push (o, cl_n (d->global)); return; }
+    /* (C++, Q13: a static member named alone in a method of its class: its own name, ttpc's by the method's class) */
+    if (n->bare && d->cls && d->mstatic) {
+      cl_want (cl_own (nm));
+      cl_push (o, cl_n (d->k == DK_FUNC ? cl_vmeth (d) : cl_sown (d)));
+      return;
+    }
     if (d->k == DK_VAR && !d->local && cl_has (&C->regvar, nm)) { cl_push (o, cl_n (cl_get (&C->regvar, nm))); return; }
     if (d->k == DK_FUNC || (d->k == DK_VAR && !d->local)) {
       char *g = cl_own (nm);
@@ -4969,6 +4981,8 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   C->cur_fn = saved_fn;
   /* (C++: a method under its struct by its own name, explicit first (Q7's 3a), then const) */
   /* (a member C++ makes, implicit, or one = default, default: first, Q8's 2a, 3) */
+  /* (a static method, static first: Q13 (b), as const) */
+  if (d->cls && d->mstatic) cl_push (ps, cl_n ("static"));
   if (d->cls && d->mimpl) cl_push (ps, cl_n (d->mimpl == 2 ? "default" : "implicit"));
   if (d->cls && d->mexpl) cl_push (ps, cl_n ("explicit"));
   if (d->cls && d->mconst) cl_push (ps, cl_n ("const"));

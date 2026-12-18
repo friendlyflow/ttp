@@ -436,6 +436,19 @@ static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, s
   struct cs_decl *c[256], *d;
   long n = 0, i = 0, nadl = cx_adl_n;
   cx_adl_n = 0;
+  /* (Q13: a static method, Pool::left (), left () in its class: of its class's static methods of its name) */
+  if (f->k == E_REF && f->d && f->d->k == DK_FUNC && f->d->cls && f->d->mstatic) {
+    struct cs_rec *r = f->d->cls;
+    while (i < r->nmeth) {
+      struct cs_decl *m = r->meth[i];
+      if (m->mkind == 1 && m->mstatic && cs_eqb (m->name, m->nlen, f->d->name, f->d->nlen)) { if (n == 256) cs_fail ("not yet: more than 256 overloads of one method", where); c[n++] = m; }
+      i++;
+    }
+    d = cx_usable (n < 2 ? f->d : cx_best (c, n, 0, 0, a, na, where), where);
+    f->d = d;
+    f->t = d->t;
+    return f;
+  }
   if (f->k == E_REF && f->d && f->d->k == DK_FUNC && !f->d->builtin) {
     f->ovl = 0;
     n = cx_overloads (f->d, c, where);
@@ -459,6 +472,17 @@ static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, s
       if (m->mkind == 1 && cs_eqb (m->name, m->nlen, f->d->name, f->d->nlen)) { if (n == 256) cs_fail ("not yet: more than 256 overloads of one method", where); c[n++] = m; }
       i++;
     }
+    /* (Q13: a static method named on an object, a.left (): Pool::left, the object not passed (nor its value needed)) */
+    {
+      long k = 0, ns = 0;
+      while (k < n) { if (c[k]->mstatic) ns++; k++; }
+      if (ns && ns != n) cs_fail ("not yet: overloads of a static method and one that is not", where);
+    }
+    if (f->d->mstatic) {
+      if (!cx_plain_obj (o)) cs_fail ("not yet: a static member named on an object that is more than a name", where);
+      d = cx_usable (n < 2 ? f->d : cx_best (c, n, 0, 0, a, na, where), where);
+      return cs_ref (d);
+    }
     if (n < 2) { cx_usable (f->d, where); return f; }
     oq = f->arrow ? cs_quals (cs_canon (o->t)->to) : cs_quals (o->t);
     d = cx_usable (cx_best (c, n, 1, oq, a, na, where), where);
@@ -475,7 +499,7 @@ static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, stru
   int conv = cx_conv_canon (dinf, t, where);
   struct cs_decl *d = cx_find_sig (r, dinf->name, dinf->nlen, 1, t, T->dconst);
   if (spc->expl && !conv) cs_fail ("explicit on a method that is no conversion operator", where);
-  if (spc->sc == SC_STATIC) cs_fail ("not yet: a static method (question 13)", where);
+  if (spc->sc == SC_STATIC && T->dconst) cs_fail ("a static method that is const", where);
   if (spc->istypedef) cs_fail ("not yet: a typedef in a class", where);
   if (d) {
     if (!cs_compatible (d->t, t)) cs_fail ("a method declared again with another result type", where);
@@ -495,6 +519,7 @@ static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, stru
     *d->sp = *spc;
     d->conv = conv;
     d->mexpl = spc->expl;
+    d->mstatic = spc->sc == SC_STATIC;
     cx_add_meth (r, d);
   }
   if (defn) { d->mdef = defn; d->ps = dinf->ps; d->np = dinf->np; d->off = c_off_of (dinf->where); d->inl = spc->inl; }
@@ -1475,12 +1500,15 @@ static void cx_method_body (struct cs_decl *d)
   long m = cs_scope_in (), i = 0;
   /* (Q9: its names looked up in its class's namespace) */
   if (d->cls->nsp) T->nsp = d->cls->nsp;
-  th->k = DK_PARAM;
-  th->name = (unsigned char *) "this";
-  th->nlen = 4;
-  th->t = cs_ptr_to (d->mconst ? cs_qual (ct, Q_CONST) : ct);
-  cs_bind (th->name, th->nlen, 0, th);
-  d->thisd = th;
+  /* (Q13: a static method has no this) */
+  if (!d->mstatic) {
+    th->k = DK_PARAM;
+    th->name = (unsigned char *) "this";
+    th->nlen = 4;
+    th->t = cs_ptr_to (d->mconst ? cs_qual (ct, Q_CONST) : ct);
+    cs_bind (th->name, th->nlen, 0, th);
+    d->thisd = th;
+  }
   while (i < d->np) {
     struct cs_decl *p = alloc (sizeof (struct cs_decl));
     p->k = DK_PARAM;
@@ -1636,6 +1664,171 @@ static struct cs_ex *cx_method_ref (struct cs_ex *b, int arrow, struct cs_rec *r
   m->arrow = arrow;
   return m;
 }
+/* ---- C++: static members (Q13, the user's (b) of 2026-12-17): under the struct, marked static; a static data member
+   among the fields with its value (its definition outside the class moved in), a variable of the page named by its
+   class (Pool::count: its declaration's name is that full name, as Q10's operator new's), a static method a method
+   without this; named alone inside its class's methods (bare), by its full name elsewhere; a.left () is Pool::left
+   (a not passed) ---- */
+/* the namespace a class's static members are named in: the class's full name, as Q10's */
+static struct cs_nsp *cx_cls_ns (struct cs_rec *r)
+{
+  struct cs_nsp *f = alloc (sizeof (struct cs_nsp));
+  f->full = r->tag;
+  f->flen = r->tlen;
+  f->up = r->nsp ? r->nsp : T->nsglob;
+  return f;
+}
+/* r's static data member of the own name p, or 0 */
+static struct cs_decl *cx_find_sdat (struct cs_rec *r, unsigned char *p, long n)
+{
+  long i = 0;
+  while (r && i < r->nsdat) {
+    struct cs_decl *d = r->sdat[i];
+    if (cs_eqb (d->name + r->tlen + 2, d->nlen - r->tlen - 2, p, n)) return d;
+    i++;
+  }
+  return 0;
+}
+/* a declarator's name (S::name's own) */
+static struct node *cx_dname (struct node *d)
+{
+  for (;;) {
+    if (d->count == 0) return d;
+    if (cs_is (d, "::")) d = d->kids[d->count - 1];
+    else if (cs_is (d, "( )")) d = d->kids[d->count - 1];
+    else d = d->kids[0];
+  }
+}
+/* the static data member of r that the declarator id declares (in its class: inclass 1) or defines (outside it:
+   int Pool::count = 0;): declared as a variable of the page of its full name, its value read with its class's names */
+static void cx_sdat (struct cs_rec *r, struct cs_spec *spc, struct node *id, int inclass)
+{
+  struct cs_spec s2 = *spc;
+  struct cs_nsp *sns = T->nsp, *ns = cx_cls_ns (r);
+  struct cs_rec *scls = T->cls, *scur = T->currec;
+  struct node *nm = cx_dname (id->kids[0]);
+  struct cs_decl *c = cx_find_sdat (r, nm->text, nm->len), *d;
+  unsigned char *full;
+  long fl, j = 1, nf = 0;
+  int hasinit = 0;
+  struct cs_field *f;
+  while (j < id->count) { if (cs_is (id->kids[j], "=") || cs_is (id->kids[j], "args")) hasinit = 1; j++; }
+  if (!r->tag) cs_fail ("not yet: a static member of a class without a name", id);
+  if (r->infn) cs_fail ("not yet: a static member of a class of a function's", id);
+  if (inclass) {
+    if (c) cs_fail ("a static data member declared twice", id);
+    s2.sc = hasinit || s2.inl ? SC_NONE : SC_EXTERN;
+  } else {
+    if (!c) cs_fail ("a static data member its class does not declare", id);
+    if (c->sc != SC_EXTERN) {
+      /* (const int Pool::limit;, the definition of one its class gave its value: that one) */
+      if (!hasinit) return;
+      cs_fail ("a static data member defined twice", id);
+    }
+    if (c->mstatic == 2) cs_fail ("a static data member defined twice", id);
+  }
+  T->currec = 0;
+  T->dforce = ns;
+  T->cls = r;
+  if (r->nsp) T->nsp = r->nsp;
+  cs_declare (&s2, id, 0);
+  T->dforce = 0;
+  T->dqual = 0;
+  T->cls = scls;
+  T->currec = scur;
+  T->nsp = sns;
+  full = cs_nscat (ns, nm->text, nm->len, &fl);
+  d = cs_lookup (full, fl, 0);
+  if (!d || d->k != DK_VAR) cs_fail ("not yet: a static data member of that declarator", id);
+  d->cls = r;
+  d->mstatic = 1;
+  /* (its class's declaration noted defined: 2) */
+  if (!inclass) { d->mfpos = c->mfpos; c->mstatic = 2; return; }
+  f = r->first;
+  while (f) { nf++; f = f->nxt; }
+  d->mfpos = nf;
+  if (r->nsdat == r->roomsdat) {
+    long m = r->roomsdat * 2 + 8, i = 0;
+    struct cs_decl **a = alloc (m * sizeof (struct cs_decl *));
+    while (i < r->nsdat) { a[i] = r->sdat[i]; i++; }
+    r->sdat = a;
+    r->roomsdat = m;
+  }
+  r->sdat[r->nsdat++] = d;
+}
+/* a member declaration static in its class: its data members (cx_sdat) */
+static int cx_static_member (struct node *m, struct cs_rec *r)
+{
+  struct cs_spec spc;
+  long i = 1;
+  struct node *dd;
+  if (!cs_is (m, "decl") || m->count < 2) return 0;
+  /* (a method's declaration, static int left ();, is cx_member's) */
+  dd = m->kids[1]->kids[0];
+  for (;;) {
+    if (cs_is (dd, "( )") && dd->count) dd = dd->kids[dd->count - 1];
+    else if ((cs_is (dd, "*") || cs_is (dd, "&") || cs_is (dd, "&&")) && dd->count) dd = dd->kids[0];
+    else break;
+  }
+  if (cs_is (dd, "()") || cs_is (dd, "() const")) return 0;
+  cs_type_of_specs (m->kids[0], &spc);
+  if (spc.sc != SC_STATIC || spc.istypedef) return 0;
+  while (i < m->count) { cx_sdat (r, &spc, m->kids[i], 1); i++; }
+  return 1;
+}
+/* a definition outside its class of a static data member, int Pool::count = 0; (1), else 0 */
+static int cx_sdat_outside (struct cs_spec *spc, struct node *id)
+{
+  struct node *q = id->kids[0];
+  struct cs_nsp *qs;
+  struct cs_rec *r;
+  while (q->count && !cs_is (q, "::")) { if (cs_is (q, "()") || cs_is (q, "() const")) return 0; q = q->kids[0]; }
+  if (!cs_is (q, "::") || q->count < 2) return 0;
+  cs_qual_split (q, &qs, &r);
+  if (!r) return 0;
+  if (spc->istypedef) return 0;
+  if (spc->sc != SC_NONE) cs_fail ("a static data member's definition outside its class with a storage class", id);
+  cx_sdat (r, spc, id, 0);
+  return 1;
+}
+/* 1 if the object o is named by what does nothing else (its value not needed: a static member's object) */
+static int cx_plain_obj (struct cs_ex *o)
+{
+  for (;;) {
+    if (o->k == E_REF) return 1;
+    if ((o->k == E_PAREN || o->k == E_ICE || o->k == E_MEM || (o->k == E_UN && o->name && same (o->name, o->nlen, "*"))) && o->nk) { o = o->kid[0]; continue; }
+    return 0;
+  }
+}
+/* the static member nm of r (its data member, or its static methods: the first, cx_call_pick picks of them), or 0;
+   bare where named alone in a method of r's (its own name there) */
+static struct cs_ex *cx_static_named (struct cs_rec *r, struct node *nm, int bare)
+{
+  struct cs_decl *d = cx_find_sdat (r, nm->text, nm->len), *m = 0;
+  struct cs_ex *e;
+  if (!d) {
+    long i = 0, ns = 0, n = 0;
+    while (i < r->nmeth) {
+      struct cs_decl *x = r->meth[i];
+      if (x->mkind == 1 && cs_eqb (x->name, x->nlen, nm->text, nm->len)) { n++; if (x->mstatic) { ns++; if (!m) m = x; } }
+      i++;
+    }
+    if (ns && ns != n) cs_fail ("not yet: overloads of a static method and one that is not", nm);
+    if (!ns) return 0;
+    d = m;
+  }
+  e = cs_ref (d);
+  if (bare && T->fn && T->fn->cls == r) e->bare = 1;
+  return e;
+}
+/* a static member named on an object, a.count (a's value not needed): the member; 0 if nm is no static data member */
+static struct cs_ex *cx_static_on (struct cs_ex *b, struct cs_rec *r, struct node *nm)
+{
+  struct cs_decl *d = cx_find_sdat (r, nm->text, nm->len);
+  if (!d) return 0;
+  if (!cx_plain_obj (b)) cs_fail ("not yet: a static member named on an object that is more than a name", nm);
+  return cs_ref (d);
+}
 /* a name inside a method that is a member of its class (no local or parameter has it): this object's
    field or method, written bare; 0 if the class has none of that name */
 static struct cs_ex *cx_member_named (struct node *n)
@@ -1645,8 +1838,12 @@ static struct cs_ex *cx_member_named (struct node *n)
   struct cs_bind *b = cs_lookup_b (n->text, n->len, 0);
   struct cs_ex *th, *e, *x;
   long np = 0;
-  if (!r || !T->fn || !T->fn->thisd) return 0;
+  if (!r) return 0;
   if (b && b->level > 0) return 0;
+  /* (Q13: a static member, also in a static method or a static member's value) */
+  e = cx_static_named (r, n, 1);
+  if (e) return e;
+  if (!T->fn || !T->fn->thisd) return 0;
   th = cs_rv (cs_ref (T->fn->thisd));
   e = cx_method_ref (th, 1, r, n);
   if (e) { e->bare = 1; return e; }

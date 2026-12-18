@@ -1176,6 +1176,11 @@ static int starts_type (long k)
   if (c == K_CXX && (iskw (k, "decltype") || iskw (k, "__decltype") || iskw (k, "wchar_t") || iskw (k, "char16_t") || iskw (k, "char32_t"))) return 1;
   return is_typename (k) || is_qtype (k);
 }
+/* C++ (Q13): a class's name and :: and a name at k, S::x: a static member's, an expression (no class has types yet, Q16) */
+static int cls_member_at (long k)
+{
+  return c_cxx && is_typename (k) && isp (k + 1, P_SCOPE) && tk (k + 2)->kind == T_ID && kw (k + 2) == K_NONE && !is_qtype (k);
+}
 static int starts_decl (long k)
 {
   int c = kw (k);
@@ -1933,7 +1938,7 @@ static struct node *statement1 (void)
     next ();
     expect (P_LPAR);
     if (isp (0, P_SEMI)) nd_add (n, take ());
-    else if (starts_decl (0) || kw (0) == K_EXT) nd_add (n, block_item ());
+    else if ((starts_decl (0) && !cls_member_at (0)) || kw (0) == K_EXT) nd_add (n, block_item ());
     else { nd_add (n, nd1 ("expr", expr ())); expect (P_SEMI); }
     if (isp (0, P_SEMI)) nd_add (n, take ()); else { nd_add (n, nd1 ("expr", expr ())); expect (P_SEMI); }
     if (isp (0, P_RPAR)) nd_add (n, nd (";")); else nd_add (n, nd1 ("expr", expr ()));
@@ -1994,7 +1999,7 @@ static struct node *block_item1 (void)
     if (isp (0, P_SEMI)) { next (); a->text = (unsigned char *) ";"; a->len = 1; return a; }
     S->at = save;
   }
-  if (starts_decl (0) && !(is_typename (0) && isp (1, P_COLON))) {
+  if (starts_decl (0) && !(is_typename (0) && isp (1, P_COLON)) && !cls_member_at (0)) {
     int f = 0;
     struct node *s = decl_specs (&f);
     return decl_rest (s, f, 1);

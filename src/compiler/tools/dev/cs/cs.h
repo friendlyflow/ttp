@@ -63,6 +63,8 @@ struct cs_rec {
   int mdone;               /* its methods' bodies read (cx_class_done): a member C++ makes later gets its body at once */
   struct cs_nsp *nsp;      /* C++ (Q9): the namespace it is declared in (its methods' names are looked up there) */
   struct cs_decl *ops[4];  /* C++ (Q10): its own operator new, delete, new[], delete[] (functions of the page, S::operator new) */
+  /* C++ (Q13): its static data members, in their order (their declarations in the class) */
+  struct cs_decl **sdat; long nsdat, roomsdat;
 };
 struct cs_decl {
   int k;                /* DK_ */
@@ -114,6 +116,9 @@ struct cs_decl {
   /* C++ (Q12): its parameters' default arguments (np of them, 0 where none), read where each declaration gives them and
      shared by its redeclarations; a call that leaves arguments out gets copies of them (cx_dflt_fill) */
   struct cs_ex **dfl;
+  /* C++ (Q13): a static member (1): a method without this, or a variable of the page named by its class (Pool::count,
+     its own name after the class's and ::); a static variable's place among its class's fields (how many come before) */
+  int mstatic; long mfpos;
 };
 struct cs_ex {
   int k;                /* E_ */

@@ -198,9 +198,20 @@ static void cl_reach (void)
       C->cur_global = name;
       C->has_cur_global = 1;
       if (!cl_eq (name, cl_dn (d))) nn = cl_ffname (name);
+      if (d->cls && d->mstatic) nn = cl_sown (d);
       v = cl_decl (d, 1, nn);
       C->has_cur_global = 0;
       C->jb = 0;
+      /* (C++, Q13: a static data member goes under its struct, static first, cl_record_node) */
+      if (d->cls && d->mstatic) {
+        struct cl_list *x = cl_l ();
+        long q = 0;
+        cl_push (x, cl_n ("static"));
+        while (q < v->count) { cl_push (x, v->kids[q]); q++; }
+        d->mnode = cl_nl (cl_txt (v), x);
+        cl_ct (cs_rec_ty (d->cls));
+        continue;
+      }
       cl_with_first (v, d->unit, name);
       cl_out (v);
       continue;
@@ -300,6 +311,19 @@ static struct node *cl_deleted (struct cs_decl *d)
   if (f->var) cl_push (ps, cl_n ("..."));
   return cl_nl (cl_cat (cl_vmeth (d), ":"), ps);
 }
+/* (C++, Q13: r's static data members that something reached, among its fields: those of place at (and after it, last)) */
+static void cl_statics_at (struct cl_list *x, struct cs_rec *r, long at, int last)
+{
+  long k = 0;
+  while (r && k < r->nsdat) {
+    struct cs_decl *s = r->sdat[k], *v;
+    if (s->mfpos == at || (last && s->mfpos > at)) {
+      v = cl_get (&C->var, cl_own (cl_dn (s)));
+      if (v && v->mnode) cl_push (x, v->mnode);
+    }
+    k++;
+  }
+}
 static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
 {
   struct cl_list *x = cl_l ();
@@ -332,6 +356,7 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
   while (i < nf) {
     struct cl_list *y = cl_l ();
     char *fnm;
+    cl_statics_at (x, d, i, 0);
     f = fds[i];
     {
       /* (and a field whose type is a typedef aligned more than its type: arm's __jmp_buf, int [64]
@@ -357,6 +382,7 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
     cl_push (x, cl_nl (fnm, y));
     i++;
   }
+  cl_statics_at (x, d, nf, 1);
   /* (C++: its methods that something reached, after its fields, in their order) */
   i = 0;
   while (d && i < d->nmeth) {

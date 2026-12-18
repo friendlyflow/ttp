@@ -1,0 +1,378 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+io::Tab:
+  struct
+  n:
+    static
+    int
+  tab:
+    static
+    array
+      int
+      4
+    1
+    2
+    3
+    4
+  width:
+    static
+    int
+    3
+  total:
+    static
+    long
+    100
+  k:
+    int
+  io::Tab:
+    v:
+      int
+    comment
+      glibc-2.44 statics.ii
+    line
+      tests/m1/statics.cc
+      11
+    k
+    =
+    v
+    n
+    ++
+    total
+    +=
+    v
+    tab
+      n
+      %
+      4
+    =
+    v
+  at int:
+    static
+    int
+    i:
+      int
+    comment
+      glibc-2.44 statics.ii
+    line
+      tests/m1/statics.cc
+      12
+    return
+      tab
+        i
+  at int, int:
+    static
+    int
+    i:
+      int
+    j:
+      int
+    comment
+      glibc-2.44 statics.ii
+    line
+      tests/m1/statics.cc
+      13
+    return
+      tab
+        i
+      +
+      tab
+        j
+  sum:
+    static
+    int
+    from:
+      int
+      default
+      0
+    comment
+      glibc-2.44 statics.ii
+    line
+      tests/m1/statics.cc
+      14
+    s:
+      int
+      0
+    for
+      i:
+        int
+        from
+      i
+      <
+      4
+      i
+      ++
+      s
+      +=
+      at int
+        i
+    return
+      s
+  count:
+    static
+    int
+    & reference
+    comment
+      glibc-2.44 statics.ii
+    line
+      tests/m1/statics.cc
+      15
+    return
+      n
+      & address
+  shadow:
+    const
+    int
+    comment
+      glibc-2.44 statics.ii
+    line
+      tests/m1/statics.cc
+      16
+    n:
+      int
+      7
+    return
+      n
+      *
+      100
+      +
+      io::Tab::n
+      *
+      10
+      +
+      width
+  mix:
+    const
+    long
+    comment
+      glibc-2.44 statics.ii
+    line
+      tests/m1/statics.cc
+      17
+    count
+    * pointer
+    +=
+    1
+    return
+      k
+      +
+      total
+      +
+      at int, int
+        1
+        2
+Ctr:
+  struct
+  made:
+    static
+    u32
+    0
+  gone:
+    static
+    u32
+    0
+  note:
+    static
+    void
+    d:
+      int
+    comment
+      glibc-2.44 statics.ii
+    line
+      tests/m1/statics.cc
+      24
+    if
+      d
+      >
+      0
+      made
+      +=
+      d
+    else
+      gone
+      -=
+      d
+  alive:
+    static
+    u32
+    comment
+      glibc-2.44 statics.ii
+    line
+      tests/m1/statics.cc
+      25
+    return
+      made
+      -
+      gone
+fn182:
+  function
+  int
+  p1:
+    int
+main:
+  int
+  comment
+    glibc-2.44 statics.ii
+  line
+    tests/m1/statics.cc
+    30
+  line
+    32
+  a:
+    io::Tab
+  a
+    io::Tab
+    5
+  b:
+    io::Tab
+  b
+    io::Tab
+    6
+  line
+    33
+  p:
+    io::Tab
+    * pointer
+    b
+    & address
+  line
+    34
+  f1':
+    fn182
+    * pointer
+    io::Tab::at int
+    & address
+  line
+    35
+  np:
+    int
+    * pointer
+    io::Tab::n
+    & address
+  line
+    36
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %ld\n
+    io::Tab::n
+    io::Tab::at int
+      0
+    io::Tab::at int, int
+      1
+      2
+    io::Tab::total
+  line
+    37
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d\n
+    io::Tab::sum
+      0
+    io::Tab::sum
+      2
+    f1'
+      3
+    np
+    * pointer
+  line
+    38
+  io::Tab::count
+  * pointer
+  =
+  10
+  line
+    39
+  sh':
+    int
+    a
+      shadow
+      .
+  line
+    40
+  mx:
+    long
+    b
+      mix
+      .
+  line
+    41
+  printf
+    cast
+      char
+      * pointer
+    %d %ld %d %d\n
+    sh'
+    mx
+    io::Tab::n
+    io::Tab::width
+  line
+    42
+  Ctr::note
+    3
+  line
+    43
+  Ctr::note
+    :
+      -
+      1
+  line
+    44
+  c:
+    Ctr
+  line
+    45
+  Ctr::note
+    2
+  line
+    46
+  printf
+    cast
+      char
+      * pointer
+    %u %u %u %d\n
+    Ctr::made
+    Ctr::gone
+    Ctr::alive
+    twice
+      inc
+      & address
+      Ctr::alive
+  line
+    47
+  return
+    0
+twice:
+  int
+  f:
+    fn182
+    * pointer
+  x:
+    int
+  comment
+    glibc-2.44 statics.ii
+  line
+    tests/m1/statics.cc
+    28
+  return
+    f
+      f
+        x
+inc:
+  int
+  x:
+    int
+  comment
+    glibc-2.44 statics.ii
+  line
+    tests/m1/statics.cc
+    29
+  return
+    x
+    +
+    1
