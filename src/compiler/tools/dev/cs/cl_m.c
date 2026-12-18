@@ -207,6 +207,8 @@ static void cl_reach (void)
       if (d->cls && d->mstatic) {
         struct cl_list *x = cl_l ();
         long q = 0;
+        /* (Q15 (b): private or protected first) */
+        if (d->macc) cl_push (x, cl_n (d->macc == 1 ? "protected" : "private"));
         cl_push (x, cl_n ("static"));
         while (q < v->count) { cl_push (x, v->kids[q]); q++; }
         d->mnode = cl_nl (cl_txt (v), x);
@@ -298,6 +300,7 @@ static struct node *cl_deleted (struct cs_decl *d)
   struct cl_list *ps = cl_l ();
   struct cs_ty *f = cs_canon (d->t);
   long i = 0;
+  if (d->macc) cl_push (ps, cl_n (d->macc == 1 ? "protected" : "private"));
   cl_push (ps, cl_n ("delete"));
   if (d->mexpl) cl_push (ps, cl_n ("explicit"));
   if (d->mconst) cl_push (ps, cl_n ("const"));
@@ -359,6 +362,8 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
     char *fnm;
     cl_statics_at (x, d, i, 0);
     f = fds[i];
+    /* (C++, Q15 (b): a field that is not public, private or protected first) */
+    if (f->acc) cl_push (y, cl_n (f->acc == 1 ? "protected" : "private"));
     {
       /* (and a field whose type is a typedef aligned more than its type: arm's __jmp_buf, int [64]
          aligned (8), in struct __jmp_buf_tag, gcc's 392 bytes; ff names the typedef's type) */
@@ -391,7 +396,60 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
     else if (d->meth[i]->mdel) cl_push (x, cl_deleted (d->meth[i]));
     i++;
   }
-  cl_unshift1 (&C->types, cl_nl (cl_cat (name, ":"), x));
+  {
+    struct node *rn = cl_nl (cl_cat (name, ":"), x);
+    /* (C++, Q15: its friends, named when the page is known, cl_friends_out) */
+    if (d && d->fr1) {
+      if (C->nfr == C->roomfr) {
+        long m = C->roomfr * 2 + 16, q = 0;
+        struct cs_rec **a = alloc (m * sizeof (struct cs_rec *));
+        struct node **b = alloc (m * sizeof (struct node *));
+        while (q < C->nfr) { a[q] = C->frrec[q]; b[q] = C->frnode[q]; q++; }
+        C->frrec = a;
+        C->frnode = b;
+        C->roomfr = m;
+      }
+      C->frrec[C->nfr] = d;
+      C->frnode[C->nfr] = rn;
+      C->nfr = C->nfr + 1;
+    }
+    cl_unshift1 (&C->types, rn);
+  }
+}
+/* (C++, Q15 (b): a node friend last in each record with friends, its friends that the page has, by their names there: a
+   function's, a class's, a method's (its class's name, ::, its own)) */
+static void cl_friends_out (void)
+{
+  long i = 0;
+  while (i < C->nfr) {
+    struct cs_rec *r = C->frrec[i];
+    struct node *rn = C->frnode[i];
+    struct cl_list *x = cl_l ();
+    struct cs_friend *f = r->fr1;
+    long q;
+    while (f) {
+      char *nm = 0, *rnm;
+      if (f->k == 1 && f->d) {
+        char *k = cl_dn (f->d);
+        if (cl_get (&C->fn, k) && cl_val (&C->done, k) && !cl_val (&C->left_out, cl_ffname (k))) nm = cl_ffname (k);
+      } else if (f->k == 2 && f->r && (rnm = cl_rname (f->r))) {
+        char *key = cl_cat3 (cl_rec_kind (f->r), " ", rnm);
+        if (cl_val (&C->wanttag, key)) nm = cl_get (&C->tagname, key);
+      } else if (f->k == 3 && f->d && f->d->mnode && (rnm = cl_rname (f->r))) {
+        char *tn = cl_get (&C->tagname, cl_cat3 (cl_rec_kind (f->r), " ", rnm));
+        if (tn) nm = cl_cat3 (tn, "::", cl_vmeth (f->d));
+      }
+      q = 0;
+      while (nm && q < x->n) { if (cl_eq (cl_txt (x->v[q]), nm)) nm = 0; q++; }
+      if (nm) cl_push (x, cl_n (nm));
+      f = f->nxt;
+    }
+    if (x->n) {
+      if (rn->count >= 255) cl_fail ("a struct with more than 254 members and friends:", cl_txt (rn));
+      nd_add (rn, cl_nl ("friend", x));
+    }
+    i++;
+  }
 }
 static void cl_enum_node (char *tag, struct cs_rec *d)
 {
@@ -927,6 +985,7 @@ void cl_finish (void)
     i++;
   }
   cl_types_all ();
+  cl_friends_out ();
   nt = C->types.n;
   nout = C->out.n;
   cl_append (all, &C->types);

@@ -659,6 +659,8 @@ static struct cs_ex *cs_call (struct node *n)
   }
   /* (C++: a call that returns a reference is the object it names, f / x / * pointer) */
   if (T->cxx && cx_is_ref (e->t)) return cx_deref (e);
+  /* (C++, Q15: a class result's destructor, where its temporary is made) */
+  if (T->cxx) cx_acc_dtor (e->t, c);
   return e;
 }
 
@@ -697,6 +699,8 @@ static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm)
   if (!f && T->cxx) { struct cs_ex *me = cx_method_ref (b, arrow, rty->rec, nm); if (me) return me; }
   if (!f && T->cxx) { struct cs_ex *se = cx_static_on (b, rty->rec, nm); if (se) return se; }
   if (!f) cs_fail ("no such member", nm);
+  /* (C++, Q15: a field that is not public, of an anonymous member's the member's) */
+  if (T->cxx) cx_acc_field (rty->rec, np ? path[0] : f, nm);
   path[np] = f;
   while (i <= np) {
     struct cs_field *g = path[i];
@@ -986,6 +990,7 @@ static struct cs_ex *cs_offset_of (struct node *n)
       cs_layout (c->rec);
       f = cs_find_field (c->rec, nm->text, nm->len, path, &np);
       if (!f) cs_fail ("offsetof: no such member", nm);
+      if (T->cxx) cx_acc_field (c->rec, np ? path[0] : f, nm);
       while (j < np) { cs_layout (cs_canon (path[j]->t)->rec); off += path[j]->off; j++; }
       off += f->off;
       t = f->t;
@@ -1216,6 +1221,7 @@ static struct cs_ex *cs_elem (struct cs_ty *t, struct cs_ex *old, struct cs_cur 
   if (c->dpos < cs_ndesig (it)) {
     /* designators left: they go into this subobject */
     struct cs_ex *sub = cs_sub_list (t, old);
+    cx_aggr_check (t, it);
     cs_fill (t, sub, 0, 0, c, 2);
     return sub;
   }
@@ -1249,6 +1255,7 @@ static struct cs_ex *cs_elem (struct cs_ty *t, struct cs_ex *old, struct cs_cur 
     if (cs_is_rec (t) && cs_is_rec (e->t) && cs_canon (t)->rec == cs_canon (e->t)->rec) { cs_next_item (c); return cs_assign_conv (t, e); }
     {
       struct cs_ex *sub = cs_sub_list (t, old);
+      cx_aggr_check (t, it);
       cs_fill (t, sub, 0, 0, c, 0);
       return sub;
     }
@@ -1392,6 +1399,8 @@ static struct cs_ex *cs_init_braced (struct cs_ty *t, struct node *list)
   struct cs_ex *il = cs_mk (E_INIT, cs_unqual (t), 0);
   struct cs_cur c;
   c.list = list; c.i = 0; c.dpos = 0; c.pend = 0; c.pendi = -1;
+  /* (C++, Q15: a class with a field that is not public is no aggregate) */
+  if (list->count > 0) cx_aggr_check (t, list);
   if (cs_is_scalar (t) && list->count > 0) {
     struct node *v = cs_value_of (list->kids[0]);
     if (cs_is (v, "{}")) cs_add (il, cs_init_braced (t, v));

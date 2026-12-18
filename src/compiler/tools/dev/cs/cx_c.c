@@ -362,6 +362,8 @@ static int cx_plain_assign (struct cs_rec *r);
 static struct cs_decl *cx_usable (struct cs_decl *d, struct node *where)
 {
   if (d && d->mdel) cs_fail ("a call of a deleted function (= delete)", where);
+  /* (Q15: one that is not public, where its class's members and friends are not read) */
+  cx_acc_fn (d, where);
   return d;
 }
 /* the constructor of r that the arguments a (na) mean; 0 if r has none; copy: a copy-initialization's (F f = 4, no
@@ -400,7 +402,9 @@ static long cx_add_fn (struct cs_decl **c, long n, struct cs_decl *d, struct nod
 {
   long i = 0;
   struct cs_decl *t = d->ualias ? d->ualias : d;
-  while (i < n) { struct cs_decl *x = c[i]->ualias ? c[i]->ualias : c[i]; if (x == t) return n; i++; }
+  /* (Q15: or one of its redeclarations, the same full name and parameters: a friend function first declared in its class,
+     declared again in the namespace) */
+  while (i < n) { struct cs_decl *x = c[i]->ualias ? c[i]->ualias : c[i]; if (x == t || (x->k == DK_FUNC && t->k == DK_FUNC && cx_same_fn (x, t) && cx_same_ps (x->t, t->t))) return n; i++; }
   if (n == 256) cs_fail ("not yet: more than 256 overloads of one name", where);
   c[n] = d;
   return n + 1;
@@ -415,6 +419,8 @@ static void cx_adl (unsigned char *p, long n, struct cs_ex **a, long na, struct 
   while (i < na) {
     struct cs_ty *t = cs_canon (a[i]->t);
     while (t->k == TY_PTR || t->k == TY_ARRAY) t = cs_canon (t->to);
+    /* (Q15: its class's friend functions that only this lookup finds) */
+    if ((t->k == TY_STRUCT || t->k == TY_UNION) && t->rec) cx_adl_friends (t->rec, p, n, where);
     if ((t->k == TY_STRUCT || t->k == TY_UNION || t->k == TY_ENUM) && t->rec && t->rec->nsp && t->rec->nsp->full) {
       struct cs_nsp *s = t->rec->nsp;
       j = 0;
@@ -520,6 +526,7 @@ static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, stru
     d->conv = conv;
     d->mexpl = spc->expl;
     d->mstatic = spc->sc == SC_STATIC;
+    d->macc = r->acc;
     cx_add_meth (r, d);
   }
   if (defn) { d->mdef = defn; d->ps = dinf->ps; d->np = dinf->np; d->off = c_off_of (dinf->where); d->inl = spc->inl; }
@@ -583,6 +590,7 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outsid
     d->sp = alloc (sizeof (struct cs_spec));
     *d->sp = spc;
     d->mexpl = cs_is (n, "ctor explicit");
+    d->macc = r->acc;
     cx_add_meth (r, d);
   }
   if (kind == 3 && dinf.np) cs_fail ("a destructor with parameters", n);
@@ -917,6 +925,8 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
   struct cs_ex *first = 0, **xs;
   long na = 0, i = 0;
   if (d->sc == SC_STATIC && at != 0) cs_fail ("not yet: a static local of a class with a constructor or destructor", where);
+  /* (Q15: its destructor, where it is made) */
+  if (d->sc != SC_EXTERN) cx_acc_dtor (d->t, where);
   if (d->tls) cs_fail ("not yet: a thread-local object of a class with a constructor or destructor", where);
   if (cargs) {
     a = cargs->kids;
@@ -1020,6 +1030,7 @@ static struct cs_ex *cx_construct (struct node *n)
     e->room = nx + 1;
   }
   e->src = n;
+  cx_acc_dtor (t, n);
   return e;
 }
 /* ---- C++ (Q11, the user's (b) of 2026-12-17, and "b b b" for the class casts): a cast by name keeps its name as a word where
@@ -1107,6 +1118,7 @@ static int cx_member_op (struct node *m, struct cs_rec *r)
   while (dd->count && !cs_is (dd, "::")) dd = dd->kids[0];
   if (dd->count || !(k = cx_newdel_name (dd->text, dd->len))) return 0;
   if (cs_is (m, "decl")) cs_fail ("not yet: a class's own operator new or delete declared in it and defined outside it", m);
+  if (r->acc) cs_fail ("not yet: a class's own operator new or delete that is not public (question 15)", m);
   {
     struct cs_nsp *fake = alloc (sizeof (struct cs_nsp));
     struct cs_rec *sr = T->currec;
@@ -1202,6 +1214,7 @@ static struct cs_ex *cx_new (struct node *n)
     } else cs_fail ("new of an array without its count", n);
     e->op = 1;
     cs_add (e, cnt);
+    cx_acc_dtor (el, n);
     e->d = cx_own_op (el, "operator new[]", n);
     if (!e->d) e->d = cx_global_op ("operator new[]", n);
     if (init && cs_is (init, "{}")) {
@@ -1250,6 +1263,7 @@ static struct cs_ex *cx_delete (struct node *n)
   e->d = cx_own_op (pt->to, arr ? "operator delete[]" : "operator delete", n);
   if (!e->d) e->d = cx_global_op (arr ? "operator delete[]" : "operator delete", n);
   if (cs_canon (pt->to)->k == TY_VOID) cs_fail ("not yet: delete of a void * pointer", n);
+  cx_acc_dtor (pt->to, n);
   cs_add (e, p);
   e->src = n;
   return e;
@@ -1574,6 +1588,8 @@ static void cx_class_done (struct cs_rec *r)
   long i = 0;
   struct cs_field *f = r->first;
   int u = cx_user_decl (r);
+  /* (Q15: what C++ makes now is public) */
+  r->acc = 0;
   if (u & (2 | 8)) r->delcopy = (u & 1 ? 0 : 1) | (u & 4 ? 0 : 2);
   while (i < r->nmeth) {
     struct cs_decl *d = r->meth[i];
@@ -1613,6 +1629,8 @@ static void cx_class_done (struct cs_rec *r)
     i++;
   }
   r->mdone = 1;
+  /* (Q15: its friend functions defined in it) */
+  cx_friend_defs (r);
 }
 /* a method defined outside its class: void S::add (int k) { ... }; 1 if n is one */
 static int cx_outside_def (struct node *n)
@@ -1744,6 +1762,8 @@ static void cx_sdat (struct cs_rec *r, struct cs_spec *spc, struct node *id, int
   if (!d || d->k != DK_VAR) cs_fail ("not yet: a static data member of that declarator", id);
   d->cls = r;
   d->mstatic = 1;
+  /* (Q15: its access, its class's declaration's) */
+  d->macc = inclass ? r->acc : c->macc;
   /* (its class's declaration noted defined: 2) */
   if (!inclass) { d->mfpos = c->mfpos; c->mstatic = 2; return; }
   f = r->first;
@@ -1819,6 +1839,8 @@ static struct cs_ex *cx_static_named (struct cs_rec *r, struct node *nm, int bar
     if (!ns) return 0;
     d = m;
   }
+  /* (Q15: a static data member that is not public; a static method's, of overloads the one a call picks: cx_usable) */
+  else cx_acc_check (r, d->macc, nm->text, nm->len, 0, nm);
   e = cs_ref (d);
   if (bare && T->fn && T->fn->cls == r) e->bare = 1;
   return e;
@@ -1829,6 +1851,7 @@ static struct cs_ex *cx_static_on (struct cs_ex *b, struct cs_rec *r, struct nod
   struct cs_decl *d = cx_find_sdat (r, nm->text, nm->len);
   if (!d) return 0;
   if (!cx_plain_obj (b)) cs_fail ("not yet: a static member named on an object that is more than a name", nm);
+  cx_acc_check (r, d->macc, nm->text, nm->len, 0, nm);
   return cs_ref (d);
 }
 /* a name inside a method that is a member of its class (no local or parameter has it): this object's
@@ -1976,6 +1999,8 @@ static struct cs_ex *cx_call_ex (struct cs_ex *o, struct cs_decl *d, struct cs_e
   struct cs_ex *m = cs_mk1 (E_MEM, d->t, 0, o), *e;
   struct cs_ty *ft = cs_canon (d->t);
   long i = 0;
+  /* (Q15: a local's constructor or destructor csema writes, a conversion operator: its access) */
+  cx_acc_fn (d, o ? o->src : 0);
   m->name = d->name;
   m->nlen = d->nlen;
   m->d = d;
@@ -2499,6 +2524,7 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
   }
   e->src = where;
   if (cx_is_ref (e->t)) return cx_deref (e);
+  cx_acc_dtor (e->t, where);
   return e;
 }
 /* ---- conversions (Q7, the user's 1a, 2a and 3a of 2026-12-13): csema writes each implicit one out: a converting
@@ -2640,6 +2666,9 @@ static struct cs_ex *cx_user_conv (struct cs_ty *pt, struct cs_ex *x, int ctx, s
     /* (a class value names its constructor: of overloaded ones the variant, Fd int / 5, the user's choice of 2026-12-13) */
     e = cs_mk (E_CONSTRUCT, cs_unqual (pt), 0);
     long n1 = 1;
+    /* (Q15: the constructor's access, the temporary's destructor's) */
+    cx_acc_fn (u.f, where);
+    cx_acc_dtor (pt, where);
     e->d = u.f;
     e->kid = cx_ctor_args (u.f, &x, &n1, where);
     e->nk = n1;
@@ -2758,4 +2787,267 @@ static void cx_scoped_conv (struct cs_ty *lt, struct cs_ex *r)
   if (cx_zinit || a == b) return;
   if (a && cs_kind (r->t) == TY_ENUM && cs_canon (r->t)->rec == a) return;
   cx_scoped_fail (r->src);
+}
+/* ---- C++'s access (Q15, the user's (b) of 2026-12-18): a member that is not public has the mark private or protected
+   first under its name (n: / private / int; step: / protected / const / int ...), a class is written struct (the marks
+   show its default), a node friend last in the struct names its friends that the page has (friend / peek / Audit). csema
+   checks each use as g++ does: a member that is not public is named only in its class's members and its friends' (a
+   protected one the same: no class derives yet, M2); the marks and the friend node make no code (ttpc's cxxaccess.pl) */
+/* 1 if what is read now may use r's members that are not public: in r's members (its methods, constructors and
+   destructor, the values of its static data members, its own operator new and delete, its body), in a friend function
+   of r (by its full name and parameters), in a member of a friend class, or a friend method */
+static int cx_acc_in (struct cs_rec *r)
+{
+  struct cs_rec *c = T->cls;
+  struct cs_decl *fn = T->fn;
+  struct cs_friend *f = r->fr1;
+  long k = 0;
+  if (!c && fn && fn->cls) c = fn->cls;
+  if (c == r || T->currec == r || T->accls == r) return 1;
+  while (fn && k < 4) { if (r->ops[k] == fn) return 1; k++; }
+  while (f) {
+    if (f->k == 2 && f->r && (f->r == c || f->r == T->currec || f->r == T->accls)) return 1;
+    if (f->k == 1 && fn && !fn->cls && cs_eqb (f->name, f->nlen, fn->name, fn->nlen) && cx_same_ps (f->t, fn->t)) return 1;
+    if (f->k == 3 && fn && fn->cls == f->r && f->d == fn) return 1;
+    f = f->nxt;
+  }
+  return 0;
+}
+/* r's own name, the last part of its full name (io::Buf's Buf) */
+static unsigned char *cx_rown (struct cs_rec *r, long *n)
+{
+  long k = r->tlen;
+  while (k > 1 && !(r->tag[k - 1] == ':' && r->tag[k - 2] == ':')) k--;
+  if (k <= 1) k = 0;
+  *n = r->tlen - k;
+  return r->tag + k;
+}
+/* stops where the member nm (ln bytes; what: 1 a constructor, 2 the destructor) of r of access acc may not be used here:
+   'Counter::n' is private within this context, as g++ says */
+static void cx_acc_check (struct cs_rec *r, int acc, unsigned char *nm, long ln, int what, struct node *where)
+{
+  struct cs_buf b;
+  unsigned char *own;
+  long on;
+  if (!acc || !r || cx_acc_in (r)) return;
+  cs_b_init (&b);
+  cs_b_byte (&b, '\'');
+  if (r->tag) cs_b_bytes (&b, r->tag, r->tlen);
+  cs_b_str (&b, "::");
+  if (what) {
+    own = cx_rown (r, &on);
+    if (what == 2) cs_b_byte (&b, '~');
+    cs_b_bytes (&b, own, on);
+  } else cs_b_bytes (&b, nm, ln);
+  cs_b_str (&b, "' is ");
+  cs_b_str (&b, cs_pick (acc == 1, "protected", "private"));
+  cs_b_str (&b, " within this context");
+  cs_b_byte (&b, 0);
+  cs_fail ((char *) b.p, where);
+}
+/* a function or method d used here (a call's): its access */
+static struct cs_ty *cx_conv_result (struct cs_decl *m);
+static void cx_acc_fn (struct cs_decl *d, struct node *where)
+{
+  if (!d || !d->cls || !d->macc) return;
+  if (d->mkind == 2 || d->mkind == 3) cx_acc_check (d->cls, d->macc, 0, 0, d->mkind == 2 ? 1 : 2, where);
+  else if (d->conv) {
+    /* (a conversion operator by its type: operator int) */
+    struct cs_buf b;
+    cs_b_init (&b);
+    cs_b_str (&b, "operator ");
+    cs_p_ty (&b, cx_conv_result (d), 1);
+    cx_acc_check (d->cls, d->macc, b.p, b.n, 0, where);
+  }
+  else cx_acc_check (d->cls, d->macc, d->name, d->nlen, 0, where);
+}
+/* the destructor of an object of type t (an array's elements' too) that is made here: its access (a local's, a
+   global's, a temporary's, delete's, new array's: g++ checks it where the object is made) */
+static void cx_acc_dtor (struct cs_ty *t, struct node *where)
+{
+  struct cs_ty *c = cs_canon (t);
+  while (c->k == TY_ARRAY) c = cs_canon (c->to);
+  if ((c->k == TY_STRUCT || c->k == TY_UNION) && c->rec) cx_acc_fn (cx_structor_of (c->rec, 3), where);
+}
+/* a field f of r named here (c.n, p->n): its access (a member of an anonymous member: that member's) */
+static void cx_acc_field (struct cs_rec *r, struct cs_field *f, struct node *where)
+{
+  if (f && f->acc) cx_acc_check (r, f->acc, f->name, f->nlen, 0, where);
+}
+/* (no aggregate: a class with a field that is not public takes no list of values in braces, as g++ refuses it) */
+static void cx_aggr_check (struct cs_ty *t, struct node *where)
+{
+  struct cs_ty *c = cs_canon (t);
+  if (T->cxx && (c->k == TY_STRUCT || c->k == TY_UNION) && c->rec && c->rec->nonpub)
+    cs_fail ("could not convert a brace-enclosed initializer list to a class with a private or protected field (it is no aggregate)", where);
+}
+/* (not yet: a class or an enum defined inside a class, where access or a friend is involved: question 16) */
+static void cx_acc_nested (struct cs_rec *outer, struct cs_rec *in, struct node *where)
+{
+  /* (an anonymous one, a union member or an enum of constants, is C's, its names the class's or the namespace's) */
+  if (in && !in->tag) return;
+  if ((outer->iscls || outer->fr1) || (in && in->iscls)) cs_fail ("not yet: a class or enum inside a class with access labels or friends (question 16)", where);
+}
+static void cx_acc_inner (struct cs_rec *r, struct node *where)
+{
+  struct cs_inner *i = r->in_first;
+  while (i) { if (i->r && i->r->tag) cs_fail ("not yet: a class or enum inside a class with access labels or friends (question 16)", where); i = i->nxt; }
+}
+/* r's body starts (n its specifier, struct or class): its members public, or private for a class */
+static void cx_acc_begin (struct cs_rec *r, struct node *n)
+{
+  r->iscls = cs_is (n, "class") ? 1 : 0;
+  r->acc = r->iscls ? 2 : 0;
+  if (r->iscls && r->k == TY_UNION) cs_fail ("not yet: an access label in a union (question 15)", n);
+  if (T->currec) cx_acc_nested (T->currec, r, n);
+}
+static void cx_friend_add (struct cs_rec *r, int k, unsigned char *p, long n, struct cs_ty *t, struct cs_rec *cr, struct cs_decl *d, struct node *def)
+{
+  struct cs_friend *f = alloc (sizeof (struct cs_friend));
+  f->k = k; f->name = p; f->nlen = n; f->t = t; f->r = cr; f->d = d; f->def = def;
+  if (r->frl) r->frl->nxt = f; else r->fr1 = f;
+  r->frl = f;
+}
+/* the newest binding of the name p (n) at a namespace's scope, if it is d's: hidden (kind 9), so that only
+   argument-dependent lookup finds d (a friend function first declared in its class, cx_adl) */
+static void cx_hide (unsigned char *p, long n, struct cs_decl *d)
+{
+  struct cs_bind *b = cs_lookup_b (p, n, 0);
+  if (b && b->v == d && b->level == 0) b->ns = 9;
+}
+/* a member of r's body that is an access label (public:, private:, protected:) or a friend declaration: 1, read; else 0 */
+static int cx_acc_item (struct node *m, struct cs_rec *r)
+{
+  struct node *x;
+  struct cs_spec spc;
+  struct cs_rec *sr = T->currec;
+  long i = 1;
+  if (cs_is (m, "public:") || cs_is (m, "private:") || cs_is (m, "protected:")) {
+    if (r->k == TY_UNION) cs_fail ("not yet: an access label in a union (question 15)", m);
+    cx_acc_inner (r, m);
+    r->acc = cs_is (m, "public:") ? 0 : cs_is (m, "protected:") ? 1 : 2;
+    r->iscls |= 2;
+    return 1;
+  }
+  if (!cs_is (m, "friend") || m->count != 1) return 0;
+  if (r->k == TY_UNION) cs_fail ("not yet: a friend of a union (question 15)", m);
+  if (T->fn || T->level > 0 || r->infn) cs_fail ("not yet: a friend of a class inside a function", m);
+  if (!r->tag) cs_fail ("not yet: a friend of a class without a name", m);
+  cx_acc_inner (r, m);
+  r->iscls |= 2;
+  x = m->kids[0];
+  T->currec = 0;
+  if (cs_is (x, "fun def")) {
+    struct cs_dinfo dinf;
+    struct cs_ty *t;
+    struct node *q = x->kids[1];
+    unsigned char *full;
+    long fl;
+    while (q->count && !cs_is (q, "::")) q = q->kids[0];
+    if (cs_is (q, "::")) cs_fail ("a friend function defined in a class by a qualified name", x);
+    cs_type_of_specs (x->kids[0], &spc);
+    dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0; dinf.where = 0;
+    T->dqual = 0; T->dconst = 0; T->dns = 0;
+    t = cs_declarator (x->kids[1], spc.t, &dinf, &spc);
+    T->dns = 0;
+    if (cs_canon (t)->k != TY_FUNC) cs_fail ("a friend definition that is no function's", x);
+    full = cs_ns_decl (dinf.name, dinf.nlen, &fl);
+    cx_friend_add (r, 1, full, fl, t, 0, 0, x);
+    T->currec = sr;
+    return 1;
+  }
+  if (!cs_is (x, "decl")) cs_fail ("not yet: this friend declaration", m);
+  cs_type_of_specs (x->kids[0], &spc);
+  if (x->count == 1) {
+    /* (friend class Audit;: Audit as its name means it here, or a class it declares in the namespace) */
+    struct cs_ty *c = cs_canon (spc.t);
+    if ((c->k != TY_STRUCT && c->k != TY_UNION) || !c->rec) cs_fail ("a friend that is no class", m);
+    cx_friend_add (r, 2, 0, 0, 0, c->rec, 0, 0);
+    T->currec = sr;
+    return 1;
+  }
+  while (i < x->count) {
+    struct node *id = x->kids[i], *q = id->kids[0];
+    struct cs_dinfo dinf;
+    struct cs_ty *t;
+    dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0; dinf.where = 0;
+    T->dqual = 0; T->dconst = 0; T->dns = 0;
+    while (q->count && !cs_is (q, "::")) q = q->kids[0];
+    t = cs_declarator (id->kids[0], spc.t, &dinf, &spc);
+    T->dns = 0;
+    if (cs_canon (t)->k != TY_FUNC) cs_fail ("a friend that is no function and no class", id);
+    if (cs_is (q, "::")) {
+      /* (friend int Audit::total (const Counter &);: a method of a class defined before) */
+      struct cs_nsp *qs;
+      struct cs_rec *cr;
+      struct cs_decl *md;
+      cs_qual_split (q, &qs, &cr);
+      if (!cr) cs_fail ("not yet: a friend function named by its namespace", id);
+      if (!cr->complete) cs_fail ("a friend method of a class not yet defined", id);
+      cx_conv_canon (&dinf, t, q);
+      md = cx_find_sig (cr, dinf.name, dinf.nlen, 1, t, T->dconst);
+      if (!md) md = cx_find_sig (cr, 0, 0, 2, t, 0);
+      if (!md) cs_fail ("a friend method its class does not declare", id);
+      cx_friend_add (r, 3, dinf.name, dinf.nlen, t, cr, md, 0);
+    } else {
+      /* (friend int fr (C &);: the function of the namespace around the class; one it declares first only argument-dependent
+         lookup finds, until the namespace declares it) */
+      long fl;
+      unsigned char *full = cs_ns_decl (dinf.name, dinf.nlen, &fl);
+      struct cs_decl *old = cs_lookup (full, fl, 0), *d = 0;
+      if (old && old->k == DK_FUNC) d = cx_overload_of (old, t);
+      if (!d) {
+        struct cs_decl *was;
+        d = cs_declare_fn (full, fl, t, SC_NONE, &spc);
+        was = cs_fn_was;
+        d->sp = alloc (sizeof (struct cs_spec));
+        *d->sp = spc;
+        cx_fn_named (d, was, id);
+        cx_hide (full, fl, d);
+        r->hfr = 1;
+      }
+      cx_friend_add (r, 1, full, fl, t, 0, d, 0);
+    }
+    i++;
+  }
+  T->currec = sr;
+  return 1;
+}
+/* (at r's end: its friend functions defined in it, read as the namespace's functions; one first declared there hidden
+   from all but argument-dependent lookup) */
+static void cx_friend_defs (struct cs_rec *r)
+{
+  struct cs_friend *f = r->fr1;
+  while (f) {
+    if (f->def) {
+      struct cs_rec *sr = T->currec, *scls = T->cls;
+      struct cs_decl *old = cs_lookup (f->name, f->nlen, 0), *m = 0;
+      struct cs_bind *b;
+      if (old && old->k == DK_FUNC) m = cx_overload_of (old, f->t);
+      T->currec = 0;
+      T->cls = 0;
+      cs_fundef (f->def);
+      T->currec = sr;
+      T->cls = scls;
+      b = cs_lookup_b (f->name, f->nlen, 0);
+      if (!b || !b->v) cs_fail ("a friend function's definition csema lost", f->def);
+      f->d = b->v;
+      if (!m) { cx_hide (f->name, f->nlen, f->d); r->hfr = 1; }
+    }
+    f = f->nxt;
+  }
+}
+/* (cx_adl's: the friend functions of the class r named p that only argument-dependent lookup finds) */
+static void cx_adl_friends (struct cs_rec *r, unsigned char *p, long n, struct node *where)
+{
+  struct cs_friend *f = r->hfr ? r->fr1 : 0;
+  while (f) {
+    if (f->k == 1 && f->d) {
+      long k = f->nlen;
+      while (k > 1 && !(f->name[k - 1] == ':' && f->name[k - 2] == ':')) k--;
+      if (k <= 1) k = 0;
+      if (cs_eqb (f->name + k, f->nlen - k, p, n)) cx_adl_n = cx_add_fn (cx_adl_c, cx_adl_n, f->d, where);
+    }
+    f = f->nxt;
+  }
 }

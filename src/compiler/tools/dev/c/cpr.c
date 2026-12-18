@@ -63,7 +63,7 @@ static void p_specs (struct node *s)
     else if (nd_is (k, "extern \"C\"")) ;
     else if (nd_leaf (k)) { p_leaf (k); out_str (" "); }
     else if (nd_is (k, "::")) { p_qual (k); out_str (" "); }
-    else if (is_kw (k, "struct", "union", "enum", 0, 0)) {
+    else if (is_kw (k, "struct", "union", "enum", "class", 0)) {
       long j = 0;
       int en = nd_is (k, "enum");
       p_leaf (k);
@@ -402,6 +402,9 @@ static void p_item (struct node *n)
 {
   long c = n->count;
   if (nd_is (n, "block") && c == 0) { out_str ("{\n}\n"); return; }
+  /* (C++, Q15: an access label, a friend declaration) */
+  if (nd_is (n, "public:") || nd_is (n, "private:") || nd_is (n, "protected:")) { p_leaf (n); out_str ("\n"); return; }
+  if (nd_is (n, "friend") && c == 1) { out_str ("friend "); p_item (n->kids[0]); return; }
   if (nd_leaf (n)) {
     if (nd_is (n, ";")) out_str (";\n");
     else if (nd_is (n, "return")) out_str ("return;\n");

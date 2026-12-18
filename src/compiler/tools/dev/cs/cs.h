@@ -35,7 +35,11 @@ struct cs_field {
   long long alnmax; int hasaln;   /* its aligned attribute's largest */
   int anon;             /* C11's anonymous member */
   struct node *dmi;     /* C++: its default member initializer (the = or { } of the class) */
+  int acc;              /* C++ (Q15): its access: 0 public, 1 protected, 2 private */
 };
+/* C++ (Q15): a class's friend: k 1 a function (its full name and type; d its declaration, def its definition in the class),
+   2 a class (r), 3 a method of a class r (its own name and type) */
+struct cs_friend { int k; unsigned char *name; long nlen; struct cs_ty *t; struct cs_rec *r; struct cs_decl *d; struct node *def; struct cs_friend *nxt; };
 /* a record's members and the records and enums defined in it, in their order (T3c) */
 struct cs_inner { struct cs_rec *r; struct cs_field *f; struct cs_inner *nxt; };
 struct cs_rec {
@@ -68,6 +72,10 @@ struct cs_rec {
   /* (Q14, the user's 1b 2a 3a) an enum: scoped (enum class, its constants named Color::red), its underlying type as the
      source writes it (enum E : short, C23's too), 0 where none is written */
   int scoped; struct cs_ty *fixed;
+  /* C++ (Q15, the user's (b) of 2026-12-18): written with class (its members private until a label), the access of the
+     members its body declares now, 1 if a field is not public (no aggregate), its friends in their order; hfr: it has a
+     friend function first declared in it, found only through an argument of this class (argument-dependent lookup) */
+  int iscls, acc, nonpub, hfr, nest; struct cs_friend *fr1, *frl;
 };
 struct cs_decl {
   int k;                /* DK_ */
@@ -122,6 +130,8 @@ struct cs_decl {
   /* C++ (Q13): a static member (1): a method without this, or a variable of the page named by its class (Pool::count,
      its own name after the class's and ::); a static variable's place among its class's fields (how many come before) */
   int mstatic; long mfpos;
+  /* C++ (Q15): a member's access (0 public, 1 protected, 2 private) */
+  int macc;
 };
 struct cs_ex {
   int k;                /* E_ */

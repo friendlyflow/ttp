@@ -111,6 +111,8 @@ struct cs_cst {
   struct cs_nsp *nsglob, *nsp; int unnamed;
   struct cs_udir *dirs; long ndirs, roomdirs;
   struct cs_nsp *dns, *dforce;
+  /* C++ (Q15): the class whose members' access a value read now has (a static data member's value, read outside its class) */
+  struct cs_rec *accls;
 };
 static struct cs_cst *T;
 /* one of two texts (a conditional of texts is not one ttpc takes) */
@@ -940,6 +942,18 @@ static void cx_scoped_op (unsigned char *sign, long slen, struct cs_ex **a, long
 static void cx_scoped_conv (struct cs_ty *lt, struct cs_ex *r);
 static void cx_scoped_fail (struct node *where);
 static int cx_zinit;
+/* C++'s access (Q15) */
+static int cx_acc_item (struct node *m, struct cs_rec *r);
+static void cx_acc_begin (struct cs_rec *r, struct node *n);
+static void cx_acc_nested (struct cs_rec *outer, struct cs_rec *in, struct node *where);
+static void cx_acc_field (struct cs_rec *r, struct cs_field *f, struct node *where);
+static void cx_acc_dtor (struct cs_ty *t, struct node *where);
+static void cx_acc_fn (struct cs_decl *d, struct node *where);
+static void cx_aggr_check (struct cs_ty *t, struct node *where);
+static void cx_adl_friends (struct cs_rec *r, unsigned char *p, long n, struct node *where);
+static void cx_friend_defs (struct cs_rec *r);
+static void cx_acc_check (struct cs_rec *r, int acc, unsigned char *nm, long ln, int what, struct node *where);
+static struct cs_decl *cx_structor_of (struct cs_rec *r, int kind);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

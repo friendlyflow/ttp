@@ -1173,7 +1173,7 @@ static int starts_type (long k)
   if (c == K_QUAL || c == K_TYPE || c == K_STRUCT || c == K_ENUM || c == K_TYPEOF || c == K_ATOMIC || c == K_BITINT
       || c == K_ALIGNAS || c == K_ATTR) return 1;
   if (c == K_EXT) return starts_type (k + 1);
-  if (c == K_CXX && (iskw (k, "decltype") || iskw (k, "__decltype") || iskw (k, "wchar_t") || iskw (k, "char16_t") || iskw (k, "char32_t"))) return 1;
+  if (c == K_CXX && (iskw (k, "decltype") || iskw (k, "__decltype") || iskw (k, "wchar_t") || iskw (k, "char16_t") || iskw (k, "char32_t") || iskw (k, "class"))) return 1;
   return is_typename (k) || is_qtype (k);
 }
 /* C++ (Q13): a class's name and :: and a name at k, S::x: a static member's, an expression (no class has types yet, Q16) */
@@ -1281,6 +1281,8 @@ static struct node *decl_specs (int *flags)
       } else nd_add (s, take ());
     }
     else if (c == K_STRUCT) { *flags |= F_TYPE; nd_add (s, struct_spec ()); }
+    /* (C++: class, a struct whose members are private until a label says otherwise, Q15) */
+    else if (c == K_CXX && iskw (0, "class")) { *flags |= F_TYPE; nd_add (s, struct_spec ()); }
     else if (c == K_ENUM) { *flags |= F_TYPE; nd_add (s, enum_spec ()); }
     else if (at_attr (0)) nd_add (s, any_attribute ());
     else if (c == K_EXT) nd_add (s, take ());
@@ -1759,7 +1761,24 @@ static struct node *member (void)
     nm = take ();
     return cxx_structor (nd1 ("~", nm), 1);
   }
-  if (c_cxx && kw (0) == K_CXX) perr ("not yet in a class: this C++ (access, friend, using, a nested template: questions 15, 16)");
+  /* (C++, Q15: an access label, the leaf public:, private: or protected: among the members; a friend declaration, the
+     node friend holding it: friend class Audit;, friend int peek (const Counter &c) { ... }) */
+  if (c_cxx && kw (0) == K_CXX && (iskw (0, "public") || iskw (0, "private") || iskw (0, "protected")) && isp (1, P_COLON)) {
+    struct node *a = nd (iskw (0, "public") ? "public:" : iskw (0, "private") ? "private:" : "protected:");
+    mark_off (a, tk (0)->p);
+    next ();
+    next ();
+    return a;
+  }
+  if (c_cxx && kw (0) == K_CXX && iskw (0, "friend")) {
+    struct node *f = nd ("friend");
+    mark_off (f, tk (0)->p);
+    next ();
+    if (kw (0) == K_CXX && !iskw (0, "class") && !iskw (0, "operator")) perr ("not yet: this C++ after friend");
+    nd_add (f, member_c ());
+    return f;
+  }
+  if (c_cxx && kw (0) == K_CXX) perr ("not yet in a class: this C++ (using, a nested template: question 16)");
   return member_c ();
 }
 static struct node *member_c (void)

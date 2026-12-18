@@ -97,6 +97,8 @@ struct cl_state {
      units read, the names can be written */
   struct cl_map vdecl, vname, vfirst, vmany, vplain, vtaken;
   int vready;
+  /* C++'s friends (Q15): the records with friends and their nodes, a node friend added to each when the page is known */
+  struct cs_rec **frrec; struct node **frnode; long nfr, roomfr;
 };
 static struct cl_state *C;
 static void cl_fail (char *what, char *more)

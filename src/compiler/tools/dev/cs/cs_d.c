@@ -447,7 +447,7 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
         sugt->algn = d->algn;
         t = sugt;
       }
-    } else if (cs_is (w, "struct") || cs_is (w, "union")) { t = cs_rec_spec (w, spc, alone); }
+    } else if (cs_is (w, "struct") || cs_is (w, "union") || (T->cxx && cs_is (w, "class"))) { t = cs_rec_spec (w, spc, alone); }
     else if (T->cxx && cs_is (w, "::")) {
       /* (C++, Q9: a type by its qualified name, a typedef's or a class's) */
       struct cs_bind *b = cs_qlook_b (w, 0);
@@ -558,6 +558,7 @@ static void cs_note_rec (struct cs_rec *r)
 {
   if (T->allreclast) T->allreclast->allnext = r; else T->allrec1 = r;
   T->allreclast = r;
+  if (T->currec && T->cxx) cx_acc_nested (T->currec, r, 0);
   if (T->currec) cs_inner_add (T->currec, r, 0);
   if (T->fn) {
     struct cs_decl *f = T->fn;
@@ -575,7 +576,7 @@ static void cs_note_rec (struct cs_rec *r)
 }
 static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone)
 {
-  int k = cs_is (n, "struct") ? TY_STRUCT : TY_UNION;
+  int k = cs_is (n, "union") ? TY_UNION : TY_STRUCT;
   struct node *tag = 0, *body = 0;
   struct cs_rec *r = 0;
   struct cs_spec ratt;
@@ -598,10 +599,19 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
     if (!r) { r = cs_new_rec (k, ft, n); cs_bind (ft->text, ft->len, 1, r); cs_ns_also (tag->text, tag->len, 1, r); }
   } else r = cs_new_rec (k, 0, n);
   if (body) {
+    /* (C++: a class defined twice in one scope is g++'s error; a class inside a class of a name another class has
+       was merged with it (C's one scope of tags): question 16) */
+    if (T->cxx && r->complete) {
+      if (T->currec || r->nest) cs_fail ("not yet: a class inside a class of the name another class has (question 16)", n);
+      cs_fail ("redefinition of a class", n);
+    }
+    if (T->cxx && T->currec) r->nest = 1;
     if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("record"); cs_o_f (cs_pick (k == TY_STRUCT, "struct", "union")); cs_o_name (r->tag, r->tlen); cs_o_str ("\n"); }
     cs_note_rec (r);
     r->dtext = n->text;
     r->dlen = T->src + c_off_of (n) - 1 - n->text;
+    /* (C++, Q15: its members public, a class's private, until a label) */
+    if (T->cxx) cx_acc_begin (r, n);
     {
       struct cs_rec *outer = T->currec;
       T->currec = r;
@@ -642,7 +652,7 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
   struct cs_spec spc;
   long i = 1;
   if (cs_is (m, "__extension__")) { cs_member_decl (m->kids[0], r); return; }
-  if (T->cxx && (cx_static_member (m, r) || cx_member (m, r))) return;
+  if (T->cxx && (cx_acc_item (m, r) || cx_static_member (m, r) || cx_member (m, r))) return;
   if (cs_is (m, "_Static_assert") || cs_is (m, "directive") || cs_is (m, ";")) {
     if (cs_is (m, "_Static_assert")) { struct cs_ex *c = cs_rv (cs_ex_of (m->kids[0])); int k = cs_scalar_kind (&c, cs_basic (TY_BOOL)); c = cs_ice (c, cs_basic (TY_BOOL), k); if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("static_assert"); cs_o_str ("\n"); cs_dump_in (c); } }
     return;
@@ -651,10 +661,16 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
   cs_type_of_specs (m->kids[0], &spc);
   if (m->count == 1) {
     /* an anonymous struct or union member */
-    struct cs_field *f = alloc (sizeof (struct cs_field));
+    struct cs_field *f;
+    /* (C++: a class, struct, union or enum with a name, or an enum, declared alone in a class declares a type and
+       no member, as g++ has it (the class's size without it): not C's anonymous member) */
+    if (T->cxx && spc.t && (spc.t->k == TY_ENUM || ((spc.t->k == TY_STRUCT || spc.t->k == TY_UNION) && spc.t->rec && spc.t->rec->tag))) return;
+    f = alloc (sizeof (struct cs_field));
     f->t = spc.t;
     f->width = -1;
     f->anon = 1;
+    f->acc = r->acc;
+    if (r->acc) r->nonpub = 1;
     if (r->last) r->last->nxt = f; else r->first = f;
     r->last = f;
     cs_inner_add (r, 0, f);
@@ -679,6 +695,9 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
     f->name = dinf.name;
     f->nlen = dinf.nlen;
     f->width = -1;
+    /* (C++, Q15: its access; one not public, no aggregate) */
+    f->acc = r->acc;
+    if (r->acc) r->nonpub = 1;
     f->algn = fa.algn;
     f->packed = fa.packed;
     f->alnmax = fa.alnmax;
