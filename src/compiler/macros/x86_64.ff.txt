@@ -1328,6 +1328,13 @@ opt:
       value
       r
       rax
+  cc_rincpi:
+    r
+    value
+    leaq.m
+      value
+      r
+      r
   cc_raddxd:
     r
     d
@@ -9619,6 +9626,20 @@ short:
       value
       r
       rax
+  cc_rincpi_s1:
+    r
+    value
+    leaq.m8
+      value
+      r
+      r
+  cc_rincpi_s2:
+    r
+    value
+    leaq.s8
+      value
+      r
+      r
   cc_raddxd_s1:
     r
     d

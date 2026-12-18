@@ -159,11 +159,12 @@ patch:
 # worktree) is not run again: "PASS <step> cached (<key>)". Its key is
 # sha256 over exactly its inputs, which src/glibc/pccache.mk lists for each
 # (src/compiler/pccache.mk for compiler-check's tools-check-<t>, cached
-# inside that step); only a PASS is kept, and no build output. The round
-# trips (ff2c.pl, clang, roundtrip.pl on a page and its units' .i: never
-# ttpc) and asm-check (s2ff and ttpc on the asm parts; riscv64's and
-# aarch64's before units-<target>, whose units-ready and milestone checks
-# need its .asmok, which a hit writes again). make pc-keys: each cached
+# inside that step, and for check-Ol); only a PASS is kept, and no build
+# output. The round trips (ff2c.pl, clang, roundtrip.pl on a page and its
+# units' .i: never ttpc), asm-check (s2ff and ttpc on the asm parts;
+# riscv64's and aarch64's before units-<target>, whose units-ready and
+# milestone checks need its .asmok, which a hit writes again) and check-Ol
+# (the same ttpc.ff, programs and check scripts). make pc-keys: each cached
 # step's key now, HIT or MISS, nothing run but what its inputs are made of.
 CHECKLOG ?= $(HOME)/.cache/ttp/check/$(notdir $(CURDIR))
 PCJOBS ?= 3
@@ -186,7 +187,7 @@ PC_GLIBC = $(MAKE) --no-print-directory -C src/glibc BUILD=$(GBUILD)$(if $(1),/$
 PC_A64 := $(shell sed -n 's/^LINKED_aarch64 := //p' src/glibc/Makefile)
 PC_X64 := $(shell sed -n 's/^LINKED_x86_64 := //p' src/glibc/Makefile)
 PC_ARM := $(shell sed -n 's/^LINKED_arm := //p' src/glibc/Makefile)
-PC_STEPS := bootstrap tools compiler-check asm-riscv64 units-riscv64 $(foreach m,$(PC_MS),$(m)-check $(m)-roundtrip) generic-riscv64 libgcc-riscv64 cparse-riscv64 csema-riscv64 \
+PC_STEPS := bootstrap tools compiler-check check-Ol asm-riscv64 units-riscv64 $(foreach m,$(PC_MS),$(m)-check $(m)-roundtrip) generic-riscv64 libgcc-riscv64 cparse-riscv64 csema-riscv64 \
 	asm-aarch64 units-aarch64 $(foreach m,$(PC_A64),$(m)-aarch64 $(m)-roundtrip-aarch64) generic-aarch64 libgcc-aarch64 csema-aarch64 \
 	units-x86_64 $(foreach m,$(PC_X64),$(m)-x86_64 $(m)-roundtrip-x86_64) generic-x86_64 asm-x86_64 libgcc-x86_64 csema-x86_64 \
 	units-arm $(foreach m,$(PC_ARM),$(m)-arm $(m)-roundtrip-arm) asm-arm libgcc-arm csema-arm \
@@ -199,7 +200,7 @@ pc_step = @s=$$(date +%s); if TTP_SLOTLOG=$(CHECKLOG)/$(1).slots $(2) > $(CHECKL
 	w=$$(awk '{ w += $$1 } END { print w + 0 }' $(CHECKLOG)/$(1).slots 2> /dev/null || echo 0); \
 	echo "$$r $(1) $$(( $$(date +%s) - s )) s ($$w s in slot queues)$$(test $$r = PASS || echo " log $(CHECKLOG)/$(1).log")" | tee $(CHECKLOG)/$(1).result
 # The steps taken from the cache when they can be, and the cache
-PC_CACHED := $(PC_MS:%=%-roundtrip) $(PC_A64:%=%-roundtrip-aarch64) $(PC_X64:%=%-roundtrip-x86_64) $(PC_ARM:%=%-roundtrip-arm) \
+PC_CACHED := $(PC_MS:%=%-roundtrip) check-Ol $(PC_A64:%=%-roundtrip-aarch64) $(PC_X64:%=%-roundtrip-x86_64) $(PC_ARM:%=%-roundtrip-arm) \
 	asm-riscv64 asm-aarch64 asm-x86_64 asm-arm
 PCCACHE ?= $(HOME)/.cache/ttp/check-cache
 # $(call pc_cstep,name,target,goal): pc_step of src/glibc's goal on target
@@ -233,6 +234,19 @@ pc-bootstrap:
 	@grep -q '^PASS' $(CHECKLOG)/bootstrap.result
 pc-compiler-check: pc-bootstrap pc-tools
 	$(call pc_step,compiler-check,$(PC_SLOT_CC) $(MAKE) -j1 compiler-check)
+# -O's check build (src/compiler's check-Ol): every C program of check-O
+# built with -O by a copy of ttpc that stops where L or X is read after a
+# fused primitive, byte for byte stage2 -O's. It needs stage2 (made by
+# compiler-check) and no glibc: one slot, beside the glibc steps (about 4
+# minutes to build the check ttpc, then 30-35 on one slot), through the
+# cache (its key src/compiler's pckey-check-Ol, pccache.mk). It was no step
+# before: ports 78a16fd broke it (a data layer past 255 children) unseen.
+PC_COMPILER = $(MAKE) --no-print-directory -C src/compiler BUILD=$(BUILD)/compiler
+PC_SLOT_OL := sh src/compiler/gen/slot.sh -v 8000000 -t 7200
+pc-check-Ol: pc-compiler-check
+	@sh src/compiler/gen/pccache.sh check-Ol $(CHECKLOG) '$(PC_COMPILER) pckey-check-Ol' $(PC_SLOT_OL) $(PC_COMPILER) check-Ol
+pck-check-Ol:
+	@sh src/compiler/gen/pccache.sh -n check-Ol $(CHECKLOG)-keys '$(PC_COMPILER) pckey-check-Ol' true
 # the translator, csema -l (src/compiler/tools, this machine's build): every
 # page of glibc and libgcc is its, so it is made first, alone (compiler-check
 # makes it too, later); and the C preprocessor in ff, cpp, for the cpp steps,

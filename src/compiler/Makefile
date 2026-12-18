@@ -618,7 +618,10 @@ check-O:
 # load of an element leave X other than it was (k, the element's size), so
 # nothing may read X after them before it sets X; progs/cOxcheck.ff, which
 # reads r11 (X) after a[i] on x86_64, must stop it.
+# (#pccache< checkol to #pccache> checkol: in the key of ports-check's step
+# check-Ol, pccache.mk)
 LCK := $(BUILD)/lcheck
+#pccache< checkol
 $(LCK)/ttpc: $(TTPC_FF) ttpc.defs.ff $(SHARED) gen/patches/optlcheck.pl gen/patches/optxcheck.pl gen/patchlib.pl $(BOOT)/stage2
 	@mkdir -p $(LCK)
 	perl gen/fftext.pl txt $(TTPC_FF) > $(LCK)/ttpc.ff.txt
@@ -642,6 +645,7 @@ check-Ol: $(LCK)/ttpc
 	$(foreach t,$(TARGETS),for p in $(filter-out $(CSKIP_$(t)),$(CPORTABLE)) $(CONLY_$(t)); do one $(t) $$p || exit 1; done;) \
 	echo "check-Ol: every C program of check-O on riscv64 $(TARGETS): with -O no L read after a fused constant, no X after an element's lea or load, the bytes as stage2's"
 .PHONY: check-Ol
+#pccache> checkol
 
 targets: $(TARGETS:%=check-%) $(TARGETS:%=ctest-%) x86gnu
 	! $(QEMU) $(BOOT)/stage2 $(J) --target mips $(SHARED) progs/cexit.ff $(P)/mips.celf 2> $(P)/mips.err

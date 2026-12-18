@@ -1,6 +1,7 @@
 # pccache.mk (included by the Makefile, at its end) — compiler-check's
-# tools-check-<t> through ports-check's cache of results (gen/pccache.sh,
-# gen/pckey.pl, and ../glibc/pccache.mk for the steps of src/glibc): where
+# tools-check-<t> (and ports-check's step check-Ol, at the end) through
+# ports-check's cache of results (gen/pccache.sh, gen/pckey.pl, and
+# ../glibc/pccache.mk for the steps of src/glibc): where
 # TTP_PCCACHE is set (ports-check sets it, unless PC_NOCACHE=1), tools-check
 # runs pc-tools-check-<t>, which takes tools-check-<t>'s PASS from the cache
 # when its inputs are byte for byte those of one that passed; its line in
@@ -53,3 +54,17 @@ pck-tools-check-%:
 	@sh gen/pccache.sh -n tools-check-$* $(or $(PCKEYDIR),$(TL)/pc) '$(MAKE) --no-print-directory pckey-tools-check-$*' true
 pc-keys: $(TOOLTARGETS:%=pck-tools-check-%)
 .PHONY: pc-keys
+
+# check-Ol (a step of ports-check of its own, after compiler-check, which
+# makes stage2) through the cache, its inputs all of them: the ttpc it
+# checks and the check build's source (TTPC_FF, ttpc.defs.ff, SHARED:
+# stage2 is ttpc.ff assembled by itself), what makes the check build
+# (optlcheck.pl and optxcheck.pl, which read macros/, patchlib.pl, fftext.pl
+# and gen's modules), the programs (progs/), the recipe (the region checkol
+# of the Makefile) and the values of the variables in it, perl and qemu.
+PCK_OL_FILES := $(TTPC_FF) ttpc.defs.ff $(SHARED) gen/patches/optlcheck.pl gen/patches/optxcheck.pl gen/patchlib.pl gen/fftext.pl \
+	$(wildcard gen/*.pm)
+PCK_OL_VARS := TTPC_FF SHARED J TARGETS CPROGS CPORTABLE $(foreach t,$(TARGETS),CSKIP_$(t) CONLY_$(t))
+pckey-check-Ol:
+	@:$(call pck_out,R W $(abspath ../..)$(pck_nl)R B $(abspath $(BUILD))$(pck_nl)$(foreach c,perl $(QEMU),x $(c)$(pck_nl))$(foreach f,$(PCK_OL_FILES),f $(abspath $(f))$(pck_nl))$(foreach d,progs macros,d $(abspath $(d))$(pck_nl))$(foreach v,$(PCK_OL_VARS),t $(v)=$($(v))$(pck_nl))r $(abspath Makefile) checkol riscv64$(pck_nl))
+.PHONY: pckey-check-Ol
