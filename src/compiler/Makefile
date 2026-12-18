@@ -306,6 +306,7 @@ ctest: $(CPROGS:%=$(P)/%.celf)
 # cleafdot (two . cuts in one node, fault 60) and cleafpc (pc, the location counter, on all but arm): a leaf of C that names no value stops (cleafasm.pl).
 # test, no longer stops riscv64's ttpc: vectors are every target's, vecops.pl, cvecops.)
 # cselffail1 and cselffail2, a struct that holds itself by value (directly, and through a struct and an array of it): stops, naming it (on every target, selfrec.pl).
+# cmanyargs3, a call of 600 arguments in layers (manyargs3.pl; a ctest on x86_64 and aarch64): on riscv64 and arm its stack arguments are past the offsets their loads off sp hold, "not yet" (the far forms come next).
 ctime: $(P)/cnow.celf $(P)/cct.celf $(P)/ctasm.celf $(P)/ctmix.celf $(P)/cmanytypes.ff $(P)/clookups.ff
 	grep -qx compiling $(P)/cnow.lst
 	grep -qx "asm at compile time" $(P)/ctasm.lst
@@ -320,6 +321,10 @@ ctime: $(P)/cnow.celf $(P)/cct.celf $(P)/ctasm.celf $(P)/ctmix.celf $(P)/cmanyty
 	grep -q "compile time goes only first in a function or a lambda: while" $(P)/cmisplaced.err
 	! $(QEMU) $(BOOT)/stage2 $(J) $(SHARED) progs/cuntyped.ff $(P)/cuntyped.celf 2> $(P)/cuntyped.err
 	grep -q "needs a type: n$$" $(P)/cuntyped.err
+	! $(QEMU) $(BOOT)/stage2 $(J) $(SHARED) progs/cmanyargs3.ff $(P)/cmanyargs3.celf 2> $(P)/cmanyargs3.err
+	grep -q "not yet: a call's stack arguments past 2000 bytes on riscv64" $(P)/cmanyargs3.err
+	! $(QEMU) $(BOOT)/stage2 $(J) --target arm $(SHARED) progs/cmanyargs3.ff $(P)/cmanyargs3.arm.celf 2> $(P)/cmanyargs3.arm.err
+	grep -q "not yet: a call's stack arguments past 4095 bytes on arm" $(P)/cmanyargs3.arm.err
 	! $(QEMU) $(BOOT)/stage2 $(J) $(SHARED) progs/citems.ff $(P)/citems.celf 2> $(P)/citems.err
 	grep -q "several items need array: n$$" $(P)/citems.err
 	! $(QEMU) $(BOOT)/stage2 $(J) $(SHARED) progs/cchartext.ff $(P)/cchartext.celf 2> $(P)/cchartext.err
@@ -473,8 +478,8 @@ CSKIP_arm := cgnu
 # binary128's bits have their x87 twins there (cldlitx87 ...)
 CSKIP_x86_64 := cldlit cldneg chexinf ccomplex
 # C tests of one target only, beside the portable ones
-CONLY_aarch64 := ctlsa64 ci128 cf16
-CONLY_x86_64 := cjcfa ci128 cf16 ctlsx64 cfsx64 cfsrun cvecx64 cldlitx87 cldnegx87 chexinfx87 ccomplexx87
+CONLY_aarch64 := ctlsa64 ci128 cf16 cmanyargs3
+CONLY_x86_64 := cjcfa ci128 cf16 ctlsx64 cfsx64 cfsrun cvecx64 cldlitx87 cldnegx87 chexinfx87 ccomplexx87 cmanyargs3
 CONLY_arm := ctlsarm cwgate cctldarm cthumbitem
 
 # clazy includes the folder progs/clazylib (its index.ff and a file per

@@ -54,6 +54,17 @@ ff, the language ttpc compiles
               call
                 b
               ret
+        a call of the C layer holds its arguments past 255 in layers the same way: ttpc passes them as if every one were a child of the call, in their order (csema writes them so)
+          example
+            n:
+              int
+              sum
+                0:
+                  3
+                  1
+                1:
+                  2
+                  3
       first the function, then the call
   pages
     every page but the last holds definitions: instructions, macros, constants, sections
