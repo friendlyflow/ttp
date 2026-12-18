@@ -45,15 +45,17 @@ use strict;
 use warnings;
 use FF qw(node);
 
-our (@X86_GNU, $X86_ISA, %X86_HAVE);
+our (@X86_GNU, $X86_ISA, %X86_HAVE, %X86_OWN, $X86_OWN_GROUP);
 my $isa = $X86_ISA;
 
-# A form of this file: in the current group, and its twin's line.
+# A form of this file: in the current group, and its twin's line. One of
+# %X86_OWN (isa/x86_64.pl's short memory forms) goes in its group of the
+# section instead: ttpc's -O emits it.
 sub gform {
     my ($name, $params, $gnu, @body) = @_;
     return if $X86_HAVE{$name}++;
     my @names = map { (split /:/)[0] } @$params;
-    push @{ $isa->{current}{children} }, node("$name:", (map { node($_) } @names), @body);
+    push @{ ($X86_OWN{$name} ? $X86_OWN_GROUP : $isa->{current})->{children} }, node("$name:", (map { node($_) } @names), @body);
     push @X86_GNU, [$name, [@$params], $gnu];
 }
 
