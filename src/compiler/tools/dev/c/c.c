@@ -1196,7 +1196,11 @@ static struct node *enum_spec (void)
 {
   struct node *n = nd_text (tk (0)->p, tk (0)->len);
   struct tok *kwt = tk (0);
+  int scoped = 0;
   next ();
+  /* (C++: enum class E, enum struct E, a scoped enum (Q14): the leaf class first; its constants are not names of
+     the enclosing scope, so they are not bound there) */
+  if (c_cxx && (iskw (0, "class") || iskw (0, "struct"))) { nd_add (n, nd ("class")); next (); scoped = 1; }
   attributes (n);
   if (tk (0)->kind == T_ID && kw (0) == K_NONE) { struct tok *nm = tk (0); nd_add (n, take ()); cxx_tag (kwt, nm); }
   attributes (n);
@@ -1213,7 +1217,7 @@ static struct node *enum_spec (void)
     while (!isp (0, P_RBRACE)) {
       struct node *e = nd ("enumerator");
       if (tk (0)->kind != T_ID) perr ("expected an enumerator");
-      bind_sym (tk (0)->sym, 0);
+      if (!scoped) bind_sym (tk (0)->sym, 0);
       nd_add (e, take ());
       attributes (e);
       if (isp (0, P_ASSIGN)) { next (); nd_add (e, nd1 ("=", cond ())); }

@@ -916,7 +916,7 @@ static struct node *cl_cast_node (struct cl_list *t, struct cl_list *v)
 {
   struct cl_list *x = cl_l ();
   char *j = cl_join (t);
-  if ((cl_eq (j, "address char") || cl_eq (j, "address u8")) && v->n == 1 && (!v->v[0]->count || cl_is (v->v[0], "content") || cl_is (v->v[0], "address"))) {
+  if (cl_textj (j) && v->n == 1 && (!v->v[0]->count || cl_is (v->v[0], "content") || cl_is (v->v[0], "address"))) {
     struct node *h = cl_nl (":", v);
     v = cl_l ();
     cl_push (v, h);
@@ -2266,7 +2266,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
             struct cl_list *it = cl_l ();
             char *tj = cl_join (cl_ct (cl_k (n, a)->t));
             cl_itemx (cl_k (n, a), it);
-            if ((cl_eq (tj, "address char") || cl_eq (tj, "address u8")) && it->n
+            if (cl_textj (tj) && it->n
                 && (!it->v[0]->count || cl_is (it->v[0], "content") || cl_is (it->v[0], "address"))) cl_push (x, cl_nl (":", it));
             else cl_append (x, it);
           }
@@ -3161,6 +3161,12 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
       cl_push (o, cl_n (cl_ffname (g)));
       return;
     }
+    /* (a global's item that is a constant of a one-byte enum named alone, C23's or C++'s enum E : u8: its value, as ttpc
+       reads a word in a byte array as its text; a scoped enum's E::c is no text, Q14) */
+    if (d->k == DK_ENUMC && C->in_global && cs_kind (d->t) == TY_ENUM && cs_canon (d->t)->rec->fixed && !cs_canon (d->t)->rec->scoped && cs_ty_size (d->t) == 1) {
+      if (d->uns) cl_push (o, cl_n (cl_unum ((unsigned long long) d->val))); else cl_push (o, cl_num_node (d->val));
+      return;
+    }
     if (d->k == DK_ENUMC) {
       struct node *r = cl_n (cl_ffname (nm));
       struct cl_list *l = cl_get (&C->enumref, nm);
@@ -3785,7 +3791,7 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
       k++;
     }
   }
-  if ((cl_eq (j, "address char") || cl_eq (j, "address u8")) && i->n && (!i->v[0]->count || cl_is (i->v[0], "content") || cl_is (i->v[0], "address")) && !cl_bare_string (init)) {
+  if (cl_textj (j) && i->n && (!i->v[0]->count || cl_is (i->v[0], "content") || cl_is (i->v[0], "address")) && !cl_bare_string (init)) {
     struct node *h = cl_nl (":", i);
     i = cl_l ();
     cl_push (i, h);

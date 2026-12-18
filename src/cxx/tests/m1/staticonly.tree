@@ -1,0 +1,95 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Count:
+  struct
+  n:
+    int
+  step:
+    int
+Audit:
+  struct
+  total:
+    static
+    int
+    c:
+      Count
+      & reference
+    comment
+      glibc-2.44 staticonly.ii
+    line
+      tests/m1/staticonly.cc
+      5
+    return
+      :
+        c
+        * pointer
+        .
+        n
+      +
+      :
+        c
+        * pointer
+        .
+        step
+  twice:
+    static
+    int
+    v:
+      int
+    comment
+      glibc-2.44 staticonly.ii
+    line
+      tests/m1/staticonly.cc
+      6
+    return
+      v
+      *
+      2
+fn182:
+  function
+  int
+  p1:
+    int
+main:
+  int
+  comment
+    glibc-2.44 staticonly.ii
+  line
+    tests/m1/staticonly.cc
+    8
+  line
+    10
+  c:
+    Count
+    10
+    2
+  line
+    11
+  f:
+    fn182
+    * pointer
+    Audit::twice
+    & address
+  line
+    12
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d\n
+    Audit::total
+      c
+      & address
+    f
+      4
+    Audit::twice
+      Audit::total
+        c
+        & address
+  line
+    13
+  return
+    0

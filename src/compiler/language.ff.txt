@@ -2063,6 +2063,48 @@ ff, the language ttpc compiles
             +
             c
             * pointer
+    scoped enums and an enum's type (C++ and C23, the user's choice of 2026-12-18: Q14 1b 2a 3a)
+      enum class (enum struct) has no mark of its own: its enum is written as C's, its constants under it by their own names (Color: / enum / red: / green: / 5 / blue:)
+      every use of a scoped enum's constant writes its full name, the enum's and its own with :: between them: Color::red, geo::Axis::y (a namespace's enum)
+        csema never writes one alone; it stops as g++ on what C++ refuses: red alone, a scoped enum's value as a number or a number as one without a cast (static cast),
+        its arithmetic, its truth, a case of another type than the switch's
+      an enum's type (enum E : short, C++'s and C23's) is a type run after enum: Small: / enum / u8 / a: / 1 ...; Old: / enum / short ...
+        the enum has that type's size, alignment and signedness, its constants are of that type (an i64 one is a pair on arm) and its bitfield is signed where the type is
+        csema stops on a constant whose value the type has not (enum E : u8 { a = 300 }); an enum without a type stays C's int, and C's output is the same
+      ttpc finds a constant by its own name, as C's, and as E::c through its enum E (gen/patches/cxxenum.pl): two enums may both define red:
+        only red alone, where two enums of one scope define it, stops: ttpc: ambiguous: red in Color and Light: write Color::red
+      in a byte array's items E::c is the constant's value, not text; csema writes a one-byte enum's constant there (C23's, named alone) as its number
+      not yet (csema stops): a scoped enum inside a class (question 16); an enum declared without its constants (enum E : int;)
+      example
+        Small:
+          enum
+          u8
+          a:
+            1
+          b:
+            200
+        Color:
+          enum
+          red:
+          green:
+            5
+          blue:
+        main:
+          int
+          c:
+            Color
+            Color::blue
+          s:
+            Small
+            Small::b
+          if
+            c
+            ==
+            Color::blue
+            return
+              s
+          return
+            0
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

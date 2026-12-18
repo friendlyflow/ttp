@@ -434,6 +434,8 @@ static struct cs_ex *cs_assign_conv (struct cs_ty *lt, struct cs_ex *r)
   int k;
   /* (C++: a user-defined conversion, a constructor's or a conversion operator's, Q7) */
   if (T->cxx) { struct cs_ex *u = cx_conv_to (lt, r); if (u) return u; }
+  /* (C++: to or from a scoped enum of another type only by a cast, Q14) */
+  if (T->cxx) cx_scoped_conv (lt, r);
   /* (C++: a copy of a class's object C++ deletes stops, as g++; an assignment's is the copy assignment's) */
   if (T->cxx) cx_copy_check (lt, r, cx_assigning ? 2 : 1, r->src);
   if (lc->k == TY_PTR && cs_is_npc (r)) return cs_ice (r, lt, CK_NULLTOPOINTER);

@@ -39,6 +39,7 @@ struct cl_state {
   struct cl_map fn, var, alias, ifunc, weak, regvar, section, asml;
   struct cl_map withfn;   /* --with FN=NAME: FN's definition places NAME with it (a list of NAME nodes) */
   struct cl_map rec, enumd, anon_tag, anon_name, tagname, wanttag, tdone, enumof, enumval, enumref, enumused;
+  struct cl_map textenum;      /* (Q14) the tree names of enums of a type ttpc reads a leaf after a pointer to as text (char, u8) */
   struct cl_map treefile, treepage;
   struct cl_map extown;         /* a program's external that a name of the tree (a static of glibc's) made take its unit's name: that name in every unit */
   struct cl_map lastdecl, typedefs, localname, fieldname, own, done, fntype, reserved, treetypes, renamed, text_item, asmfn, asmsig, ctor, pragma_weak, left_out;

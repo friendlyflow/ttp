@@ -831,6 +831,8 @@ static struct cs_ty *cs_ptr_arms (struct cs_ex **l, struct cs_ex **r)
 static struct cs_ty *cs_arms (struct cs_ex **l, struct cs_ex **r)
 {
   struct cs_ty *lt, *rty;
+  /* (C++: two values of one scoped enum are of it, Q14) */
+  if (T->cxx && cx_scoped ((*l)->t) && cx_scoped ((*l)->t) == cx_scoped ((*r)->t)) { *l = cs_rv (*l); *r = cs_rv (*r); return cs_unqual ((*l)->t); }
   *l = cs_uuc (*l);
   *r = cs_uuc (*r);
   lt = (*l)->t;
@@ -1043,6 +1045,8 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
       struct cs_nsp *qs;
       struct cs_rec *r;
       cs_qual_split (n, &qs, &r);
+      /* (Q14: Color::red, an enum's constant by its enum's name) */
+      if (r && r->k == TY_ENUM) return cx_enum_named (r, n->kids[n->count - 1], n);
       if (r) {
         struct cs_ex *x = cx_static_named (r, n->kids[n->count - 1], 0);
         if (!x) cs_fail ("not yet: a class's member that is not static named by its class (question 16)", n);
@@ -1062,6 +1066,8 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
     struct cs_ty *et;
     /* (C++: [] of a class's object, d[1], is its operator[] (Q6)) */
     if (T->cxx && cx_op_kind (l0) == 2) { struct cs_ex *ops[2]; ops[0] = l0; ops[1] = r; return cx_operator ((unsigned char *) "[]", 2, ops, 2, 0, n); }
+    /* (a scoped enum's value is no index, Q14) */
+    if (T->cxx && (cx_scoped (l0->t) || cx_scoped (r->t))) cx_scoped_fail (n);
     r = cs_rv (r);
     /* (GNU C's subscript of a vector, sincosf_poly.h's p->s2c3[0]: its element, the vector as it is, as clang has it) */
     if (cs_kind (l0->t) == TY_VECTOR) {

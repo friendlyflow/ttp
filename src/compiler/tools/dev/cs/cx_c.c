@@ -859,7 +859,9 @@ static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
       if (na == 0) {
         if (!cs_is_scalar (f->t)) cs_fail ("not yet: a field's init without a value (value initialization of a struct)", v);
         zero = nd_text ((unsigned char *) "0", 1);
+        cx_zinit = 1;
         r = cs_assign_conv (l->t, cs_ex_of (zero));
+        cx_zinit = 0;
       } else r = cs_assign_conv (l->t, cs_ex_of (a[0]));
       cs_st_add (b, cx_st_of (cs_bin ("=", cs_unqual (l->t), l, r), v, in ? cx_off_in (in->kids[0]) : cx_off_in (v)));
     }
@@ -1217,7 +1219,7 @@ static struct cs_ex *cx_new (struct node *n)
     } else if (init) {
       /* (new int[4] (): C's one 0, the rest zero; a class's each by its constructor without parameters) */
       if (init->count) cs_fail ("new array with values in parentheses", n);
-      if (!cs_is_rec (el)) { struct cs_ex *z = cs_num_lit (nd_text ((unsigned char *) "0", 1)); cs_add (e, cs_assign_conv (cs_unqual (el), z)); }
+      if (!cs_is_rec (el)) { struct cs_ex *z = cs_num_lit (nd_text ((unsigned char *) "0", 1)); cx_zinit = 1; cs_add (e, cs_assign_conv (cs_unqual (el), z)); cx_zinit = 0; }
       else if (cx_class_with (el, 2)) cx_new_rest (cx_class_with (el, 2), n);
     } else if (cx_class_with (el, 2)) cx_new_rest (cx_class_with (el, 2), n);
   } else {
@@ -1228,7 +1230,7 @@ static struct cs_ex *cx_new (struct node *n)
     if (init && cs_is (init, "()")) { xs = cx_args_of (init->kids, init->count); na = init->count; }
     else if (init) { xs = cx_args_of (init->kids, init->count); na = init->count; }
     if (cx_class_with (el, 2)) cs_add (e, cx_new_item (el, xs, na, n));
-    else if (init && !na && !cs_is_rec (el)) { struct cs_ex *z = cs_num_lit (nd_text ((unsigned char *) "0", 1)); cs_add (e, cs_assign_conv (cs_unqual (el), z)); }
+    else if (init && !na && !cs_is_rec (el)) { struct cs_ex *z = cs_num_lit (nd_text ((unsigned char *) "0", 1)); cx_zinit = 1; cs_add (e, cs_assign_conv (cs_unqual (el), z)); cx_zinit = 0; }
     else if (na) cs_add (e, cx_new_item (el, xs, na, n));
     else if (init && cs_is_rec (el)) cs_fail ("not yet: new of a class without a constructor, with () or {}", n);
   }
@@ -2420,7 +2422,8 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
   }
   if (!nok) {
     /* (C's own: an enum's, a class's , and unary &, and a class's = where it is C's copy) */
-    if (kind == 1 || same (sign, slen, ",") || (na == 1 && same (sign, slen, "&"))) return 0;
+    if (kind == 1) { cx_scoped_op (sign, slen, a, na, where); return 0; }
+    if (same (sign, slen, ",") || (na == 1 && same (sign, slen, "&"))) return 0;
     if (same (sign, slen, "=")) {
       if (!cx_plain_assign (cs_canon (a[0]->t)->rec)) cs_fail ("not yet: an implicit operator= that calls a field's (question 8)", where);
       return 0;
@@ -2666,6 +2669,8 @@ static struct cs_ex *cx_conv_to (struct cs_ty *lt, struct cs_ex *r)
 static struct cs_ex *cx_truth (struct cs_ex *x, struct node *where)
 {
   struct cs_ex *u;
+  /* (a scoped enum's value is no condition, Q14) */
+  if (T->cxx && x->t && cx_scoped (x->t)) cx_scoped_fail (where);
   if (!T->cxx || !x->t || !cs_is_rec (x->t)) return x;
   u = cx_user_conv (cs_basic (TY_BOOL), x, 2, where);
   if (!u) cs_fail ("a class's value as a condition that no conversion operator makes a bool", where);
@@ -2702,4 +2707,55 @@ static struct cs_ex *cx_int_conv (struct cs_ex *x, struct node *where)
   e->src = where;
   if (cx_is_ref (e->t)) e = cx_deref (e);
   return e;
+}
+/* ---- scoped enums (Q14, the user's 1b 2a 3a of 2026-12-18): enum class Color's constants are named by it, Color::red
+   (geo::Axis::y), under it by their own names; C++ converts a scoped enum's value to or from another type only by a cast
+   (static cast), so csema checks that as g++ does ---- */
+/* the scoped enum of t, or 0 */
+static struct cs_rec *cx_scoped (struct cs_ty *t)
+{
+  struct cs_ty *c;
+  if (!T->cxx || !t) return 0;
+  c = cs_canon (t);
+  if (c->k == TY_ENUM && c->rec && c->rec->scoped) return c->rec;
+  return 0;
+}
+static void cx_scoped_fail (struct node *where)
+{
+  cs_fail ("a scoped enum's value converted without a cast (C++ refuses it: static cast)", where);
+}
+/* E::c, Plain::one: the constant of the enum r by its own name */
+static struct cs_ex *cx_enum_named (struct cs_rec *r, struct node *nm, struct node *where)
+{
+  long i = 0;
+  while (i < r->nenums) {
+    struct cs_decl *d = r->enums[i];
+    unsigned char *own = d->name;
+    long q = 0, on = d->nlen;
+    while (q + 1 < d->nlen) { if (d->name[q] == ':' && d->name[q + 1] == ':') { own = d->name + q + 2; on = d->nlen - q - 2; } q++; }
+    if (cs_eqb (own, on, nm->text, nm->len)) return cs_ref (d);
+    i++;
+  }
+  cs_fail ("no constant of that name in the enum", where);
+  return 0;
+}
+/* C's own operator on an enum operand (no operator function took it, Q6): of a scoped enum only the comparisons of two
+   values of it, the comma and & */
+static void cx_scoped_op (unsigned char *sign, long slen, struct cs_ex **a, long na, struct node *where)
+{
+  long i = 0;
+  int any = 0;
+  while (i < na) { if (cx_scoped (a[i]->t)) any = 1; i++; }
+  if (!any || same (sign, slen, ",") || (na == 1 && same (sign, slen, "&"))) return;
+  if (na == 2 && (same (sign, slen, "==") || same (sign, slen, "!=") || same (sign, slen, "<") || same (sign, slen, ">")
+                  || same (sign, slen, "<=") || same (sign, slen, ">=")) && cx_scoped (a[0]->t) == cx_scoped (a[1]->t)) return;
+  cx_scoped_fail (where);
+}
+/* (cs_assign_conv's: an initialization, assignment, argument or return to or from a scoped enum of another type) */
+static void cx_scoped_conv (struct cs_ty *lt, struct cs_ex *r)
+{
+  struct cs_rec *a = cx_scoped (lt), *b = cx_scoped (r->t);
+  if (cx_zinit || a == b) return;
+  if (a && cs_kind (r->t) == TY_ENUM && cs_canon (r->t)->rec == a) return;
+  cx_scoped_fail (r->src);
 }

@@ -65,6 +65,9 @@ struct cs_rec {
   struct cs_decl *ops[4];  /* C++ (Q10): its own operator new, delete, new[], delete[] (functions of the page, S::operator new) */
   /* C++ (Q13): its static data members, in their order (their declarations in the class) */
   struct cs_decl **sdat; long nsdat, roomsdat;
+  /* (Q14, the user's 1b 2a 3a) an enum: scoped (enum class, its constants named Color::red), its underlying type as the
+     source writes it (enum E : short, C23's too), 0 where none is written */
+  int scoped; struct cs_ty *fixed;
 };
 struct cs_decl {
   int k;                /* DK_ */

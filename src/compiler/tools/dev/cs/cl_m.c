@@ -179,8 +179,9 @@ static void cl_reach (void)
       }
       f = cl_function (name, d);
       C->jb = 0;
-      /* (C++: a method goes under its struct, cl_record_node) */
-      if (d->cls) { d->mnode = f; continue; }
+      /* (C++: a method goes under its struct, cl_record_node; a static method's class is written though nothing else
+         names it, a class of static methods alone: Audit::total, Q13) */
+      if (d->cls) { d->mnode = f; if (d->mstatic) cl_ct (cs_rec_ty (d->cls)); continue; }
       cl_with_first (f, d->unit, name);
       cl_out (f);
       continue;
@@ -408,11 +409,25 @@ static void cl_enum_node (char *tag, struct cs_rec *d)
     cl_put (&C->tagname, tag, name);
   }
   cl_w (x, "enum");
+  /* (Q14's 3a: its underlying type, where the source writes one, as a type run after enum) */
+  if (d->fixed) cl_ctype (d->fixed, x);
   while (i < d->nenums) {
     struct cs_decl *c = d->enums[i];
     char *nn;
     struct node *k;
-    cl_enum_rename (cl_dn (c), &nn);
+    if (d->scoped) {
+      /* (Q14's 1b: a scoped enum's constant under its own name; each use names it by the enum's name and ::, Color::red) */
+      char *dn = cl_dn (c), *own = dn;
+      struct cl_list *refs = cl_get (&C->enumref, dn);
+      long q = 0;
+      while (dn[q]) { if (dn[q] == ':' && dn[q + 1] == ':') own = dn + q + 2; q++; }
+      nn = cl_ffname (own);
+      if (refs) {
+        char *full = cl_cat3 (name, "::", nn);
+        q = 0;
+        while (q < refs->n) { refs->v[q]->text = (unsigned char *) full; refs->v[q]->len = cstrlen (full); q++; }
+      }
+    } else cl_enum_rename (cl_dn (c), &nn);
     k = cl_n (cl_cat (nn, ":"));
     if (c->hasinit) { if (c->uns) nd_add (k, cl_n (cl_unum ((unsigned long long) c->val))); else nd_add (k, cl_num_node (c->val)); }
     cl_push (e, k);

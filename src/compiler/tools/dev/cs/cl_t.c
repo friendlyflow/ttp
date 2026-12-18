@@ -324,6 +324,22 @@ static int cl_is_fieldname (char *n)
   }
   return cl_val (&C->fieldname, n);
 }
+static void cl_ctype (struct cs_ty *t, struct cl_list *o);
+/* (Q14) an enum of char's or u8's type (char, unsigned char, bool): ttpc reads a leaf after a pointer to it as text, as
+   after char / * pointer, so cl_textj knows its name */
+static void cl_note_textenum (struct cs_rec *r, char *f)
+{
+  int k;
+  if (r->k != TY_ENUM || !r->fixed) return;
+  k = cs_canon (r->fixed)->k;
+  if (k == TY_CHAR || k == TY_UCHAR || k == TY_BOOL) cl_set (&C->textenum, f);
+}
+/* the words of a pointer's type (cl_join's) after which ttpc reads a leaf as text */
+static int cl_textj (char *j)
+{
+  if (cl_eq (j, "address char") || cl_eq (j, "address u8")) return 1;
+  return cl_starts (j, "address ") && cl_val (&C->textenum, j + 8);
+}
 /* a record's or an enum's ff name; it comes with the output */
 static char *cl_tag (struct cs_rec *r)
 {
@@ -339,6 +355,7 @@ static char *cl_tag (struct cs_rec *r)
         if (f) return f;
         f = cl_cat3 (cl_ffname (nm), " ", cl_ffname (C->cur_fn));
         cl_put (&C->tagname, ownk, f);
+        cl_note_textenum (r, f);
         return f;
       }
     }
@@ -352,6 +369,7 @@ static char *cl_tag (struct cs_rec *r)
         if (f) return f;
         f = cl_cat3 (cl_ffname (nm), " ", cl_unit_name ());
         cl_put (&C->tagname, ownk, f);
+        cl_note_textenum (r, f);
         return f;
       }
     }
@@ -364,6 +382,7 @@ static char *cl_tag (struct cs_rec *r)
     }
     else f = cl_ffname (nm);
     cl_put (&C->tagname, key, f);
+    cl_note_textenum (r, f);
     return f;
   }
   {
@@ -382,6 +401,8 @@ static char *cl_tag (struct cs_rec *r)
       cl_put (&C->tagname, tag, f);
       return f;
     }
+    /* (an anonymous enum: its underlying type where the source writes one (Q14), else int) */
+    if (r->k == TY_ENUM && r->fixed) { struct cl_list *w = cl_l (); cl_ctype (r->fixed, w); return (char *) w->v[0]->text; }
     if (r->k == TY_ENUM) return "int";
     cl_fail ("no ff type for an anonymous record at", key);
   }

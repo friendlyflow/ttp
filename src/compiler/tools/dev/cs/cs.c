@@ -86,6 +86,7 @@ struct cs_cst {
   int dump;
   struct cs_decl *fn; struct cs_ty *fnret; struct node *fnnode;
   struct cs_ty *swcond[64]; int nsw;
+  struct cs_ty *swraw[64];   /* (C++, Q14) a switch's value's type before its promotion */
   struct cs_buf tmp, lay;
   long errors;
   int exdepth, builtins, alone, inenum, tree, depth, tdepth, incount;
@@ -932,6 +933,13 @@ static long cx_dflt_fill (struct cs_decl *d, struct cs_ex ***pa, long na, struct
 static long cx_nreq (struct cs_decl *d);
 static struct cs_ex *cx_dflt_copy (struct cs_ex *e, struct node *where);
 static struct cs_ex *cx_dflt_written (struct cs_decl *d, long i);
+/* C++'s scoped enums (Q14) */
+static struct cs_rec *cx_scoped (struct cs_ty *t);
+static struct cs_ex *cx_enum_named (struct cs_rec *r, struct node *nm, struct node *where);
+static void cx_scoped_op (unsigned char *sign, long slen, struct cs_ex **a, long na, struct node *where);
+static void cx_scoped_conv (struct cs_ty *lt, struct cs_ex *r);
+static void cx_scoped_fail (struct node *where);
+static int cx_zinit;
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

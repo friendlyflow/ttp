@@ -699,17 +699,28 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
 }
 static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alone)
 {
-  struct node *tag = 0, *body = 0;
+  struct node *tag = 0, *body = 0, *ut = 0, *ft = 0;
   struct cs_rec *r = 0;
+  struct cs_ty *fixed = 0;
   long i = 0;
+  int scoped = 0;
   while (i < n->count) {
     struct node *w = n->kids[i];
     if (cs_is (w, "{")) body = w;
-    /* (enum E : short, C23's and C++'s underlying type: ttpc's enum is an int, so not yet; no C input has one, 2026-12-17) */
-    else if (cs_is (w, ":") && w->count) cs_fail ("not yet: an enum's underlying type (question 14)", w);
+    /* (enum E : short, C23's and C++'s underlying type, Q14's 3a) */
+    else if (cs_is (w, ":") && w->count) ut = w;
+    /* (C++: enum class, cparse's leaf class first, Q14) */
+    else if (T->cxx && i == 0 && w->count == 0 && cs_is (w, "class")) scoped = 1;
     else if (w->count == 0) tag = w;
     i++;
   }
+  if (ut) {
+    struct cs_spec us;
+    fixed = cs_unqual (cs_canon (cs_type_of_specs (ut->kids[0], &us)));
+    if (!cs_is_int (fixed) || fixed->k == TY_ENUM || fixed->k == TY_BITINT || fixed->k == TY_UBITINT) cs_fail ("an enum's underlying type that is no integer type", ut);
+  }
+  if (!body && (ut || scoped)) cs_fail ("not yet: an enum declared without its constants (opaque)", n);
+  if (scoped && T->currec) cs_fail ("not yet: a scoped enum inside a class (question 16)", n);
   /* (an attribute after a tag without a body is the declaration's) */
   if (!body) {
     i = 0;
@@ -717,7 +728,7 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
   }
   if (tag) {
     struct cs_bind *b;
-    struct node *ft = cs_ns_tag (tag);
+    ft = cs_ns_tag (tag);
     if (body || alone) { b = cs_lookup_b (ft->text, ft->len, 1); if (b && b->level == T->level) r = b->v; }
     else { b = cs_nlook_b (tag->text, tag->len, 1); if (b) r = b->v; }
     if (!r) { r = cs_new_rec (TY_ENUM, ft, n); cs_bind (ft->text, ft->len, 1, r); cs_ns_also (tag->text, tag->len, 1, r); }
@@ -730,10 +741,15 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
     long long negbits = 0, posbits = 0;
     int allint;
     struct cs_ty *best, *promo;
+    long smark = 0;
     if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("enum"); cs_o_name (r->tag, r->tlen); cs_o_str ("\n"); }
     cs_note_rec (r);
     r->enums = enums;
     r->nenums = ne;
+    r->scoped = scoped;
+    r->fixed = fixed;
+    /* (a scoped enum's constants are seen bare only inside it, by its later constants' values) */
+    if (scoped) smark = cs_scope_in ();
     while (j < ne) {
       struct node *en = body->kids[j];
       struct node *nm = en->kids[0];
@@ -743,7 +759,18 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
       d->name = nm->text;
       d->nlen = nm->len;
       /* (C++, Q9: an enumerator of a namespace's enum is named by its full name, io::red) */
-      if (T->cxx && T->level == 0 && !T->currec) d->name = cs_ns_decl (nm->text, nm->len, &d->nlen);
+      if (T->cxx && T->level == 0 && !T->currec && !scoped) d->name = cs_ns_decl (nm->text, nm->len, &d->nlen);
+      /* (Q14's 1b: a scoped enum's constant is named by its enum, Color::red, geo::Axis::y: its key and every use's name) */
+      if (scoped) {
+        unsigned char *b = alloc (ft->len + nm->len + 3);
+        long q = 0;
+        while (q < ft->len) { b[q] = ft->text[q]; q++; }
+        b[q++] = ':'; b[q++] = ':';
+        while (q < ft->len + 2 + nm->len) { b[q] = nm->text[q - ft->len - 2]; q++; }
+        b[q] = 0;
+        d->name = b;
+        d->nlen = q;
+      }
       inits[j] = 0;
       while (a < en->count) {
         if (cs_is (en->kids[a], "=")) {
@@ -755,7 +782,12 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
           long long v = 0;
           cs_eval (x->kid[0], &v);
           v = cs_wrap (v, x->t);
-          if (v >= -2147483647LL - 1 && v <= 2147483647LL) {
+          if (fixed) {
+            /* (a value its underlying type has, as g++ and C23 want) */
+            if (cs_wrap (v, fixed) != v || (v < 0 && !cs_is_signed (fixed) && !(cs_is_int (x->t) && !cs_is_signed (x->t)))) cs_fail ("an enum's constant whose value its underlying type has not", nm);
+            if (!cs_same_ty (x->t, fixed)) x = cs_ice (x, fixed, CK_INTEGRALCAST);
+            d->t = fixed;
+          } else if (v >= -2147483647LL - 1 && v <= 2147483647LL) {
             if (cs_kind (x->t) != TY_INT) x = cs_ice (x, T->intt, CK_INTEGRALCAST);
             d->t = T->intt;
           } else d->t = cs_unqual (x->t);
@@ -766,7 +798,11 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
         }
         a++;
       }
-      if (!inits[j]) {
+      if (!inits[j] && fixed) {
+        d->t = fixed;
+        d->val = last ? last->val + 1 : 0;
+        if (last && cs_wrap (d->val, fixed) != d->val) cs_fail ("an enum's constant whose value its underlying type has not", nm);
+      } else if (!inits[j]) {
         if (!last) { d->t = T->intt; d->val = 0; }
         else {
           d->t = last->t;
@@ -775,8 +811,10 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
           else if (cs_kind (d->t) == TY_UINT && d->val > 4294967295LL) d->t = cs_basic (TY_LONG);
         }
       }
-      cs_bind (d->name, d->nlen, 0, d);
-      if (T->cxx && T->level == 0 && !T->currec) cs_ns_also (nm->text, nm->len, 0, d);
+      if (fixed) d->uns = !cs_is_signed (fixed);
+      if (scoped) cs_bind (nm->text, nm->len, 0, d);
+      else cs_bind (d->name, d->nlen, 0, d);
+      if (T->cxx && T->level == 0 && !T->currec && !scoped) cs_ns_also (nm->text, nm->len, 0, d);
       enums[j] = d;
       last = d;
       j++;
@@ -798,6 +836,9 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
       else if (posbits <= T->lbytes * 8) { best = cs_basic (TY_ULONG); promo = best; }
       else { best = cs_basic (TY_ULLONG); promo = best; }
     }
+    if (scoped) cs_scope_out (smark);
+    /* (an underlying type written: the enum is that type, its promotion that type's) */
+    if (fixed) { best = fixed; promo = cs_ty_size (fixed) < 4 ? cs_basic (TY_INT) : fixed; }
     r->intty = best;
     r->promo = promo;
     r->complete = 1;
@@ -812,7 +853,8 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
       struct cs_decl *d = enums[j];
       long long v = d->val;
       struct cs_ty *nt;
-      if (allint) nt = T->intt;
+      if (fixed) nt = fixed;
+      else if (allint) nt = T->intt;
       else if (cs_same_ty (d->t, best)) nt = d->t;
       else nt = best;
       if (inits[j] && !cs_same_ty (nt, inits[j]->t)) inits[j] = cs_cast_force (inits[j], nt, CK_INTEGRALCAST);
@@ -822,7 +864,8 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
       j++;
     }
     /* (C++: an enumerator is of its enum's type once the enum is complete, so that an operator on it is the enum's, Q6) */
-    if (T->cxx) { struct cs_ty *et = cs_rec_ty (r); j = 0; while (j < ne) { enums[j]->t = et; j++; } }
+    /* (and C23's of an enum of an underlying type) */
+    if (T->cxx || fixed) { struct cs_ty *et = cs_rec_ty (r); j = 0; while (j < ne) { enums[j]->t = et; j++; } }
     if (!tag) spc->defined_rec = 1;
   }
   return cs_rec_ty (r);
@@ -1501,11 +1544,11 @@ static struct cs_st *cs_stmt1 (struct node *n)
     return s;
   }
   if (cs_is (n, "switch")) {
-    struct cs_ex *c = cs_uuc (cx_int_conv (cs_ex_of (n->kids[0]), n->kids[0]));
+    struct cs_ex *c0 = cx_int_conv (cs_ex_of (n->kids[0]), n->kids[0]), *c = cs_uuc (c0);
     s = cs_st_new (S_SWITCH, n);
     s->e = c;
     cs_dump_ex (c);
-    if (T->nsw < 64) T->swcond[T->nsw] = c->t;
+    if (T->nsw < 64) { T->swcond[T->nsw] = c->t; T->swraw[T->nsw] = c0->t; }
     T->nsw++;
     s->a = cs_stmt (n->kids[1]);
     T->nsw--;
@@ -1517,6 +1560,11 @@ static struct cs_st *cs_stmt1 (struct node *n)
     s = cs_st_new (S_CASE, n);
     while (i < n->count - 1) {
       struct cs_ex *x = cs_constant (cs_ex_of (n->kids[i]));
+      /* (C++: a case of a switch on a scoped enum is a constant of it, and only such a switch's, Q14) */
+      if (T->cxx && T->nsw > 0 && T->nsw <= 64) {
+        struct cs_ty *st = T->swraw[T->nsw - 1];
+        if ((cx_scoped (st) || cx_scoped (x->t)) && cx_scoped (st) != cx_scoped (x->t)) cx_scoped_fail (n->kids[i]);
+      }
       x->isnull = 1;
       x = cs_ice (x, ct, CK_INTEGRALCAST);
       cs_dump_ex (x);
