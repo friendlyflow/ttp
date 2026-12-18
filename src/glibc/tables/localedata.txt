@@ -1,7 +1,7 @@
 # glibc's localedata tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane: every test's latest result as of 2026-12-16 (05647c3); src/glibc make tests-ref AREA=localedata TESTS_PATTERN='*'. The reasons last.
+# The tests4 lane: every test's latest result as of 2026-12-18 (718be1f); src/glibc make tests-ref AREA=localedata TESTS_PATTERN='*'. The reasons last.
 
-tests-ref localedata (riscv64): 90 tests, 89 equal, 0 differ, 1 not yet
+tests-ref localedata (riscv64): 90 tests, 90 equal, 0 differ, 0 not yet
   bug-iconv-trans                equal: exit 0 (PASS)
   bug-setlocale1                 equal: exit 0 (PASS)
   bug-setlocale1-static          equal: exit 0 (PASS)
@@ -13,7 +13,7 @@ tests-ref localedata (riscv64): 90 tests, 89 equal, 0 differ, 1 not yet
   tst-ctype                      equal: exit 0 (PASS)
   tst-digits                     equal: exit 0 (PASS)
   tst-fmon                       equal: exit 1 (FAIL)
-  tst-iconv-emojis-trans         not yet: ttpc: ttpc: wrong number of arguments: items
+  tst-iconv-emojis-trans         equal: exit 0 (PASS)
   tst-iconv-math-trans           equal: exit 0 (PASS)
   tst-langinfo-newlocale         equal: exit 0 (PASS)
   tst-langinfo-newlocale-static  equal: exit 0 (PASS)
@@ -93,7 +93,7 @@ tests-ref localedata (riscv64): 90 tests, 89 equal, 0 differ, 1 not yet
   tst_wcwidth                    equal: exit 0 (PASS)
   xfrm-test                      equal: exit 1 (FAIL)
 
-tests-ref localedata (x86_64): 90 tests, 89 equal, 0 differ, 1 not yet
+tests-ref localedata (x86_64): 90 tests, 90 equal, 0 differ, 0 not yet
   bug-iconv-trans                equal: exit 0 (PASS)
   bug-setlocale1                 equal: exit 0 (PASS)
   bug-setlocale1-static          equal: exit 0 (PASS)
@@ -105,7 +105,7 @@ tests-ref localedata (x86_64): 90 tests, 89 equal, 0 differ, 1 not yet
   tst-ctype                      equal: exit 0 (PASS)
   tst-digits                     equal: exit 0 (PASS)
   tst-fmon                       equal: exit 1 (FAIL)
-  tst-iconv-emojis-trans         not yet: ttpc: ttpc: wrong number of arguments: items
+  tst-iconv-emojis-trans         equal: exit 0 (PASS)
   tst-iconv-math-trans           equal: exit 0 (PASS)
   tst-langinfo-newlocale         equal: exit 0 (PASS)
   tst-langinfo-newlocale-static  equal: exit 0 (PASS)
@@ -185,7 +185,7 @@ tests-ref localedata (x86_64): 90 tests, 89 equal, 0 differ, 1 not yet
   tst_wcwidth                    equal: exit 0 (PASS)
   xfrm-test                      equal: exit 1 (FAIL)
 
-tests-ref localedata (aarch64): 90 tests, 89 equal, 0 differ, 1 not yet
+tests-ref localedata (aarch64): 90 tests, 90 equal, 0 differ, 0 not yet
   bug-iconv-trans                equal: exit 0 (PASS)
   bug-setlocale1                 equal: exit 0 (PASS)
   bug-setlocale1-static          equal: exit 0 (PASS)
@@ -197,7 +197,7 @@ tests-ref localedata (aarch64): 90 tests, 89 equal, 0 differ, 1 not yet
   tst-ctype                      equal: exit 0 (PASS)
   tst-digits                     equal: exit 0 (PASS)
   tst-fmon                       equal: exit 1 (FAIL)
-  tst-iconv-emojis-trans         not yet: ttpc: ttpc: wrong number of arguments: items
+  tst-iconv-emojis-trans         equal: exit 0 (PASS)
   tst-iconv-math-trans           equal: exit 0 (PASS)
   tst-langinfo-newlocale         equal: exit 0 (PASS)
   tst-langinfo-newlocale-static  equal: exit 0 (PASS)
@@ -277,7 +277,7 @@ tests-ref localedata (aarch64): 90 tests, 89 equal, 0 differ, 1 not yet
   tst_wcwidth                    equal: exit 0 (PASS)
   xfrm-test                      equal: exit 1 (FAIL)
 
-tests-ref localedata (arm): 90 tests, 89 equal, 0 differ, 1 not yet
+tests-ref localedata (arm): 90 tests, 90 equal, 0 differ, 0 not yet
   bug-iconv-trans                equal: exit 0 (PASS)
   bug-setlocale1                 equal: exit 0 (PASS)
   bug-setlocale1-static          equal: exit 0 (PASS)
@@ -289,7 +289,7 @@ tests-ref localedata (arm): 90 tests, 89 equal, 0 differ, 1 not yet
   tst-ctype                      equal: exit 0 (PASS)
   tst-digits                     equal: exit 0 (PASS)
   tst-fmon                       equal: exit 1 (FAIL)
-  tst-iconv-emojis-trans         not yet: ttpc: ttpc: wrong number of arguments: items
+  tst-iconv-emojis-trans         equal: exit 0 (PASS)
   tst-iconv-math-trans           equal: exit 0 (PASS)
   tst-langinfo-newlocale         equal: exit 0 (PASS)
   tst-langinfo-newlocale-static  equal: exit 0 (PASS)
@@ -372,8 +372,7 @@ tests-ref localedata (arm): 90 tests, 89 equal, 0 differ, 1 not yet
 #   the tests glibc's Makefile lists only with run-built-tests=yes (the tst_isw*/tst_wcs* suite, tst-mbswcs*,
 #   tst-setlocale*, ...) made by the subdir make by name (TGATED); the locales of the Makefile's LOCALES, and test7 of
 #   tests/test7.def for tst-digits, as tst-locale.sh makes it
-#   tst-iconv-emojis-trans: not yet, waiting on a ttpc fault (with ttpcbugs): "wrong number of arguments: items", a
-#   local char array from a string of 253 or more characters
+#   tst-iconv-emojis-trans: equal since ttpc's F-10 (ports 78a16fd: a local's list of more than 252 items)
 #   collate-test, xfrm-test, tst-fmon, tst-numeric, tst-rpmatch, tst-trans: equal, FAIL in both builds: an outside
 #   cause, make check's scripts (sort-test.sh, tst-fmon.sh, tst-numeric.sh, tst-rpmatch.sh, tst-trans.sh) run them
 #   with their arguments and input files

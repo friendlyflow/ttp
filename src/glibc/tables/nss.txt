@@ -1,7 +1,7 @@
 # glibc's nss tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane: every test's latest result as of 2026-12-16 (05647c3); src/glibc make tests-ref AREA=nss TESTS_PATTERN='*'. The reasons last.
+# The tests4 lane: every test's latest result as of 2026-12-18 (718be1f); src/glibc make tests-ref AREA=nss TESTS_PATTERN='*'. The reasons last.
 
-tests-ref nss (riscv64): 55 tests, 52 equal, 0 differ, 3 not yet
+tests-ref nss (riscv64): 55 tests, 54 equal, 0 differ, 1 not yet
   bug-erange                         equal: exit 0 (PASS)
   bug17079                           equal: exit 0 (PASS)
   test-digits-dots                   equal: exit 0 (PASS)
@@ -45,9 +45,9 @@ tests-ref nss (riscv64): 55 tests, 52 equal, 0 differ, 3 not yet
   tst-nss-test4                      equal: exit 1 (FAIL)
   tst-nss-test5                      equal: exit 1 (FAIL)
   tst-nss-test_errno                 equal: exit 1 (FAIL)
-  tst-putgrent                       not yet: ttpc: ttpc: the temporaries of a function outgrew the room treserve kept for them: do_test
+  tst-putgrent                       equal: exit 0 (PASS)
   tst-putpwent                       equal: exit 0 (PASS)
-  tst-putsgent                       not yet: ttpc: ttpc: the temporaries of a function outgrew the room treserve kept for them: do_test
+  tst-putsgent                       equal: exit 0 (PASS)
   tst-putspent                       equal: exit 0 (PASS)
   tst-reload1                        equal: exit 1 (FAIL)
   tst-reload2                        equal: exit 1 (FAIL)
@@ -58,7 +58,7 @@ tests-ref nss (riscv64): 55 tests, 52 equal, 0 differ, 3 not yet
   tst-shadow                         equal: exit 0 (PASS)
   tst_fgetgrent                      equal: exit 0 (PASS)
 
-tests-ref nss (x86_64): 55 tests, 52 equal, 0 differ, 3 not yet
+tests-ref nss (x86_64): 55 tests, 54 equal, 0 differ, 1 not yet
   bug-erange                         equal: exit 0 (PASS)
   bug17079                           equal: exit 0 (PASS)
   test-digits-dots                   equal: exit 0 (PASS)
@@ -102,9 +102,9 @@ tests-ref nss (x86_64): 55 tests, 52 equal, 0 differ, 3 not yet
   tst-nss-test4                      equal: exit 1 (FAIL)
   tst-nss-test5                      equal: exit 1 (FAIL)
   tst-nss-test_errno                 equal: exit 1 (FAIL)
-  tst-putgrent                       not yet: ttpc: ttpc: the temporaries of a function outgrew the room treserve kept for them: do_test
+  tst-putgrent                       equal: exit 0 (PASS)
   tst-putpwent                       equal: exit 0 (PASS)
-  tst-putsgent                       not yet: ttpc: ttpc: the temporaries of a function outgrew the room treserve kept for them: do_test
+  tst-putsgent                       equal: exit 0 (PASS)
   tst-putspent                       equal: exit 0 (PASS)
   tst-reload1                        equal: exit 1 (FAIL)
   tst-reload2                        equal: exit 1 (FAIL)
@@ -115,7 +115,7 @@ tests-ref nss (x86_64): 55 tests, 52 equal, 0 differ, 3 not yet
   tst-shadow                         equal: exit 0 (PASS)
   tst_fgetgrent                      equal: exit 0 (PASS)
 
-tests-ref nss (aarch64): 55 tests, 52 equal, 0 differ, 3 not yet
+tests-ref nss (aarch64): 55 tests, 54 equal, 0 differ, 1 not yet
   bug-erange                         equal: exit 0 (PASS)
   bug17079                           equal: exit 0 (PASS)
   test-digits-dots                   equal: exit 0 (PASS)
@@ -159,9 +159,9 @@ tests-ref nss (aarch64): 55 tests, 52 equal, 0 differ, 3 not yet
   tst-nss-test4                      equal: exit 1 (FAIL)
   tst-nss-test5                      equal: exit 1 (FAIL)
   tst-nss-test_errno                 equal: exit 1 (FAIL)
-  tst-putgrent                       not yet: ttpc: ttpc: the temporaries of a function outgrew the room treserve kept for them: do_test
+  tst-putgrent                       equal: exit 0 (PASS)
   tst-putpwent                       equal: exit 0 (PASS)
-  tst-putsgent                       not yet: ttpc: ttpc: the temporaries of a function outgrew the room treserve kept for them: do_test
+  tst-putsgent                       equal: exit 0 (PASS)
   tst-putspent                       equal: exit 0 (PASS)
   tst-reload1                        equal: exit 1 (FAIL)
   tst-reload2                        equal: exit 1 (FAIL)
@@ -172,7 +172,7 @@ tests-ref nss (aarch64): 55 tests, 52 equal, 0 differ, 3 not yet
   tst-shadow                         equal: exit 0 (PASS)
   tst_fgetgrent                      equal: exit 0 (PASS)
 
-tests-ref nss (arm): 55 tests, 52 equal, 0 differ, 3 not yet
+tests-ref nss (arm): 55 tests, 54 equal, 0 differ, 1 not yet
   bug-erange                         equal: exit 0 (PASS)
   bug17079                           equal: exit 0 (PASS)
   test-digits-dots                   equal: exit 0 (PASS)
@@ -216,9 +216,9 @@ tests-ref nss (arm): 55 tests, 52 equal, 0 differ, 3 not yet
   tst-nss-test4                      equal: exit 1 (FAIL)
   tst-nss-test5                      equal: exit 1 (FAIL)
   tst-nss-test_errno                 equal: exit 1 (FAIL)
-  tst-putgrent                       not yet: ttpc: ttpc: the temporaries of a function outgrew the room treserve kept for them: do_test
+  tst-putgrent                       equal: exit 0 (PASS)
   tst-putpwent                       equal: exit 0 (PASS)
-  tst-putsgent                       not yet: ttpc: ttpc: the temporaries of a function outgrew the room treserve kept for them: do_test
+  tst-putsgent                       equal: exit 0 (PASS)
   tst-putspent                       equal: exit 0 (PASS)
   tst-reload1                        equal: exit 1 (FAIL)
   tst-reload2                        equal: exit 1 (FAIL)
@@ -231,8 +231,7 @@ tests-ref nss (arm): 55 tests, 52 equal, 0 differ, 3 not yet
 # reasons
 #   LD_LIBRARY_PATH to the tests build's nss, resolv, nptl, dlfcn and elf folders: the modules the tests dlopen
 #   (libnss_files.so.2, libnss_dns.so.2), with their libc.so.6 by their RUNPATH
-#   tst-putgrent, tst-putsgent: not yet, waiting on a ttpc fault (with ttpcbugs): "the temporaries of a function outgrew
-#   the room treserve kept for them": a struct compound literal passed by value that holds an array compound literal
+#   tst-putgrent, tst-putsgent: equal since ttpc's F-14 (ports 78a16fd: an array literal in a struct literal)
 #   tst-default-domain: not yet, gcc's own link of it fails
 #   tst-initgroups1, tst-initgroups2, tst-nss-compat1, tst-nss-files-hosts-long, tst-nss-files-hosts-v4mapped,
 #   tst-nss-gai-actions, tst-nss-gai-hv2-canonname, tst-nss-test3, tst-reload1, tst-reload2: equal, FAIL in both
