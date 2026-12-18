@@ -2245,8 +2245,14 @@ TGATED_localedata = tst_iswalnum tst_iswalpha tst_iswcntrl tst_iswctype tst_iswd
 	tst-setlocale3 tst-sscanf tst-strfmon1 tst-wctype tst-xlocale1 tst-xlocale2 bug-setlocale1-static
 TGATED_stdio-common = tst-printf-bz18872 tst-printf-bz25691 tst-printf-fp-free tst-printf-fp-leak tst-vfprintf-width-prec
 TGATED = $(TGATED_$(AREA))
+# (a make that finds a test's program or object up to date logs no command
+# of it: the area's test files, their names from the area's own make beside
+# tests-env.mk, go first, so the log is whole even when it is made again)
 $(TOBJ)/$(AREA).log: | $(TOBJ)/libc.a
 	@$(call refguard,$(TOBJ)) true
+	$(call refguard,$(TOBJ)) if test -d $(TOBJ)/$(AREA); then for t in $$($(MAKE) -s --no-print-directory -C $(GLIBC_SRC)/$(AREA) ..=../ subdir=$(AREA) \
+	    objdir=$(abspath $(TOBJ)) run-built-tests=yes -f Makefile -f $(abspath tests-env.mk) ttp-print-tests); do \
+	    rm -f $(TOBJ)/$(AREA)/$$t $(TOBJ)/$(AREA)/$$t.o $(TOBJ)/$(AREA)/$$t.o.dt $(TOBJ)/$(AREA)/$$t.os $(TOBJ)/$(AREA)/$$t.so; done; fi
 	-$(call refguard,$(TOBJ)) $(RUN) -t 3600 $(MAKE) -C $(TOBJ) -k -j$(JOBS) subdirs=$(AREA) check run-built-tests=no > $@.tmp 2>&1
 	$(if $(TGATED),-$(call refguard,$(TOBJ)) $(RUN) -t 3600 $(MAKE) -C $(GLIBC_SRC)/$(AREA) ..=../ subdir=$(AREA) objdir=$(abspath $(TOBJ)) -k -j$(JOBS) run-built-tests=yes $(TGATED:%=$(abspath $(TOBJ))/$(AREA)/%) >> $@.tmp 2>&1)
 	mv $@.tmp $@

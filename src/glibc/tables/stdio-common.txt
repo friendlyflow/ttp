@@ -1,7 +1,7 @@
 # glibc's stdio-common tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane (2026-11-25/26), tree 553c81c (ports 6e4748f merged; fault 28, the csema, s2ff and gthumb fixes below), the tests not equal before rerun with it; src/glibc make tests-ref AREA=stdio-common TESTS_PATTERN='*'. The reasons last.
+# The tests4 lane: every test's latest result as of 2026-12-18 (1206562); src/glibc make tests-ref AREA=stdio-common TESTS_PATTERN='*'. The reasons last.
 
-tests-ref stdio-common (riscv64): 419 tests, 417 equal, 2 differ, 0 not yet
+tests-ref stdio-common (riscv64): 424 tests, 421 equal, 2 differ, 1 not yet
   bug-vfprintf-nargs             equal: exit 0 (PASS)
   bug1                           equal: exit 0 (PASS)
   bug10                          equal: exit 0 (PASS)
@@ -85,12 +85,12 @@ tests-ref stdio-common (riscv64): 419 tests, 417 equal, 2 differ, 0 not yet
   tst-fphex                      equal: exit 0 (PASS)
   tst-fphex-wide                 equal: exit 0 (PASS)
   tst-fread                      equal: exit 0 (PASS)
-  tst-freopen2                   equal: exit 1 (FAIL)
+  tst-freopen2                   equal: exit 0 (PASS)
   tst-freopen3                   equal: exit 0 (PASS)
   tst-freopen4                   equal: exit 77 (UNSUPPORTED)
   tst-freopen5                   equal: exit 0 (PASS)
   tst-freopen6                   equal: exit 0 (PASS)
-  tst-freopen64-2                equal: exit 1 (FAIL)
+  tst-freopen64-2                equal: exit 0 (PASS)
   tst-freopen64-3                equal: exit 0 (PASS)
   tst-freopen64-4                equal: exit 77 (UNSUPPORTED)
   tst-freopen64-6                equal: exit 0 (PASS)
@@ -121,6 +121,8 @@ tests-ref stdio-common (riscv64): 419 tests, 417 equal, 2 differ, 0 not yet
   tst-popen3                     equal: exit 1 (FAIL)
   tst-printf                     equal: exit 0 (PASS)
   tst-printf-binary              equal: exit 0 (PASS)
+  tst-printf-bz18872             not yet: ttpc: ttpc: a call of more than 255 arguments:
+  tst-printf-bz25691             equal: exit 0 (PASS)
   tst-printf-format-as-c         equal: exit 1 (FAIL)
   tst-printf-format-as-char      equal: exit 1 (FAIL)
   tst-printf-format-as-double    equal: exit 1 (FAIL)
@@ -289,6 +291,8 @@ tests-ref stdio-common (riscv64): 419 tests, 417 equal, 2 differ, 0 not yet
   tst-printf-format-vsn-ullong   equal: exit 1 (FAIL)
   tst-printf-format-vsn-ulong    equal: exit 1 (FAIL)
   tst-printf-format-vsn-ushort   equal: exit 1 (FAIL)
+  tst-printf-fp-free             equal: exit 0 (PASS)
+  tst-printf-fp-leak             equal: exit 0 (PASS)
   tst-printf-intn                equal: exit 0 (PASS)
   tst-printf-macro               equal: exit 0 (PASS)
   tst-printf-oct                 equal: exit 0 (PASS)
@@ -401,7 +405,7 @@ tests-ref stdio-common (riscv64): 419 tests, 417 equal, 2 differ, 0 not yet
   tst-sprintf2                   equal: exit 0 (PASS)
   tst-sprintf3                   equal: exit 0 (PASS)
   tst-sscanf                     equal: exit 0 (PASS)
-  tst-swprintf                   equal: exit 1 (FAIL)
+  tst-swprintf                   equal: exit 0 (PASS)
   tst-swscanf                    equal: exit 0 (PASS)
   tst-tmpnam                     equal: exit 0 (PASS)
   tst-unbputc                    equal: exit 0 (PASS)
@@ -413,6 +417,7 @@ tests-ref stdio-common (riscv64): 419 tests, 417 equal, 2 differ, 0 not yet
   tst-vfprintf-mbs-prec          equal: exit 0 (PASS)
   tst-vfprintf-user-type         equal: exit 0 (PASS)
   tst-vfprintf-width-i18n        equal: exit 1 (FAIL)
+  tst-vfprintf-width-prec        equal: exit 1 (FAIL)
   tst-vfprintf-width-prec-alloc  equal: exit 0 (PASS)
   tst-vfscanf-bz34008            equal: exit 0 (PASS)
   tst-wc-printf                  equal: exit 0 (PASS)
@@ -422,7 +427,7 @@ tests-ref stdio-common (riscv64): 419 tests, 417 equal, 2 differ, 0 not yet
   tstscanf                       equal: exit 0 (PASS)
   xbug                           equal: exit 0 (PASS)
 
-tests-ref stdio-common (x86_64): 419 tests, 418 equal, 1 differ, 0 not yet
+tests-ref stdio-common (x86_64): 424 tests, 423 equal, 0 differ, 1 not yet
   bug-vfprintf-nargs             equal: exit 0 (PASS)
   bug1                           equal: exit 0 (PASS)
   bug10                          equal: exit 0 (PASS)
@@ -506,12 +511,12 @@ tests-ref stdio-common (x86_64): 419 tests, 418 equal, 1 differ, 0 not yet
   tst-fphex                      equal: exit 0 (PASS)
   tst-fphex-wide                 equal: exit 0 (PASS)
   tst-fread                      equal: exit 0 (PASS)
-  tst-freopen2                   equal: exit 1 (FAIL)
+  tst-freopen2                   equal: exit 0 (PASS)
   tst-freopen3                   equal: exit 0 (PASS)
   tst-freopen4                   equal: exit 0 (PASS)
   tst-freopen5                   equal: exit 0 (PASS)
   tst-freopen6                   equal: exit 0 (PASS)
-  tst-freopen64-2                equal: exit 1 (FAIL)
+  tst-freopen64-2                equal: exit 0 (PASS)
   tst-freopen64-3                equal: exit 0 (PASS)
   tst-freopen64-4                equal: exit 0 (PASS)
   tst-freopen64-6                equal: exit 0 (PASS)
@@ -542,6 +547,8 @@ tests-ref stdio-common (x86_64): 419 tests, 418 equal, 1 differ, 0 not yet
   tst-popen3                     equal: exit 1 (FAIL)
   tst-printf                     equal: exit 0 (PASS)
   tst-printf-binary              equal: exit 0 (PASS)
+  tst-printf-bz18872             not yet: ttpc: ttpc: a call of more than 255 arguments:
+  tst-printf-bz25691             equal: exit 0 (PASS)
   tst-printf-format-as-c         equal: exit 1 (FAIL)
   tst-printf-format-as-char      equal: exit 1 (FAIL)
   tst-printf-format-as-double    equal: exit 1 (FAIL)
@@ -710,6 +717,8 @@ tests-ref stdio-common (x86_64): 419 tests, 418 equal, 1 differ, 0 not yet
   tst-printf-format-vsn-ullong   equal: exit 1 (FAIL)
   tst-printf-format-vsn-ulong    equal: exit 1 (FAIL)
   tst-printf-format-vsn-ushort   equal: exit 1 (FAIL)
+  tst-printf-fp-free             equal: exit 0 (PASS)
+  tst-printf-fp-leak             equal: exit 0 (PASS)
   tst-printf-intn                equal: exit 0 (PASS)
   tst-printf-macro               equal: exit 0 (PASS)
   tst-printf-oct                 equal: exit 0 (PASS)
@@ -815,14 +824,14 @@ tests-ref stdio-common (x86_64): 419 tests, 418 equal, 1 differ, 0 not yet
   tst-scanf-round                equal: exit 0 (PASS)
   tst-scanf-to_inpunct           equal: exit 0 (PASS)
   tst-setvbuf1                   equal: exit 0 (PASS)
-  tst-setvbuf2                   differ: ttpc's on native: exit 1, gcc's 0
+  tst-setvbuf2                   equal: exit 0 (PASS)
   tst-setvbuf2-ind               equal: exit 0 (PASS)
   tst-sprintf                    equal: exit 0 (PASS)
   tst-sprintf-errno              equal: exit 0 (PASS)
   tst-sprintf2                   equal: exit 0 (PASS)
   tst-sprintf3                   equal: exit 0 (PASS)
   tst-sscanf                     equal: exit 0 (PASS)
-  tst-swprintf                   equal: exit 1 (FAIL)
+  tst-swprintf                   equal: exit 0 (PASS)
   tst-swscanf                    equal: exit 0 (PASS)
   tst-tmpnam                     equal: exit 0 (PASS)
   tst-unbputc                    equal: exit 0 (PASS)
@@ -834,6 +843,7 @@ tests-ref stdio-common (x86_64): 419 tests, 418 equal, 1 differ, 0 not yet
   tst-vfprintf-mbs-prec          equal: exit 0 (PASS)
   tst-vfprintf-user-type         equal: exit 0 (PASS)
   tst-vfprintf-width-i18n        equal: exit 1 (FAIL)
+  tst-vfprintf-width-prec        equal: exit 0 (PASS)
   tst-vfprintf-width-prec-alloc  equal: exit 0 (PASS)
   tst-vfscanf-bz34008            equal: exit 0 (PASS)
   tst-wc-printf                  equal: exit 0 (PASS)
@@ -843,7 +853,7 @@ tests-ref stdio-common (x86_64): 419 tests, 418 equal, 1 differ, 0 not yet
   tstscanf                       equal: exit 0 (PASS)
   xbug                           equal: exit 0 (PASS)
 
-tests-ref stdio-common (aarch64): 419 tests, 417 equal, 2 differ, 0 not yet
+tests-ref stdio-common (aarch64): 424 tests, 421 equal, 2 differ, 1 not yet
   bug-vfprintf-nargs             equal: exit 0 (PASS)
   bug1                           equal: exit 0 (PASS)
   bug10                          equal: exit 0 (PASS)
@@ -927,12 +937,12 @@ tests-ref stdio-common (aarch64): 419 tests, 417 equal, 2 differ, 0 not yet
   tst-fphex                      equal: exit 0 (PASS)
   tst-fphex-wide                 equal: exit 0 (PASS)
   tst-fread                      equal: exit 0 (PASS)
-  tst-freopen2                   equal: exit 1 (FAIL)
+  tst-freopen2                   equal: exit 0 (PASS)
   tst-freopen3                   equal: exit 0 (PASS)
   tst-freopen4                   equal: exit 77 (UNSUPPORTED)
   tst-freopen5                   equal: exit 0 (PASS)
   tst-freopen6                   equal: exit 0 (PASS)
-  tst-freopen64-2                equal: exit 1 (FAIL)
+  tst-freopen64-2                equal: exit 0 (PASS)
   tst-freopen64-3                equal: exit 0 (PASS)
   tst-freopen64-4                equal: exit 77 (UNSUPPORTED)
   tst-freopen64-6                equal: exit 0 (PASS)
@@ -963,6 +973,8 @@ tests-ref stdio-common (aarch64): 419 tests, 417 equal, 2 differ, 0 not yet
   tst-popen3                     equal: exit 1 (FAIL)
   tst-printf                     equal: exit 0 (PASS)
   tst-printf-binary              equal: exit 0 (PASS)
+  tst-printf-bz18872             not yet: ttpc: ttpc: a call of more than 255 arguments:
+  tst-printf-bz25691             equal: exit 0 (PASS)
   tst-printf-format-as-c         equal: exit 1 (FAIL)
   tst-printf-format-as-char      equal: exit 1 (FAIL)
   tst-printf-format-as-double    equal: exit 1 (FAIL)
@@ -1131,6 +1143,8 @@ tests-ref stdio-common (aarch64): 419 tests, 417 equal, 2 differ, 0 not yet
   tst-printf-format-vsn-ullong   equal: exit 1 (FAIL)
   tst-printf-format-vsn-ulong    equal: exit 1 (FAIL)
   tst-printf-format-vsn-ushort   equal: exit 1 (FAIL)
+  tst-printf-fp-free             equal: exit 0 (PASS)
+  tst-printf-fp-leak             equal: exit 0 (PASS)
   tst-printf-intn                equal: exit 0 (PASS)
   tst-printf-macro               equal: exit 0 (PASS)
   tst-printf-oct                 equal: exit 0 (PASS)
@@ -1243,7 +1257,7 @@ tests-ref stdio-common (aarch64): 419 tests, 417 equal, 2 differ, 0 not yet
   tst-sprintf2                   equal: exit 0 (PASS)
   tst-sprintf3                   equal: exit 0 (PASS)
   tst-sscanf                     equal: exit 0 (PASS)
-  tst-swprintf                   equal: exit 1 (FAIL)
+  tst-swprintf                   equal: exit 0 (PASS)
   tst-swscanf                    equal: exit 0 (PASS)
   tst-tmpnam                     equal: exit 0 (PASS)
   tst-unbputc                    equal: exit 0 (PASS)
@@ -1255,6 +1269,7 @@ tests-ref stdio-common (aarch64): 419 tests, 417 equal, 2 differ, 0 not yet
   tst-vfprintf-mbs-prec          equal: exit 0 (PASS)
   tst-vfprintf-user-type         equal: exit 0 (PASS)
   tst-vfprintf-width-i18n        equal: exit 1 (FAIL)
+  tst-vfprintf-width-prec        equal: exit 1 (FAIL)
   tst-vfprintf-width-prec-alloc  equal: exit 0 (PASS)
   tst-vfscanf-bz34008            equal: exit 0 (PASS)
   tst-wc-printf                  equal: exit 0 (PASS)
@@ -1264,7 +1279,7 @@ tests-ref stdio-common (aarch64): 419 tests, 417 equal, 2 differ, 0 not yet
   tstscanf                       equal: exit 0 (PASS)
   xbug                           equal: exit 0 (PASS)
 
-tests-ref stdio-common (arm): 413 tests, 410 equal, 3 differ, 0 not yet
+tests-ref stdio-common (arm): 418 tests, 416 equal, 1 differ, 1 not yet
   bug-vfprintf-nargs             equal: exit 0 (PASS)
   bug1                           equal: exit 0 (PASS)
   bug10                          equal: exit 0 (PASS)
@@ -1348,17 +1363,17 @@ tests-ref stdio-common (arm): 413 tests, 410 equal, 3 differ, 0 not yet
   tst-fphex                      equal: exit 0 (PASS)
   tst-fphex-wide                 equal: exit 0 (PASS)
   tst-fread                      equal: exit 0 (PASS)
-  tst-freopen2                   equal: exit 1 (FAIL)
+  tst-freopen2                   equal: exit 0 (PASS)
   tst-freopen3                   equal: exit 0 (PASS)
   tst-freopen4                   equal: exit 77 (UNSUPPORTED)
   tst-freopen5                   equal: exit 1 (FAIL)
   tst-freopen6                   equal: exit 0 (PASS)
-  tst-freopen64-2                equal: exit 1 (FAIL)
+  tst-freopen64-2                equal: exit 0 (PASS)
   tst-freopen64-3                equal: exit 0 (PASS)
   tst-freopen64-4                equal: exit 77 (UNSUPPORTED)
   tst-freopen64-6                equal: exit 0 (PASS)
-  tst-freopen64-7                differ: ttpc's on max: exit 1, gcc's 0
-  tst-freopen7                   differ: ttpc's on max: exit 1, gcc's 0
+  tst-freopen64-7                equal: exit 0 (PASS)
+  tst-freopen7                   equal: exit 0 (PASS)
   tst-fseek                      equal: exit 0 (PASS)
   tst-fseek-mmap                 equal: exit 0 (PASS)
   tst-fwrite                     equal: exit 0 (PASS)
@@ -1384,6 +1399,8 @@ tests-ref stdio-common (arm): 413 tests, 410 equal, 3 differ, 0 not yet
   tst-popen3                     equal: exit 1 (FAIL)
   tst-printf                     equal: exit 0 (PASS)
   tst-printf-binary              equal: exit 0 (PASS)
+  tst-printf-bz18872             not yet: ttpc: ttpc: a call of more than 255 arguments:
+  tst-printf-bz25691             equal: exit 0 (PASS)
   tst-printf-format-as-c         equal: exit 1 (FAIL)
   tst-printf-format-as-char      equal: exit 1 (FAIL)
   tst-printf-format-as-double    equal: exit 1 (FAIL)
@@ -1552,6 +1569,8 @@ tests-ref stdio-common (arm): 413 tests, 410 equal, 3 differ, 0 not yet
   tst-printf-format-vsn-ullong   equal: exit 1 (FAIL)
   tst-printf-format-vsn-ulong    equal: exit 1 (FAIL)
   tst-printf-format-vsn-ushort   equal: exit 1 (FAIL)
+  tst-printf-fp-free             equal: exit 0 (PASS)
+  tst-printf-fp-leak             equal: exit 0 (PASS)
   tst-printf-intn                equal: exit 0 (PASS)
   tst-printf-macro               equal: exit 0 (PASS)
   tst-printf-oct                 equal: exit 0 (PASS)
@@ -1658,7 +1677,7 @@ tests-ref stdio-common (arm): 413 tests, 410 equal, 3 differ, 0 not yet
   tst-sprintf2                   equal: exit 0 (PASS)
   tst-sprintf3                   equal: exit 0 (PASS)
   tst-sscanf                     equal: exit 0 (PASS)
-  tst-swprintf                   equal: exit 1 (FAIL)
+  tst-swprintf                   equal: exit 0 (PASS)
   tst-swscanf                    equal: exit 0 (PASS)
   tst-tmpnam                     equal: exit 0 (PASS)
   tst-unbputc                    equal: exit 0 (PASS)
@@ -1670,6 +1689,7 @@ tests-ref stdio-common (arm): 413 tests, 410 equal, 3 differ, 0 not yet
   tst-vfprintf-mbs-prec          equal: exit 0 (PASS)
   tst-vfprintf-user-type         equal: exit 0 (PASS)
   tst-vfprintf-width-i18n        equal: exit 1 (FAIL)
+  tst-vfprintf-width-prec        equal: exit 1 (FAIL)
   tst-vfprintf-width-prec-alloc  equal: exit 0 (PASS)
   tst-vfscanf-bz34008            equal: exit 0 (PASS)
   tst-wc-printf                  equal: exit 0 (PASS)
@@ -1687,3 +1707,14 @@ tests-ref stdio-common (arm): 413 tests, 410 equal, 3 differ, 0 not yet
 #   fixed in this round (tests4, 2026-11-25/26), now equal:
 #     bug28 (4 targets): csema wrote a 557110-byte format's text item as 2185 groups of bytes under one node (past 255): a text over 255 bytes is text leaves now (cf8e279; ff2c.pl reads them)
 #     tst-freopen7, tst-freopen64-7 (riscv64, x86_64, aarch64), tst-setvbuf2's crash (all): a cancelled thread called 0: pthread_cancel.c's asm .globl ___pthread_unwind_next, which makes ld pull unwind.o and so __pthread_unwind (only weakly referenced by __do_cancel), was no reference in ff; a unit's asm .globl of another unit's name is under with now (cf8e279); posix's tst-getopt-cancel equal too
+#   (2026-12-16/18, tests5) the tests glibc's Makefile lists only with run-built-tests=yes (tst-printf-bz18872,
+#   tst-printf-bz25691, tst-printf-fp-free, tst-printf-fp-leak, tst-vfprintf-width-prec) made by name (TGATED); the
+#   make check log whole again (its tests' files removed first); tst-vfscanf-bz34008 with its -ENV MALLOC_CHECK_=3
+#   tst-printf-bz18872: not yet, a call of more than 255 arguments: its generated printf has 10001 (BZ #18872); a
+#   node holds 255, and the C layer has no groups for a call's arguments (a question of the language)
+#   fixed in round 42 (tests6, 2026-12-18), now equal: tst-swscanf, tst-vfprintf-mbs-prec (4 targets): "too many
+#   types": ttpc's secnth walked the program's page from its first child on every call, and each array global it
+#   passed made new type records (section globals x library globals x the program's array globals); it goes on where
+#   its last call stopped now (seccur.pl, 1206562)
+#   tst-setvbuf2 (x86_64): equal (PASS in both) in round 39 (2026-12-16); tst-freopen2, tst-freopen64-2, tst-swprintf
+#   (x86_64): FAIL in both before, PASS in both since round 39 (a run in the tests build's own environment again)
