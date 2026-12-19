@@ -1,7 +1,7 @@
 # glibc's stdio-common tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
-# The tests4 lane: every test's latest result as of 2026-12-18 (1206562); src/glibc make tests-ref AREA=stdio-common TESTS_PATTERN='*'. The reasons last.
+# The tests4 lane: every test's latest result as of 2026-12-18 (61efa2f); src/glibc make tests-ref AREA=stdio-common TESTS_PATTERN='*'. The reasons last.
 
-tests-ref stdio-common (riscv64): 424 tests, 421 equal, 2 differ, 1 not yet
+tests-ref stdio-common (riscv64): 424 tests, 422 equal, 2 differ, 0 not yet
   bug-vfprintf-nargs             equal: exit 0 (PASS)
   bug1                           equal: exit 0 (PASS)
   bug10                          equal: exit 0 (PASS)
@@ -121,7 +121,7 @@ tests-ref stdio-common (riscv64): 424 tests, 421 equal, 2 differ, 1 not yet
   tst-popen3                     equal: exit 1 (FAIL)
   tst-printf                     equal: exit 0 (PASS)
   tst-printf-binary              equal: exit 0 (PASS)
-  tst-printf-bz18872             not yet: ttpc: ttpc: a call of more than 255 arguments:
+  tst-printf-bz18872             equal: exit 0 (PASS)
   tst-printf-bz25691             equal: exit 0 (PASS)
   tst-printf-format-as-c         equal: exit 1 (FAIL)
   tst-printf-format-as-char      equal: exit 1 (FAIL)
@@ -427,7 +427,7 @@ tests-ref stdio-common (riscv64): 424 tests, 421 equal, 2 differ, 1 not yet
   tstscanf                       equal: exit 0 (PASS)
   xbug                           equal: exit 0 (PASS)
 
-tests-ref stdio-common (x86_64): 424 tests, 423 equal, 0 differ, 1 not yet
+tests-ref stdio-common (x86_64): 424 tests, 424 equal, 0 differ, 0 not yet
   bug-vfprintf-nargs             equal: exit 0 (PASS)
   bug1                           equal: exit 0 (PASS)
   bug10                          equal: exit 0 (PASS)
@@ -547,7 +547,7 @@ tests-ref stdio-common (x86_64): 424 tests, 423 equal, 0 differ, 1 not yet
   tst-popen3                     equal: exit 1 (FAIL)
   tst-printf                     equal: exit 0 (PASS)
   tst-printf-binary              equal: exit 0 (PASS)
-  tst-printf-bz18872             not yet: ttpc: ttpc: a call of more than 255 arguments:
+  tst-printf-bz18872             equal: exit 0 (PASS)
   tst-printf-bz25691             equal: exit 0 (PASS)
   tst-printf-format-as-c         equal: exit 1 (FAIL)
   tst-printf-format-as-char      equal: exit 1 (FAIL)
@@ -853,7 +853,7 @@ tests-ref stdio-common (x86_64): 424 tests, 423 equal, 0 differ, 1 not yet
   tstscanf                       equal: exit 0 (PASS)
   xbug                           equal: exit 0 (PASS)
 
-tests-ref stdio-common (aarch64): 424 tests, 421 equal, 2 differ, 1 not yet
+tests-ref stdio-common (aarch64): 424 tests, 422 equal, 2 differ, 0 not yet
   bug-vfprintf-nargs             equal: exit 0 (PASS)
   bug1                           equal: exit 0 (PASS)
   bug10                          equal: exit 0 (PASS)
@@ -973,7 +973,7 @@ tests-ref stdio-common (aarch64): 424 tests, 421 equal, 2 differ, 1 not yet
   tst-popen3                     equal: exit 1 (FAIL)
   tst-printf                     equal: exit 0 (PASS)
   tst-printf-binary              equal: exit 0 (PASS)
-  tst-printf-bz18872             not yet: ttpc: ttpc: a call of more than 255 arguments:
+  tst-printf-bz18872             equal: exit 0 (PASS)
   tst-printf-bz25691             equal: exit 0 (PASS)
   tst-printf-format-as-c         equal: exit 1 (FAIL)
   tst-printf-format-as-char      equal: exit 1 (FAIL)
@@ -1279,7 +1279,7 @@ tests-ref stdio-common (aarch64): 424 tests, 421 equal, 2 differ, 1 not yet
   tstscanf                       equal: exit 0 (PASS)
   xbug                           equal: exit 0 (PASS)
 
-tests-ref stdio-common (arm): 418 tests, 416 equal, 1 differ, 1 not yet
+tests-ref stdio-common (arm): 418 tests, 417 equal, 1 differ, 0 not yet
   bug-vfprintf-nargs             equal: exit 0 (PASS)
   bug1                           equal: exit 0 (PASS)
   bug10                          equal: exit 0 (PASS)
@@ -1399,7 +1399,7 @@ tests-ref stdio-common (arm): 418 tests, 416 equal, 1 differ, 1 not yet
   tst-popen3                     equal: exit 1 (FAIL)
   tst-printf                     equal: exit 0 (PASS)
   tst-printf-binary              equal: exit 0 (PASS)
-  tst-printf-bz18872             not yet: ttpc: ttpc: a call of more than 255 arguments:
+  tst-printf-bz18872             equal: exit 0 (PASS)
   tst-printf-bz25691             equal: exit 0 (PASS)
   tst-printf-format-as-c         equal: exit 1 (FAIL)
   tst-printf-format-as-char      equal: exit 1 (FAIL)
@@ -1710,8 +1710,10 @@ tests-ref stdio-common (arm): 418 tests, 416 equal, 1 differ, 1 not yet
 #   (2026-12-16/18, tests5) the tests glibc's Makefile lists only with run-built-tests=yes (tst-printf-bz18872,
 #   tst-printf-bz25691, tst-printf-fp-free, tst-printf-fp-leak, tst-vfprintf-width-prec) made by name (TGATED); the
 #   make check log whole again (its tests' files removed first); tst-vfscanf-bz34008 with its -ENV MALLOC_CHECK_=3
-#   tst-printf-bz18872: not yet, a call of more than 255 arguments: its generated printf has 10001 (BZ #18872); a
-#   node holds 255, and the C layer has no groups for a call's arguments (a question of the language)
+#   tst-printf-bz18872: equal on 4 targets since round 43 (tests6, 2026-12-18): its generated printf of 10001
+#   arguments (BZ #18872) is a call with its arguments in layers 0: 1: (the user's choice, 2026-12-17), which ttpc
+#   passes as the call's children (manyargs3.pl, b578795), with the stack arguments past what a load off sp holds
+#   through a base register (rvfar2.pl, a64far.pl, armfar.pl, 61efa2f)
 #   fixed in round 42 (tests6, 2026-12-18), now equal: tst-swscanf, tst-vfprintf-mbs-prec (4 targets): "too many
 #   types": ttpc's secnth walked the program's page from its first child on every call, and each array global it
 #   passed made new type records (section globals x library globals x the program's array globals); it goes on where
