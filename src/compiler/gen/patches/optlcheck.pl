@@ -7,7 +7,8 @@
 #   optimm.pl's primitives of a constant (cc_addpi ... cc_j<cond>ni, and li
 #   into L before cc_mul), optspf.pl's cc_spfpi (syncsp's li into L left
 #   out) and optrf.pl's cc_raddpi (a cc_addpi of a local in a register) and
-#   cc_j<cond>rr (L = r1 left out) leave L other than it was: each
+#   cc_j<cond>rr (L = r1 left out), optqi.pl's cc_stfp_p of a ++ in
+#   place (the pop's address left out) leave L other than it was: each
 #   one marks L poisoned (lck_p), and so does a label a cc_j<cond>pi or
 #   cc_j<cond>ni jumps to (its target, in pass 2, lck_t). A primitive that
 #   sets L clears it; one that reads L while it is poisoned stops ttpc with
@@ -235,6 +236,14 @@ edit(\$t, 'optrej', asm(8, "
     sd 0 ra sp
     $pend
     ")) if $t =~ /^      optrej:$/m;
+
+# ---- optqi.pl's ++ of a pair local in place leaves L other than the pop gave it: its cc_stfp_p marks L, where it is
+edit(\$t, 'optq', asm(8, "
+    QI9:
+"), asm(8, "
+    QI9:
+    $pend
+")) if $t =~ /^ +QI9:$/m;
 
 # ---- prim0: optspf.pl's cc_spfpi marks L too (syncsp's li into L left out), where it is
 edit(\$t, 'prim0', asm(10, "
