@@ -1,0 +1,220 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Grid:
+  struct
+  n:
+    static
+    constexpr
+    int
+    4
+  v:
+    array
+      int
+      4
+Box:
+  struct
+  w:
+    int
+  h:
+    int
+  area:
+    constexpr
+    const
+    int
+    comment
+      glibc-2.44 constexprs.ii
+    line
+      tests/m1/constexprs.cc
+      12
+    return
+      w
+      *
+      h
+Size:
+  enum
+  small:
+    10
+  large:
+    32
+main:
+  int
+  argc:
+    int
+  argv:
+    char
+    * pointer
+    * pointer
+  comment
+    glibc-2.44 constexprs.ii
+  line
+    tests/m1/constexprs.cc
+    32
+  line
+    34
+  cast
+    void
+  argv
+  line
+    35
+  local:
+    constexpr
+    int
+    20
+  line
+    36
+  runtime:
+    int
+    fib
+      argc
+      +
+      9
+  line
+    37
+  r:
+    int
+    0
+  line
+    38
+  r
+  =
+  64
+  line
+    39
+  line
+    40
+  line
+    41
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d %d %zu %d %d %d %d %d %d %d %d\n
+    K
+    S constexprs.ii
+    small
+    large
+    local
+    runtime
+    sizeof
+      array
+        int
+        8
+    /
+    sizeof
+      int
+    classify
+      5
+    classify
+      7
+    classify
+      3
+    classify
+      9
+    unit
+      area
+      .
+    wrap
+      511
+    r
+    ==
+    cast
+      int
+    :
+      8
+      *
+      sizeof
+        long
+    Grid::n
+  line
+    43
+  return
+    0
+fib:
+  constexpr
+  int
+  n:
+    int
+  comment
+    glibc-2.44 constexprs.ii
+  line
+    tests/m1/constexprs.cc
+    3
+  return
+    n
+    <
+    2
+    ?
+    n
+    :
+    fib
+      n
+      -
+      1
+    +
+    fib
+      n
+      -
+      2
+K:
+  constexpr
+  int
+  55
+S constexprs.ii:
+  constexpr
+  int
+  55
+classify:
+  int
+  x:
+    int
+  comment
+    glibc-2.44 constexprs.ii
+  line
+    tests/m1/constexprs.cc
+    23
+  line
+    25
+  switch
+    x
+    case
+      5
+      line
+        26
+      return
+        1
+    case
+      7
+      line
+        27
+      return
+        2
+    case
+      3
+      line
+        28
+      return
+        3
+  line
+    30
+  return
+    0
+unit:
+  constexpr
+  Box
+  3
+  4
+wrap:
+  constexpr
+  u8
+  v:
+    int
+  comment
+    glibc-2.44 constexprs.ii
+  line
+    tests/m1/constexprs.cc
+    5
+  return
+    v

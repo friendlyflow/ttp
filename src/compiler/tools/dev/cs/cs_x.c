@@ -599,6 +599,7 @@ static struct cs_ex *cs_call (struct node *n)
   if (ft->k != TY_FUNC) cs_fail ("a call of what is not a function", c);
   /* (__builtin_complex (a, b): its arguments as they are, no default promotion: CMPLXF's are floats) */
   if (cs_is_ident (c) && same (c->text, c->len, "__builtin_complex")) rule = BA_RVALUE;
+  if (T->cxx) cx_auto_used (ft, c);
   e = cs_mk (E_CALL, cs_unqual (ft->to), 0);
   cs_add (e, f);
   if (rule == BA_UAC && na == 2) cs_uac (&args[0], &args[1], 0);
@@ -891,6 +892,7 @@ static struct cs_ex *cs_unary (struct node *n)
   }
   if (same (t, len, "+") || same (t, len, "-") || same (t, len, "~")) { o = cs_uuc (o); e = cs_mk1 (E_UN, o->t, 0, o); e->name = t; e->nlen = len; return e; }
   if (same (t, len, "!")) { o = cs_rv (o); e = cs_mk1 (E_UN, T->intt, 0, o); return cs_named (e, "!"); }
+  if (T->cxx && (same (t, len, "++") || same (t, len, "--") || same (t, len, "post ++") || same (t, len, "post --"))) cx_ce_write (o, n);
   if (same (t, len, "++") || same (t, len, "--")) { e = cs_mk1 (E_UN, cs_unqual (o->t), 0, o); e->name = t; e->nlen = len; return e; }
   if (same (t, len, "post ++")) { e = cs_mk1 (E_UN, cs_unqual (o->t), 0, o); return cs_named (e, "post++"); }
   if (same (t, len, "post --")) { e = cs_mk1 (E_UN, cs_unqual (o->t), 0, o); return cs_named (e, "post--"); }
@@ -1162,6 +1164,7 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
       l = ops[0];
       r = ops[1];
     }
+    if (T->cxx && len >= 1 && t[len - 1] == '=' && !same (t, len, "==") && !same (t, len, "!=") && !same (t, len, "<=") && !same (t, len, ">=")) cx_ce_write (l, n);
     if (same (t, len, "=")) {
       cx_assigning = 1;
       r = cs_assign_conv (l->t, r);

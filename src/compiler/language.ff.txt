@@ -299,6 +299,7 @@ ff, the language ttpc compiles
       not yet on arm, where long is 4 bytes: an unsigned int with a long is a long, not C's unsigned long
     declarations
       name:, a type run, then its items; the type is required, nothing is derived from the value
+        the one exception: C++'s auto (Q17), a word in the type's place that ttpc fills in from the value (see auto and constexpr)
       a local in a function, a global at the top of the page
       a global's items are worked out while compiling:
         a number or constant, - and one, name / & address (of a global or a function), a text (cast / char / * pointer and a leaf, or the leaf alone for an address), a cast and its value, a sizeof or an alignof, a : of one expression
@@ -2275,6 +2276,60 @@ ff, the language ttpc compiles
             l
               many
               .
+    auto and constexpr (C++, the user's choice of 2026-12-19: Q17 "1b 2a 3b 4a")
+      auto is a word in the type's place: ttpc fills in the type from the value, the deliberate exception to a declaration's written type
+        a local: s: / auto / L / 0 is a long; i: / auto / cast / u64 / 0 a u64; an array's value is its element's address, a function's its address
+        the value is typed as everywhere in C (a literal's suffix, a cast, the arithmetic conversions, a call's result, a field, an index, & address, * pointer); one value, none stops ttpc
+        a function's result: twice: / auto / v: / int / return / v / * / 2 is an int: its first return gives the type, every other return the same type, else ttpc stops; no return, void
+        C++'s trailing return type (auto f () -> int) is just the return type: half: / int / ...
+        csema writes C++'s type where the C layer would type the value otherwise: a comparison's bool as cast / u8 / :, a character's char as cast / char / 120
+        not yet (csema stops, a question for the user): auto &, auto &&, auto *, const auto *, a global's or a static's auto, auto of a class, auto in braces, a parameter's auto
+      static_assert and _Static_assert leave nothing in the tree: csema evaluates them in the target's terms and stops as g++ does (static assertion failed: N is 9)
+        C's _Static_assert stays the comment it was (checked by clang)
+      constexpr is a mark first under the name of a constexpr variable, function or method: N: / constexpr / int / 9; after the access mark and static: n: / private / static / constexpr / int / 4
+        where C++ needs a constant (an array's count, a case, an enum's value, a bit-field's width, a static_assert, a constexpr variable's value, if constexpr) csema works out the calls of constexpr functions and writes the number
+        elsewhere a call of a constexpr function stays a call, at run time; a constexpr object of a class keeps its items (origin: / constexpr / Pt / 1 / 2)
+        ttpc drops the mark (gen/patches/cxxauto.pl); a write (=, op=, ++, --) to a constexpr local or global stops ttpc, naming it
+      if constexpr: csema writes only the branch its condition takes, as #if (the other is not read further)
+      example
+        N:
+          constexpr
+          int
+          9
+        square:
+          constexpr
+          int
+          x:
+            int
+          return
+            x
+            *
+            x
+        twice:
+          auto
+          v:
+            int
+          return
+            v
+            *
+            2
+        main:
+          int
+          s:
+            auto
+            L
+            0
+          s
+          +=
+          square
+            3
+          return
+            cast
+              int
+            s
+            +
+            twice
+              N
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

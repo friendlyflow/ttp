@@ -60,6 +60,7 @@ struct cs_spec {
   char *aliasee, *ifunc, *section, *cleanup, *asmlabel;
   int linkc;            /* C++: declared in extern "C" (cparse's leaf extern "C" among the specifiers) */
   int expl;             /* C++: explicit (a conversion operator's; Q7) */
+  int cxxauto, cexpr;   /* C++ (Q17): auto (a type found from the value), constexpr */
 };
 
 struct cs_lab { unsigned char *p; long n; long k; struct cs_lab *up; };   /* a __label__ in scope; or (labcount) how many of a name so far */
@@ -113,6 +114,10 @@ struct cs_cst {
   struct cs_nsp *dns, *dforce;
   /* C++ (Q15): the class whose members' access a value read now has (a static data member's value, read outside its class) */
   struct cs_rec *accls;
+  /* C++ (Q17): the function read has auto for its result (fnauto), found from a return (fnded); cexok: a constant C++
+     needs is evaluated now (an array's count, a case, a static_assert, a constexpr variable's value, if constexpr): a call
+     of a constexpr function is evaluated by csema then */
+  int fnauto, fnded, cexok;
 };
 static struct cs_cst *T;
 /* one of two texts (a conditional of texts is not one ttpc takes) */
@@ -551,7 +556,7 @@ static struct cs_ty *cs_ty_copy (struct cs_ty *t)
   struct cs_ty *c = alloc (sizeof (struct cs_ty));
   c->k = t->k; c->q = t->q; c->to = t->to; c->n = t->n; c->rec = t->rec; c->ps = t->ps; c->np = t->np;
   c->var = t->var; c->proto = t->proto; c->noret = t->noret; c->name = t->name; c->nlen = t->nlen; c->algn = t->algn; c->pq = t->pq; c->count = t->count; c->countx = t->countx;
-  c->ref = t->ref;
+  c->ref = t->ref; c->isauto = t->isauto;
   return c;
 }
 static int cs_sugar (struct cs_ty *t) { return t->k == TY_TYPEDEF || t->k == TY_TYPEOF; }
@@ -1017,6 +1022,20 @@ static void cx_adl_friends (struct cs_rec *r, unsigned char *p, long n, struct n
 static void cx_friend_defs (struct cs_rec *r);
 static void cx_acc_check (struct cs_rec *r, int acc, unsigned char *nm, long ln, int what, struct node *where);
 static struct cs_decl *cx_structor_of (struct cs_rec *r, int kind);
+/* C++'s auto, static_assert, constexpr and if constexpr (Q17) */
+static void cx_auto_check (struct cs_spec *spc, struct cs_ty *t, int where, struct node *init, struct node *cargs, struct node *id);
+static struct cs_ex *cx_auto_var (struct cs_decl *d, struct node *init, struct cs_ty *t);
+static struct cs_ex *cx_auto_ret (struct cs_ex *e, struct node *where);
+static void cx_auto_used (struct cs_ty *ft, struct node *where);
+static struct cs_ex *cx_cexpr_value (struct cs_decl *d, struct cs_ex *e, struct node *where);
+static int cx_ce_call (struct cs_ex *e, long long *v);
+static int cx_ce_mem (struct cs_ex *e, long long *v);
+static void cx_static_assert (struct cs_ex *c, struct cs_ex *msg, struct node *where);
+static struct cs_st *cx_if_constexpr (struct node *n);
+static struct cs_ex *cx_ce_fold (struct cs_ex *x, struct node *where);
+static void cx_ce_write (struct cs_ex *l, struct node *where);
+static int cx_ce_hascall (struct cs_ex *e);
+static struct cs_ex *cx_ce_lit (long long n, struct cs_ty *t);
 #include "cs_e.c"
 #include "cs_x.c"
 #include "cs_d.c"

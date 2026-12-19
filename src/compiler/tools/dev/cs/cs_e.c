@@ -155,7 +155,9 @@ static int cs_eval (struct cs_ex *e, long long *v)
   if (e->k == E_GENERIC) return cs_eval (e->kid[e->val + 1], v);
   if (e->k == E_COND) { if (!cs_eval (e->kid[0], &a)) return 0; return cs_eval (e->kid[a ? 1 : 2], v); }
   if (e->k == E_BCOND) { if (!cs_eval (e->kid[0], &a)) return 0; if (a) { *v = a; return 1; } return cs_eval (e->kid[3], v); }
-  if (e->k == E_CALL) return cs_eval_call (e, v);
+  if (e->k == E_CALL) { if (T->cxx && T->cexok && cx_ce_call (e, v)) return 1; return cs_eval_call (e, v); }
+  /* (C++, Q17: a member of a constexpr object, where a constant is needed: origin.x) */
+  if (e->k == E_MEM && T->cxx && T->cexok) return cx_ce_mem (e, v);
   return 0;
 }
 static int cs_is_npc (struct cs_ex *e)

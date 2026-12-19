@@ -1553,6 +1553,17 @@ static struct node *direct (struct dinfo *dinf, int abstract)
       }
       if (c_cxx && (isp (0, P_AMP) || isp (0, P_ANDAND))) perr ("not yet: a method's & or && (question 4)");
       if (c_cxx) exception_spec ();
+      /* C++'s trailing return type, auto f (int v) -> int: the node -> last under (), holding the node type (Q17) */
+      if (c_cxx && isp (0, P_ARROW)) {
+        int tf = 0;
+        struct dinfo td;
+        struct node *ty = nd ("type");
+        td.name = 0; td.params = 0; td.nparams = 0; td.func = 0;
+        next ();
+        nd_add (ty, decl_specs (&tf));
+        if (isp (0, P_STAR) || isp (0, P_AMP) || isp (0, P_ANDAND) || isp (0, P_LPAR) || isp (0, P_LBRACK)) nd_add (ty, declarator (&td, 1));
+        nd_add (f, nd1 ("->", ty));
+      }
       d = f;
       named = 0;
     } else return isconv ? conv_wrap (d) : d;
@@ -2023,6 +2034,17 @@ static struct node *statement1 (void)
     if (isp (0, P_RBRACE)) return nd1 ("default", nd (";"));
     return nd1 ("default", block_item ());
   case K_IF:
+    /* C++17's if constexpr (c): the node if constexpr (Q17: csema keeps only the branch c takes) */
+    if (c_cxx && iskw (1, "constexpr")) {
+      n = nd ("if constexpr");
+      next ();
+      next ();
+      if (isp (0, P_LPAR) && starts_decl (1)) perr ("not yet: a declaration in an if constexpr's condition");
+      nd_add (n, paren_expr ());
+      nd_add (n, statement ());
+      if (kw (0) == K_ELSE) { next (); nd_add (n, statement ()); }
+      return n;
+    }
     if (c_cxx && isp (1, P_LPAR) && starts_decl (2)) return cxx_cond_stmt (K_IF);
     n = nd ("if");
     next ();

@@ -164,6 +164,7 @@ static void p_decl (struct node *d)
     out_str (" (");
     while (i < d->count) {
       struct node *p = d->kids[i];
+      if (nd_is (p, "->") && p->count == 1) break;
       if (i > 1) out_str (", ");
       if (nd_leaf (p)) p_leaf (p);
       else {
@@ -179,6 +180,8 @@ static void p_decl (struct node *d)
       i++;
     }
     out_str (cst ? ") const" : ")");
+    /* (C++'s trailing return type, Q17) */
+    if (i < d->count) { out_str (" -> "); p_type (d->kids[i]->kids[0]); }
     return;
   }
   c_fail ("cprint: not a declarator");
@@ -500,6 +503,14 @@ static void p_item (struct node *n)
   if (nd_is (n, "expr")) { p_expr (n->kids[0]); out_str (";\n"); return; }
   if (nd_is (n, "if")) {
     out_str ("if (");
+    p_expr (n->kids[0]);
+    out_str (") ");
+    if (c > 2 && !nd_is (n->kids[1], "block")) { out_str ("{\n"); p_body (n->kids[1]); out_str ("}\n"); } else p_body (n->kids[1]);
+    if (c > 2) { out_str ("else "); p_body (n->kids[2]); }
+    return;
+  }
+  if (nd_is (n, "if constexpr")) {
+    out_str ("if constexpr (");
     p_expr (n->kids[0]);
     out_str (") ");
     if (c > 2 && !nd_is (n->kids[1], "block")) { out_str ("{\n"); p_body (n->kids[1]); out_str ("}\n"); } else p_body (n->kids[1]);

@@ -3808,9 +3808,12 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
     if (global && v->sp->section && cl_section_name_ok (v->sp->section)) { cl_push (tls, cl_n ("section")); cl_push (tls, cl_n (v->sp->section)); }
   }
   if (global && v->tls) cl_push (tls, cl_n ("thread local"));
+  /* (C++, Q17: constexpr first under the name (3b); a local written with auto has the word auto for its type run (1b)) */
+  if (v->cexpr) cl_push (all, cl_n ("constexpr"));
+  if (v->cxauto) { t = cl_l (); cl_push (t, cl_n ("auto")); }
   cl_append (all, tls);
   cl_append (all, t);
-  cl_grouped (255 - t->n - tls->n, i, all);
+  cl_grouped (255 - all->n, i, all);
   return cl_nl (cl_cat (nm, ":"), all);
 }
 
@@ -4123,7 +4126,9 @@ static void cl_decl_stmt (struct cs_st *n, struct cl_list *o)
   struct cs_dl *x = n->dl;
   while (x) {
     struct cs_decl *d = x->d;
-    if (x->kind == 1) cl_static_assert (x, o);
+    /* (C++, Q17's 2a: a static_assert leaves nothing, csema checked it) */
+    if (x->kind == 1 && T->cxx) ;
+    else if (x->kind == 1) cl_static_assert (x, o);
     else if (x->kind == 2) cl_set (&C->typedefs, cl_dn (d));
     else if (d->sc == SC_EXTERN) {
       if (d->sp && d->sp->err) d->errfn = 1;
@@ -4920,7 +4925,9 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   struct cl_list **sts;
   C->cur_fn = name;
   /* (C++: a constructor or destructor has no type run, Q2) */
-  if (d->mkind < 2) cl_ctype (f->to, head);
+  /* (C++, Q17's 1b: a result written auto is the word auto, ttpc finds its type from the returns; the type is still noted) */
+  if (d->mkind < 2 && d->cxauto) { struct cl_list *unused = cl_l (); cl_ctype (f->to, unused); cl_push (head, cl_n ("auto")); }
+  else if (d->mkind < 2) cl_ctype (f->to, head);
   cl_want_abi (f->to, 0);
   { long q = 0; while (q < d->np) { cl_want_abi (d->ps[q].t, 0); q++; } }
   while (i < d->np) {
@@ -4991,6 +4998,8 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   /* (Q15 (b): a member that is not public, private or protected first, before static) */
   if (d->cls && d->macc) cl_push (ps, cl_n (d->macc == 1 ? "protected" : "private"));
   if (d->cls && d->mstatic) cl_push (ps, cl_n ("static"));
+  /* (Q17's 3b: constexpr, after static) */
+  if (d->cexpr) cl_push (ps, cl_n ("constexpr"));
   if (d->cls && d->mimpl) cl_push (ps, cl_n (d->mimpl == 2 ? "default" : "implicit"));
   if (d->cls && d->mexpl) cl_push (ps, cl_n ("explicit"));
   if (d->cls && d->mconst) cl_push (ps, cl_n ("const"));

@@ -23,6 +23,7 @@ struct cs_ty {
   struct cs_ex *countx; /* and as an expression, where its names are looked up */
   int pcs;              /* a function type's pcs ("aapcs") */
   int ref;              /* C++: a TY_PTR that is a reference, 1 T &, 2 T && (question 4: an address underneath) */
+  int isauto;           /* C++ (Q17): auto's place, a type not yet found (an int underneath): a variable's or a function's */
 };
 struct cs_field {
   unsigned char *name; long nlen;
@@ -138,6 +139,9 @@ struct cs_decl {
   int mstatic; long mfpos;
   /* C++ (Q15): a member's access (0 public, 1 protected, 2 private) */
   int macc;
+  /* C++ (Q17, the user's "1b 2a 3b 4a"): written with auto (a local's type, a function's result: the tree has the word
+     auto there, ttpc finds the type from the value); constexpr (the mark constexpr first under its name) */
+  int cxauto, cexpr;
 };
 struct cs_ex {
   int k;                /* E_ */

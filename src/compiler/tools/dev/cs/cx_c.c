@@ -529,6 +529,9 @@ static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, stru
     d->macc = r->acc;
     cx_add_meth (r, d);
   }
+  /* (Q17: constexpr, the mark; auto for the result, found from its returns) */
+  if (spc->cexpr) d->cexpr = 1;
+  if (cs_canon (cs_canon (t)->to)->isauto) { if (!defn) cs_fail ("not yet: a method whose result is auto, declared apart from its definition (Q17)", where); d->cxauto = 1; }
   if (defn) { d->mdef = defn; d->ps = dinf->ps; d->np = dinf->np; d->off = c_off_of (dinf->where); d->inl = spc->inl; }
   cx_dflt_add (d, dinf->ps, dinf->np, 0, where);
   return d;
@@ -780,6 +783,7 @@ static struct cs_ex *cx_call_on (struct cs_ex *o, struct cs_decl *d, struct cs_e
   m->d = d;
   na = cx_dflt_fill (d, &a, na, where);
   if (na != ft->np) cs_fail ("a constructor's or method's arguments not one for each parameter", where);
+  cx_auto_used (ft, where);
   e = cs_mk (E_CALL, cs_unqual (ft->to), 0);
   cs_add (e, cs_rv (m));
   while (i < na) { cs_add (e, cs_param_conv (ft->ps[i], a[i])); i++; }
@@ -1521,6 +1525,7 @@ static void cx_method_body (struct cs_decl *d)
   struct cs_rec *scls = T->cls;
   struct cs_ty *sret = T->fnret, *ct = cs_rec_ty (d->cls);
   struct cs_lab *slab = T->labels, *slc = T->labcount;
+  int sauto = T->fnauto, sded = T->fnded;
   struct cs_nsp *sns = T->nsp;
   long m = cs_scope_in (), i = 0;
   /* (Q9: its names looked up in its class's namespace) */
@@ -1547,6 +1552,8 @@ static void cx_method_body (struct cs_decl *d)
   T->fn = d;
   T->cls = d->cls;
   T->fnret = cs_unqual (cs_canon (d->t)->to);
+  T->fnauto = d->cxauto;
+  T->fnded = 0;
   T->labels = 0;
   T->labcount = 0;
   T->depth++;
@@ -1559,7 +1566,15 @@ static void cx_method_body (struct cs_decl *d)
     while (j < in->nk) { cs_st_add (b, in->kid[j]); j++; }
     if (d->mkind == 3) cx_dtor_fields (d, b);
     d->body = b;
-  } else d->body = cx_locals (d, cs_stmt (body));
+  } else {
+    struct cs_st *bs = cs_stmt (body);
+    /* (Q17: an auto result no return gives a value: void) */
+    if (T->fnauto && !T->fnded) { cs_canon (d->t)->to = cs_basic (TY_VOID); T->fnret = cs_basic (TY_VOID); }
+    T->fnauto = 0;
+    d->body = cx_locals (d, bs);
+  }
+  T->fnauto = sauto;
+  T->fnded = sded;
   T->depth--;
   T->fn = sfn;
   T->cls = scls;
@@ -2013,6 +2028,7 @@ static struct cs_ex *cx_call_ex (struct cs_ex *o, struct cs_decl *d, struct cs_e
   m->name = d->name;
   m->nlen = d->nlen;
   m->d = d;
+  cx_auto_used (ft, 0);
   e = cs_mk (E_CALL, cs_unqual (ft->to), 0);
   cs_add (e, cs_rv (m));
   while (i < na) { cs_add (e, a[i]); i++; }
@@ -2510,6 +2526,7 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
     if (!cs_same_ty (cs_unqual (pt0), cs_unqual (cs_canon (ops[0]->t)))) cs_fail ("not yet: an implicit operator= beside the class's own (question 8)", where);
   }
   ft = cs_canon (d->t);
+  cx_auto_used (ft, where);
   e = cs_mk (E_CALL, cs_unqual (ft->to), 0);
   if (isobj[i]) {
     struct cs_ex *m = cs_mk1 (E_MEM, d->t, 0, ops[0]);
@@ -3170,4 +3187,677 @@ static int cx_member_type (struct node *m, struct cs_rec *r)
     i++;
   }
   return 1;
+}
+
+/* ---- C++ (Q17, the user's "1b 2a 3b 4a" of 2026-12-19): auto, static_assert, constexpr, if constexpr ----
+   (1b) auto is the word auto where the type is: ttpc finds the type from the value (a local's: s: / auto / L / 0, a
+   function's result from its returns); csema finds it too (C++'s rules) and stops where C++ does. (2a) a static_assert
+   leaves nothing: csema evaluates it in the target's terms and stops as g++ ("static assertion failed: N is 9"). (3b) the
+   mark constexpr first under the name of a constexpr variable, function or method; where C++ needs a constant (an array's
+   count, a case, an enum's value, a static_assert, a constexpr variable's value) csema evaluates the calls of constexpr
+   functions itself (cx_ce_*) and writes the value; a call elsewhere stays a call. (4a) if constexpr: only the branch its
+   condition takes is read and written. */
+
+/* a value C++ types bool or char but the C layer writes as an int (a comparison, !, &&, ||, a character, true): ttpc
+   would find int for it */
+static int cx_auto_cint (struct cs_ex *e)
+{
+  while (e->k == E_PAREN && e->nk) e = e->kid[0];
+  if (e->k == E_BIN && (same (e->name, e->nlen, "<") || same (e->name, e->nlen, ">") || same (e->name, e->nlen, "<=") || same (e->name, e->nlen, ">=")
+                        || same (e->name, e->nlen, "==") || same (e->name, e->nlen, "!=") || same (e->name, e->nlen, "&&") || same (e->name, e->nlen, "||"))) return 2;
+  if (e->k == E_UN && same (e->name, e->nlen, "!")) return 2;
+  if (e->k == E_CHR || e->k == E_TRAIT) return 1;
+  return 0;
+}
+/* the type auto finds for the value e (an rvalue): C++'s, bool for a comparison (csema types it int, as C) */
+static struct cs_ty *cx_auto_dty (struct cs_ex *e, struct node *where)
+{
+  struct cs_ty *t = cs_unqual (e->t);
+  if (cx_auto_cint (e) == 2) t = cs_basic (TY_BOOL);
+  if (cs_is_rec (t)) cs_fail ("not yet: auto of a class, struct or union (Q17: a question for the user)", where);
+  if (cs_kind (t) == TY_ARRAY || cs_kind (t) == TY_FUNC) cs_fail ("not yet: auto of an array or a function", where);
+  if (cs_is_complex (t) || cs_kind (t) == TY_VECTOR) cs_fail ("not yet: auto of a complex or vector value", where);
+  return t;
+}
+/* e as the value auto takes: in a cast to t where ttpc would find another type for it (int for a comparison or a character) */
+static struct cs_ex *cx_auto_typed (struct cs_ex *e, struct cs_ty *t)
+{
+  struct cs_ex *c;
+  if (!cx_auto_cint (e) || cs_kind (t) == TY_INT) return e;
+  /* (an integral cast, written cast u8 for bool: the value is 0 or 1 already) */
+  c = cs_mk1 (E_CAST, t, 0, e);
+  c->op = CK_INTEGRALCAST;
+  return c;
+}
+/* auto at a variable's declaration: a local's, alone (no *, & or [] in its declarator), with its value */
+static void cx_auto_check (struct cs_spec *spc, struct cs_ty *t, int where, struct node *init, struct node *cargs, struct node *id)
+{
+  if (cx_is_ref (t)) cs_fail ("not yet: auto & or auto && (Q17: a question for the user)", id);
+  if (!cs_canon (t)->isauto) cs_fail ("not yet: auto with *, [] or () in its declarator (Q17: a question for the user)", id);
+  if (where == 0 || spc->sc == SC_STATIC || spc->sc == SC_EXTERN || (spc->thr & 1)) cs_fail ("not yet: auto on a variable outside a function, or a static one (Q17: a question for the user)", id);
+  if (!init && !cargs) cs_fail ("an auto variable declared without its value", id);
+  if (init && (cs_is (init, "{}") || cs_is (init, "{"))) cs_fail ("not yet: auto with its value in braces", id);
+}
+/* the value of d, a local declared with auto: d's type the value's (const kept: const auto) */
+static struct cs_ex *cx_auto_var (struct cs_decl *d, struct node *init, struct cs_ty *t)
+{
+  struct cs_ex *e = cs_rv (cs_ex_of (init));
+  struct cs_ty *dt = cx_auto_dty (e, init);
+  if (cs_is_void (dt)) cs_fail ("an auto variable of a void value", init);
+  d->t = cs_qual (dt, cs_quals (t));
+  return cx_auto_typed (e, dt);
+}
+/* a return of the function read now, its result auto: the first return gives the type, each other the same (e 0: a
+   return without a value, void) */
+static struct cs_ex *cx_auto_ret (struct cs_ex *e, struct node *where)
+{
+  struct cs_ty *dt, *ft = cs_canon (T->fn->t);
+  if (e) { e = cs_rv (e); dt = cx_auto_dty (e, where); } else dt = cs_basic (TY_VOID);
+  if (!T->fnded) {
+    T->fnded = 1;
+    ft->to = dt;
+    T->fnret = dt;
+  } else if (!cs_same_ty (cs_unqual (cs_canon (dt)), cs_unqual (cs_canon (T->fnret)))) cs_fail ("inconsistent deduction for auto return type (returns of different types)", where);
+  if (e) e = cx_auto_typed (e, dt);
+  return e;
+}
+/* a call of a function whose result is auto before a return gave its type (C++: used before its deduction) */
+static void cx_auto_used (struct cs_ty *ft, struct node *where)
+{
+  if (ft->k == TY_FUNC && ft->to && cs_canon (ft->to)->isauto) cs_fail ("use of a function before deduction of 'auto' (its result is auto, called before a return gives its type)", where);
+}
+
+/* ---- constexpr: csema's evaluation of what calls constexpr functions, where C++ needs a constant (in the target's
+   terms: cs_wrap cuts each value to its type). A value is a number or an object of a class of numbers (its fields' values
+   in their order) or an object's address (this) ---- */
+struct cx_cv { int k; long long v; struct cs_rec *rec; struct cx_cv *f; long nf; struct cx_cv *to; };
+/* (k: 1 a number v, 2 an object of rec (f, nf), 3 the address of the object to) */
+struct cx_cvar { struct cs_decl *d; unsigned char *name; long nlen; struct cx_cv *v; struct cx_cvar *nxt; };
+struct cx_cframe { struct cx_cvar *vars; struct cx_cv *thisp; struct cs_decl *thisd; struct cx_cv ret; };
+static struct cx_cframe *CXF;
+static long cx_ce_depth, cx_ce_steps;
+static int cx_ce_ex (struct cs_ex *e, struct cx_cv *out);
+static struct cx_cv *cx_ce_new (void) { return alloc (sizeof (struct cx_cv)); }
+/* the index of field f in r (its fields in order), or -1 */
+static long cx_ce_fidx (struct cs_rec *r, struct cs_field *f)
+{
+  struct cs_field *g = r->first;
+  long i = 0;
+  while (g) { if (g == f) return i; g = g->nxt; i++; }
+  return -1;
+}
+static long cx_ce_nfields (struct cs_rec *r) { struct cs_field *g = r->first; long i = 0; while (g) { g = g->nxt; i++; } return i; }
+/* a copy of v (an object's fields copied) */
+static void cx_ce_copy (struct cx_cv *to, struct cx_cv *v)
+{
+  long i = 0;
+  *to = *v;
+  if (v->k != 2) return;
+  to->f = alloc ((v->nf + 1) * sizeof (struct cx_cv));
+  while (i < v->nf) { cx_ce_copy (&to->f[i], &v->f[i]); i++; }
+}
+/* the object of class type t that the initializer e (a list, a value of t) makes */
+static int cx_ce_obj (struct cs_ty *t, struct cs_ex *e, struct cx_cv *out)
+{
+  struct cs_ty *c = cs_canon (t);
+  struct cs_field *g;
+  long i = 0;
+  while (e->k == E_PAREN && e->nk) e = e->kid[0];
+  if (c->k != TY_STRUCT || !c->rec) return 0;
+  if (e->k != E_INIT) return cx_ce_ex (e, out) && out->k == 2;
+  out->k = 2;
+  out->rec = c->rec;
+  out->nf = cx_ce_nfields (c->rec);
+  out->f = alloc ((out->nf + 1) * sizeof (struct cx_cv));
+  if (e->nk != out->nf) return 0;
+  g = c->rec->first;
+  while (g) {
+    struct cs_ex *x = e->kid[i];
+    if (g->width >= 0) return 0;
+    if (cs_is_rec (g->t)) { if (!cx_ce_obj (g->t, x, &out->f[i])) return 0; }
+    else if (x->k == E_IVI) { out->f[i].k = 1; out->f[i].v = 0; }
+    else if (!cs_is_int (g->t) || !cx_ce_ex (x, &out->f[i]) || out->f[i].k != 1) return 0;
+    g = g->nxt;
+    i++;
+  }
+  return 1;
+}
+/* the storage of a name in the call evaluated now (a parameter by its name, a local by its declaration), or 0 */
+static struct cx_cv *cx_ce_var (struct cs_decl *d)
+{
+  struct cx_cvar *x;
+  if (!CXF) return 0;
+  x = CXF->vars;
+  while (x) {
+    if (x->d == d) return x->v;
+    if (d->k == DK_PARAM && !x->d && cs_eqb (x->name, x->nlen, d->name, d->nlen)) return x->v;
+    x = x->nxt;
+  }
+  return 0;
+}
+static void cx_ce_bind (struct cs_decl *d, unsigned char *name, long nlen, struct cx_cv *v)
+{
+  struct cx_cvar *x = alloc (sizeof (struct cx_cvar));
+  x->d = d;
+  x->name = name;
+  x->nlen = nlen;
+  x->v = v;
+  x->nxt = CXF->vars;
+  CXF->vars = x;
+}
+/* the storage an lvalue e names, or 0 (what is no constant) */
+static struct cx_cv *cx_ce_place (struct cs_ex *e)
+{
+  struct cx_cv *b;
+  while ((e->k == E_PAREN || e->k == E_CONST) && e->nk) e = e->kid[0];
+  if (e->k == E_REF && e->d) {
+    struct cs_decl *d = e->d;
+    struct cx_cv *v = cx_ce_var (d);
+    if (v) return v;
+    /* (a constexpr or const variable outside the call: its value) */
+    if (d->k == DK_VAR && d->init && (cs_quals (d->t) & Q_CONST) && !(cs_quals (d->t) & Q_VOLATILE)) {
+      v = cx_ce_new ();
+      if (cs_is_rec (d->t)) { if (!cx_ce_obj (d->t, d->init, v)) return 0; }
+      else if (!cx_ce_ex (d->init, v)) return 0;
+      if (v->k == 1) v->v = cs_wrap (v->v, d->t);
+      return v;
+    }
+    return 0;
+  }
+  if (e->k == E_MEM && e->fd && e->nk) {
+    long i;
+    if (e->arrow) {
+      struct cx_cv p;
+      if (!cx_ce_ex (e->kid[0], &p) || p.k != 3) return 0;
+      b = p.to;
+    } else b = cx_ce_place (e->kid[0]);
+    if (!b || b->k != 2) return 0;
+    i = cx_ce_fidx (b->rec, e->fd);
+    if (i < 0 || i >= b->nf) return 0;
+    return &b->f[i];
+  }
+  if (e->k == E_UN && same (e->name, e->nlen, "*") && e->nk) {
+    struct cx_cv p;
+    if (!cx_ce_ex (e->kid[0], &p) || p.k != 3) return 0;
+    return p.to;
+  }
+  if ((e->k == E_ICE || e->k == E_CAST) && e->op == CK_NOOP && e->nk) return cx_ce_place (e->kid[0]);
+  return 0;
+}
+static int cx_ce_st (struct cs_st *s);
+static struct cs_st *cx_ce_seek;   /* a switch's case (or default) sought: the statements before it are passed over */
+/* the case of the switch body s that takes v (its default if none, else 0); *dflt the default found so far */
+static struct cs_st *cx_ce_case (struct cs_st *s, long long v, struct cs_st **dflt, int *bad)
+{
+  long i = 0;
+  struct cs_st *r;
+  if (!s || *bad) return 0;
+  if (s->k == S_SWITCH) return 0;
+  if (s->k == S_CASE) {
+    long long lo = 0, hi = 0;
+    if (!s->e || !cs_eval (s->e, &lo)) { *bad = 1; return 0; }
+    hi = lo;
+    if (s->e2 && !cs_eval (s->e2, &hi)) { *bad = 1; return 0; }
+    if (v >= lo && v <= hi) return s;
+    return cx_ce_case (s->a, v, dflt, bad);
+  }
+  if (s->k == S_DEFAULT) { *dflt = s; return cx_ce_case (s->a, v, dflt, bad); }
+  if (s->k == S_LABEL) return cx_ce_case (s->a, v, dflt, bad);
+  if (s->k == S_BLOCK) {
+    while (i < s->nk) { r = cx_ce_case (s->kid[i], v, dflt, bad); if (r) return r; i++; }
+    return 0;
+  }
+  /* (a case inside another statement, Duff's device: not one csema works out) */
+  if (s->k == S_IF || s->k == S_WHILE || s->k == S_DO || s->k == S_FOR) {
+    struct cs_st *dwas = *dflt;
+    if (cx_ce_case (s->a, v, dflt, bad) || cx_ce_case (s->b, v, dflt, bad) || *dflt != dwas) *bad = 1;
+  }
+  return 0;
+}
+/* a call of a constexpr function or method: its arguments, then its body in a frame of its own */
+static int cx_ce_call_in (struct cs_ex *e, struct cx_cv *out)
+{
+  struct cs_ex *f = e->kid[0], *obj = 0;
+  struct cs_decl *d;
+  struct cx_cframe fr, *saved = CXF;
+  struct cx_cv *args, *thisp = 0;
+  long i = 1, r;
+  while ((f->k == E_ICE || f->k == E_PAREN) && f->nk) f = f->kid[0];
+  if (f->k == E_REF) d = f->d;
+  else if (f->k == E_MEM && f->d && f->nk) { d = f->d; obj = f->kid[0]; }
+  else return 0;
+  if (!d || d->k != DK_FUNC || !d->cexpr || !d->body || d->mkind > 1) return 0;
+  if (cx_ce_depth >= 512) cs_fail ("a constexpr evaluation deeper than 512 calls", 0);
+  args = alloc (e->nk * sizeof (struct cx_cv));
+  while (i < e->nk) { if (!cx_ce_ex (e->kid[i], &args[i - 1])) return 0; i++; }
+  if (obj && !d->mstatic) {
+    if (f->arrow) { struct cx_cv p; if (!cx_ce_ex (obj, &p) || p.k != 3) return 0; thisp = p.to; }
+    else { thisp = cx_ce_place (obj); if (!thisp) { thisp = cx_ce_new (); if (!cx_ce_ex (obj, thisp)) return 0; } }
+    if (thisp->k != 2) return 0;
+  }
+  fr.vars = 0;
+  fr.thisp = thisp;
+  fr.thisd = d->thisd;
+  fr.ret.k = 0;
+  CXF = &fr;
+  i = 0;
+  while (i < d->np && i < e->nk - 1) {
+    struct cx_cv *v = cx_ce_new ();
+    cx_ce_copy (v, &args[i]);
+    if (d->ps[i].name) cx_ce_bind (0, d->ps[i].name, d->ps[i].nlen, v);
+    i++;
+  }
+  cx_ce_depth++;
+  r = cx_ce_st (d->body);
+  cx_ce_depth--;
+  CXF = saved;
+  if (r != 1 || !fr.ret.k) return 0;
+  cx_ce_copy (out, &fr.ret);
+  if (out->k == 1) out->v = cs_wrap (out->v, e->t);
+  return 1;
+}
+/* a number's operator */
+static int cx_ce_arith (unsigned char *o, long n, long long a, long long b, int uns, struct cs_ty *t, long long *v)
+{
+  if (same (o, n, "+")) *v = (long long) ((unsigned long long) a + (unsigned long long) b);
+  else if (same (o, n, "-")) *v = (long long) ((unsigned long long) a - (unsigned long long) b);
+  else if (same (o, n, "*")) *v = (long long) ((unsigned long long) a * (unsigned long long) b);
+  else if (same (o, n, "/") || same (o, n, "%")) {
+    int isdiv = o[0] == '/';
+    if (b == 0) return 0;
+    if (uns && isdiv) *v = (long long) ((unsigned long long) a / (unsigned long long) b);
+    else if (uns) *v = (long long) ((unsigned long long) a % (unsigned long long) b);
+    else if (b == -1 && isdiv) *v = (long long) ((unsigned long long) 0 - (unsigned long long) a);
+    else if (b == -1) *v = 0;
+    else if (isdiv) *v = a / b;
+    else *v = a % b;
+  }
+  else if (same (o, n, "<<")) { if (b < 0 || b >= 64) return 0; *v = (long long) ((unsigned long long) a << b); }
+  else if (same (o, n, ">>")) {
+    if (b < 0 || b >= 64) return 0;
+    if (uns) *v = (long long) ((unsigned long long) a >> b);
+    else if (a < 0) *v = ~((~a) >> b);
+    else *v = a >> b;
+  }
+  else if (same (o, n, "&")) *v = a & b;
+  else if (same (o, n, "|")) *v = a | b;
+  else if (same (o, n, "^")) *v = a ^ b;
+  else if (same (o, n, "==")) { *v = a == b; return 1; }
+  else if (same (o, n, "!=")) { *v = a != b; return 1; }
+  else if (uns) {
+    unsigned long long x = a, y = b;
+    if (same (o, n, "<")) *v = x < y; else if (same (o, n, ">")) *v = x > y; else if (same (o, n, "<=")) *v = x <= y; else if (same (o, n, ">=")) *v = x >= y; else return 0;
+    return 1;
+  }
+  else if (same (o, n, "<")) { *v = a < b; return 1; }
+  else if (same (o, n, ">")) { *v = a > b; return 1; }
+  else if (same (o, n, "<=")) { *v = a <= b; return 1; }
+  else if (same (o, n, ">=")) { *v = a >= b; return 1; }
+  else return 0;
+  *v = cs_wrap (*v, t);
+  return 1;
+}
+/* the value of e in the call evaluated now (0: no constant) */
+static int cx_ce_ex (struct cs_ex *e, struct cx_cv *out)
+{
+  long long a, b;
+  struct cx_cv x, y;
+  struct cx_cv *p;
+  cx_ce_steps++;
+  if (cx_ce_steps > 10000000) cs_fail ("a constexpr evaluation of more than 10000000 steps", 0);
+  out->k = 1;
+  out->v = 0;
+  if ((e->k == E_PAREN || e->k == E_CONST) && e->nk) return cx_ce_ex (e->kid[0], out);
+  if (e->k == E_ICE || e->k == E_CAST) {
+    if (e->op == CK_LVALUETORVALUE) {
+      struct cs_ex *k = e->kid[0];
+      while (k->k == E_PAREN && k->nk) k = k->kid[0];
+      /* (this, the object's address) */
+      if (k->k == E_REF && k->d && CXF && CXF->thisd && k->d == CXF->thisd) { if (!CXF->thisp) return 0; out->k = 3; out->to = CXF->thisp; return 1; }
+      p = cx_ce_place (e->kid[0]);
+      if (!p) { if (cs_is_int (e->t) && cs_eval (e, &a)) { out->v = a; return 1; } return 0; }
+      if (!p->k) return 0;
+      cx_ce_copy (out, p);
+      return 1;
+    }
+    if (e->op == CK_TOVOID) { if (!cx_ce_ex (e->kid[0], out)) return 0; out->k = 1; out->v = 0; return 1; }
+    if (!cx_ce_ex (e->kid[0], out)) return 0;
+    if (out->k != 1) return e->op == CK_NOOP;
+    if (e->op == CK_INTEGRALTOBOOLEAN) { out->v = out->v != 0; return 1; }
+    if (cs_is_int (e->t)) { out->v = cs_wrap (out->v, e->t); return 1; }
+    return 0;
+  }
+  if (e->k == E_REF && e->d && CXF && CXF->thisd && e->d == CXF->thisd) {
+    if (!CXF->thisp) return 0;
+    out->k = 3;
+    out->to = CXF->thisp;
+    return 1;
+  }
+  if (e->k == E_REF && e->d && (e->d->k == DK_PARAM || cx_ce_var (e->d))) {
+    p = cx_ce_var (e->d);
+    if (!p || !p->k) return 0;
+    cx_ce_copy (out, p);
+    return 1;
+  }
+  if (e->k == E_MEM && e->fd) { p = cx_ce_place (e); if (!p || !p->k) return 0; cx_ce_copy (out, p); return 1; }
+  if (e->k == E_CALL) return cx_ce_call_in (e, out);
+  if (e->k == E_COND && e->nk == 3) { if (!cx_ce_ex (e->kid[0], &x) || x.k != 1) return 0; return cx_ce_ex (e->kid[x.v ? 1 : 2], out); }
+  if (e->k == E_UN && e->nk) {
+    unsigned char *o = e->name;
+    long n = e->nlen;
+    if (same (o, n, "&")) {
+      p = cx_ce_place (e->kid[0]);
+      if (!p || p->k != 2) return 0;
+      out->k = 3;
+      out->to = p;
+      return 1;
+    }
+    if (same (o, n, "*")) { p = cx_ce_place (e); if (!p) return 0; cx_ce_copy (out, p); return 1; }
+    if (same (o, n, "++") || same (o, n, "--") || same (o, n, "post++") || same (o, n, "post--")) {
+      p = cx_ce_place (e->kid[0]);
+      if (!p || p->k != 1 || !cs_is_int (e->t)) return 0;
+      a = p->v;
+      if (o[n - 1] == '+') p->v = cs_wrap (a + 1, e->t); else p->v = cs_wrap (a - 1, e->t);
+      if (o[0] == 'p') out->v = a; else out->v = p->v;
+      return 1;
+    }
+    if (same (o, n, "__extension__")) return cx_ce_ex (e->kid[0], out);
+    if (!cx_ce_ex (e->kid[0], &x) || x.k != 1) return 0;
+    if (same (o, n, "-")) out->v = cs_wrap ((long long) ((unsigned long long) 0 - (unsigned long long) x.v), e->t);
+    else if (same (o, n, "+")) out->v = x.v;
+    else if (same (o, n, "~")) out->v = cs_wrap (~x.v, e->t);
+    else if (same (o, n, "!")) out->v = x.v == 0;
+    else return 0;
+    return 1;
+  }
+  if (e->k == E_BIN && e->nk == 2) {
+    unsigned char *o = e->name;
+    long n = e->nlen;
+    if (same (o, n, "=")) {
+      p = cx_ce_place (e->kid[0]);
+      if (!p || !cx_ce_ex (e->kid[1], &y)) return 0;
+      cx_ce_copy (p, &y);
+      if (p->k == 1) p->v = cs_wrap (p->v, e->kid[0]->t);
+      cx_ce_copy (out, p);
+      return 1;
+    }
+    if (same (o, n, "&&") || same (o, n, "||")) {
+      int isand = o[0] == '&';
+      if (!cx_ce_ex (e->kid[0], &x) || x.k != 1) return 0;
+      if (isand && !x.v) { out->v = 0; return 1; }
+      if (!isand && x.v) { out->v = 1; return 1; }
+      if (!cx_ce_ex (e->kid[1], &y) || y.k != 1) return 0;
+      out->v = y.v != 0;
+      return 1;
+    }
+    if (same (o, n, ",")) { if (!cx_ce_ex (e->kid[0], &x)) return 0; return cx_ce_ex (e->kid[1], out); }
+    if (!cx_ce_ex (e->kid[0], &x) || !cx_ce_ex (e->kid[1], &y) || x.k != 1 || y.k != 1) return 0;
+    if (cs_is_ptr (e->kid[0]->t) || cs_is_flt (e->kid[0]->t) || cs_is_flt (e->kid[1]->t)) return 0;
+    return cx_ce_arith (o, n, x.v, y.v, !cs_is_signed (e->kid[0]->t), e->t, &out->v);
+  }
+  if (e->k == E_CASS && e->nk == 2) {
+    struct cs_ty *ct = e->resty;
+    p = cx_ce_place (e->kid[0]);
+    if (!p || p->k != 1 || !cx_ce_ex (e->kid[1], &y) || y.k != 1) return 0;
+    if (!ct) ct = e->lhsty;
+    if (!ct || !cs_is_int (ct) || !cs_is_int (e->kid[0]->t)) return 0;
+    a = cs_wrap (p->v, ct);
+    b = y.v;
+    if (!cx_ce_arith (e->name, e->nlen - 1, a, b, !cs_is_signed (ct), ct, &a)) return 0;
+    p->v = cs_wrap (a, e->kid[0]->t);
+    out->v = p->v;
+    return 1;
+  }
+  /* (a number, a character, sizeof, an enumerator, a const variable outside the call: csema's own) */
+  if (cs_is_int (e->t) && cs_eval (e, &a)) { out->v = a; return 1; }
+  return 0;
+}
+/* a statement of the call evaluated now: 0 on, 1 returned (its value in the frame), 2 break, 3 continue, -1 no constant */
+static int cx_ce_st (struct cs_st *s)
+{
+  struct cx_cv x;
+  long i = 0;
+  int r;
+  struct cx_cvar *mark;
+  if (!s) return 0;
+  cx_ce_steps++;
+  if (cx_ce_seek) {
+    /* (passing over the statements before the case sought) */
+    if (s == cx_ce_seek) { cx_ce_seek = 0; return cx_ce_st (s->a); }
+    if (s->k == S_CASE || s->k == S_DEFAULT || s->k == S_LABEL) return cx_ce_st (s->a);
+    if (s->k != S_BLOCK) return 0;
+  }
+  switch (s->k) {
+  case S_NULL: return 0;
+  case S_CASE: case S_DEFAULT: case S_LABEL: return cx_ce_st (s->a);
+  case S_SWITCH: {
+    struct cs_st *dflt = 0, *to;
+    int bad = 0;
+    if (!cx_ce_ex (s->e, &x) || x.k != 1) return -1;
+    to = cx_ce_case (s->a, x.v, &dflt, &bad);
+    if (bad) return -1;
+    if (!to) to = dflt;
+    if (!to) return 0;
+    cx_ce_seek = to;
+    r = cx_ce_st (s->a);
+    cx_ce_seek = 0;
+    if (r == 2) return 0;
+    return r;
+  }
+  case S_BLOCK:
+    mark = CXF->vars;
+    while (i < s->nk) { r = cx_ce_st (s->kid[i]); if (r) { CXF->vars = mark; return r; } i++; }
+    CXF->vars = mark;
+    return 0;
+  case S_EXPR: return cx_ce_ex (s->e, &x) ? 0 : -1;
+  case S_DECL: {
+    struct cs_dl *l = s->dl;
+    while (l) {
+      if (l->kind == 0 && l->d && l->d->k == DK_VAR) {
+        struct cs_decl *d = l->d;
+        struct cx_cv *v = cx_ce_new ();
+        if (d->sc == SC_STATIC || d->sc == SC_EXTERN) return -1;
+        if (cs_is_rec (d->t)) { if (!d->init || !cx_ce_obj (d->t, d->init, v)) return -1; }
+        else if (d->init) { if (!cx_ce_ex (d->init, v)) return -1; if (v->k == 1) v->v = cs_wrap (v->v, d->t); }
+        else { v->k = 1; v->v = 0; }
+        cx_ce_bind (d, 0, 0, v);
+      } else if (l->kind == 0) return -1;
+      l = l->nxt;
+    }
+    return 0;
+  }
+  case S_RETURN:
+    if (!s->e) return -1;
+    if (!cx_ce_ex (s->e, &CXF->ret)) return -1;
+    return 1;
+  case S_IF:
+    if (!cx_ce_ex (s->e, &x) || x.k != 1) return -1;
+    if (x.v) return cx_ce_st (s->a);
+    return cx_ce_st (s->b);
+  case S_WHILE:
+    for (;;) {
+      if (!cx_ce_ex (s->e, &x) || x.k != 1) return -1;
+      if (!x.v) return 0;
+      r = cx_ce_st (s->a);
+      if (r == 2) return 0;
+      if (r == 1 || r < 0) return r;
+    }
+  case S_DO:
+    for (;;) {
+      r = cx_ce_st (s->a);
+      if (r == 2) return 0;
+      if (r == 1 || r < 0) return r;
+      if (!cx_ce_ex (s->e, &x) || x.k != 1) return -1;
+      if (!x.v) return 0;
+    }
+  case S_FOR:
+    mark = CXF->vars;
+    if (s->a) { r = cx_ce_st (s->a); if (r) { CXF->vars = mark; return -1; } }
+    else if (s->e && !cx_ce_ex (s->e, &x)) { CXF->vars = mark; return -1; }
+    for (;;) {
+      if (s->e2) { if (!cx_ce_ex (s->e2, &x) || x.k != 1) { CXF->vars = mark; return -1; } if (!x.v) break; }
+      r = cx_ce_st (s->b);
+      if (r == 2) break;
+      if (r == 1 || r < 0) { CXF->vars = mark; return r; }
+      if (s->e3 && !cx_ce_ex (s->e3, &x)) { CXF->vars = mark; return -1; }
+    }
+    CXF->vars = mark;
+    return 0;
+  case S_BREAK: return 2;
+  case S_CONTINUE: return 3;
+  }
+  return -1;
+}
+/* cs_eval's call where a constant is needed: a constexpr function's or method's value (a number) */
+static int cx_ce_call (struct cs_ex *e, long long *v)
+{
+  struct cx_cv out;
+  long saved = cx_ce_steps;
+  if (!CXF) cx_ce_steps = 0;
+  if (!cx_ce_call_in (e, &out) || out.k != 1) { if (!CXF) cx_ce_steps = saved; return 0; }
+  *v = out.v;
+  return 1;
+}
+/* cs_eval's member of a constexpr object (origin.x), a number */
+static int cx_ce_mem (struct cs_ex *e, long long *v)
+{
+  struct cx_cv *p = cx_ce_place (e);
+  if (!p || p->k != 1) return 0;
+  *v = p->v;
+  return 1;
+}
+/* 1 if e calls a function (C++ needs csema's value for it where a constant is needed: ttpc calls no function there) */
+static int cx_ce_hascall (struct cs_ex *e)
+{
+  long i = 0;
+  if (!e) return 0;
+  if (e->k == E_CALL) return 1;
+  if (e->k == E_MEM && !e->fd) return 1;
+  while (i < e->nk) { if (cx_ce_hascall (e->kid[i])) return 1; i++; }
+  return 0;
+}
+/* the number n of type t, as a literal */
+static struct cs_ex *cx_ce_lit (long long n, struct cs_ty *t)
+{
+  struct cs_ex *l = cs_mk (E_INT, cs_unqual (t), 0);
+  l->val = cs_wrap (n, t);
+  l->isval = 1;
+  return l;
+}
+/* where C++ needs a constant (a case): x's value if x calls a function (or names a member of an object), else x */
+static struct cs_ex *cx_ce_fold (struct cs_ex *x, struct node *where)
+{
+  long long v = 0;
+  int ok;
+  if (!T->cxx || !cx_ce_hascall (x)) return x;
+  T->cexok++;
+  ok = cs_eval (x, &v);
+  T->cexok--;
+  if (!ok) cs_fail ("a value C++ needs as a constant that is none (or not yet one csema works out)", where);
+  return cx_ce_lit (v, x->t);
+}
+/* each number of an object's initializer that calls a function, as its value */
+static void cx_ce_fold_init (struct cs_ex *e, struct node *where)
+{
+  long i = 0;
+  while (i < e->nk) {
+    struct cs_ex *x = e->kid[i];
+    if (x->k == E_INIT) cx_ce_fold_init (x, where);
+    else if (cs_is_int (x->t)) e->kid[i] = cx_ce_fold (x, where);
+    else if (cx_ce_hascall (x)) cs_fail ("not yet: a constexpr object's value that calls a function, of a type not an integer's", where);
+    i++;
+  }
+}
+/* the value of d, a constexpr variable: a number worked out (N: / constexpr / int / 9); an object's list with its numbers
+   worked out; any other value only where it calls nothing */
+static struct cs_ex *cx_cexpr_value (struct cs_decl *d, struct cs_ex *e, struct node *where)
+{
+  long long v = 0;
+  int ok;
+  struct cs_ex *x = e;
+  while (x->k == E_PAREN && x->nk) x = x->kid[0];
+  if (x->k == E_CONSTRUCT) cs_fail ("not yet: a constexpr object built by a constructor (Q17)", where);
+  if (x->k == E_INIT) { cx_ce_fold_init (x, where); return e; }
+  if (cs_is_int (d->t)) {
+    T->cexok++;
+    ok = cs_eval (e, &v);
+    T->cexok--;
+    if (!ok) cs_fail ("the value of a constexpr variable that is no constant (or not yet one csema works out)", where);
+    /* (an enum's constant keeps its name where it calls nothing) */
+    if (cs_kind (d->t) == TY_ENUM && !cx_ce_hascall (e)) return e;
+    if (cs_kind (d->t) == TY_ENUM) return cx_ce_lit (v, cs_enum_int (d->t));
+    return cx_ce_lit (v, d->t);
+  }
+  if (cx_ce_hascall (e)) cs_fail ("not yet: a constexpr variable's value that calls a function, of a type not an integer's", where);
+  return e;
+}
+/* a write (=, op=, ++, --) to a constexpr variable or a member of one: g++'s error */
+static void cx_ce_write (struct cs_ex *l, struct node *where)
+{
+  struct cs_buf b;
+  int mem = 0;
+  while ((l->k == E_MEM && !l->arrow) || l->k == E_PAREN) { if (!l->nk) return; if (l->k == E_MEM) mem = 1; l = l->kid[0]; }
+  if (!(l->k == E_REF && l->d && l->d->cexpr && l->d->k == DK_VAR)) return;
+  /* (g++'s words: assignment of read-only variable 'N', increment of read-only location ...) */
+  cs_b_init (&b);
+  if (cs_is (where, "++") || cs_is (where, "post ++")) cs_b_str (&b, "increment");
+  else if (cs_is (where, "--") || cs_is (where, "post --")) cs_b_str (&b, "decrement");
+  else cs_b_str (&b, "assignment");
+  cs_b_str (&b, " of read-only ");
+  if (mem) cs_b_str (&b, "location in the constexpr '"); else cs_b_str (&b, "variable '");
+  cs_b_bytes (&b, l->d->name, l->d->nlen);
+  cs_b_str (&b, "'");
+  cs_b_byte (&b, 0);
+  cs_fail ((char *) b.p, 0);
+}
+/* (2a) a static_assert: its condition in the target's terms; false stops as g++ does (C: where csema works it out) */
+static void cx_static_assert (struct cs_ex *c, struct cs_ex *msg, struct node *where)
+{
+  long long v = 0;
+  int ok;
+  struct cs_buf b;
+  (void) msg;
+  T->cexok++;
+  ok = cs_eval (c, &v);
+  T->cexok--;
+  if (!ok) {
+    if (T->cxx) cs_fail ("a static_assert whose condition is no constant (or not yet one csema works out)", where);
+    return;
+  }
+  if (v) return;
+  cs_b_init (&b);
+  cs_b_str (&b, "static assertion failed");
+  if (where->count > 1) {
+    struct node *m = where->kids[1];
+    long i = 0, n = m->count;
+    if (n == 0) n = 1;
+    cs_b_str (&b, ": ");
+    while (i < n) {
+      struct node *k = m;
+      long a = 0, z;
+      if (m->count) k = m->kids[i];
+      z = k->len;
+      while (a < z && k->text[a] != '"') a++;
+      if (a < z) a++;
+      if (z > a && k->text[z - 1] == '"') z--;
+      if (z > a) cs_b_bytes (&b, k->text + a, z - a);
+      i++;
+    }
+  }
+  cs_b_byte (&b, 0);
+  cs_fail ((char *) b.p, 0);
+}
+/* (4a) if constexpr: its condition a constant; the branch it takes read, the other left out */
+static struct cs_st *cx_if_constexpr (struct node *n)
+{
+  struct cs_ex *c = cs_cond_of (n->kids[0]);
+  long long v = 0;
+  int ok;
+  T->cexok++;
+  ok = cs_eval (c, &v);
+  T->cexok--;
+  if (!ok) cs_fail ("an if constexpr whose condition is no constant (or not yet one csema works out)", n->kids[0]);
+  if (v) return cs_stmt (n->kids[1]);
+  if (n->count > 2) return cs_stmt (n->kids[2]);
+  return cs_st_new (S_NULL, n);
 }

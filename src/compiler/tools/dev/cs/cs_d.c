@@ -379,7 +379,7 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
   struct cs_ty *t = 0;
   while (k < 16) cnt[k++] = 0;
   spc->t = 0; spc->sc = SC_NONE; spc->istypedef = 0; spc->inl = 0; spc->noret = 0; spc->algn = 0; spc->mode = 0;
-  spc->vec = 0; spc->packed = 0; spc->transparent = 0; spc->thr = 0; spc->defined_rec = 0; spc->autotype = 0;
+  spc->vec = 0; spc->packed = 0; spc->transparent = 0; spc->thr = 0; spc->defined_rec = 0; spc->autotype = 0; spc->cxxauto = 0; spc->cexpr = 0;
   spc->alnmax = 0; spc->hasaln = 0; spc->weak = 0; spc->ctor = 0; spc->err = 0; spc->ctorprio = -1; spc->pcs = 0; spc->used = 0; spc->ainl = 0;
   spc->aliasee = 0; spc->ifunc = 0; spc->section = 0; spc->cleanup = 0; spc->asmlabel = 0; spc->linkc = 0; spc->expl = 0;
   alone = T->alone;
@@ -392,6 +392,8 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
       if (same (p, n, "typedef")) spc->istypedef = 1;
       else if (same (p, n, "extern")) spc->sc = SC_EXTERN;
       else if (same (p, n, "static")) spc->sc = SC_STATIC;
+      /* (C++ (Q17): auto is the type found from the value, not C's storage class, whose int it was) */
+      else if (same (p, n, "auto") && T->cxx) { spc->autotype = 1; spc->cxxauto = 1; }
       else if (same (p, n, "auto")) spc->sc = SC_AUTO;
       else if (same (p, n, "register")) spc->sc = SC_REGISTER;
       else if (same (p, n, "__thread") || same (p, n, "_Thread_local") || same (p, n, "thread_local")) spc->thr |= 1;
@@ -403,6 +405,7 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
       else if (same (p, n, "_Atomic")) isatomic = 1;
       else if (same (p, n, "__seg_fs")) q |= Q_FS;
       else if (same (p, n, "__seg_gs")) q |= Q_GS;
+      else if (same (p, n, "constexpr") && T->cxx) spc->cexpr = 1;
       else if (same (p, n, "__extension__") || same (p, n, "constexpr")) ;
       else if (same (p, n, "extern \"C\"")) spc->linkc = 1;
       else if (same (p, n, "explicit") && T->cxx) spc->expl = 1;
@@ -489,7 +492,7 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
     else if (cs_is (w, "_Alignas") || cs_is (w, "alignas")) {
       struct node *kid = w->kids[0];
       if (cs_is (kid, "type") && kid->count) spc->algn = cs_ty_align (cs_type_of_name (kid));
-      else { long long v = 0; cs_eval (cs_ex_of (kid), &v); spc->algn = v; }
+      else { long long v = 0; T->cexok++; cs_eval (cs_ex_of (kid), &v); T->cexok--; spc->algn = v; }
       {
         /* (T3c: as c2ff.pl reads a type's from the text: nothing but spaces before its parenthesis, none in it; else the largest) */
         long long v = spc->algn;
@@ -508,6 +511,14 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
     i++;
   }
   (void) alone;
+  /* (C++, Q17: auto's place, an int underneath until the value's type is found) */
+  if (spc->cxxauto) {
+    k = 0;
+    while (k < 16) { if (cnt[k]) t = T->intt; k++; }
+    if (t || sg || uns || lng) cs_fail ("auto with a type", s);
+    t = cs_ty_new (TY_INT);
+    t->isauto = 1;
+  }
   if (!t) t = cs_basic_of (cnt, sg, uns, lng);
   else if (cnt[9] && cs_is_flt (t)) { struct cs_ty *c = cs_ty_new (TY_COMPLEX); c->to = t; t = c; }
   if (isatomic) { struct cs_ty *x = cs_ty_new (TY_ATOMIC); x->to = t; t = x; }
@@ -673,7 +684,7 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
   if (cs_is (m, "__extension__")) { cs_member_decl (m->kids[0], r); return; }
   if (T->cxx && (cx_acc_item (m, r) || cx_member_type (m, r) || cx_static_member (m, r) || cx_member (m, r))) return;
   if (cs_is (m, "_Static_assert") || cs_is (m, "directive") || cs_is (m, ";")) {
-    if (cs_is (m, "_Static_assert")) { struct cs_ex *c = cs_rv (cs_ex_of (m->kids[0])); int k = cs_scalar_kind (&c, cs_basic (TY_BOOL)); c = cs_ice (c, cs_basic (TY_BOOL), k); if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("static_assert"); cs_o_str ("\n"); cs_dump_in (c); } }
+    if (cs_is (m, "_Static_assert")) { struct cs_ex *c = cs_rv (cs_ex_of (m->kids[0])); int k = cs_scalar_kind (&c, cs_basic (TY_BOOL)); c = cs_ice (c, cs_basic (TY_BOOL), k); if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("static_assert"); cs_o_str ("\n"); cs_dump_in (c); } { struct cs_ex *msg = 0; if (m->count > 1) msg = cs_ex_of (m->kids[1]); cx_static_assert (c, msg, m); } }
     return;
   }
   if (!cs_is (m, "decl")) cs_fail ("a member csema does not know", m);
@@ -723,7 +734,16 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
     f->hasaln = fa.hasaln;
     j = 1;
     while (j < id->count) {
-      if (cs_is (id->kids[j], ":")) { long long v = 0; w = cs_constant (cs_lval_conv (cs_ex_of (id->kids[j]->kids[0]))); cs_eval (w, &v); f->width = v; }
+      if (cs_is (id->kids[j], ":")) {
+        long long v = 0;
+        int ok;
+        w = cs_constant (cs_lval_conv (cs_ex_of (id->kids[j]->kids[0])));
+        T->cexok++;
+        ok = cs_eval (w, &v);
+        T->cexok--;
+        if (T->cxx && !ok && cx_ce_hascall (w)) cs_fail ("a bit-field's width that is no constant (or not yet one csema works out)", id);
+        f->width = v;
+      }
       /* (C++: a default member initializer, read in each constructor that does not init the field) */
       if (cs_is (id->kids[j], "=") && T->cxx) f->dmi = id->kids[j]->kids[0];
       j++;
@@ -824,7 +844,11 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
           x = cs_constant (cs_lval_conv (cs_ex_of (en->kids[a]->kids[0])));
           T->inenum--;
           long long v = 0;
-          cs_eval (x->kid[0], &v);
+          int ok;
+          T->cexok++;
+          ok = cs_eval (x->kid[0], &v);
+          T->cexok--;
+          if (T->cxx && !ok && cx_ce_hascall (x)) cs_fail ("an enum's value that is no constant (or not yet one csema works out)", nm);
           v = cs_wrap (v, x->t);
           if (fixed) {
             /* (a value its underlying type has, as g++ and C23 want) */
@@ -838,6 +862,8 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
           d->val = v;
           d->hasinit = 1;
           d->uns = cs_is_int (x->t) && !cs_is_signed (x->t);
+          /* (C++, Q17: a value of a constexpr function's call, worked out: the number) */
+          if (T->cxx && cx_ce_hascall (x)) x = cx_ce_lit (v, d->t);
           inits[j] = x;
         }
         a++;
@@ -1046,7 +1072,9 @@ static struct cs_ty *cs_declarator0 (struct node *d, struct cs_ty *t, struct cs_
           T->exdepth++;
           countx = cs_ex_of (bytes);
           T->incount = 1;
+          T->cexok++;
           if (cs_eval (countx, &v)) n = v; else n = -2;
+          T->cexok--;
           T->incount = 0;
           T->exdepth--;
         }
@@ -1086,6 +1114,11 @@ static struct cs_ty *cs_declarator0 (struct node *d, struct cs_ty *t, struct cs_
         i++;
       }
       cs_scope_out (mark);
+      /* (C++'s trailing return type, auto f (int v) -> int: the result's type, after auto (Q17)) */
+      if (T->cxx && d->count > 1 && cs_is (d->kids[d->count - 1], "->") && d->kids[d->count - 1]->count == 1) {
+        if (!t->isauto) cs_fail ("a trailing return type after a type that is not auto", d);
+        f->to = cs_type_of_name (d->kids[d->count - 1]->kids[0]);
+      }
       if (np == 1 && !kr && !ps[0].name && cs_is_void (ps[0].t) && !cs_quals (ps[0].t) && cs_canon (ps[0].t)->k == TY_VOID) np = 0;
       if (kr || (d->count == 1)) f->proto = 0;
       if (!kr) {
@@ -1292,6 +1325,8 @@ static void cs_declare1 (struct cs_spec *spc, struct node *id, int where, struct
     if (was) cs_sp_inherit (d->sp, was);
     if (T->cxx) cx_fn_named (d, was, id);
     if (T->cxx) cx_fn_defdel (d, id);
+    if (spc->cexpr || (was && was->cexpr)) d->cexpr = 1;
+    if (T->cxx && cs_canon (cs_canon (d->t)->to)->isauto) cs_fail ("not yet: a declaration of a function whose result is auto, apart from its definition (Q17)", id);
     d->ps = dinf.ps;
     d->np = dinf.np;
     if (T->cxx) cx_dflt_add (d, dinf.ps, dinf.np, was, id);
@@ -1317,6 +1352,9 @@ static void cs_declare1 (struct cs_spec *spc, struct node *id, int where, struct
     if (old && old->k == DK_VAR && (where == 0 || spc->sc == SC_EXTERN)) cs_sp_inherit (d->sp, old);
     d->off = c_off_of (dinf.where);
     d->tls = spc->thr & 1;
+    /* (C++, Q17: auto (its type found from the value, cx_auto_var), constexpr (const, its value a constant csema works out)) */
+    if (spc->cxxauto) { cx_auto_check (spc, t, where, init, cargs, id); d->cxauto = 1; }
+    if (spc->cexpr) { d->cexpr = 1; t = cs_qual (t, Q_CONST); d->t = t; if (!init && spc->sc != SC_EXTERN && !cargs) cs_fail ("a constexpr variable without its value", id); }
     if (where == 0) cs_top_add (TOP_VAR, d, 0, id, 0);
     else { d->local = 1; cs_dl_add (d, 0); if (spc->sc == SC_EXTERN) cs_top_add (TOP_VAR, d, 0, id, 1); cs_fn_local (d); }
     cs_bind (dinf.name, dinf.nlen, 0, d);
@@ -1343,10 +1381,13 @@ static void cs_declare1 (struct cs_spec *spc, struct node *id, int where, struct
         if (init) { e = cx_bind (t, cs_ex_of (init), init); cx_ref_decl (d, e, where, init); init = 0; }
         else if (spc->sc != SC_EXTERN) cs_fail ("a reference declared without its object", id);
       }
+      if (!init && cargs && spc->cxxauto) { if (cargs->count != 1) cs_fail ("not yet: auto x (a, b)", id); init = cargs->kids[0]; }
       if (init) {
         struct cs_ty *done;
-        if (spc->autotype) { e = cs_rv (cs_ex_of (init)); d->t = cs_unqual (e->t); }
+        if (spc->cxxauto) { e = cx_auto_var (d, init, t); }
+        else if (spc->autotype) { e = cs_rv (cs_ex_of (init)); d->t = cs_unqual (e->t); }
         else { e = cs_init_of (t, init, &done); d->t = done; }
+        if (spc->cexpr) e = cx_cexpr_value (d, e, init);
       }
       /* (records and enums an initializer defines come after the declaration, as clang adds them) */
       nl = T->out.n - mark;
@@ -1426,6 +1467,8 @@ static struct cs_st *cs_item (struct node *n)
       d->kind = 1;
       if (n->count > 1) d->msg = cs_ex_of (n->kids[1]);
       s->dl = d;
+      /* (Q17's 2a: checked here, in the target's terms, as g++ and gcc do; C++ leaves nothing in the tree) */
+      cx_static_assert (c, d->msg, n);
     }
     return s;
   }
@@ -1521,8 +1564,10 @@ static struct cs_st *cs_stmt1 (struct node *n)
   }
   if (cs_is (n, "return")) {
     s = cs_st_new (S_RETURN, n);
+    if (T->fnauto && !n->count) cx_auto_ret (0, n);
     if (n->count) {
       struct cs_ex *e = cs_ex_of (n->kids[0]);
+      if (T->fnauto) e = cx_auto_ret (e, n);
       if (T->fnret && cs_is_void (T->fnret)) { if (!cs_is_void (e->t)) e = cs_ice (cs_rv (e), cs_basic (TY_VOID), CK_TOVOID); }
       else if (T->fnret && T->cxx && cx_is_ref (T->fnret)) e = cx_bind (T->fnret, e, n->kids[0]);
       else if (T->fnret) {
@@ -1559,6 +1604,7 @@ static struct cs_st *cs_stmt1 (struct node *n)
     cs_dump_ex (s->e);
     return s;
   }
+  if (cs_is (n, "if constexpr")) return cx_if_constexpr (n);
   if (cs_is (n, "if")) {
     s = cs_st_new (S_IF, n);
     s->e = cs_cond_of (n->kids[0]);
@@ -1609,7 +1655,7 @@ static struct cs_st *cs_stmt1 (struct node *n)
     struct cs_ty *ct = T->nsw > 0 && T->nsw <= 64 ? T->swcond[T->nsw - 1] : T->intt;
     s = cs_st_new (S_CASE, n);
     while (i < n->count - 1) {
-      struct cs_ex *x = cs_constant (cs_ex_of (n->kids[i]));
+      struct cs_ex *x = cs_constant (cx_ce_fold (cs_ex_of (n->kids[i]), n->kids[i]));
       /* (C++: a case of a switch on a scoped enum is a constant of it, and only such a switch's, Q14) */
       if (T->cxx && T->nsw > 0 && T->nsw <= 64) {
         struct cs_ty *st = T->swraw[T->nsw - 1];
@@ -1782,6 +1828,9 @@ static void cs_fundef (struct node *n)
   d->ps = dinf.ps;
   d->np = dinf.np;
   d->off = c_off_of (dinf.where);
+  /* (C++, Q17: constexpr, the mark; auto for the result (no trailing type), found from its returns) */
+  if (spc.cexpr) d->cexpr = 1;
+  if (T->cxx && cs_canon (cs_canon (d->t)->to)->isauto) d->cxauto = 1;
   T->cur_specs = n->kids[0];
   cs_top_add (TOP_FN, d, 0, n, 0);
   cs_o_decl ("function", dinf.name, dinf.nlen, d->t, spc.sc);
@@ -1800,10 +1849,18 @@ static void cs_fundef (struct node *n)
   }
   T->fn = d;
   T->fnret = cs_unqual (f->to);
+  T->fnauto = d->cxauto;
+  T->fnded = 0;
   T->depth++;
   T->labels = 0;
   T->labcount = 0;
-  d->body = cx_locals (d, cs_stmt (body));
+  {
+    struct cs_st *bs = cs_stmt (body);
+    /* (an auto result no return gives a value: void) */
+    if (T->fnauto && !T->fnded) { f->to = cs_basic (TY_VOID); T->fnret = f->to; }
+    T->fnauto = 0;
+    d->body = cx_locals (d, bs);
+  }
   T->depth--;
   T->fn = 0;
   T->fnret = 0;

@@ -262,6 +262,7 @@ std::abs long:
     labs
       __i
 std::abs double:
+  constexpr
   double
   __x:
     double
