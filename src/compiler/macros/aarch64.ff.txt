@@ -3166,6 +3166,10 @@ opt:
     with -O on aarch64 (optbc.pl) the jumps of a condition are one b.cond to target (+-1 MiB), not the other condition's b.cond over a b.
     cc_tosc, cc_fromsc (optsc.pl): x12 = V, L = x12: with -O stage D keeps a push there where what comes before its pop needs L.
     cc_fpa value (optfa.pl): V = FP + off in one instruction, an li of off into V and cc_addfp (sub x0,x29,#value, value -off 0..4095).
+    cc_shliu value (optush.pl): V = (V << value) mod 2^32, value 1..31: lsl w0, w0, #value, a cc_shli and its cc_ext_u32 in one.
+    cc_rshliu r value (optush.pl): V = (r << value) mod 2^32 of register r: lsl w0, wr, #value.
+    cc_rushri r value (optush.pl): V = (r mod 2^32) >> value: lsr w0, wr, #value.
+    cc_wadd, cc_wsub, cc_wmul (optush.pl): cc_add, cc_sub, cc_mul and a cc_ext_u32 after it, V = (L op V) mod 2^32: add, sub, mul of the w registers.
   cc_ldfp_i8:
     off
     ldursb
@@ -4714,6 +4718,63 @@ opt:
       value
       x29
       x0
+  cc_rshliu:
+    r
+    value
+    ubfmw
+      andi
+        31
+        sub
+          value
+          zero
+          a0
+        a0
+      xori
+        31
+        value
+        a0
+      r
+      w0
+  cc_rushri:
+    r
+    value
+    ubfmw
+      value
+      31
+      r
+      w0
+  cc_shliu:
+    value
+    ubfmw
+      andi
+        31
+        sub
+          value
+          zero
+          a0
+        a0
+      xori
+        31
+        value
+        a0
+      w0
+      w0
+  cc_wadd:
+    addw
+      w0
+      w9
+      w0
+  cc_wmul:
+    maddw
+      w0
+      wzr
+      w9
+      w0
+  cc_wsub:
+    subw
+      w0
+      w9
+      w0
 linux:
   comment
     The Linux system calls by name, for syscall: aarch64 has the generic numbers, as riscv64.

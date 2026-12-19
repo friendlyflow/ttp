@@ -2572,6 +2572,11 @@ opt:
     cc_ldrd_X r d, cc_raddrr r1 r2 (optrd.pl): V = the load at register r + d (as cc_lddx_X d, r in place of V), V = r1 + r2 (L not set).
     cc_tosc, cc_fromsc (optsc.pl): t6 = V, L = t6: with -O stage D keeps a push there where what comes before its pop needs L.
     cc_fpa value (optfa.pl): V = FP + off in one instruction, an li of off into V and cc_addfp (addi a0,s0,off, value off -2048..2047).
+    cc_ldrz_u32 r (optuz.pl): V = register r where r is known zero-extended from 32 bits (a cc_str_32 r, or a cc_str_64 r of such a V, since the last flush): mv, not cc_ldr_u32's slli and srli.
+    cc_shliu value (optush.pl): V = (V << value) mod 2^32, value 1..31: slli 32+value, srli 32, a cc_shli and its cc_ext_u32 in one.
+    cc_rshliu r value (optush.pl): V = (r << value) mod 2^32 of register r: slli a0, r, 32+value, srli 32.
+    cc_rushri r value (optush.pl): V = (r mod 2^32) >> value: slli a0, r, 32, srli 32+value.
+    cc_rzshri r value (optush.pl): V = r >> value where r is zero-extended from 32 bits: srli a0, r, value.
   cc_ldfp_i8:
     off
     lb
@@ -4070,6 +4075,60 @@ opt:
     addi
       value
       s0
+      a0
+  cc_ldrz_u32:
+    r
+    addi
+      0
+      r
+      a0
+  cc_rshliu:
+    r
+    value
+    slli
+      addi
+        32
+        value
+        a0
+      r
+      a0
+    srli
+      32
+      a0
+      a0
+  cc_rushri:
+    r
+    value
+    slli
+      32
+      r
+      a0
+    srli
+      addi
+        32
+        value
+        a0
+      a0
+      a0
+  cc_rzshri:
+    r
+    value
+    srli
+      value
+      r
+      a0
+  cc_shliu:
+    value
+    slli
+      addi
+        32
+        value
+        a0
+      a0
+      a0
+    srli
+      32
+      a0
       a0
 near:
   comment
