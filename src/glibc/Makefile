@@ -2525,6 +2525,15 @@ TSTEP = $(MAKE) --no-print-directory $(TFF)/$*$(1) > $(TFF)/$*.$(2).log 2>&1 || 
 # TRUNSLOT='env TTP_SLOTS=<dir> TTP_NSLOTS=2 sh ../compiler/gen/slot.sh -v 4000000'),
 # csema, ttpc and gcc's link still in the machine's slots
 TRUNSLOT ?= $(RUN)
+# Each run's files capped at 256 MiB (ulimit -f, in sh 512-byte blocks),
+# for the slot command and all it starts (a soft cap: io's test-lfs raises
+# its own past 2 GiB); and the test's environment given by env to the test
+# (or its qemu) only, never to the sh, slot.sh and timeout before it: on
+# 2026-12-19 elf's LD_AUDIT=tst-auditmod1.so of tst-audit1 and tst-audit2
+# went into the runs' own shells too, whose every call the module then
+# printed, and one such sh, past its test and outside timeout's reach,
+# wrote 103 and 65 GB into the .ref.native.out files until the disk was full
+TCAP = sh -c 'ulimit -S -f 524288 && exec "$$@"' tcap
 # (gmon's tests of gprof's profiling, an object of gcc's -pg, mcount's
 # calls, or a link of -profile, gcrt1's monstartup: ttpc's build has no
 # such instrumentation, so the area's log's tests made so are "not yet",
@@ -2540,7 +2549,7 @@ $(TFF)/%.result: $(TBUILD)/$(AREA).mk $(TI)/support.ready $(FF)/glibc/index.ff $
 	$(call TSTEP,-prog,ttpc,ttpc); \
 	if test -n "$(filter $*,$(TPROF))"; then echo "not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)" > $@; exit 0; fi; \
 	in=$(GLIBC_SRC)/$(AREA)/$*.input; test -e $$in || in=/dev/null; \
-	$(TESTS_FF) run $(TFF) $* $$in $(TENV) $(TENVG_$*) $(TAENV_$(AREA)) $(TAENV_$(AREA)_$*) $(TRUNSLOT) -t 600 -- $(TRUN) $(if $(TARGS_$(AREA)_$*),-- $(TARGS_$(AREA)_$*)) > $@
+	$(TESTS_FF) run $(TFF) $* $$in $(TCAP) $(TRUNSLOT) -t 600 env $(TENV) $(TENVG_$*) $(TAENV_$(AREA)) $(TAENV_$(AREA)_$*) -- $(TRUN) $(if $(TARGS_$(AREA)_$*),-- $(TARGS_$(AREA)_$*)) > $@
 
 # (the .mk first: where glibc's tests build failed, it stops here, before
 # a make of each test would try that build again)
