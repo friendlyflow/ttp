@@ -369,6 +369,7 @@ opt:
     cc_j<cond>r r target, cc_j<cond>rr r1 target r2 (optrf.pl): to target if L <cond> r, if r1 <cond> r2 (as cc_j<cond>; L, V not set).
     cc_ldg_X target (optgl.pl): V = the load at target, a global's (as cc_global target, cc_load_X); the 64-bit loads.
     cc_ldrd_X r d, cc_raddrr r1 r2 (optrd.pl): V = the load at register r + d (as cc_lddx_X d, r in place of V), V = r1 + r2 (L not set).
+    cc_fpa value (optfa.pl): V = FP + off in one instruction, an li of off into V and cc_addfp (lea off(%rbp),%rax, value off).
   cc_ldfp_i8:
     off
     movsbq.m
@@ -1416,6 +1417,12 @@ opt:
       r1
       r2
       1
+      rax
+  cc_fpa:
+    value
+    leaq.m
+      value
+      rbp
       rax
 linux:
   comment
@@ -10792,4 +10799,10 @@ short:
       rax
     movq
       r11
+      rax
+  cc_fpa_s1:
+    value
+    leaq.m8
+      value
+      rbp
       rax
