@@ -181,6 +181,8 @@ my $e32off = xtab_add("    ascii\n      cc_ext_u32\\x00\n");
     my %dead = map { (split ' ')[1] => 1 } keys %kill;
     my @keep = sort grep { !$dead{$_} } keys %all;
     die "optu: cc_uwl not kept by optsync\n" unless grep { $_ eq 'cc_uwl' } @keep;
+    # (512 slots hold 511 names; past them the rest is left out here: optspt.pl makes the list again, of 1024 slots)
+    @keep = @keep[0 .. 510] if @keep > 511;
     my (@slot, $blob, $off) = ((0) x 512);
     $blob = "\\x00"; $off = 1;
     for my $n (@keep) {
