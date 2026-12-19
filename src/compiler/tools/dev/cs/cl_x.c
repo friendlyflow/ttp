@@ -3163,7 +3163,7 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
     }
     /* (a global's item that is a constant of a one-byte enum named alone, C23's or C++'s enum E : u8: its value, as ttpc
        reads a word in a byte array as its text; a scoped enum's E::c is no text, Q14) */
-    if (d->k == DK_ENUMC && C->in_global && cs_kind (d->t) == TY_ENUM && cs_canon (d->t)->rec->fixed && !cs_canon (d->t)->rec->scoped && cs_ty_size (d->t) == 1) {
+    if (d->k == DK_ENUMC && C->in_global && cs_kind (d->t) == TY_ENUM && cs_canon (d->t)->rec->fixed && !cs_canon (d->t)->rec->scoped && !cs_canon (d->t)->rec->outer && cs_ty_size (d->t) == 1) {
       if (d->uns) cl_push (o, cl_n (cl_unum ((unsigned long long) d->val))); else cl_push (o, cl_num_node (d->val));
       return;
     }

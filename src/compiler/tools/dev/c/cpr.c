@@ -90,7 +90,8 @@ static void p_specs (struct node *s)
             m++;
           }
           out_str ("} ");
-        } else { p_leaf (x); out_str (" "); }
+        } else if (nd_is (x, "::") && x->count) { p_qual (x); out_str (" "); }
+        else { p_leaf (x); out_str (" "); }
         j++;
       }
     } else {
@@ -405,6 +406,8 @@ static void p_item (struct node *n)
   /* (C++, Q15: an access label, a friend declaration) */
   if (nd_is (n, "public:") || nd_is (n, "private:") || nd_is (n, "protected:")) { p_leaf (n); out_str ("\n"); return; }
   if (nd_is (n, "friend") && c == 1) { out_str ("friend "); p_item (n->kids[0]); return; }
+  /* (C++, Q16: using X = T;) */
+  if (nd_is (n, "using =") && c == 2) { out_str ("using "); p_leaf (n->kids[0]); out_str (" = "); p_type (n->kids[1]); out_str (";\n"); return; }
   if (nd_leaf (n)) {
     if (nd_is (n, ";")) out_str (";\n");
     else if (nd_is (n, "return")) out_str ("return;\n");

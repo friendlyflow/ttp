@@ -1488,7 +1488,7 @@ ff, the language ttpc compiles
         csema finds the entity as C++ does and writes its full name: f::put / 1 is io::fmt::put / 1, len / x of an io::Buf x io::len / (x / & address), p + q of geo::Pt's geo::operator+ / ...
         a using-declaration's functions join the overloads of that name where it is; libstdc++'s using ::strlen; in std makes std::strlen glibc's strlen
       ttpc takes the :: in a name as any of its bytes (no patch)
-      not yet (cparse or csema stops): a namespace alias in a block, an alias declaration (using X = T), a name of a class inside a class (question 16), a class's static member by S::name (question 13),
+      not yet (cparse or csema stops): a namespace alias in a block, an alias declaration (using X = T) outside a class, a class's static member by S::name (question 13),
         an alias reopened as a namespace; wchar_t, char16_t and char32_t are taken as the integer types under them (no overloads of their own); decltype of an expression that is no name
       example
         license
@@ -2074,7 +2074,7 @@ ff, the language ttpc compiles
       ttpc finds a constant by its own name, as C's, and as E::c through its enum E (gen/patches/cxxenum.pl): two enums may both define red:
         only red alone, where two enums of one scope define it, stops: ttpc: ambiguous: red in Color and Light: write Color::red
       in a byte array's items E::c is the constant's value, not text; csema writes a one-byte enum's constant there (C23's, named alone) as its number
-      not yet (csema stops): a scoped enum inside a class (question 16); an enum declared without its constants (enum E : int;)
+      not yet (csema stops): an enum declared without its constants (enum E : int;)
       example
         Small:
           enum
@@ -2119,9 +2119,8 @@ ff, the language ttpc compiles
       a friend function defined in its class is a function of the page (peek:), found only through an argument of the class's (::peek (c) stops, as g++), until the namespace declares it
       a class with a field that is not public is no aggregate: csema stops on a list of values in braces for it (P p = { 1, 2 }); P p = {} initializes its value (zeros)
       the marks and the friend node change no code: ttpc drops them (gen/patches/cxxaccess.pl); the fields stay in their order, so the layout is C's
-      not yet (csema stops): a class or enum inside a class with access labels or friends (question 16); base classes and protected through them (M2); access in a union;
-        a class's own operator new or delete that is not public; a friend of a class inside a function; a friend function named by its namespace;
-        a class inside a class of the name another class has (a class or an enum declared inside a class adds no field to it: it is written on the page)
+      not yet (csema stops): base classes and protected through them (M2); access in a union;
+        a class's own operator new or delete that is not public; a friend of a class inside a function; a friend function named by its namespace
       example
         Counter:
           struct
@@ -2169,6 +2168,113 @@ ff, the language ttpc compiles
             peek
               c
               & address
+    nested types (C++, the user's choice of 2026-12-18: Q16 "b 2")
+      a type a class declares (a class, struct, union or enum, scoped or not) is written under its class's struct among its members, where C++ declares it, by its own name
+        List: / struct / Node: / struct / v: ...; Kind: / enum / small: / big:; one that is not public has Q15's mark first: Impl: / private / struct ...
+        one declared in its class and defined outside it (struct List::Iter { ... }) is written where its class declares it; one nested in a nested type one level deeper
+        it adds no field to its class: the class's size is its fields' (as g++'s)
+      every use of a nested type writes its full name, inside its class too: List::Node, List::Node::Part; ::Node, the page's own, is Node
+        a nested class's constructor is named by its class's full name (List::Node: under Node:), as a namespace's class's
+      an unscoped enum's constant of a class is written through its enum, as a scoped one's (List::Kind::big, for C++'s List::big and big inside List)
+      a member typedef or alias (typedef int size_type;, using value_type = long;) leaves nothing: each use is written as its type, as a C typedef's
+      csema checks access as g++ does ('struct List::Impl' is private within this context): a nested class is a member, so its members name its class's private names
+      ttpc moves each nested type out to the page, right before its class, as List::Node: (its nested types before it, its mark dropped; gen/patches/cxxnest.pl);
+        it is then a type of the page as any (its methods and static members move out after it: List::Node::get), its enum's constants found through it
+      not yet (csema stops): a type declared inside a union or inside a function's class; an enum without a name inside a class; a member typedef of a class without a name
+      example
+        Node:
+          struct
+          tag:
+            int
+        List:
+          struct
+          Node:
+            struct
+            v:
+              int
+            next:
+              List::Node
+              * pointer
+          Kind:
+            enum
+            small:
+            big:
+          Impl:
+            private
+            struct
+            pushes:
+              int
+          head:
+            private
+            List::Node
+            * pointer
+          kind:
+            private
+            List::Kind
+          impl:
+            private
+            List::Impl
+          List:
+            head
+            =
+            0
+            kind
+            =
+            List::Kind::small
+            impl
+              pushes
+            =
+            0
+          push:
+            void
+            n:
+              List::Node
+              * pointer
+            n
+              next
+            =
+            head
+            head
+            =
+            n
+            impl
+              pushes
+            ++
+          many:
+            const
+            u8
+            return
+              :
+                kind
+                ==
+                List::Kind::big
+                !=
+                0
+        main:
+          int
+          l:
+            List
+          l
+            List
+            .
+          a:
+            List::Node
+            3
+            0
+          g:
+            Node
+            9
+          l
+            push
+            a
+            & address
+          return
+            g
+              tag
+            +
+            l
+              many
+              .
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

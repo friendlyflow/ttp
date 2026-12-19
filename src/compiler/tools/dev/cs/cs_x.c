@@ -1054,7 +1054,12 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
       if (r && r->k == TY_ENUM) return cx_enum_named (r, n->kids[n->count - 1], n);
       if (r) {
         struct cs_ex *x = cx_static_named (r, n->kids[n->count - 1], 0);
-        if (!x) cs_fail ("not yet: a class's member that is not static named by its class (question 16)", n);
+        if (!x) {
+          /* (Q16: a constant of a class's unscoped enum by its class, List::big) */
+          struct cs_bind *e = cs_qlook_b (n, 0);
+          if (e && e->v && ((struct cs_decl *) e->v)->k == DK_ENUMC) return cs_ref (e->v);
+          cs_fail ("not yet: a class's member that is not static named by its class (a base class's, M2)", n);
+        }
         return x;
       }
     }

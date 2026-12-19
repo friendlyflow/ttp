@@ -558,8 +558,7 @@ static void cs_note_rec (struct cs_rec *r)
 {
   if (T->allreclast) T->allreclast->allnext = r; else T->allrec1 = r;
   T->allreclast = r;
-  if (T->currec && T->cxx) cx_acc_nested (T->currec, r, 0);
-  if (T->currec) cs_inner_add (T->currec, r, 0);
+  if (T->currec && !r->inlisted) { r->inlisted = 1; cs_inner_add (T->currec, r, 0); }
   if (T->fn) {
     struct cs_decl *f = T->fn;
     r->infn = f;
@@ -588,24 +587,41 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
     if (cs_is (w, "{")) body = w;
     else if (cs_is (w, "__attribute__")) cs_attrs (w, &ratt);
     else if (w->count == 0 && !cs_is (w, "[[]]")) tag = w;
+    else if (T->cxx && cs_is (w, "::") && w->count) tag = w;
     i++;
   }
-  if (tag) {
+  if (tag && T->cxx && cs_is (tag, "::") && tag->count) {
+    /* (C++, Q16: struct List::Iter { ... }, a nested class defined outside its class (or named by its full name): the
+       class its class declares) */
+    struct cs_nsp *qs;
+    struct cs_rec *cr;
+    struct node *nm = tag->kids[tag->count - 1];
     struct cs_bind *b;
-    /* (C++, Q9: a class of a namespace is named by its full name, io::Buf) */
+    long l;
+    unsigned char *f;
+    cs_qual_split (tag, &qs, &cr);
+    if (cr) { f = cs_clscat (cr, nm->text, nm->len, &l); b = cs_lookup_b (f, l, 1); }
+    else b = cs_lookup_in (qs, nm->text, nm->len, 1);
+    if (!b || !b->v || ((struct cs_rec *) b->v)->k != k) cs_fail ("a class named by a qualified name that its class or namespace does not declare", tag);
+    r = b->v;
+    if (body && cr && T->currec) cs_fail ("not yet: a nested class defined outside its class inside another class", tag);
+    if (body && T->fn) cs_fail ("not yet: a class defined by its qualified name in a function", tag);
+  } else if (tag) {
+    struct cs_bind *b;
+    /* (C++, Q9: a class of a namespace is named by its full name, io::Buf; Q16: of a class, by its class's, List::Node) */
     struct node *ft = cs_ns_tag (tag);
     if (body || alone) { b = cs_lookup_b (ft->text, ft->len, 1); if (b && b->level == T->level) r = b->v; }
     else { b = cs_nlook_b (tag->text, tag->len, 1); if (b) r = b->v; }
-    if (!r) { r = cs_new_rec (k, ft, n); cs_bind (ft->text, ft->len, 1, r); cs_ns_also (tag->text, tag->len, 1, r); }
+    if (!r) {
+      r = cs_new_rec (k, ft, n);
+      cs_bind (ft->text, ft->len, 1, r);
+      cs_ns_also (tag->text, tag->len, 1, r);
+      if (T->cxx && T->currec && T->currec->tag) cx_nested (r, n);
+    }
   } else r = cs_new_rec (k, 0, n);
   if (body) {
-    /* (C++: a class defined twice in one scope is g++'s error; a class inside a class of a name another class has
-       was merged with it (C's one scope of tags): question 16) */
-    if (T->cxx && r->complete) {
-      if (T->currec || r->nest) cs_fail ("not yet: a class inside a class of the name another class has (question 16)", n);
-      cs_fail ("redefinition of a class", n);
-    }
-    if (T->cxx && T->currec) r->nest = 1;
+    /* (C++: a class defined twice in one scope is g++'s error) */
+    if (T->cxx && r->complete) cs_fail ("redefinition of a class", n);
     if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("record"); cs_o_f (cs_pick (k == TY_STRUCT, "struct", "union")); cs_o_name (r->tag, r->tlen); cs_o_str ("\n"); }
     cs_note_rec (r);
     r->dtext = n->text;
@@ -613,11 +629,14 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
     /* (C++, Q15: its members public, a class's private, until a label) */
     if (T->cxx) cx_acc_begin (r, n);
     {
-      struct cs_rec *outer = T->currec;
+      struct cs_rec *outer = T->currec, *scls = T->cls;
+      /* (Q16: a nested class defined outside its class: its body in its class's scope, as inside it) */
+      if (T->cxx && r->outer && !outer) T->cls = 0;
       T->currec = r;
       i = 0;
       while (i < body->count) { cs_member_decl (body->kids[i], r); i++; }
       T->currec = outer;
+      T->cls = scls;
     }
     r->complete = 1;
     if (T->cxx) cx_class_done (r);
@@ -652,7 +671,7 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
   struct cs_spec spc;
   long i = 1;
   if (cs_is (m, "__extension__")) { cs_member_decl (m->kids[0], r); return; }
-  if (T->cxx && (cx_acc_item (m, r) || cx_static_member (m, r) || cx_member (m, r))) return;
+  if (T->cxx && (cx_acc_item (m, r) || cx_member_type (m, r) || cx_static_member (m, r) || cx_member (m, r))) return;
   if (cs_is (m, "_Static_assert") || cs_is (m, "directive") || cs_is (m, ";")) {
     if (cs_is (m, "_Static_assert")) { struct cs_ex *c = cs_rv (cs_ex_of (m->kids[0])); int k = cs_scalar_kind (&c, cs_basic (TY_BOOL)); c = cs_ice (c, cs_basic (TY_BOOL), k); if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("static_assert"); cs_o_str ("\n"); cs_dump_in (c); } }
     return;
@@ -739,7 +758,6 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
     if (!cs_is_int (fixed) || fixed->k == TY_ENUM || fixed->k == TY_BITINT || fixed->k == TY_UBITINT) cs_fail ("an enum's underlying type that is no integer type", ut);
   }
   if (!body && (ut || scoped)) cs_fail ("not yet: an enum declared without its constants (opaque)", n);
-  if (scoped && T->currec) cs_fail ("not yet: a scoped enum inside a class (question 16)", n);
   /* (an attribute after a tag without a body is the declaration's) */
   if (!body) {
     i = 0;
@@ -750,8 +768,14 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
     ft = cs_ns_tag (tag);
     if (body || alone) { b = cs_lookup_b (ft->text, ft->len, 1); if (b && b->level == T->level) r = b->v; }
     else { b = cs_nlook_b (tag->text, tag->len, 1); if (b) r = b->v; }
-    if (!r) { r = cs_new_rec (TY_ENUM, ft, n); cs_bind (ft->text, ft->len, 1, r); cs_ns_also (tag->text, tag->len, 1, r); }
+    if (!r) {
+      r = cs_new_rec (TY_ENUM, ft, n);
+      cs_bind (ft->text, ft->len, 1, r);
+      cs_ns_also (tag->text, tag->len, 1, r);
+      if (T->cxx && T->currec && T->currec->tag) cx_nested (r, n);
+    }
   } else r = cs_new_rec (TY_ENUM, 0, n);
+  if (!tag && T->cxx && T->currec && T->currec->tag && body) cs_fail ("not yet: an enum without a name inside a class (question 16)", n);
   if (body) {
     long ne = body->count, j = 0;
     struct cs_decl **enums = alloc ((ne + 1) * sizeof (struct cs_decl *));
@@ -779,8 +803,9 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
       d->nlen = nm->len;
       /* (C++, Q9: an enumerator of a namespace's enum is named by its full name, io::red) */
       if (T->cxx && T->level == 0 && !T->currec && !scoped) d->name = cs_ns_decl (nm->text, nm->len, &d->nlen);
-      /* (Q14's 1b: a scoped enum's constant is named by its enum, Color::red, geo::Axis::y: its key and every use's name) */
-      if (scoped) {
+      /* (Q14's 1b: a scoped enum's constant is named by its enum, Color::red, geo::Axis::y: its key and every use's name;
+         Q16's 2: a class's unscoped enum's too, List::Kind::big) */
+      if (scoped || r->outer) {
         unsigned char *b = alloc (ft->len + nm->len + 3);
         long q = 0;
         while (q < ft->len) { b[q] = ft->text[q]; q++; }
@@ -832,6 +857,12 @@ static struct cs_ty *cs_enum_spec (struct node *n, struct cs_spec *spc, int alon
       }
       if (fixed) d->uns = !cs_is_signed (fixed);
       if (scoped) cs_bind (nm->text, nm->len, 0, d);
+      else if (r->outer) {
+        /* (Q16: an unscoped enum's constant is its class's name too, List::big) */
+        long l;
+        unsigned char *f = cs_clscat (r->outer, nm->text, nm->len, &l);
+        cs_bind (f, l, 0, d);
+      }
       else cs_bind (d->name, d->nlen, 0, d);
       if (T->cxx && T->level == 0 && !T->currec && !scoped) cs_ns_also (nm->text, nm->len, 0, d);
       enums[j] = d;

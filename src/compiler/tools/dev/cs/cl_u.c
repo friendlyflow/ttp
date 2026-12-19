@@ -99,6 +99,11 @@ struct cl_state {
   int vready;
   /* C++'s friends (Q15): the records with friends and their nodes, a node friend added to each when the page is known */
   struct cs_rec **frrec; struct node **frnode; long nfr, roomfr;
+  /* C++'s nested types (Q16): the nested records and enums of the records written, each placed under its class's node
+     at the end (cl_nest_types); recfld: of a class with methods, static members or nested types, its name and name|field
+     for each of its fields (a literal's items are its fields alone) */
+  struct cs_rec **nest; long nnest, roomnest;
+  struct cl_map recfld;
 };
 static struct cl_state *C;
 static void cl_fail (char *what, char *more)

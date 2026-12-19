@@ -90,7 +90,13 @@ static void cl_typenames (struct node *n)
       long k = 1;
       r->kind = kind;
       r->f = alloc ((n->count + 1) * sizeof (struct cl_wf *));
-      while (k < n->count) { if (cl_ends_colon (cl_txt (n->kids[k]))) { r->f[r->nf] = cl_field (n->kids[k]); r->nf = r->nf + 1; } k++; }
+      /* (C++: of a class with methods, static members or nested types, its fields alone, Q16) */
+      int cls = cl_val (&C->recfld, name) != 0;
+      while (k < n->count) {
+        char *kt = cl_txt (n->kids[k]);
+        if (cl_ends_colon (kt) && (!cls || cl_val (&C->recfld, cl_cat3 (name, "|", kt)))) { r->f[r->nf] = cl_field (n->kids[k]); r->nf = r->nf + 1; }
+        k++;
+      }
       cl_put (&C->recw, name, r);
     }
   }

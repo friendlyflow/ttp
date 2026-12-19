@@ -75,7 +75,13 @@ struct cs_rec {
   /* C++ (Q15, the user's (b) of 2026-12-18): written with class (its members private until a label), the access of the
      members its body declares now, 1 if a field is not public (no aggregate), its friends in their order; hfr: it has a
      friend function first declared in it, found only through an argument of this class (argument-dependent lookup) */
-  int iscls, acc, nonpub, hfr, nest; struct cs_friend *fr1, *frl;
+  int iscls, acc, nonpub, hfr; struct cs_friend *fr1, *frl;
+  /* C++ (Q16, the user's "b 2" of 2026-12-18): a nested type's class (its full name its class's, ::, its own: List::Node),
+     its access there; hasnest: the class has nested types, member types or enumerators (bound by their full names);
+     inlisted: noted among its class's members (cs_inner) where its class declares it */
+  struct cs_rec *outer; int racc, hasnest, inlisted;
+  /* (cl) where it goes among its class's node's children (their count before it), and that node's count */
+  long nestat, clkids;
 };
 struct cs_decl {
   int k;                /* DK_ */

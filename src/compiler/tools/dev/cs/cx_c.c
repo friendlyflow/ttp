@@ -840,6 +840,15 @@ static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
     nm = nd_text (f->name, f->nlen);
     if (in && cs_is (in->kids[1], "args")) { a = in->kids[1]->kids; na = in->kids[1]->count; v = in->kids[0]; }
     else if (in) cs_fail ("not yet: a field's init in braces in a constructor's list", in->kids[0]);
+    else if (f->dmi && (cs_is (f->dmi, "{}") || cs_is (f->dmi, "{")) && !fr && !cx_is_ref (f->t)
+             && (cs_canon (f->t)->k == TY_STRUCT || cs_canon (f->t)->k == TY_UNION)) {
+      /* (Q16's example: Impl impl = { 0 };, a field of an aggregate class by its items: C's compound literal assigned,
+         impl / = / (: / Impl / 0)) */
+      struct cs_ex *l = cx_this_field (nm), *r = cs_mk1 (E_CLIT, f->t, 1, cs_init_braced (f->t, f->dmi));
+      cs_st_add (b, cx_st_of (cs_bin ("=", cs_unqual (l->t), l, r), f->dmi, cx_off_in (f->dmi)));
+      f = f->nxt;
+      continue;
+    }
     else if (f->dmi) {
       if (cs_is (f->dmi, "{}") || cs_is (f->dmi, "{")) cs_fail ("not yet: a default member initializer in braces", f->dmi);
       a = &f->dmi;
@@ -2796,6 +2805,12 @@ static void cx_scoped_conv (struct cs_ty *lt, struct cs_ex *r)
 /* 1 if what is read now may use r's members that are not public: in r's members (its methods, constructors and
    destructor, the values of its static data members, its own operator new and delete, its body), in a friend function
    of r (by its full name and parameters), in a member of a friend class, or a friend method */
+/* (Q16) 1 if the class c is nested in r (at any depth) */
+static int cx_within (struct cs_rec *c, struct cs_rec *r)
+{
+  while (c) { c = c->outer; if (c == r) return 1; }
+  return 0;
+}
 static int cx_acc_in (struct cs_rec *r)
 {
   struct cs_rec *c = T->cls;
@@ -2804,6 +2819,8 @@ static int cx_acc_in (struct cs_rec *r)
   long k = 0;
   if (!c && fn && fn->cls) c = fn->cls;
   if (c == r || T->currec == r || T->accls == r) return 1;
+  /* (Q16: a nested class is a member: its members' bodies, and its own, may name its class's private names) */
+  if (cx_within (c, r) || cx_within (T->currec, r) || cx_within (T->accls, r)) return 1;
   while (fn && k < 4) { if (r->ops[k] == fn) return 1; k++; }
   while (f) {
     if (f->k == 2 && f->r && (f->r == c || f->r == T->currec || f->r == T->accls)) return 1;
@@ -2881,25 +2898,12 @@ static void cx_aggr_check (struct cs_ty *t, struct node *where)
   if (T->cxx && (c->k == TY_STRUCT || c->k == TY_UNION) && c->rec && c->rec->nonpub)
     cs_fail ("could not convert a brace-enclosed initializer list to a class with a private or protected field (it is no aggregate)", where);
 }
-/* (not yet: a class or an enum defined inside a class, where access or a friend is involved: question 16) */
-static void cx_acc_nested (struct cs_rec *outer, struct cs_rec *in, struct node *where)
-{
-  /* (an anonymous one, a union member or an enum of constants, is C's, its names the class's or the namespace's) */
-  if (in && !in->tag) return;
-  if ((outer->iscls || outer->fr1) || (in && in->iscls)) cs_fail ("not yet: a class or enum inside a class with access labels or friends (question 16)", where);
-}
-static void cx_acc_inner (struct cs_rec *r, struct node *where)
-{
-  struct cs_inner *i = r->in_first;
-  while (i) { if (i->r && i->r->tag) cs_fail ("not yet: a class or enum inside a class with access labels or friends (question 16)", where); i = i->nxt; }
-}
 /* r's body starts (n its specifier, struct or class): its members public, or private for a class */
 static void cx_acc_begin (struct cs_rec *r, struct node *n)
 {
   r->iscls = cs_is (n, "class") ? 1 : 0;
   r->acc = r->iscls ? 2 : 0;
   if (r->iscls && r->k == TY_UNION) cs_fail ("not yet: an access label in a union (question 15)", n);
-  if (T->currec) cx_acc_nested (T->currec, r, n);
 }
 static void cx_friend_add (struct cs_rec *r, int k, unsigned char *p, long n, struct cs_ty *t, struct cs_rec *cr, struct cs_decl *d, struct node *def)
 {
@@ -2924,7 +2928,6 @@ static int cx_acc_item (struct node *m, struct cs_rec *r)
   long i = 1;
   if (cs_is (m, "public:") || cs_is (m, "private:") || cs_is (m, "protected:")) {
     if (r->k == TY_UNION) cs_fail ("not yet: an access label in a union (question 15)", m);
-    cx_acc_inner (r, m);
     r->acc = cs_is (m, "public:") ? 0 : cs_is (m, "protected:") ? 1 : 2;
     r->iscls |= 2;
     return 1;
@@ -2933,7 +2936,6 @@ static int cx_acc_item (struct node *m, struct cs_rec *r)
   if (r->k == TY_UNION) cs_fail ("not yet: a friend of a union (question 15)", m);
   if (T->fn || T->level > 0 || r->infn) cs_fail ("not yet: a friend of a class inside a function", m);
   if (!r->tag) cs_fail ("not yet: a friend of a class without a name", m);
-  cx_acc_inner (r, m);
   r->iscls |= 2;
   x = m->kids[0];
   T->currec = 0;
@@ -2957,6 +2959,11 @@ static int cx_acc_item (struct node *m, struct cs_rec *r)
     return 1;
   }
   if (!cs_is (x, "decl")) cs_fail ("not yet: this friend declaration", m);
+  /* (Q16: friend struct Iter;, a class its class or one around it declares: that one) */
+  if (x->count == 1) {
+    struct cs_rec *fr = cx_friend_cls (x->kids[0], r);
+    if (fr) { cx_friend_add (r, 2, 0, 0, 0, fr, 0, 0); T->currec = sr; return 1; }
+  }
   cs_type_of_specs (x->kids[0], &spc);
   if (x->count == 1) {
     /* (friend class Audit;: Audit as its name means it here, or a class it declares in the namespace) */
@@ -3050,4 +3057,117 @@ static void cx_adl_friends (struct cs_rec *r, unsigned char *p, long n, struct n
     }
     f = f->nxt;
   }
+}
+
+/* ---- nested types (Q16, the user's "b 2" of 2026-12-18): a class, struct, union or enum declared in a class is its
+   member, named by its class's full name and its own (List::Node, List::Kind, nested in nested List::Node::Part), every
+   use by that name; under its class among its members where the class declares it (cl), ttpc moves it to the page by that
+   name; an unscoped enum's constants named through it (List::Kind::big) as a scoped one's; a member type (typedef, using
+   X = T) leaves nothing: it is the type it names, as C's typedef ---- */
+/* r declared in the class read now (where its specifier): its class, its access there */
+static void cx_nested (struct cs_rec *r, struct node *where)
+{
+  struct cs_rec *o = T->currec;
+  if (o->k == TY_UNION) cs_fail ("not yet: a type declared inside a union (question 16)", where);
+  if (T->fn || o->infn) cs_fail ("not yet: a type declared inside a class of a function's (question 16)", where);
+  r->outer = o;
+  r->racc = o->acc;
+  o->hasnest = 1;
+  /* (its place among its class's members: where the class declares it, also one defined outside, struct List::Iter) */
+  r->inlisted = 1;
+  cs_inner_add (o, r, 0);
+}
+/* a nested type r named here (List::Impl): g++'s stop where it is not public and its class's members are not read */
+static void cx_acc_type (struct cs_rec *r, struct node *where)
+{
+  struct cs_buf b;
+  if (!r || !r->outer || !r->racc || cx_acc_in (r->outer)) return;
+  cs_b_init (&b);
+  cs_b_byte (&b, '\'');
+  cs_b_str (&b, cs_pick (r->k == TY_ENUM, "enum", cs_pick (r->k == TY_UNION, "union", cs_pick (r->iscls & 1, "class", "struct"))));
+  cs_b_byte (&b, ' ');
+  cs_b_bytes (&b, r->tag, r->tlen);
+  cs_b_str (&b, "' is ");
+  cs_b_str (&b, cs_pick (r->racc == 1, "protected", "private"));
+  cs_b_str (&b, " within this context");
+  cs_b_byte (&b, 0);
+  cs_fail ((char *) b.p, where);
+}
+/* a class's member type or enumerator d named by its class (List::size_type, List::big): its access (an enumerator's, its
+   enum's) */
+static void cx_acc_decl (struct cs_decl *d, struct node *where)
+{
+  if (d->k == DK_TYPEDEF && d->cls && d->macc) {
+    long k = d->nlen;
+    while (k > 1 && !(d->name[k - 1] == ':' && d->name[k - 2] == ':')) k--;
+    cx_acc_check (d->cls, d->macc, d->name + k, d->nlen - k, 0, where);
+  }
+  if (d->k == DK_ENUMC && d->t && cs_canon (d->t)->k == TY_ENUM && cs_canon (d->t)->rec) cx_acc_type (cs_canon (d->t)->rec, where);
+}
+/* (friend struct Iter;: the class of that name the class r or one it is nested in declares, or 0) */
+static struct cs_rec *cx_friend_cls (struct node *specs, struct cs_rec *r)
+{
+  long i = 0;
+  while (i < specs->count) {
+    struct node *w = specs->kids[i];
+    if ((cs_is (w, "struct") || cs_is (w, "class") || cs_is (w, "union")) && w->count == 1 && w->kids[0]->count == 0) {
+      struct cs_bind *b = cs_cls_look (r, w->kids[0]->text, w->kids[0]->len, 1);
+      return b ? b->v : 0;
+    }
+    i++;
+  }
+  return 0;
+}
+/* a member type of r, typedef T X; or using X = T; (m its declaration): X bound by its full name (List::size_type) as a
+   typedef of T, its access r's now; 1 if m is one */
+static int cx_member_type (struct node *m, struct cs_rec *r)
+{
+  struct cs_spec spc;
+  long i = 1, j = 0;
+  int td = 0;
+  if (cs_is (m, "using =") && m->count == 2) {
+    struct cs_ty *t = cs_type_of_name (m->kids[1]);
+    struct node *nm = m->kids[0];
+    struct cs_decl *d = alloc (sizeof (struct cs_decl));
+    long l;
+    if (!r->tag) cs_fail ("not yet: a member type of a class without a name", m);
+    d->k = DK_TYPEDEF;
+    d->name = cs_clscat (r, nm->text, nm->len, &l);
+    d->nlen = l;
+    d->t = t;
+    d->cls = r;
+    d->macc = r->acc;
+    cs_bind (d->name, d->nlen, 0, d);
+    r->hasnest = 1;
+    return 1;
+  }
+  if (!cs_is (m, "decl") || !m->count) return 0;
+  while (j < m->kids[0]->count) { if (m->kids[0]->kids[j]->count == 0 && cs_is (m->kids[0]->kids[j], "typedef")) td = 1; j++; }
+  if (!td) return 0;
+  if (!r->tag) cs_fail ("not yet: a member type of a class without a name", m);
+  if (r->k == TY_UNION) cs_fail ("not yet: a member type of a union (question 16)", m);
+  cs_type_of_specs (m->kids[0], &spc);
+  if (spc.defined_rec) cs_fail ("not yet: a typedef in a class that names a class without a name (question 16)", m);
+  while (i < m->count) {
+    struct node *id = m->kids[i];
+    struct cs_dinfo dinf;
+    struct cs_decl *d = alloc (sizeof (struct cs_decl));
+    struct cs_ty *t;
+    long l;
+    dinf.name = 0; dinf.nlen = 0; dinf.ps = 0; dinf.np = 0; dinf.fn = 0; dinf.kr = 0; dinf.where = 0;
+    T->dqual = 0; T->dconst = 0; T->dns = 0;
+    t = cs_declarator (id->kids[0], spc.t, &dinf, &spc);
+    if (!dinf.name) cs_fail ("a member type without a name", id);
+    d->k = DK_TYPEDEF;
+    d->name = cs_clscat (r, dinf.name, dinf.nlen, &l);
+    d->nlen = l;
+    d->t = t;
+    d->algn = spc.algn;
+    d->cls = r;
+    d->macc = r->acc;
+    cs_bind (d->name, d->nlen, 0, d);
+    r->hasnest = 1;
+    i++;
+  }
+  return 1;
 }

@@ -324,12 +324,40 @@ static struct cs_bind *cs_ndir (struct cs_bind *x, unsigned char *p, long n, int
   }
   return x;
 }
-/* C++: the binding a name p means where it is used (an unqualified name): a block's, then the namespace's whose scope is
-   read and each one around it, each with what the using-directives show there; C's: the newest */
+/* C++ (Q16): the name p of the class r, its full name r's and its own (List::Node), in a buffer of its own */
+static unsigned char *cs_clscat (struct cs_rec *r, unsigned char *p, long n, long *len)
+{
+  struct cs_nsp f;
+  f.full = r->tag; f.flen = r->tlen; f.up = 0; f.inl = 0;
+  return cs_nscat (&f, p, n, len);
+}
+/* C++ (Q16): p (its kind ns) as a name of the class r or of a class r is nested in, innermost first: a nested type (ns 1),
+   a member type or an enumerator (ns 0), each bound by its full name; 0 if none */
+static struct cs_bind *cs_cls_look (struct cs_rec *r, unsigned char *p, long n, int ns)
+{
+  while (r && r->tag) {
+    if (r->hasnest) {
+      long l;
+      unsigned char *q = cs_clscat (r, p, n, &l);
+      struct cs_bind *b = cs_lookup_b (q, l, ns);
+      if (b && (ns == 1 || (b->v && (((struct cs_decl *) b->v)->k == DK_TYPEDEF || ((struct cs_decl *) b->v)->k == DK_ENUMC)))) return b;
+    }
+    r = r->outer;
+  }
+  return 0;
+}
+/* C++: the binding a name p means where it is used (an unqualified name): a block's, then (Q16) the class's whose body
+   or member is read and each one it is nested in, then the namespace's whose scope is read and each one around it, each
+   with what the using-directives show there; C's: the newest */
 static struct cs_bind *cs_nlook_b (unsigned char *p, long n, int ns)
 {
   struct cs_bind *b = cs_lookup_b (p, n, ns);
   struct cs_nsp *s;
+  if (T->cxx && (T->currec || T->cls)) {
+    struct cs_bind *x = cs_cls_look (T->currec, p, n, ns);
+    if (!x && T->cls != T->currec) x = cs_cls_look (T->cls, p, n, ns);
+    if (x && !(b && b->level > x->level)) return x;
+  }
   if (!T->cxx || !T->nsp || (!T->nsp->full && !T->ndirs)) return b;
   if (b && b->level > 0) return b;
   s = T->nsp;
@@ -355,6 +383,24 @@ static struct cs_nsp *cs_ns_find (struct node *nm)
   }
   return 0;
 }
+/* C++ (Q16): the parts i .. e - 1 of the qualified name q after the class *r: each a type nested in the one before
+   (List::Node::Part), *r the last; a nested type that is not public named where its class's members are not: g++'s stop */
+static void cx_acc_type (struct cs_rec *r, struct node *where);
+static void cs_qual_nested (struct node *q, long i, long e, struct cs_rec **r)
+{
+  while (i < e) {
+    long l;
+    unsigned char *f;
+    struct cs_bind *b;
+    if ((*r)->k == TY_ENUM) cs_fail ("a qualified name's part after an enum's name", q->kids[i]);
+    f = cs_clscat (*r, q->kids[i]->text, q->kids[i]->len, &l);
+    b = cs_lookup_b (f, l, 1);
+    if (!b) cs_fail ("a qualified name's part that is no type of its class", q->kids[i]);
+    *r = b->v;
+    cx_acc_type (*r, q);
+    i++;
+  }
+}
 /* the namespaces and the class a qualified name's parts before its last name (cparse's node ::): *s the namespace
    (the global one where none), *r the class after it (a class's member: S::get), 0 if none */
 static void cs_qual_split (struct node *q, struct cs_nsp **s, struct cs_rec **r)
@@ -370,7 +416,7 @@ static void cs_qual_split (struct node *q, struct cs_nsp **s, struct cs_rec **r)
       *s = T->nsglob;
       *r = cs_nlook (q->kids[0]->text, q->kids[0]->len, 1);
       if (!*r) cs_fail ("a qualified name's part that is no namespace and no class", q->kids[0]);
-      if (e > 1) cs_fail ("not yet: a name of a class inside a class (question 16)", q);
+      cs_qual_nested (q, 1, e, r);
       return;
     }
   }
@@ -379,8 +425,8 @@ static void cs_qual_split (struct node *q, struct cs_nsp **s, struct cs_rec **r)
     if (!b) {
       struct cs_bind *c = cs_lookup_in (x, q->kids[i]->text, q->kids[i]->len, 1);
       if (!c) cs_fail ("a qualified name's part that is no namespace and no class", q->kids[i]);
-      if (i != e - 1) cs_fail ("not yet: a name of a class inside a class (question 16)", q);
       *r = c->v;
+      cs_qual_nested (q, i + 1, e, r);
       break;
     }
     x = b->v;
@@ -388,6 +434,7 @@ static void cs_qual_split (struct node *q, struct cs_nsp **s, struct cs_rec **r)
   }
   *s = x;
 }
+static void cx_acc_decl (struct cs_decl *d, struct node *where);
 /* the binding of the qualified name q (its kind ns): in the namespace its parts name; 0 if none */
 static struct cs_bind *cs_qlook_b (struct node *q, int ns)
 {
@@ -395,7 +442,15 @@ static struct cs_bind *cs_qlook_b (struct node *q, int ns)
   struct cs_rec *r;
   struct node *nm = q->kids[q->count - 1];
   cs_qual_split (q, &s, &r);
-  if (r) cs_fail ("not yet: a class's member named by its class (a static member, question 13)", q);
+  if (r) {
+    /* (Q16: a class's nested type, member type or enumerator, List::Node, List::size_type, List::big: its full name) */
+    long l;
+    unsigned char *f = cs_clscat (r, nm->text, nm->len, &l);
+    struct cs_bind *b = cs_lookup_b (f, l, ns);
+    if (b && ns == 1) cx_acc_type (b->v, q);
+    if (b && ns == 0 && b->v) cx_acc_decl (b->v, q);
+    return b;
+  }
   return cs_lookup_in (s, nm->text, nm->len, ns);
 }
 /* the namespace a namespace's name means (a leaf, or the node :: of a qualified one) */
@@ -467,6 +522,11 @@ static struct node *cs_ns_tag (struct node *tag)
 {
   long l;
   unsigned char *q;
+  /* (C++, Q16: a type declared in a class is named by its class's full name and its own, List::Node) */
+  if (T->cxx && T->currec && T->currec->tag) {
+    q = cs_clscat (T->currec, tag->text, tag->len, &l);
+    return nd_text (q, l);
+  }
   if (!T->cxx || T->level != 0 || T->currec || !T->nsp || !T->nsp->full) return tag;
   q = cs_nscat (T->nsp, tag->text, tag->len, &l);
   return nd_text (q, l);
@@ -945,7 +1005,10 @@ static int cx_zinit;
 /* C++'s access (Q15) */
 static int cx_acc_item (struct node *m, struct cs_rec *r);
 static void cx_acc_begin (struct cs_rec *r, struct node *n);
-static void cx_acc_nested (struct cs_rec *outer, struct cs_rec *in, struct node *where);
+/* C++'s nested types (Q16) */
+static void cx_nested (struct cs_rec *r, struct node *where);
+static int cx_member_type (struct node *m, struct cs_rec *r);
+static struct cs_rec *cx_friend_cls (struct node *specs, struct cs_rec *r);
 static void cx_acc_field (struct cs_rec *r, struct cs_field *f, struct node *where);
 static void cx_acc_dtor (struct cs_ty *t, struct node *where);
 static void cx_acc_fn (struct cs_decl *d, struct node *where);

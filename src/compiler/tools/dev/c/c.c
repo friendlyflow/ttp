@@ -980,6 +980,13 @@ static struct node *primary (void)
   if (c_cxx && qual_len (0)) {
     long qn = qual_len (0);
     struct sym *q = qual_sym (0, qn);
+    if (q && q->qty && isp (qn, P_LBRACE)) {
+      /* (C++, Q16: T { items }, a qualified type's value of its items: C's compound literal) */
+      struct node *ty = nd ("type"), *sp = nd ("specs");
+      nd_add (sp, qual_node (qn));
+      nd_add (ty, sp);
+      return nd2 ("compound literal", ty, initializer ());
+    }
     if (q && q->qty && isp (qn, P_LPAR)) {
       struct node *c = nd ("construct"), *ty = nd ("type"), *sp = nd ("specs");
       nd_add (sp, qual_node (qn));
@@ -1000,6 +1007,15 @@ static struct node *primary (void)
     nd_add (c, ty);
     nd_add (c, call_args ("args"));
     return c;
+  }
+  /* C++ (Q16): T { items }, a value of the type T built from its items (list-initialization, Iter { head }): C's compound
+     literal (T) { items } */
+  if (c_cxx && t->kind == T_ID && k == K_NONE && t->sym->istype && isp (1, P_LBRACE)) {
+    struct node *ty = nd ("type"), *sp = nd ("specs");
+    if (t->sym->istype == 2) { struct node *g = tok_node (t->sym->tag); nd_add (g, take ()); nd_add (sp, g); }
+    else nd_add (sp, take ());
+    nd_add (ty, sp);
+    return nd2 ("compound literal", ty, initializer ());
   }
   /* C++: the functional cast of a type's keyword, int (d), long (x): the node construct as for a typedef's name (csema:
      C's cast (int) d, Q11) */
@@ -1242,20 +1258,76 @@ static void cxx_tag (struct tok *kwt, struct tok *name)
   y->tag = kwt;
   bind_sym (y, 2);
 }
+/* C++ (Q16): the names of the classes and namespaces c is in, and its own, bound again in a scope of their own (the
+   outermost first), as after a qualified declarator's name; the undo mark of that scope */
+static long cls_reopen (struct cns *c)
+{
+  struct cns *chain[64];
+  long nc = 0, mark = scope_in ();
+  while (c && nc < 64) { chain[nc++] = c; c = c->up; }
+  while (nc > 0) {
+    struct cns *x = chain[--nc];
+    long j = 0;
+    ns_bind_all (x, 0);
+    while (j < x->ndirs) { ns_bind_all (x->dirs[j], 0); j++; }
+  }
+  return mark;
+}
+static int cxx_friend;          /* C++ (Q16): a friend declaration is read: its class's name is not the class's own */
 static struct node *struct_spec (void)
 {
   struct node *n = nd_text (tk (0)->p, tk (0)->len);
   struct tok *kwt = tk (0);
+  struct cns *qc = 0;
   next ();
   attributes (n);
   struct tok *nm = 0;
-  if (tk (0)->kind == T_ID && kw (0) == K_NONE) { nm = tk (0); nd_add (n, take ()); cxx_tag (kwt, nm); }
+  if (c_cxx && tk (0)->kind == T_ID && kw (0) == K_NONE && isp (1, P_SCOPE) && qual_len (0)) {
+    /* (C++, Q16: struct List::Iter { ... }, a nested class defined outside its class (or named by its full name): the
+       node :: of its parts as its tag; its body read in its class's scope) */
+    long qn = qual_len (0), i = 0;
+    struct cns *c;
+    c = ns_find (tk (0)->sym);
+    i = 2;
+    while (c && i < qn - 1) { c = ns_child (c, tk (i)->sym); i += 2; }
+    if (!c) perr ("not yet: a qualified class name whose class or namespace is not known");
+    nm = tk (qn - 1);
+    nd_add (n, qual_node (qn));
+    qc = c;
+  } else if (tk (0)->kind == T_ID && kw (0) == K_NONE) { nm = tk (0); nd_add (n, take ()); if (!cxx_friend) cxx_tag (kwt, nm); }
   attributes (n);
   if (isp (0, P_LBRACE)) {
     struct tok *outer = cxx_class;
+    struct cns *onsc = S->nsc, *own = 0;
+    int olvl = S->nslevel;
+    long mark = -1;
+    /* (C++, Q16: a named class at a namespace's or a class's scope is a scope of its own, as a namespace's: its nested
+       classes, enums, member types and enumerators are its names (List::Node), seen inside it and in its members'
+       definitions outside it, not after it) */
+    if (c_cxx && nm && (qc || (S->nsc && S->level == S->nslevel))) {
+      struct sym *q = ns_qsym (qc ? qc : S->nsc, nm->sym);
+      if (!q->ns) {
+        struct cns *c = alloc (sizeof (struct cns));
+        c->full = q;
+        c->up = qc ? qc : S->nsc;
+        q->ns = c;
+      }
+      own = q->ns;
+      if (qc) mark = cls_reopen (qc);
+      if (mark < 0) mark = scope_in (); else scope_in ();
+      S->nsc = own;
+      S->nslevel = S->level;
+      ns_bind_all (own, 0);
+    }
     cxx_class = nm;
     nd_add (n, struct_body ());
     cxx_class = outer;
+    if (own) {
+      if (qc) S->level--;
+      scope_out (mark);
+      S->nsc = onsc;
+      S->nslevel = olvl;
+    }
     mark_off (n, tk (0 - 1)->p);
     attributes (n);
   }
@@ -1641,6 +1713,8 @@ static struct node *decl_rest (struct node *specs, int flags, int where)
     if (kw (0) == K_ASM) nd_add (id, asm_label ());
     attributes (id);
     if (dinf.name && where != 2) bind_sym (dinf.name, (flags & F_TYPEDEF) ? 1 : 0);
+    /* (C++, Q16: a typedef in a class, a member type: a type's name in the class's scope) */
+    else if (dinf.name && c_cxx && (flags & F_TYPEDEF)) bind_sym (dinf.name, 1);
     if (first && (where != 2 || c_cxx) && dinf.func && (isp (0, P_LBRACE) || (where != 2 && starts_decl (0) && !(flags & F_TYPEDEF)))) {
       /* a function definition: its K&R declarations, its body in the scope
          of its parameters */
@@ -1775,10 +1849,26 @@ static struct node *member (void)
     mark_off (f, tk (0)->p);
     next ();
     if (kw (0) == K_CXX && !iskw (0, "class") && !iskw (0, "operator")) perr ("not yet: this C++ after friend");
+    cxx_friend = 1;
     nd_add (f, member_c ());
+    cxx_friend = 0;
     return f;
   }
-  if (c_cxx && kw (0) == K_CXX) perr ("not yet in a class: this C++ (using, a nested template: question 16)");
+  /* (C++, Q16: using X = T; a member type, the node using = holding its name and its type; a typedef's name) */
+  if (c_cxx && kw (0) == K_CXX && iskw (0, "using") && tk (1)->kind == T_ID && kw (1) == K_NONE && isp (2, P_ASSIGN)) {
+    struct node *u = nd ("using =");
+    struct sym *y;
+    mark_off (u, tk (0)->p);
+    next ();
+    y = tk (0)->sym;
+    nd_add (u, take ());
+    next ();
+    nd_add (u, type_name ());
+    expect (P_SEMI);
+    bind_sym (y, 1);
+    return u;
+  }
+  if (c_cxx && kw (0) == K_CXX && !iskw (0, "class")) perr ("not yet in a class: this C++ (using, a nested template)");
   return member_c ();
 }
 static struct node *member_c (void)
@@ -2081,6 +2171,15 @@ static struct node *external (void)
     /* C++: F::F (...) and F::~F () outside the class (io::F::F, a class of a namespace, Q9: the node :: of each part) */
     long i = 0;
     while (tk (i)->kind == T_ID && kw (i) == K_NONE && isp (i + 1, P_SCOPE)) i += 2;
+    /* (Q16: a constructor's or destructor's parameters and inits in its class's scope: its member types) */
+    if (i >= 2 && S->nsc && S->level == S->nslevel && S->qmark < 0
+        && ((tk (i)->kind == T_ID && tk (i)->sym == tk (i - 2)->sym && isp (i + 1, P_LPAR))
+            || (isp (i, P_TILDE) && tk (i + 1)->kind == T_ID && tk (i + 1)->sym == tk (i - 2)->sym))) {
+      struct cns *c = ns_find (tk (0)->sym);
+      long j = 2;
+      while (c && j < i) { c = ns_child (c, tk (j)->sym); j += 2; }
+      if (c) S->qmark = cls_reopen (c);
+    }
     if (i >= 2 && tk (i)->kind == T_ID && tk (i)->sym == tk (i - 2)->sym && isp (i + 1, P_LPAR)) {
       struct node *q = nd ("::");
       while (i > 0) { nd_add (q, take ()); next (); i -= 2; }
