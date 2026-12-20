@@ -116,6 +116,8 @@ my $dl = $xo{lddx} - $xo{ldix};
     my @keep = sort grep { !$dead{$_} } keys %all;
     die "optidxn: cc_addsl not kept by optsync\n" unless grep { $_ eq 'cc_addsl' } @keep;
     sub h { my $h = 0; $h = ($h * 31 + ord) & 0xffffffff for split //, $_[0]; $h & 511 }
+    # (512 slots hold 511 names; past them the rest is left out here: optspt.pl makes the list again, of 1024 slots)
+    @keep = @keep[0 .. 510] if @keep > 511;
     my (@slot, $blob, $off) = ((0) x 512);
     $blob = "\\x00"; $off = 1;
     for my $n (@keep) {

@@ -369,6 +369,10 @@ opt:
     cc_j<cond>r r target, cc_j<cond>rr r1 target r2 (optrf.pl): to target if L <cond> r, if r1 <cond> r2 (as cc_j<cond>; L, V not set).
     cc_ldg_X target (optgl.pl): V = the load at target, a global's (as cc_global target, cc_load_X); the 64-bit loads.
     cc_ldrd_X r d, cc_raddrr r1 r2 (optrd.pl): V = the load at register r + d (as cc_lddx_X d, r in place of V), V = r1 + r2 (L not set).
+    cc_fpa value (optfa.pl): V = FP + off in one instruction, an li of off into V and cc_addfp (lea off(%rbp),%rax, value off).
+    cc_shliu value (optush.pl): V = (V << value) mod 2^32, value 1..31: shll $value, %eax, a cc_shli and its cc_ext_u32 in one.
+    cc_rshliu r value (optush.pl): V = (r << value) mod 2^32 of register r: movl, shll.
+    cc_wadd, cc_wsub, cc_wmul (optush.pl): cc_add, cc_sub, cc_mul and a cc_ext_u32 after it, V = (L op V) mod 2^32: addl, negl and addl, imull.
   cc_ldfp_i8:
     off
     movsbq.m
@@ -1417,6 +1421,40 @@ opt:
       r2
       1
       rax
+  cc_fpa:
+    value
+    leaq.m
+      value
+      rbp
+      rax
+  cc_rshliu:
+    r
+    value
+    movl
+      r
+      eax
+    shll.i
+      value
+      eax
+  cc_shliu:
+    value
+    shll.i
+      value
+      eax
+  cc_wadd:
+    addl
+      r10d
+      eax
+  cc_wmul:
+    imull
+      r10d
+      eax
+  cc_wsub:
+    negl
+      eax
+    addl
+      r10d
+      eax
 linux:
   comment
     The Linux system calls by name, for syscall: the x86_64 numbers. The number goes in rax, the arguments in rdi rsi rdx r10 r8 r9; syscall leaves the result in rax and changes rcx and r11.
@@ -10792,4 +10830,10 @@ short:
       rax
     movq
       r11
+      rax
+  cc_fpa_s1:
+    value
+    leaq.m8
+      value
+      rbp
       rax
