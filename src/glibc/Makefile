@@ -1569,12 +1569,27 @@ cpp-tests-crosscheck:
 # tst-checks-posix and assert's test-assert-c99 -std=c99, test-assert-gnu99
 # -std=gnu99; gmon's -fno-omit-frame-pointer (with -pg, which sets no macro; and
 # with its -pie tests' second -fPIE);
-# on x86_64 the tst-*-rtm tests' -mrtm), the same on every target. A tests build with a set not here fails
-# cpp-tests-crosscheck (cpp: no macros in --predef for it).
+# on x86_64 the tst-*-rtm tests' -mrtm), the same on every target; elf's -fPIE
+# twice (its *pie tests), its -mtls-dialect= tests (have-test-mtls-descriptor:
+# gnu2 on x86_64 and arm, desc on aarch64, none on riscv64) and x86_64's
+# ifuncmain* -mavx512f and -mavx -mno-vzeroupper, tst-gnu2-tls2*'s and tst-tls23's
+# -msse2, tst-platform-1's -mno-avx, tst-gnu2-tls2-amx's -mamx-tile. Its modules
+# (.so) have the base set with -fPIC for -fPIE, TKEYP, and these TKEYSP added:
+# -fno-stack-protector (tst-audit24b's, tst-auditmod10a's), tst-piemod1's and
+# tst-plt-rewritemod1's -fsemantic-interposition, tst-ifunc-resolver-protector-mod's
+# -fstack-protector-all, the -mtls-dialect=, x86_64's -mavx512f, -mavx -mno-vzeroupper
+# and -mno-avx (tst-platformmod-1).
+# A tests build with a set not here fails cpp-tests-crosscheck (cpp: no macros in --predef for it).
 TKEY := -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE
-TKEYS_x86_64 := -mrtm
-TKEYS = -O3 -fexceptions -fno-builtin -fno-exceptions,-fno-asynchronous-unwind-tables -funwind-tables -std=c11 -std=gnu11 -std=gnu89 -fasynchronous-unwind-tables -fno-pie -fexceptions,-fasynchronous-unwind-tables -fstack-protector-all -std=c99 -std=gnu99 -fno-strict-aliasing -fno-omit-frame-pointer -fPIE,-fno-omit-frame-pointer $(TKEYS_$(GTARGET))
-PREDEF_ARGS = --key "$(PROGFLAGS)" $(foreach k,$(TKEYS),--key "$(TKEY) $(subst $(comma), ,$(k))") $(OBJ)/build.log $(LOBJ)/build.log
+TKEYP := $(TKEY:-fPIE=-fPIC)
+TLSDESC_x86_64 := gnu2
+TLSDESC_arm := gnu2
+TLSDESC_aarch64 := desc
+TKEYS_x86_64 := -mrtm -mavx512f -mavx,-mno-vzeroupper -msse2 -mno-avx -mamx-tile
+TKEYS = -O3 -fexceptions -fno-builtin -fno-exceptions,-fno-asynchronous-unwind-tables -funwind-tables -std=c11 -std=gnu11 -std=gnu89 -fasynchronous-unwind-tables -fno-pie -fexceptions,-fasynchronous-unwind-tables -fstack-protector-all -std=c99 -std=gnu99 -fno-strict-aliasing -fno-omit-frame-pointer -fPIE,-fno-omit-frame-pointer $(TKEYS_$(GTARGET)) -fPIE $(TLSDESC_$(GTARGET):%=-mtls-dialect=%)
+TKEYSP_x86_64 := -mavx512f -mavx,-mno-vzeroupper -mno-avx
+TKEYSP = -fno-stack-protector -fsemantic-interposition -fstack-protector-all $(TLSDESC_$(GTARGET):%=-mtls-dialect=%) $(TKEYSP_$(GTARGET))
+PREDEF_ARGS = --key "$(PROGFLAGS)" $(foreach k,$(TKEYS),--key "$(TKEY) $(subst $(comma), ,$(k))") $(foreach k,$(TKEYSP),--key "$(TKEYP) $(subst $(comma), ,$(k))") $(OBJ)/build.log $(LOBJ)/build.log
 CPPCOLLECT = "$(CPRUN) $(abspath $(CPP)) --collect" --predef $$d/predef.txt
 # (each list of units goes on past a unit that fails, which --collect
 # does not mind: under set -e a failed xargs ended the left side of the
