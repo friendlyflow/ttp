@@ -1,0 +1,102 @@
+# glibc's dlfcn tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-20 (1335f95); src/glibc make tests-ref AREA=dlfcn TESTS_PATTERN='*'. The reasons last.
+
+tests-ref dlfcn (riscv64): 21 tests, 20 equal, 1 differ, 0 not yet
+  bug-atexit1      equal: exit 1 (FAIL)
+  bug-atexit2      equal: exit 1 (FAIL)
+  bug-dl-leaf      equal: exit 1 (FAIL)
+  bug-dlopen1      equal: exit 0 (PASS)
+  bug-dlsym1       equal: exit 0 (PASS)
+  default          differ: ttpc's on rv64: exit 1, gcc's 139
+  errmsg1          equal: exit 0 (PASS)
+  failtest         equal: exit 139 (FAIL, signal 11)
+  glrefmain        equal: exit 0 (PASS)
+  tst-dladdr       equal: exit 0 (PASS)
+  tst-dlinfo       equal: exit 0 (PASS)
+  tst-dlinfo-phdr  equal: exit 1 (FAIL)
+  tst-dlsym-ctor   equal: exit 0 (PASS)
+  tst-rec-dlopen   equal: exit 2 (FAIL)
+  tstatexit        equal: exit 0 (PASS)
+  tstcxaatexit     equal: exit 0 (PASS)
+  tststatic        equal: exit 0 (PASS)
+  tststatic2       equal: exit 0 (PASS)
+  tststatic3       equal: exit 0 (PASS)
+  tststatic4       equal: exit 0 (PASS)
+  tststatic5       equal: exit 0 (PASS)
+
+tests-ref dlfcn (x86_64): 21 tests, 20 equal, 1 differ, 0 not yet
+  bug-atexit1      equal: exit 1 (FAIL)
+  bug-atexit2      equal: exit 1 (FAIL)
+  bug-dl-leaf      equal: exit 1 (FAIL)
+  bug-dlopen1      equal: exit 0 (PASS)
+  bug-dlsym1       equal: exit 0 (PASS)
+  default          differ: ttpc's on native: other output
+  errmsg1          equal: exit 0 (PASS)
+  failtest         equal: exit 0 (PASS)
+  glrefmain        equal: exit 0 (PASS)
+  tst-dladdr       equal: exit 0 (PASS)
+  tst-dlinfo       equal: exit 0 (PASS)
+  tst-dlinfo-phdr  equal: exit 1 (FAIL)
+  tst-dlsym-ctor   equal: exit 0 (PASS)
+  tst-rec-dlopen   equal: exit 2 (FAIL)
+  tstatexit        equal: exit 0 (PASS)
+  tstcxaatexit     equal: exit 0 (PASS)
+  tststatic        equal: exit 0 (PASS)
+  tststatic2       equal: exit 0 (PASS)
+  tststatic3       equal: exit 0 (PASS)
+  tststatic4       equal: exit 0 (PASS)
+  tststatic5       equal: exit 0 (PASS)
+
+tests-ref dlfcn (aarch64): 21 tests, 20 equal, 1 differ, 0 not yet
+  bug-atexit1      equal: exit 1 (FAIL)
+  bug-atexit2      equal: exit 1 (FAIL)
+  bug-dl-leaf      equal: exit 1 (FAIL)
+  bug-dlopen1      equal: exit 0 (PASS)
+  bug-dlsym1       equal: exit 0 (PASS)
+  default          differ: ttpc's on max: exit 1, gcc's 139
+  errmsg1          equal: exit 0 (PASS)
+  failtest         equal: exit 0 (PASS)
+  glrefmain        equal: exit 0 (PASS)
+  tst-dladdr       equal: exit 0 (PASS)
+  tst-dlinfo       equal: exit 0 (PASS)
+  tst-dlinfo-phdr  equal: exit 1 (FAIL)
+  tst-dlsym-ctor   equal: exit 0 (PASS)
+  tst-rec-dlopen   equal: exit 2 (FAIL)
+  tstatexit        equal: exit 0 (PASS)
+  tstcxaatexit     equal: exit 0 (PASS)
+  tststatic        equal: exit 0 (PASS)
+  tststatic2       equal: exit 0 (PASS)
+  tststatic3       equal: exit 0 (PASS)
+  tststatic4       equal: exit 0 (PASS)
+  tststatic5       equal: exit 0 (PASS)
+
+tests-ref dlfcn (arm): 21 tests, 20 equal, 1 differ, 0 not yet
+  bug-atexit1      equal: exit 1 (FAIL)
+  bug-atexit2      equal: exit 1 (FAIL)
+  bug-dl-leaf      equal: exit 1 (FAIL)
+  bug-dlopen1      equal: exit 0 (PASS)
+  bug-dlsym1       equal: exit 0 (PASS)
+  default          differ: ttpc's on max: exit 1, gcc's 139
+  errmsg1          equal: exit 0 (PASS)
+  failtest         equal: exit 0 (PASS)
+  glrefmain        equal: exit 0 (PASS)
+  tst-dladdr       equal: exit 0 (PASS)
+  tst-dlinfo       equal: exit 0 (PASS)
+  tst-dlinfo-phdr  equal: exit 1 (FAIL)
+  tst-dlsym-ctor   equal: exit 0 (PASS)
+  tst-rec-dlopen   equal: exit 2 (FAIL)
+  tstatexit        equal: exit 0 (PASS)
+  tstcxaatexit     equal: exit 0 (PASS)
+  tststatic        equal: exit 0 (PASS)
+  tststatic2       equal: exit 0 (PASS)
+  tststatic3       equal: exit 0 (PASS)
+  tststatic4       equal: exit 0 (PASS)
+  tststatic5       equal: exit 0 (PASS)
+# reasons
+#   (round 45, 2026-12-20: all of dlfcn on 4 targets; test modules from the tests build's own glibc build, found through
+#   LD_LIBRARY_PATH=TOBJ/dlfcn:TOBJ/elf; static dlopen works in ttpc's build)
+#   default: differ, an outside cause: it asks dladdr about symbols of the main program, which a static link has no
+#   dynamic symbol table for; gcc's build links it dynamically
+#   tststatic, tststatic2: with glibc's own environment of them (their -ENV, LD_LIBRARY_PATH, 2026-12-16) PASS in both
+#   bug-atexit1, bug-atexit2, bug-dl-leaf, tst-dlinfo-phdr, tst-rec-dlopen, failtest (riscv64): equal, FAIL in both
+#   builds: an outside cause, they need a dynamic main program or a module of a module the static programs do not have

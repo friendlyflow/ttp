@@ -1180,6 +1180,9 @@ static struct cs_st *cs_item (struct node *n)
     return cs_st_new (S_DECL, n);
   }
   if (cs_is (n, "directive")) { cs_top_add (TOP_WEAK, 0, 0, n->kids[0], 1); return 0; }
+  /* (a GNU C nested function, elf's tst-execstack-mod.c's callback in tryme: not yet; cs_stmt
+     took it back here for ever, until the stack ran out) */
+  if (cs_is (n, "fun def")) cs_fail ("not yet: a nested function", n->count > 1 && n->kids[1]->count ? n->kids[1]->kids[0] : 0);
   return cs_stmt (n);
 }
 static struct cs_ex *cs_cond_of (struct node *n) { return cs_rv (cs_ex_of (n)); }

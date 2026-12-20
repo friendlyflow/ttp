@@ -96,4 +96,13 @@ sub name {
     return $n if $n eq '' || $n =~ /'$/ || !$res{$n};
     "$n'";
 }
+# the labels of one zeroed .zero, the object first: the first --zero name
+# among them, as c2ff and csema make that one (elf/dl-debug-symbols.S's
+# _r_debug: and _r_debug_extended:, of which csema makes _r_debug_extended,
+# a --zero before _r_debug; the other is an alias of it), else the first
+sub zero_first {
+    my ($zero, @ls) = @_;
+    for my $z (@$zero) { for my $i (0 .. $#ls) { return ($ls[$i], @ls[grep { $_ != $i } 0 .. $#ls]) if $ls[$i] eq $z } }
+    @ls;
+}
 1;

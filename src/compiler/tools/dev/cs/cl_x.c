@@ -4647,6 +4647,15 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   }
   i = 0;
   while (i < d->body->nk) { struct cl_list *x = cl_l (); cl_lstmt (d->body->kid[i], x); sts[nst] = x; nst++; i++; }
+  /* (main's end is a return of 0, C99's 5.1.2.2.3, where its last statement is no return: elf's
+     tst-initorder, tst-nodeps1, tst-unwind-ctor exited with what the last call left in the result's register) */
+  if (cl_eq (name, "main") && cs_canon (f->to)->k == TY_INT && (!d->body->nk || d->body->kid[d->body->nk - 1]->k != S_RETURN)) {
+    struct cl_list *x = cl_l (), *r = cl_l ();
+    cl_push (r, cl_num_node (0));
+    cl_push (x, cl_nl ("return", r));
+    sts[nst] = x;
+    nst++;
+  }
   {
     long total = 0;
     i = 0;

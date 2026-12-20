@@ -700,6 +700,32 @@ static void cl_asm_absdefs (char *s)
     if (s[at]) at++;
   }
 }
+/* an asm-form ifunc, the names of the file-scope asm's .type NAME, %gnu_indirect_function (or @): the function of
+   asm name NAME is its resolver (elf's ifuncmod1.c: void *foo_ifunc (void) __asm__ ("foo"); __asm__ (".type foo,
+   %gnu_indirect_function"); void *foo_ifunc (void) { ... }), which cl_pass_one makes an ifunc NAME of it */
+static void cl_asm_ifuncs (char *s)
+{
+  long i = 0;
+  while (s[i]) {
+    long j, e;
+    if (!cl_starts (s + i, ".type") || (i > 0 && (cl_alpha (s[i - 1]) || cl_digit (s[i - 1]) || s[i - 1] == '.'))) { i++; continue; }
+    j = i + 5;
+    if (s[j] != ' ' && s[j] != '\t') { i++; continue; }
+    while (s[j] == ' ' || s[j] == '\t') j++;
+    e = j;
+    while (cl_alpha (s[e]) || cl_digit (s[e]) || s[e] == '.' || s[e] == '$') e++;
+    if (e > j) {
+      long k = e;
+      while (s[k] == ' ' || s[k] == '\t') k++;
+      if (s[k] == ',') {
+        k++;
+        while (s[k] == ' ' || s[k] == '\t') k++;
+        if ((s[k] == '%' || s[k] == '@') && cl_starts (s + k + 1, "gnu_indirect_function")) cl_set (&C->ifasm, cl_copy ((unsigned char *) s + j, e - j));
+      }
+    }
+    i = e > i ? e : i + 1;
+  }
+}
 static void cl_file_asm (struct node *n)
 {
   struct cs_buf b;
@@ -714,6 +740,7 @@ static void cl_file_asm (struct node *n)
   }
   s = cl_copy (b.p, b.n);
   cl_asm_absdefs (s);
+  cl_asm_ifuncs (s);
   i = 0;
   while (s[i] == ' ' || s[i] == '\t') i++;
   j = i;
@@ -1070,7 +1097,7 @@ static void cl_pass_typedef (struct cs_decl *d, char *name)
 static void cl_pass_one (struct cs_top *t)
 {
   struct cs_decl *d = t->d;
-  char *name, *fkey = 0;
+  char *name, *fkey = 0, *ifres = 0;
   if (t->k == TOP_ENUM || t->k == TOP_REC) {
     struct cs_rec *r = t->r;
     if (r->k == TY_ENUM) cl_index_enum (r);
@@ -1163,6 +1190,18 @@ static void cl_pass_one (struct cs_top *t)
       }
     }
   }
+  /* (an asm-form ifunc's resolver, cl_asm_ifuncs: the definition of asm name NAME keeps its own name, and NAME is an
+     ifunc of it, its type a declaration's of NAME (cl_reach); the label was on a declaration before it, or on it) */
+  if (t->k == TOP_FN && C->program && !d->body && !(d->sp && d->sp->asmlabel)) cl_put_new (&C->ifdecl, name, d);
+  if (t->k == TOP_FN && C->program && d->body && C->cu) {
+    char *l = d->sp && d->sp->asmlabel ? d->sp->asmlabel : cl_get (&C->own, name);
+    if (l && !cl_eq (l, name) && cl_val (&C->ifasm, l)) {
+      if (d->sp) d->sp->asmlabel = 0;
+      cl_put (&C->own, name, name);
+      cl_put (&C->asml, cl_cat3 (name, " ", cl_unit_name ()), name);
+      ifres = l;
+    }
+  }
   /* a program's function C names by another asm name: the unit's calls are of that name (not glibc's __GI_ names) */
   if ((t->k == TOP_FN || (t->k == TOP_VAR && d->k == DK_VAR && d->sc != SC_REGISTER)) && C->program && d->sp && d->sp->asmlabel && !cl_eq (d->sp->asmlabel, name) && !cl_starts (d->sp->asmlabel, "__GI_")) { cl_put (&C->own, name, d->sp->asmlabel); if (d->sc != SC_STATIC) cl_put (&C->asml, cl_cat3 (name, " ", cl_unit_name ()), d->sp->asmlabel); }
   if (d->sc == SC_REGISTER && d->sp && d->sp->asmlabel) { cl_put (&C->regvar, name, d->sp->asmlabel); return; }
@@ -1197,6 +1236,23 @@ static void cl_pass_one (struct cs_top *t)
       first = cl_get (&C->fn, k);
       if (!first || (cl_extern_inline (first) && !cl_extern_inline (d))) cl_put (&C->fn, k, d);
       if (d->sp && d->sp->ctor) { cl_put (&C->ctor, k, d); cl_push (&C->cu->ctors, cl_n (k)); }
+    }
+    if (ifres && fkey && !cl_has (&C->ifunc, ifres)) {
+      struct cs_decl *x = alloc (sizeof (struct cs_decl));
+      struct cs_spec *xs = alloc (sizeof (struct cs_spec));
+      *x = *d;
+      if (d->sp) *xs = *d->sp;
+      xs->ifunc = fkey;
+      xs->asmlabel = 0;
+      xs->ctor = 0;
+      x->sp = xs;
+      x->body = 0;
+      x->hasbody = 0;
+      x->sc = SC_EXTERN;
+      x->prev = 0;
+      cl_put (&C->ifunc, ifres, x);
+      cl_set (&C->ifasm_def, ifres);
+      cl_set (&C->cu->wdef, ifres);
     }
     cl_ps_names (d);
     cl_pass_tags (d, fkey);

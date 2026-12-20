@@ -1569,12 +1569,27 @@ cpp-tests-crosscheck:
 # tst-checks-posix and assert's test-assert-c99 -std=c99, test-assert-gnu99
 # -std=gnu99; gmon's -fno-omit-frame-pointer (with -pg, which sets no macro; and
 # with its -pie tests' second -fPIE);
-# on x86_64 the tst-*-rtm tests' -mrtm), the same on every target. A tests build with a set not here fails
-# cpp-tests-crosscheck (cpp: no macros in --predef for it).
+# on x86_64 the tst-*-rtm tests' -mrtm), the same on every target; elf's -fPIE
+# twice (its *pie tests), its -mtls-dialect= tests (have-test-mtls-descriptor:
+# gnu2 on x86_64 and arm, desc on aarch64, none on riscv64) and x86_64's
+# ifuncmain* -mavx512f and -mavx -mno-vzeroupper, tst-gnu2-tls2*'s and tst-tls23's
+# -msse2, tst-platform-1's -mno-avx, tst-gnu2-tls2-amx's -mamx-tile. Its modules
+# (.so) have the base set with -fPIC for -fPIE, TKEYP, and these TKEYSP added:
+# -fno-stack-protector (tst-audit24b's, tst-auditmod10a's), tst-piemod1's and
+# tst-plt-rewritemod1's -fsemantic-interposition, tst-ifunc-resolver-protector-mod's
+# -fstack-protector-all, the -mtls-dialect=, x86_64's -mavx512f, -mavx -mno-vzeroupper
+# and -mno-avx (tst-platformmod-1).
+# A tests build with a set not here fails cpp-tests-crosscheck (cpp: no macros in --predef for it).
 TKEY := -std=gnu11 -fgnu89-inline -O2 -fmerge-all-constants -frounding-math -ftrapping-math -fno-stack-protector -fno-common -fmath-errno -fPIE
-TKEYS_x86_64 := -mrtm
-TKEYS = -O3 -fexceptions -fno-builtin -fno-exceptions,-fno-asynchronous-unwind-tables -funwind-tables -std=c11 -std=gnu11 -std=gnu89 -fasynchronous-unwind-tables -fno-pie -fexceptions,-fasynchronous-unwind-tables -fstack-protector-all -std=c99 -std=gnu99 -fno-strict-aliasing -fno-omit-frame-pointer -fPIE,-fno-omit-frame-pointer $(TKEYS_$(GTARGET))
-PREDEF_ARGS = --key "$(PROGFLAGS)" $(foreach k,$(TKEYS),--key "$(TKEY) $(subst $(comma), ,$(k))") $(OBJ)/build.log $(LOBJ)/build.log
+TKEYP := $(TKEY:-fPIE=-fPIC)
+TLSDESC_x86_64 := gnu2
+TLSDESC_arm := gnu2
+TLSDESC_aarch64 := desc
+TKEYS_x86_64 := -mrtm -mavx512f -mavx,-mno-vzeroupper -msse2 -mno-avx -mamx-tile
+TKEYS = -O3 -fexceptions -fno-builtin -fno-exceptions,-fno-asynchronous-unwind-tables -funwind-tables -std=c11 -std=gnu11 -std=gnu89 -fasynchronous-unwind-tables -fno-pie -fexceptions,-fasynchronous-unwind-tables -fstack-protector-all -std=c99 -std=gnu99 -fno-strict-aliasing -fno-omit-frame-pointer -fPIE,-fno-omit-frame-pointer $(TKEYS_$(GTARGET)) -fPIE $(TLSDESC_$(GTARGET):%=-mtls-dialect=%)
+TKEYSP_x86_64 := -mavx512f -mavx,-mno-vzeroupper -mno-avx
+TKEYSP = -fno-stack-protector -fsemantic-interposition -fstack-protector-all $(TLSDESC_$(GTARGET):%=-mtls-dialect=%) $(TKEYSP_$(GTARGET))
+PREDEF_ARGS = --key "$(PROGFLAGS)" $(foreach k,$(TKEYS),--key "$(TKEY) $(subst $(comma), ,$(k))") $(foreach k,$(TKEYSP),--key "$(TKEYP) $(subst $(comma), ,$(k))") $(OBJ)/build.log $(LOBJ)/build.log
 CPPCOLLECT = "$(CPRUN) $(abspath $(CPP)) --collect" --predef $$d/predef.txt
 # (each list of units goes on past a unit that fails, which --collect
 # does not mind: under set -e a failed xargs ended the left side of the
@@ -1911,6 +1926,10 @@ all-asm:
 # (the asm page, with its headers more than 255 items, in layers: LAYERS)
 LAYERS := perl -I../compiler/gen -MFF=node,layers,read_txt,write_txt -0777 -ne \
 	'print write_txt(map { node($$_->{content}, layers(@{ $$_->{children} })) } read_txt($$_, $$ARGV))'
+# (s2ff --zero too, on every target: of labels on one .zero the first of
+# these is the object, the others its aliases; dl-debug-symbols.S's
+# _r_debug: and _r_debug_extended:, of which csema makes _r_debug_extended,
+# a root, and _r_debug, which tests read, is an alias of it)
 ZEROS_glibc := $(ZEROS_stdio) $(ZEROS_start) _r_debug
 # libgcc_eh's unwinder, which a static program has from gcc (glibc's
 # __pthread_unwind, backtrace): on riscv64 and x86_64 libgcc's own in ff (src/libgcc,
@@ -1994,7 +2013,7 @@ $(FF)/glibc.ff: $(FF)/glibc.roots $(FF)/glibc.asmnames $(CSEMA) $(CSVIEW) $(GLIB
 	$(S2FFH) $(GLIBC_ASM:%=$(I)/%.s) > $(FF)/glibc.asm.hdr && sed 's/^/  /' $(FF)/glibc.asm.hdr >> $(FF)/glibc.asm.page.txt
 	for a in $(GLIBC_ASM); do \
 	    then=; test $$a = csu/crti && test -n "$(GLIBC_THEN)" && then="--then $(I)/csu/crtn$(SSRC) $(I)/csu/crtn.dump"; \
-	    $(RUN) -n -t 60 $(S2FF) --items $(foreach p,$(PLT_$(GTARGET)),--plt $(p)) $(if $(filter-out riscv64,$(GTARGET)),$(foreach z,$(ZEROS_glibc),--zero $(z))) $(I)/$$a$(SSRC) $(I)/$$a.dump $$then > $(FF)/glibc.asm.txt || exit 1; \
+	    $(RUN) -n -t 60 $(S2FF) --items $(foreach p,$(PLT_$(GTARGET)),--plt $(p)) $(foreach z,$(ZEROS_glibc),--zero $(z)) $(I)/$$a$(SSRC) $(I)/$$a.dump $$then > $(FF)/glibc.asm.txt || exit 1; \
 	    sed 's/^/  /' $(FF)/glibc.asm.txt >> $(FF)/glibc.asm.page.txt; \
 	done
 	$(LAYERS) $(FF)/glibc.asm.page.txt >> $(FF)/glibc.ff.txt
@@ -2525,6 +2544,15 @@ TSTEP = $(MAKE) --no-print-directory $(TFF)/$*$(1) > $(TFF)/$*.$(2).log 2>&1 || 
 # TRUNSLOT='env TTP_SLOTS=<dir> TTP_NSLOTS=2 sh ../compiler/gen/slot.sh -v 4000000'),
 # csema, ttpc and gcc's link still in the machine's slots
 TRUNSLOT ?= $(RUN)
+# Each run's files capped at 256 MiB (ulimit -f, in sh 512-byte blocks),
+# for the slot command and all it starts (a soft cap: io's test-lfs raises
+# its own past 2 GiB); and the test's environment given by env to the test
+# (or its qemu) only, never to the sh, slot.sh and timeout before it: on
+# 2026-12-19 elf's LD_AUDIT=tst-auditmod1.so of tst-audit1 and tst-audit2
+# went into the runs' own shells too, whose every call the module then
+# printed, and one such sh, past its test and outside timeout's reach,
+# wrote 103 and 65 GB into the .ref.native.out files until the disk was full
+TCAP = sh -c 'ulimit -S -f 524288 && exec "$$@"' tcap
 # (gmon's tests of gprof's profiling, an object of gcc's -pg, mcount's
 # calls, or a link of -profile, gcrt1's monstartup: ttpc's build has no
 # such instrumentation, so the area's log's tests made so are "not yet",
@@ -2540,7 +2568,7 @@ $(TFF)/%.result: $(TBUILD)/$(AREA).mk $(TI)/support.ready $(FF)/glibc/index.ff $
 	$(call TSTEP,-prog,ttpc,ttpc); \
 	if test -n "$(filter $*,$(TPROF))"; then echo "not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)" > $@; exit 0; fi; \
 	in=$(GLIBC_SRC)/$(AREA)/$*.input; test -e $$in || in=/dev/null; \
-	$(TESTS_FF) run $(TFF) $* $$in $(TENV) $(TENVG_$*) $(TAENV_$(AREA)) $(TAENV_$(AREA)_$*) $(TRUNSLOT) -t 600 -- $(TRUN) $(if $(TARGS_$(AREA)_$*),-- $(TARGS_$(AREA)_$*)) > $@
+	$(TESTS_FF) run $(TFF) $* $$in $(TCAP) $(TRUNSLOT) -t 600 env $(TENV) $(TENVG_$*) $(TAENV_$(AREA)) $(TAENV_$(AREA)_$*) -- $(TRUN) $(if $(TARGS_$(AREA)_$*),-- $(TARGS_$(AREA)_$*)) > $@
 
 # (the .mk first: where glibc's tests build failed, it stops here, before
 # a make of each test would try that build again)
