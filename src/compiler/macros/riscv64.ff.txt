@@ -4756,6 +4756,16 @@ linux:
       260
       zero
       a0
+  SYS_pipe2:
+    addi
+      59
+      zero
+      a0
+  SYS_dup3:
+    addi
+      24
+      zero
+      a0
 pair128:
   comment
     i128 and u128 (gen/patches/int128.pl), a pair of registers: V is a0 (the low word) with a1 (the high word), L is t0 with t2; X stays t1. In memory and on the stack the low word comes first. A pair primitive may use t3, t4 and t5.
