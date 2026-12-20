@@ -402,7 +402,7 @@ while (my $l = <$s>) {
                 }
             }
             if ($st =~ /^\.(zero|space)\s+(\d+)$/ && @pending) {
-                my ($first, @more) = @pending;
+                my ($first, @more) = S2ffRes::zero_first(\@zero, @pending);
                 $datadef{$_} = 1 for @pending;
                 push @fns, map { node(rn($_) . ":", node('alias'), node(rn($first))) } @more;
                 warn "s2ff: $where: $first is zero, c2ff --zero $first makes it\n";

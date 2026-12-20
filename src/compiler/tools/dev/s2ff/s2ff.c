@@ -28,6 +28,15 @@ static void res_init (void);
 static struct str *facts_f;
 static struct vec *zero_v, *then_v, *files;
 static struct str *where;
+/* the object of labels on one zeroed .zero: the first --zero name among them, as c2ff and csema make that one
+   (elf/dl-debug-symbols.S's _r_debug: and _r_debug_extended:, of which csema makes _r_debug_extended, a --zero
+   before _r_debug; the other is an alias of it), else the first label */
+static long zero_first (struct vec *ls)
+{
+  long i, j;
+  for (j = 0; j < zero_v->n; j++) for (i = 0; i < ls->n; i++) if (s_eq (zero_v->v[j], ls->v[i])) return i;
+  return 0;
+}
 static void fail_s (struct str *msg)
 {
   struct str *x = s_of ("s2ff: ");
@@ -626,9 +635,10 @@ static void rv_main (void)
           }
         }
         if (m (st, "^\\.(zero|space)\\s+(\\d+)$") && pending->n) {
-          struct str *first = pending->v[0], *x;
+          long k = zero_first (pending);
+          struct str *first = pending->v[k], *x;
           for (i = 0; i < pending->n; i++) h_set (datadef, pending->v[i], 1);
-          for (i = 1; i < pending->n; i++) v_push (fns, alias_of (pending->v[i], first));
+          for (i = 0; i < pending->n; i++) if (i != k) v_push (fns, alias_of (pending->v[i], first));
           x = S ("s2ff: "); s_app (x, where); s_cat (x, ": "); s_app (x, first); s_cat (x, " is zero, c2ff --zero "); s_app (x, first); s_cat (x, " makes it\n");
           o_flush (); e_s (x);
           pending = v_new ();
@@ -1025,7 +1035,7 @@ int s2ff_main (int argc, char **argv)
       if (is_opt (a, "--skip")) { o_skip = 1; continue; }
       if (is_opt (a, "--facts")) { facts_f = i < argc ? s_of (argv[i++]) : 0; continue; }
       if (is_opt (a, "--then")) { long k; then_v = v_new (); for (k = 0; k < 2 && i < argc; k++) v_push (then_v, s_of (argv[i++])); continue; }
-      if (is_opt (a, "--zero")) { h_set (zeroed, i < argc ? s_of (argv[i++]) : s_of (""), 1); continue; }
+      if (is_opt (a, "--zero")) { if (i < argc) v_push (zero_v, s_of (argv[i])); h_set (zeroed, i < argc ? s_of (argv[i++]) : s_of (""), 1); continue; }
       if (is_opt (a, "--plt")) { h_set (aplt, i < argc ? s_of (argv[i++]) : s_of (""), 1); continue; }
       v_push (files, s_of (a));
     }
@@ -1038,7 +1048,7 @@ int s2ff_main (int argc, char **argv)
       char *a = argv[i++];
       if (is_opt (a, "--page")) { page = i < argc ? s_of (argv[i++]) : s_of (""); continue; }
       if (is_opt (a, "--then")) { long k; then_v = v_new (); for (k = 0; k < 2 && i < argc; k++) v_push (then_v, s_of (argv[i++])); continue; }
-      if (is_opt (a, "--zero")) { h_set (zeroed, i < argc ? s_of (argv[i++]) : s_of (""), 1); continue; }
+      if (is_opt (a, "--zero")) { if (i < argc) v_push (zero_v, s_of (argv[i])); h_set (zeroed, i < argc ? s_of (argv[i++]) : s_of (""), 1); continue; }
       if (is_opt (a, "--plt")) { h_set (aplt, i < argc ? s_of (argv[i++]) : s_of (""), 1); continue; }
       if (is_opt (a, "--size")) { o_size = 1; continue; }
       if (is_opt (a, "--facts")) { facts_f = i < argc ? s_of (argv[i++]) : 0; continue; }

@@ -1,0 +1,17 @@
+# glibc's gnulib tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-20 (1335f95); src/glibc make tests-ref AREA=gnulib TESTS_PATTERN='*'. The reasons last.
+
+tests-ref gnulib (riscv64): 1 tests, 0 equal, 0 differ, 1 not yet
+  tst-gcc  not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/gnulib/tst-gcc.i /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/riscv64/test ...
+
+tests-ref gnulib (x86_64): 1 tests, 0 equal, 0 differ, 1 not yet
+  tst-gcc  not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/gnulib/tst-gcc.i /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i ...
+
+tests-ref gnulib (aarch64): 1 tests, 0 equal, 0 differ, 1 not yet
+  tst-gcc  not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/gnulib/tst-gcc.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/test ...
+
+tests-ref gnulib (arm): 1 tests, 0 equal, 0 differ, 1 not yet
+  tst-gcc  not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/gnulib/tst-gcc.i /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/support/ ...
+# reasons
+#   (round 45, 2026-12-20)
+#   tst-gcc: not yet, csema: the builtin __builtin_classify_type (in do_test)

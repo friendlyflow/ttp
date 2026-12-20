@@ -1,0 +1,33 @@
+# glibc's csu tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-20 (1335f95); src/glibc make tests-ref AREA=csu TESTS_PATTERN='*'. The reasons last.
+
+tests-ref csu (riscv64): 2 tests, 0 equal, 0 differ, 2 not yet
+  test-as-const-rtld-sizes   not yet: c2ff: mki: csu/test-as-const-rtld-sizes.o: the compiler failed
+  test-as-const-sem_t-align  not yet: c2ff: mki: csu/test-as-const-sem_t-align.o: the compiler failed
+
+tests-ref csu (x86_64): 9 tests, 0 equal, 0 differ, 9 not yet
+  test-as-const-cpu-features-offsets  not yet: c2ff: mki: csu/test-as-const-cpu-features-offsets.o: the compiler failed
+  test-as-const-features-offsets      not yet: c2ff: mki: csu/test-as-const-features-offsets.o: the compiler failed
+  test-as-const-link-defines          not yet: c2ff: mki: csu/test-as-const-link-defines.o: the compiler failed
+  test-as-const-rtld-offsets          not yet: c2ff: mki: csu/test-as-const-rtld-offsets.o: the compiler failed
+  test-as-const-rtld-sizes            not yet: c2ff: mki: csu/test-as-const-rtld-sizes.o: the compiler failed
+  test-as-const-sem_t-align           not yet: c2ff: mki: csu/test-as-const-sem_t-align.o: the compiler failed
+  test-as-const-tcb-offsets           not yet: c2ff: mki: csu/test-as-const-tcb-offsets.o: the compiler failed
+  test-as-const-tlsdesc               not yet: c2ff: mki: csu/test-as-const-tlsdesc.o: the compiler failed
+  test-as-const-ucontext_i            not yet: c2ff: mki: csu/test-as-const-ucontext_i.o: the compiler failed
+
+tests-ref csu (aarch64): 4 tests, 0 equal, 0 differ, 4 not yet
+  test-as-const-rtld-global-offsets  not yet: c2ff: mki: csu/test-as-const-rtld-global-offsets.o: the compiler failed
+  test-as-const-rtld-sizes           not yet: c2ff: mki: csu/test-as-const-rtld-sizes.o: the compiler failed
+  test-as-const-sem_t-align          not yet: c2ff: mki: csu/test-as-const-sem_t-align.o: the compiler failed
+  test-as-const-tlsdesc              not yet: c2ff: mki: csu/test-as-const-tlsdesc.o: the compiler failed
+
+tests-ref csu (arm): 4 tests, 0 equal, 0 differ, 4 not yet
+  test-as-const-rtld-global-offsets  not yet: c2ff: mki: csu/test-as-const-rtld-global-offsets.o: the compiler failed
+  test-as-const-rtld-sizes           not yet: c2ff: mki: csu/test-as-const-rtld-sizes.o: the compiler failed
+  test-as-const-sem_t-align          not yet: c2ff: mki: csu/test-as-const-sem_t-align.o: the compiler failed
+  test-as-const-tlsdesc              not yet: c2ff: mki: csu/test-as-const-tlsdesc.o: the compiler failed
+# reasons
+#   (round 45, 2026-12-20)
+#   test-as-const-*: not yet: their .c is made from a .sym by gen-as-const in make check and not kept in the tests
+#   build; they check constants at compile time (_Static_assert), with no run of their own

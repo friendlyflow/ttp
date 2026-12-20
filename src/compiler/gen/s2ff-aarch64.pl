@@ -77,7 +77,7 @@ sub rn { S2ffRes::name('aarch64', $_[0]) }
 
 my $page = 'glibc asm';
 my @files;
-my ($size, $items, $locals, $skipopt, $facts, @then, %zeroed, %plt);
+my ($size, $items, $locals, $skipopt, $facts, @then, %zeroed, @zero, %plt);
 while (@ARGV) {
     my $a = shift @ARGV;
     if ($a eq '--page') { $page = shift @ARGV; next }
@@ -88,7 +88,7 @@ while (@ARGV) {
     # (--facts FILE: the ff, and in FILE what --size and --skip print)
     if ($a eq '--facts') { $facts = shift @ARGV; next }
     if ($a eq '--then') { @then = splice @ARGV, 0, 2; next }
-    if ($a eq '--zero') { $zeroed{ shift @ARGV } = 1; next }
+    if ($a eq '--zero') { push @zero, $ARGV[0]; $zeroed{ shift @ARGV } = 1; next }
     # (--plt name: a branch to name, an ifunc, goes through __ff_plt_name, builtins-aarch64.ff.txt's stub)
     if ($a eq '--plt') { $plt{ shift @ARGV } = 1; next }
     push @files, $a;
@@ -372,7 +372,7 @@ my (%line, %alias, @fns, @data, %rodata, %weakref);
                 # (a zero word is one too: start.S's __data_start, .long 0)
                 $st = '.zero ' . { long => 4, word => 4, quad => 8, xword => 8, byte => 1, hword => 2 }->{$1} if $st =~ /^\.(long|word|quad|xword|byte|hword)\s+0$/;
                 if ($st =~ /^\.(zero|space)\s+(\d+)$/ && @pending) {
-                    my ($first, @more) = @pending;
+                    my ($first, @more) = S2ffRes::zero_first(\@zero, @pending);
                     # (its aliases only where c2ff --zero makes it, --zero here
                     # too: start.S's __data_start, which no C declares, is not)
                     if (!%zeroed || $zeroed{$first}) {

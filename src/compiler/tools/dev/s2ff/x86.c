@@ -1311,10 +1311,11 @@ static void walk_stmt (struct str *st, struct str *file, long lineno)
       s_cat (st, m (k, "^(long|int)$") ? "4" : s_is (k, "quad") ? "8" : s_is (k, "byte") ? "1" : "2");
     }
     if (m (st, "^\\.(zero|space)\\s+(\\d+)$") && xpending->n) {
-      struct str *first = xpending->v[0], *x;
+      long k = zero_first (xpending);
+      struct str *first = xpending->v[k], *x;
       if (!xzeroed->n || h_has (xzeroed, first)) {
         for (i = 0; i < xpending->n; i++) h_set (xdatadef, xpending->v[i], 1);
-        for (i = 1; i < xpending->n; i++) v_push (fns, alias_of (xpending->v[i], first));
+        for (i = 0; i < xpending->n; i++) if (i != k) v_push (fns, alias_of (xpending->v[i], first));
       }
       x = s_of ("s2ff: "); s_app (x, where); s_cat (x, ": "); s_app (x, first); s_cat (x, " is zero, c2ff --zero "); s_app (x, first); s_cat (x, " makes it\n");
       e_s (x);

@@ -595,8 +595,9 @@ static void arm_source (void)
         struct vec *lsx = v_new ();
         for (i = 0; i < blk->labels->n; i++) { struct alab *a = blk->labels->v[i]; if (!m (a->l, "^\\.L")) v_push (lsx, a->l); }
         if (lsx->n) {
-          struct str *first = lsx->v[0], *w;
-          if (!zeroed->n || h_has (zeroed, first)) for (i = 1; i < lsx->n; i++) v_push (aaliases, alias_of (lsx->v[i], first));
+          long k = zero_first (lsx);
+          struct str *first = lsx->v[k], *w;
+          if (!zeroed->n || h_has (zeroed, first)) for (i = 0; i < lsx->n; i++) if (i != k) v_push (aaliases, alias_of (lsx->v[i], first));
           w = s_of ("s2ff-arm: "); s_app (w, where); s_cat (w, ": "); s_app (w, first); s_cat (w, " is zero, c2ff --zero "); s_app (w, first); s_cat (w, " makes it\n");
           e_s (w);
           blk = 0;
