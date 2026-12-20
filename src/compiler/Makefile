@@ -604,6 +604,31 @@ check-O:
 	$(MAKE) --no-print-directory P=$(BUILD)/progs-O TTPCFLAGS=-O ctest $(TARGETS:%=ctest-%)
 .PHONY: check-O
 
+# -O2 (gen/patches/s5rec.pl, lane S5): ttpc records each C function's
+# body and makes the code ffopt answers (tools/dev/opt, this machine's
+# build: --optimiser). M0's ffopt answers what it gets, so every C program
+# of check-O on riscv64 and each target, with -j4, -j0 and -g, must give
+# the plain build's status, messages, bytes and listing; and ttpc -O2
+# without --optimiser, or with one that cannot start, must stop with its
+# message.
+O2D := $(BUILD)/o2check
+check-O2: $(BOOT)/stage2 $(TL)/$(TOOLT)/ffopt $(SHARED)
+	@set -e; d=$(O2D); mkdir -p $$d; o=$(abspath $(TL)/$(TOOLT)/ffopt); n=0; \
+	one() { for f in -j4 -j0 "-j4 -g"; do \
+	    s1=0; $(QEMU) $(BOOT)/stage2 $$f --target $$1 $(SHARED) progs/$$2.ff $$d/a > $$d/a.lst 2> $$d/a.err || s1=$$?; \
+	    s2=0; $(QEMU) $(BOOT)/stage2 $$f --target $$1 -O2 --optimiser $$o $(SHARED) progs/$$2.ff $$d/b > $$d/b.lst 2> $$d/b.err || s2=$$?; \
+	    test $$s1 -eq $$s2 && cmp -s $$d/a.err $$d/b.err || { cat $$d/b.err; echo "check-O2: $$2 on $$1 ($$f): exit $$s2, the plain build's $$s1"; exit 1; }; \
+	    test $$s1 -ne 0 || { cmp -s $$d/a $$d/b && cmp -s $$d/a.lst $$d/b.lst; } || { echo "check-O2: $$2 on $$1 ($$f): not the plain build's bytes"; exit 1; }; \
+	    n=$$((n + 1)); done; }; \
+	for p in $(CPROGS); do one riscv64 $$p; done; \
+	$(foreach t,$(TARGETS),for p in $(filter-out $(CSKIP_$(t)),$(CPORTABLE)) $(CONLY_$(t)); do one $(t) $$p; done;) \
+	! $(QEMU) $(BOOT)/stage2 --target riscv64 -O2 $(SHARED) progs/chello.ff $$d/b > /dev/null 2> $$d/b.err; \
+	grep -q "ttpc -O2: no optimiser: --optimiser PATH" $$d/b.err || { cat $$d/b.err; echo "check-O2: -O2 without --optimiser: not its message"; exit 1; }; \
+	! $(QEMU) $(BOOT)/stage2 --target riscv64 -O2 --optimiser $$d/none $(SHARED) progs/chello.ff $$d/b > /dev/null 2> $$d/b.err; \
+	grep -q "ttpc -O2: the optimiser cannot be started" $$d/b.err || { cat $$d/b.err; echo "check-O2: an optimiser that is not there: not its message"; exit 1; }; \
+	echo "check-O2: every C program of check-O on riscv64 $(TARGETS), -j4 -j0 -g ($$n builds): with -O2 and M0's ffopt the plain build's bytes and listing"
+.PHONY: check-O2
+
 # -O's check of L (gen/patches/optlcheck.pl): optimm.pl's primitives of a
 # constant leave L other than it was, so nothing may read L after them
 # before it sets L. LCK/ttpc is ttpc.ff with the check (a copy, patched):
@@ -1514,7 +1539,7 @@ endif
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test roundtrip decls check check-Ol rvv simd run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
+.PHONY: all test roundtrip decls check check-Ol check-O2 rvv simd run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
 
 # compiler-check's tools-check-<t> through ports-check's cache of results
 include pccache.mk
