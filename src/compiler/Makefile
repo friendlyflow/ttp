@@ -1331,16 +1331,21 @@ $(SHAV)/want:
 	head -n 5 $(SHAV)/want.tmp | cut -d' ' -f1 | cmp - $(SHAV)/nist.want
 	mv $(SHAV)/want.tmp $@
 
-# -O2 (gen/patches/s5rec.pl, lane S5): ttpc records each C function's
-# body and makes the code ffopt answers (tools/dev/opt, this machine's
-# build: --optimiser). M0's ffopt answers what it gets, so every C program
-# of check-O on riscv64 and each target, with -j4, -j0 and -g, must give
-# the plain build's status, messages, bytes and listing; and ttpc -O2
-# without --optimiser, or with one that cannot start, must stop with its
-# message. (Here, past TL and TOOLT: a prerequisite is read where it is.)
+# -O2 (gen/patches/s5rec.pl, s5win.pl, lane S5): ttpc records each C
+# function's body and makes the code ffopt answers (tools/dev/opt, this
+# machine's build: --optimiser). As ffopt-id (its name's end) it answers
+# what it gets, so every C program of check-O on riscv64 and each target,
+# with -j4, -j0 and -g, must give the plain build's status, messages,
+# bytes and listing. As ffopt-check (it verifies its IR and registers) it
+# optimises: every C program of ctest and ctest-<target>, built with -O2
+# and -j4, -j0, -j4 -g, against the .expect files. ttpc -O2 without
+# --optimiser, with one that cannot start, or one that stops (exit 3,
+# signal 9) must stop with its message. (Here, past TL and TOOLT: a
+# prerequisite is read where it is.)
 O2D := $(BUILD)/o2check
 check-O2: $(BOOT)/stage2 $(TL)/$(TOOLT)/ffopt $(SHARED)
-	@set -e; d=$(O2D); mkdir -p $$d; o=$(abspath $(TL)/$(TOOLT)/ffopt); n=0; \
+	@set -e; d=$(abspath $(O2D)); mkdir -p $$d; cp $(TL)/$(TOOLT)/ffopt $$d/ffopt-id; cp $(TL)/$(TOOLT)/ffopt $$d/ffopt-check; \
+	o=$$d/ffopt-id; n=0; \
 	one() { for f in -j4 -j0 "-j4 -g"; do \
 	    s1=0; $(QEMU) $(BOOT)/stage2 $$f --target $$1 $(SHARED) progs/$$2.ff $$d/a > $$d/a.lst 2> $$d/a.err || s1=$$?; \
 	    s2=0; $(QEMU) $(BOOT)/stage2 $$f --target $$1 -O2 --optimiser $$o $(SHARED) progs/$$2.ff $$d/b > $$d/b.lst 2> $$d/b.err || s2=$$?; \
@@ -1353,7 +1358,15 @@ check-O2: $(BOOT)/stage2 $(TL)/$(TOOLT)/ffopt $(SHARED)
 	grep -q "ttpc -O2: no optimiser: --optimiser PATH" $$d/b.err || { cat $$d/b.err; echo "check-O2: -O2 without --optimiser: not its message"; exit 1; }; \
 	! $(QEMU) $(BOOT)/stage2 --target riscv64 -O2 --optimiser $$d/none $(SHARED) progs/chello.ff $$d/b > /dev/null 2> $$d/b.err; \
 	grep -q "ttpc -O2: the optimiser cannot be started" $$d/b.err || { cat $$d/b.err; echo "check-O2: an optimiser that is not there: not its message"; exit 1; }; \
-	echo "check-O2: every C program of check-O on riscv64 $(TARGETS), -j4 -j0 -g ($$n builds): with -O2 and M0's ffopt the plain build's bytes and listing"
+	printf '#!/bin/sh\nexit 3\n' > $$d/fail3; printf '#!/bin/sh\nkill -9 $$$$\n' > $$d/fail9; chmod +x $$d/fail3 $$d/fail9; \
+	! $(QEMU) $(BOOT)/stage2 --target riscv64 -O2 --optimiser $$d/fail3 $(SHARED) progs/chello.ff $$d/b > /dev/null 2> $$d/b.err; \
+	grep -q "ttpc -O2: the optimiser failed: exit 3" $$d/b.err || { cat $$d/b.err; echo "check-O2: an optimiser that exits 3: not its message"; exit 1; }; \
+	! $(QEMU) $(BOOT)/stage2 --target riscv64 -O2 --optimiser $$d/fail9 $(SHARED) progs/chello.ff $$d/b > /dev/null 2> $$d/b.err; \
+	grep -q "ttpc -O2: the optimiser failed: signal 9" $$d/b.err || { cat $$d/b.err; echo "check-O2: an optimiser killed by signal 9: not its message"; exit 1; }; \
+	echo "check-O2: every C program of check-O on riscv64 $(TARGETS), -j4 -j0 -g ($$n builds): with -O2 and ffopt-id the plain build's bytes and listing"; \
+	k=0; for f in -j4 -j0 "-j4 -g"; do k=$$((k + 1)); \
+	    $(MAKE) --no-print-directory P=$$d/p$$k J="$$f" TTPCFLAGS="-O2 --optimiser $$d/ffopt-check" ctest $(TARGETS:%=ctest-%) > $$d/p$$k.log 2>&1 || { tail -n 20 $$d/p$$k.log; echo "check-O2: -O2 ($$f): a C program failed"; exit 1; }; \
+	    echo "check-O2: -O2 ($$f) with ffopt-check: every C program of ctest $(TARGETS:%=ctest-%) as its .expect ($$(grep -c '^ctest' $$d/p$$k.log) runs)"; done
 .PHONY: check-O2
 
 tools: $(TOOLS:%=$(TL)/$(TOOLT)/%)
