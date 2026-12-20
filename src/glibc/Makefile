@@ -1911,6 +1911,10 @@ all-asm:
 # (the asm page, with its headers more than 255 items, in layers: LAYERS)
 LAYERS := perl -I../compiler/gen -MFF=node,layers,read_txt,write_txt -0777 -ne \
 	'print write_txt(map { node($$_->{content}, layers(@{ $$_->{children} })) } read_txt($$_, $$ARGV))'
+# (s2ff --zero too, on every target: of labels on one .zero the first of
+# these is the object, the others its aliases; dl-debug-symbols.S's
+# _r_debug: and _r_debug_extended:, of which csema makes _r_debug_extended,
+# a root, and _r_debug, which tests read, is an alias of it)
 ZEROS_glibc := $(ZEROS_stdio) $(ZEROS_start) _r_debug
 # libgcc_eh's unwinder, which a static program has from gcc (glibc's
 # __pthread_unwind, backtrace): on riscv64 and x86_64 libgcc's own in ff (src/libgcc,
@@ -1994,7 +1998,7 @@ $(FF)/glibc.ff: $(FF)/glibc.roots $(FF)/glibc.asmnames $(CSEMA) $(CSVIEW) $(GLIB
 	$(S2FFH) $(GLIBC_ASM:%=$(I)/%.s) > $(FF)/glibc.asm.hdr && sed 's/^/  /' $(FF)/glibc.asm.hdr >> $(FF)/glibc.asm.page.txt
 	for a in $(GLIBC_ASM); do \
 	    then=; test $$a = csu/crti && test -n "$(GLIBC_THEN)" && then="--then $(I)/csu/crtn$(SSRC) $(I)/csu/crtn.dump"; \
-	    $(RUN) -n -t 60 $(S2FF) --items $(foreach p,$(PLT_$(GTARGET)),--plt $(p)) $(if $(filter-out riscv64,$(GTARGET)),$(foreach z,$(ZEROS_glibc),--zero $(z))) $(I)/$$a$(SSRC) $(I)/$$a.dump $$then > $(FF)/glibc.asm.txt || exit 1; \
+	    $(RUN) -n -t 60 $(S2FF) --items $(foreach p,$(PLT_$(GTARGET)),--plt $(p)) $(foreach z,$(ZEROS_glibc),--zero $(z)) $(I)/$$a$(SSRC) $(I)/$$a.dump $$then > $(FF)/glibc.asm.txt || exit 1; \
 	    sed 's/^/  /' $(FF)/glibc.asm.txt >> $(FF)/glibc.asm.page.txt; \
 	done
 	$(LAYERS) $(FF)/glibc.asm.page.txt >> $(FF)/glibc.ff.txt

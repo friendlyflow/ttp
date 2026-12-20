@@ -542,7 +542,7 @@ my (@made, $n, $pos, @fns, $fn, $block, $other, @pending, %datadef, $ends, %got,
 # --zero's names; .weak names; the words each function carries, placed at
 # the end (after crtn's part of it, --then); the weak names' GOT words, C
 # globals
-my (%MADE, %CODE, $code, %zeroed, %weak, @carried, %weakgot, %plt);
+my (%MADE, %CODE, $code, %zeroed, %weak, @carried, %weakgot, %plt, $opt_zero);
 my (%globl, %emitted);   # the names .globl makes global; the read-only data carry_rodata put in a function
 # the size and first alignment of the last run's .text (s2ff --facts)
 our %facts;
@@ -685,6 +685,7 @@ sub run {
     (@fns, @pending, %datadef, %numeric, %got, %tls, %macro, @sections, @prefix, %rodata, %ro, @carry, %roset, %weak, @carried, %weakgot, @runs, %runof, %runidx, %into, %globl, %emitted) = ();
     undef $roalign;
     %zeroed = map { $_ => 1 } @{ $opt{zero} // [] };
+    $opt_zero = $opt{zero} // [];
     %plt = map { $_ => 1 } @{ $opt{plt} // [] };
     undef $roblob;
     code_to('.text');
@@ -1069,7 +1070,7 @@ sub walk_stmt {
         # (a zero word is one too: start.S's __data_start, .long 0)
         $st = '.zero ' . { long => 4, int => 4, quad => 8, byte => 1, value => 2, short => 2, word => 2 }->{$1} if $st =~ /^\.(long|int|quad|byte|value|short|word)\s+0$/;
         if ($st =~ /^\.(zero|space)\s+(\d+)$/ && @pending) {
-            my ($first, @more) = @pending;
+            my ($first, @more) = S2ffRes::zero_first($opt_zero, @pending);
             # (its aliases only where c2ff --zero makes it, given --zero:
             # start.S's __data_start, which no C declares, is not)
             if (!%zeroed || $zeroed{$first}) {
