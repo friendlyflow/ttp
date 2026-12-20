@@ -1,0 +1,4 @@
+# Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+# software under the GNU General Public License, version 3; no warranty.
+ffopt: the optimiser of ttpc -O2 (ttpc --optimiser PATH runs it as a child, gen/patches/s5rec.pl): a function's records of code on its stdin, the records of the code to make on its stdout;
+M0: each message written back as it came (dev source: tools/dev/opt)
