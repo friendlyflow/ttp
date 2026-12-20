@@ -1572,6 +1572,11 @@ linux:
       292
       zero
       a0
+  SYS_rt_sigaction:
+    addi
+      13
+      zero
+      a0
 c:
   comment
     The C layer of ttpc, for x86_64: the primitives it emits, in its own terms. V is the value (rax), L the left operand (r10), X a scale or count (r11), FP the frame (rbp), SP the stack (rsp).
