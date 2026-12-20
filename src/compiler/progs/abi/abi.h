@@ -316,3 +316,48 @@ fxs cb_fxs (fxs a, long _Accum b);
 int g_fx (void);
 int g_fxs (void);
 #endif
+/* GNU C's vectors (vector_size) on every target, as gcc passes them without
+   -mavx: 16 bytes in a vector register (x86_64's xmm, aarch64's v, arm's q),
+   riscv64's pair of general registers, past those on the stack; 32 bytes as
+   an aggregate of their size (x86_64 in memory, aarch64 and riscv64 by the
+   address of a copy, arm in core registers and on the stack), 8 bytes in a
+   vector register's low half (riscv64 a general register), results of
+   each */
+typedef int v2i __attribute__ ((vector_size (8)));
+typedef int v4i __attribute__ ((vector_size (16)));
+typedef int v8i __attribute__ ((vector_size (32)));
+typedef int v16i __attribute__ ((vector_size (64)));
+typedef double v2d __attribute__ ((vector_size (16)));
+/* (v a name: c2ff reads (v)[i] as *(v + i)) */
+#define VW4(v) (v[0] + 3 * v[1] + 5 * v[2] + 7 * v[3])
+#define VW8(v) (VW4 (v) + 9 * v[4] + 11 * v[5] + 13 * v[6] + 15 * v[7])
+#define VW16(v) (VW8 (v) + 17 * v[8] + 19 * v[9] + 21 * v[10] + 23 * v[11] + 25 * v[12] + 27 * v[13] + 29 * v[14] + 31 * v[15])
+int f_v2 (int a, v2i x, double d, v2i y);
+v2i r_v2 (int a);
+int cb_v2 (int a, v2i x, double d, v2i y);
+v2i cb_r_v2 (int a);
+int g_v2 (void);
+int g_r_v2 (void);
+int f_v4 (int a, v4i x, v4i y);
+double f_v2d (v2d x, double b, v2d y);
+int f_v4n (v4i a, v4i b, v4i c, v4i d, v4i e, v4i f, v4i g, v4i h, v4i i, int j);
+int f_v8 (int a, v8i x, int b, v8i y);
+v4i r_v4 (int a);
+v8i r_v8 (int a);
+int cb_v4 (int a, v4i x, v4i y);
+int cb_v4n (v4i a, v4i b, v4i c, v4i d, v4i e, v4i f, v4i g, v4i h, v4i i, int j);
+int cb_v8 (int a, v8i x, int b, v8i y);
+v4i cb_r_v4 (int a);
+v8i cb_r_v8 (int a);
+int g_v4 (void);
+int g_v4n (void);
+int g_v8 (void);
+int g_r_v4 (void);
+int g_r_v8 (void);
+/* 64 bytes after 32: on x86_64 its slot 64-aligned */
+int f_v16 (int a, v8i x, v16i y);
+v16i r_v16 (int a);
+int cb_v16 (int a, v8i x, v16i y);
+v16i cb_r_v16 (int a);
+int g_v16 (void);
+int g_r_v16 (void);

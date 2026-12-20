@@ -149,9 +149,14 @@ ff, the language ttpc compiles
       the array node's * pointer after it is a pointer to the array: (array / int / 4) / * pointer is C's int (*)[4]; (array / char / * pointer / 5) is C's char *[5]; arrays of arrays nest, (array / (array / int / 4) / 3) is C's int [3][4]
       in a function n may be any value, worked out at run time (C's variable-length array): its n elements are on the machine stack until the function returns, as alloca n's bytes are (C, on the shared page):
         per thread, 16-aligned, and a longjmp back into the function frees what it took after the setjmp, as C's do
-      vector T n: a vector (gcc's vector_size, x86_64's SSE: 16 bytes), the vector node holding the element's type run and the count of elements, as array; another target stops at it
+      vector T n: a vector (gcc's vector_size), the vector node holding the element's type run and the count of elements, as array
       (vector / char / 16) is C's char __attribute__ ((vector_size (16))), gcc's __v16qi; (vector / long long / 2) is __m128i
-      a vector is a value in memory, as a struct: = copies it, a parameter or a result of one goes in one xmm register (the SysV ABI's, as a long double), its alignment its size
+      a vector is a value in memory, as a struct: = copies it, its alignment its size; a parameter or a result of one goes as gcc's do without -mavx:
+        x86_64: 8 or 16 bytes in one xmm register; more in memory, as a struct of its size (its stack slot aligned as the vector, 32 or 64), a result by the caller's address
+        x86_64: a direct call of an asm function with a vector of more than 16 bytes stops (the asm may take it in a ymm register, as gcc's -mavx code passes it)
+        aarch64: 8 or 16 bytes in a v register (its low half for 8); more by the address of a copy, as a struct
+        arm: 8 or 16 bytes as a homogeneous aggregate of 1 or 2 doubles (a d register; a q register, d0 / q0 for a result); more as a struct
+        riscv64: as a struct of its size (general registers; past 16 bytes by the address of a copy)
       | ^ & == != of two vectors of one type are element by element (== gives an element all ones where they are equal, else 0; != the other way; the elements 1, 2 or 4 bytes); a cast to another vector type keeps the bits
       the vector node as a value, its count's items after it, is a vector literal, as an array's temporary: (vector / char / 16), then 16 items, is C's (__v16qi){ ... }
       a struct name is a type: point:, struct, then its fields, each name: and a type run, laid out as C does
