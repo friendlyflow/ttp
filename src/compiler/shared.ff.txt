@@ -131,6 +131,12 @@ comment
   as the AAPCS's base standard has them (C's pcs ("aapcs"): libgcc's __aeabi_d2lz ...), as a variadic function does; elsewhere it changes nothing.
 base pcs:
 comment
+  avx, avx512: C, first under a function's name, before its type (a definition, a declaration), as base pcs: on x86_64 the function is compiled for AVX (gcc's -mavx, target ("avx")): its parameters, its result
+  and its calls' arguments and results (gcc's code calls by its own ISA) pass a vector of 32 bytes in a ymm register; avx512 (-mavx512f) a vector of 64 bytes in a zmm register too. Elsewhere they change nothing.
+  A direct call that passes or returns a vector of more than 16 bytes stops where the caller's mark and the callee's pass it differently.
+avx:
+avx512:
+comment
   packed: C, first under a field's name, before its type: the field aligned to 1 (C's packed attribute on a field); right after struct or union, every field of the record, so the record aligned to 1 (C's packed record). An align raises it still.
 packed:
 comment

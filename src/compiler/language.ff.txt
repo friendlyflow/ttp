@@ -153,7 +153,7 @@ ff, the language ttpc compiles
       (vector / char / 16) is C's char __attribute__ ((vector_size (16))), gcc's __v16qi; (vector / long long / 2) is __m128i
       a vector is a value in memory, as a struct: = copies it, its alignment its size; a parameter or a result of one goes as gcc's do without -mavx:
         x86_64: 8 or 16 bytes in one xmm register; more in memory, as a struct of its size (its stack slot aligned as the vector, 32 or 64), a result by the caller's address
-        x86_64: a direct call of an asm function with a vector of more than 16 bytes stops (the asm may take it in a ymm register, as gcc's -mavx code passes it)
+        x86_64: a direct call of an asm function with a vector of more than 16 bytes stops (the asm may take it in a ymm register, as gcc's -mavx code passes it), unless it is marked avx (below)
         aarch64: 8 or 16 bytes in a v register (its low half for 8); more by the address of a copy, as a struct
         arm: 8 or 16 bytes as a homogeneous aggregate of 1 or 2 doubles (a d register; a q register, d0 / q0 for a result); more as a struct
         riscv64: as a struct of its size (general registers; past 16 bytes by the address of a copy)
@@ -362,6 +362,12 @@ ff, the language ttpc compiles
         a global of data there (the user's choice (a), 2026-12-02: vtables.c's .set _IO_wfile_jumps, __io_vtables + 840 is _IO_wfile_jumps: / alias / __io_vtables / 840)
       base pcs, first under a function's name and before its type, gives it arm's base procedure call standard (C's pcs ("aapcs")): its floats and doubles in core registers and on the stack, as a variadic function's
       a base pcs function's calls (through a pointer of its type too), prologue and return are so; on the other targets the word changes nothing
+      avx, first under a function's name and before its type, marks code compiled for AVX on x86_64 (gcc's -mavx, #pragma GCC target ("avx2"), target ("fma") ...); avx512 for AVX-512 (-mavx512f):
+        its parameters and result, and its calls' arguments and results (through a pointer too: gcc calls by the calling code's ISA), pass a vector of 32 bytes in a ymm register, as gcc's
+        (ymm0 a result, past ymm7 on the stack), avx512 a vector of 64 bytes in a zmm register too; without the word they go in memory (vector, above); on the other targets it changes nothing
+        a direct call that passes or returns a vector of more than 16 bytes stops where the callee's mark would pass it differently from the caller's (the user's choice (a), 2026-12-20)
+        csema writes the word from #pragma GCC target, push_options, pop_options and the target attribute (a whole unit's -mavx ...: the cpp's --isa-pragma writes its #pragma GCC target first)
+        a call with a vector or struct of an alignment of 32 or 64 on the stack aligns that area so, as gcc's caller
       constructor, first under a function's name and before its type, makes the start code run it before main (C's __attribute__ ((constructor)))
       _end, the linker's end of the bss (ld's default script), is the end of the program's memory (mem_end, ttpc's frame): _end / & address, as glibc's minimal malloc takes it
       ttpc lays a constructor's address out between __init_array_start and __init_array_end, which glibc's start walks, as ld does; each one of the program and of its library is compiled
