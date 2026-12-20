@@ -1208,6 +1208,7 @@ static int starts_decl (long k)
 static void cxx_tag (struct tok *kwt, struct tok *name);
 static struct tok *cxx_class;   /* C++: the class whose body is being parsed (its tag's token) */
 static int cxx_expl;            /* C++: the constructor being read is explicit */
+static int cxx_cexp;            /* C++ (Q17's follow-ups): the constructor being read is constexpr */
 static struct node *enum_spec (void)
 {
   struct node *n = nd_text (tk (0)->p, tk (0)->len);
@@ -1709,6 +1710,24 @@ static struct node *asm_label (void)
 /* a declaration or a function definition, its specifiers read; where: 0
    file, 1 block, 2 struct */
 static struct node *cxx_defdel (void);
+/* 1 if the specifiers specs hold C++'s auto */
+static int specs_auto (struct node *specs)
+{
+  long i = 0;
+  while (i < specs->count) { if (nd_is (specs->kids[i], "auto")) return 1; i++; }
+  return 0;
+}
+/* auto x{v}: the one value in the braces (C++17: of two, g++ stops) */
+static struct node *auto_brace (void)
+{
+  struct node *e;
+  expect (P_LBRACE);
+  if (isp (0, P_RBRACE) || isp (0, P_LBRACE)) perr ("direct-list-initialization of auto requires exactly one element (g++)");
+  e = assign ();
+  if (isp (0, P_COMMA)) perr ("direct-list-initialization of auto requires exactly one element (g++)");
+  expect (P_RBRACE);
+  return e;
+}
 static struct node *decl_rest (struct node *specs, int flags, int where)
 {
   struct node *d = nd1 ("decl", specs);
@@ -1748,6 +1767,8 @@ static struct node *decl_rest (struct node *specs, int flags, int where)
     else if (isp (0, P_ASSIGN) && (where != 2 || c_cxx)) { next (); nd_add (id, nd1 ("=", initializer ())); }
     /* C++: T x (args); a constructor's arguments (direct initialization): the node args */
     else if (c_cxx && isp (0, P_LPAR) && where != 2) nd_add (id, call_args ("args"));
+    /* (C++17, Q17's follow-ups: auto x{5}, of one value, is auto x = 5, the same tree) */
+    else if (c_cxx && isp (0, P_LBRACE) && !dinf.func && specs_auto (specs)) nd_add (id, nd1 ("=", auto_brace ()));
     else if (c_cxx && isp (0, P_LBRACE) && !dinf.func) nd_add (id, nd1 ("=", initializer ()));
     mark_off (id, tk (0 - 1)->p);
     nd_add (d, id);
@@ -1781,7 +1802,7 @@ static struct node *cxx_defdel (void)
    for a constructor its inits (each init: a field's name and its args), and its block or ; */
 static struct node *cxx_structor (struct node *name, int dtor)
 {
-  struct node *n = nd (dtor ? "dtor" : cxx_expl ? "ctor explicit" : "ctor"), *f = nd ("()"), *in = nd ("inits");
+  struct node *n = nd (dtor ? "dtor" : cxx_expl && cxx_cexp ? "ctor explicit constexpr" : cxx_expl ? "ctor explicit" : cxx_cexp ? "ctor constexpr" : "ctor"), *f = nd ("()"), *in = nd ("inits");
   long mark = scope_in ();
   nd_add (n, name);
   expect (P_LPAR);
@@ -1825,7 +1846,16 @@ static struct node *conv_decl (int expl, int where)
 static struct node *member_c (void);
 static struct node *member (void)
 {
-  int expl = 0;
+  int expl = 0, cexp = 0;
+  /* (C++, Q17's follow-ups: constexpr before a constructor, with explicit or not: the node ctor constexpr, ctor explicit
+     constexpr) */
+  if (c_cxx && cxx_class) {
+    long j = 0;
+    while (j < 2 && (iskw (j, "explicit") || iskw (j, "constexpr"))) j++;
+    if (j && tk (j)->kind == T_ID && isp (j + 1, P_LPAR) && tk (j)->sym == cxx_class->sym && (iskw (0, "constexpr") || iskw (1, "constexpr"))) {
+      while (j > 0) { if (iskw (0, "explicit")) expl = 1; else cexp = 1; next (); j--; }
+    }
+  }
   /* (C++: explicit before a constructor or a conversion operator, kept: the node ctor explicit, the specifier explicit) */
   if (c_cxx && cxx_class && iskw (0, "explicit") && kw (0) == K_CXX) {
     expl = 1;
@@ -1836,8 +1866,10 @@ static struct node *member (void)
   if (c_cxx && cxx_class && tk (0)->kind == T_ID && isp (1, P_LPAR) && tk (0)->sym == cxx_class->sym) {
     struct node *nm = take (), *r;
     cxx_expl = expl;
+    cxx_cexp = cexp;
     r = cxx_structor (nm, 0);
     cxx_expl = 0;
+    cxx_cexp = 0;
     return r;
   }
   if (c_cxx && cxx_class && isp (0, P_TILDE) && tk (1)->kind == T_ID && tk (1)->sym == cxx_class->sym) {

@@ -1023,8 +1023,10 @@ static void cx_friend_defs (struct cs_rec *r);
 static void cx_acc_check (struct cs_rec *r, int acc, unsigned char *nm, long ln, int what, struct node *where);
 static struct cs_decl *cx_structor_of (struct cs_rec *r, int kind);
 /* C++'s auto, static_assert, constexpr and if constexpr (Q17) */
+static struct cs_ex *cx_auto_pre;   /* the value of a variable declared with auto, read once for its type (cx_auto_decl) */
 static void cx_auto_check (struct cs_spec *spc, struct cs_ty *t, int where, struct node *init, struct node *cargs, struct node *id);
-static struct cs_ex *cx_auto_var (struct cs_decl *d, struct node *init, struct cs_ty *t);
+static struct cs_ty *cx_auto_decl (struct cs_decl *d, struct cs_ty *t, struct node **init, struct node **cargs, struct node *where);
+static struct cs_ex *cx_cexpr_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where);
 static struct cs_ex *cx_auto_ret (struct cs_ex *e, struct node *where);
 static void cx_auto_used (struct cs_ty *ft, struct node *where);
 static struct cs_ex *cx_cexpr_value (struct cs_decl *d, struct cs_ex *e, struct node *where);

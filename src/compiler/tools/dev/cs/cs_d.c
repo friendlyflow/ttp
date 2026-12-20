@@ -1339,7 +1339,7 @@ static void cs_declare1 (struct cs_spec *spc, struct node *id, int where, struct
   }
   {
     struct cs_decl *old = cs_lookup (dinf.name, dinf.nlen, 0), *d = alloc (sizeof (struct cs_decl));
-    struct cs_ex *e = 0;
+    struct cs_ex *e = 0, *auto0 = 0;
     d->k = DK_VAR;
     d->name = dinf.name;
     d->nlen = dinf.nlen;
@@ -1359,6 +1359,8 @@ static void cs_declare1 (struct cs_spec *spc, struct node *id, int where, struct
     else { d->local = 1; cs_dl_add (d, 0); if (spc->sc == SC_EXTERN) cs_top_add (TOP_VAR, d, 0, id, 1); cs_fn_local (d); }
     cs_bind (dinf.name, dinf.nlen, 0, d);
     if (where == 0 && dinf.name != own) { if (da.linkc) { d->name = own; d->nlen = on; } cs_ns_also (own, on, 0, d); }
+    /* (C++, Q17's follow-ups: auto's type from the value, read once (cx_auto_pre), before what builds the value) */
+    if (spc->cxxauto) { t = cx_auto_decl (d, t, &init, &cargs, id); d->t = t; }
     /* (C++: a variable of a class with a constructor or destructor runs its constructor, F f (3), G g, F h = 4;
        T x (v) of another type is T x = v) */
     if (T->cxx) {
@@ -1366,7 +1368,16 @@ static void cs_declare1 (struct cs_spec *spc, struct node *id, int where, struct
       while (e->k == TY_ARRAY) e = cs_canon (e->to);
       if (e != cs_canon (t) && cx_class_with (e, 0)) cs_fail ("not yet: an array of a class with a constructor or destructor", id);
     }
-    if (T->cxx && cx_class_with (t, 0)) { e = cx_decl_ctor (d, init, cargs, id, where); init = 0; cargs = 0; }
+    /* (C++, Q17's follow-ups: a constexpr object of a class with a constructor, built while csema compiles: its fields) */
+    if (T->cxx && d->cexpr && cx_class_with (t, 0)) { e = cx_cexpr_ctor (d, init, cargs, id); init = 0; cargs = 0; }
+    else if (T->cxx && cx_class_with (t, 0)) {
+      e = cx_decl_ctor (d, init, cargs, id, where);
+      init = 0;
+      cargs = 0;
+      if (spc->cxxauto && d->ctor) cs_fail ("not yet: auto of a class whose object a constructor's call apart builds (a copy, a conversion: a question for the user)", id);
+    }
+    auto0 = cx_auto_pre;
+    cx_auto_pre = 0;
     if (cargs) {
       if (cargs->count != 1) cs_fail ("not yet: T x (args) of a type that is no class with a constructor", id);
       init = cargs->kids[0];
@@ -1376,15 +1387,15 @@ static void cs_declare1 (struct cs_spec *spc, struct node *id, int where, struct
       unsigned char *later = 0;
       if (T->cxx && cx_is_ref (t)) {
         /* (C++: a reference is bound where it is declared, r: / int / & reference / n / & address) */
-        if (spc->autotype) cs_fail ("not yet: auto & or auto &&", id);
+        if (spc->autotype && !spc->cxxauto) cs_fail ("not yet: __auto_type & or __auto_type &&", id);
         if (init && (cs_is (init, "{}") || cs_is (init, "{"))) cs_fail ("not yet: a reference bound in braces", id);
-        if (init) { e = cx_bind (t, cs_ex_of (init), init); cx_ref_decl (d, e, where, init); init = 0; }
+        if (init) { struct cs_ex *iv = auto0 ? auto0 : cs_ex_of (init); e = cx_bind (t, iv, init); cx_ref_decl (d, e, where, init); init = 0; }
         else if (spc->sc != SC_EXTERN) cs_fail ("a reference declared without its object", id);
       }
       if (!init && cargs && spc->cxxauto) { if (cargs->count != 1) cs_fail ("not yet: auto x (a, b)", id); init = cargs->kids[0]; }
       if (init) {
         struct cs_ty *done;
-        if (spc->cxxauto) { e = cx_auto_var (d, init, t); }
+        if (spc->cxxauto) e = auto0;
         else if (spc->autotype) { e = cs_rv (cs_ex_of (init)); d->t = cs_unqual (e->t); }
         else { e = cs_init_of (t, init, &done); d->t = done; }
         if (spc->cexpr) e = cx_cexpr_value (d, e, init);
@@ -1949,7 +1960,7 @@ static void cs_external (struct node *n)
     return;
   }
   if (cs_is (n, "fun def")) { cs_fundef (n); return; }
-  if (cs_is (n, "ctor") || cs_is (n, "ctor explicit") || cs_is (n, "dtor")) { cx_outside_structor (n); return; }
+  if (cs_is (n, "ctor") || cs_is (n, "ctor explicit") || cs_is (n, "ctor constexpr") || cs_is (n, "ctor explicit constexpr") || cs_is (n, "dtor")) { cx_outside_structor (n); return; }
   if (cs_is (n, "__extension__")) { cs_external (n->kids[0]); return; }
   if (cs_is (n, "_Static_assert")) { cs_item (n); return; }
   if (cs_is (n, "asm")) { cs_top_add (TOP_ASM, 0, 0, n, 0); return; }

@@ -2276,20 +2276,31 @@ ff, the language ttpc compiles
             l
               many
               .
-    auto and constexpr (C++, the user's choice of 2026-12-19: Q17 "1b 2a 3b 4a")
+    auto and constexpr (C++, the user's choice of 2026-12-19: Q17 "1b 2a 3b 4a"; its follow-ups, (a) everywhere, of 2026-12-20)
       auto is a word in the type's place: ttpc fills in the type from the value, the deliberate exception to a declaration's written type
         a local: s: / auto / L / 0 is a long; i: / auto / cast / u64 / 0 a u64; an array's value is its element's address, a function's its address
         the value is typed as everywhere in C (a literal's suffix, a cast, the arithmetic conversions, a call's result, a field, an index, & address, * pointer); one value, none stops ttpc
+        under * pointer, & reference or && moved the words follow auto, the value after them: first: / auto / & reference / table / 0 / & address is an int & reference
+        p: / auto / * pointer / origin / & address a Pt * pointer (const auto *: const is not written, as for any type); a reference's binding is written out as for a written type
+        the variable's type is the value's, each word one address of it, and auto's own type the rest (int, Pt); a value that is no address of as many stops ttpc
+        auto && of a call's class value: r: / auto / && moved / make_pt / 1 / 2 / & address (the temporary lives as long as r); of an object it is its reference: lv: / auto / && moved / n / & address
+        a global's or a static's: limit: / auto / L / 10, its value typed as a local's; a static local is a global, as for any type
+        auto of a class: p: / auto / make_pt / 1 / 2 (the call's object is p, destroyed at its block's end as any), w: / auto / q (C's copy of an object of a class without copy members)
+        auto x{5} is auto x = 5, the same tree (x: / auto / 5); auto x{1, 2} stops, as g++ does
         a function's result: twice: / auto / v: / int / return / v / * / 2 is an int: its first return gives the type, every other return the same type, else ttpc stops; no return, void
         C++'s trailing return type (auto f () -> int) is just the return type: half: / int / ...
         csema writes C++'s type where the C layer would type the value otherwise: a comparison's bool as cast / u8 / :, a character's char as cast / char / 120
-        not yet (csema stops, a question for the user): auto &, auto &&, auto *, const auto *, a global's or a static's auto, auto of a class, auto in braces, a parameter's auto
+        not yet (csema stops): auto y = {1, 2} (a std::initializer_list, with the library), auto of a class built by a constructor's call apart (a copy, a conversion: a question for the user)
+        and auto under [] or (), auto & of an array or a function, a function's auto result of a class, an extern's or a thread-local's auto, a parameter's auto
       static_assert and _Static_assert leave nothing in the tree: csema evaluates them in the target's terms and stops as g++ does (static assertion failed: N is 9)
         C's _Static_assert stays the comment it was (checked by clang)
-      constexpr is a mark first under the name of a constexpr variable, function or method: N: / constexpr / int / 9; after the access mark and static: n: / private / static / constexpr / int / 4
+      constexpr is a mark first under the name of a constexpr variable, function, method or constructor: N: / constexpr / int / 9; after the access mark and static: n: / private / static / constexpr / int / 4
         where C++ needs a constant (an array's count, a case, an enum's value, a bit-field's width, a static_assert, a constexpr variable's value, if constexpr) csema works out the calls of constexpr functions and writes the number
-        elsewhere a call of a constexpr function stays a call, at run time; a constexpr object of a class keeps its items (origin: / constexpr / Pt / 1 / 2)
-        ttpc drops the mark (gen/patches/cxxauto.pl); a write (=, op=, ++, --) to a constexpr local or global stops ttpc, naming it
+        elsewhere a call of a constexpr function stays a call, at run time; a constexpr object of a class without a constructor keeps its items (origin: / constexpr / Pt / 1 / 2)
+        a constexpr object of a class with a constructor: csema runs the constructor while compiling and writes the fields' values after the mark fields: origin: / constexpr / Pt / fields / 2 / 2
+        a field of a class is a : of its own (box: / constexpr / Box / fields / : / 2 / 1 / : / 6 / 4 / 7); a constexpr function's class value is worked out the same way (made: / constexpr / Pt / fields / 8 / 5)
+        no constructor runs at run time, and csema knows origin.x as a constant; a constructor that leaves a field without its value, or a class with a destructor, stops csema as g++
+        ttpc drops the marks constexpr and fields (gen/patches/cxxauto.pl, cxxauto2.pl); a write (=, op=, ++, --) to a constexpr local or global stops ttpc, naming it
       if constexpr: csema writes only the branch its condition takes, as #if (the other is not read further)
       example
         N:
@@ -2323,6 +2334,15 @@ ff, the language ttpc compiles
           +=
           square
             3
+          r:
+            auto
+            & reference
+            s
+            & address
+          r
+          * pointer
+          +=
+          1
           return
             cast
               int

@@ -450,10 +450,11 @@ static void p_item (struct node *n)
     }
     return;
   }
-  if (nd_is (n, "ctor") || nd_is (n, "ctor explicit") || nd_is (n, "dtor")) {
+  if (nd_is (n, "ctor") || nd_is (n, "ctor explicit") || nd_is (n, "ctor constexpr") || nd_is (n, "ctor explicit constexpr") || nd_is (n, "dtor")) {
     /* C++: a constructor (its name, (), inits, block or ;) or a destructor */
     long i = 2;
-    if (nd_is (n, "ctor explicit")) out_str ("explicit ");
+    if (nd_is (n, "ctor explicit") || nd_is (n, "ctor explicit constexpr")) out_str ("explicit ");
+    if (nd_is (n, "ctor constexpr") || nd_is (n, "ctor explicit constexpr")) out_str ("constexpr ");
     p_decl (n->kids[0]);
     out_str (" (");
     { long j = 0; struct node *f = n->kids[1];

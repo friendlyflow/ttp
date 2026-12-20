@@ -3758,6 +3758,9 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
   if (v->init) { v->init = cl_p (v->init); init = v->init; }
   C->in_global = global;
   if (init) cl_init (init, i);
+  /* (C++, Q17's follow-ups: a constexpr object its constructor built while csema compiled: the mark fields, then its
+     fields' values, origin: / constexpr / Pt / fields / 2 / 2) */
+  if (v->cfields) { struct cl_list *f = cl_l (); cl_push (f, cl_n ("fields")); cl_append (f, i); i = f; }
   /* (C++: a variable of a class with a constructor: the constructor's arguments its items, f: / F / 3) */
   /* (a global's argument that is more than a leaf, or a call, in a :, run at program start: g: / F / (: / make / 1), the user's choice) */
   if (v->ctor) {
@@ -3810,7 +3813,15 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
   if (global && v->tls) cl_push (tls, cl_n ("thread local"));
   /* (C++, Q17: constexpr first under the name (3b); a local written with auto has the word auto for its type run (1b)) */
   if (v->cexpr) cl_push (all, cl_n ("constexpr"));
-  if (v->cxauto) { t = cl_l (); cl_push (t, cl_n ("auto")); }
+  if (v->cxauto) {
+    /* (Q17's follow-ups: auto under *, & or &&, its words in the order of before (address auto: auto / * pointer); auto
+       a word of a type run then, as a C++ program only has it) */
+    long q = v->cxak;
+    t = cl_l ();
+    if (q) cl_make (&C->word, "auto")->num = 1;
+    while (q > 0) { q--; cl_push (t, cl_n (v->cxaw[q] == 1 ? "address" : v->cxaw[q] == 2 ? C->w_lref : C->w_rref)); }
+    cl_push (t, cl_n ("auto"));
+  }
   cl_append (all, tls);
   cl_append (all, t);
   cl_grouped (255 - all->n, i, all);

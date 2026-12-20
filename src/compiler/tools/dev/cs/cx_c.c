@@ -592,7 +592,9 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outsid
     d->mkey = cx_vkey (r, d->name, d->nlen, t, 0);
     d->sp = alloc (sizeof (struct cs_spec));
     *d->sp = spc;
-    d->mexpl = cs_is (n, "ctor explicit");
+    d->mexpl = cs_is (n, "ctor explicit") || cs_is (n, "ctor explicit constexpr");
+    /* (Q17's follow-ups: a constexpr constructor, which csema runs for a constexpr object: the mark constexpr) */
+    d->cexpr = cs_is (n, "ctor constexpr") || cs_is (n, "ctor explicit constexpr");
     d->macc = r->acc;
     cx_add_meth (r, d);
   }
@@ -957,7 +959,8 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
   }
   else if (init) {
     if (cs_is (init, "{}") || cs_is (init, "{")) cs_fail ("not yet: an object of a class with a constructor initialized in braces", where);
-    first = cs_ex_of (init);
+    first = cx_auto_pre ? cx_auto_pre : cs_ex_of (init);
+    cx_auto_pre = 0;
     if (cs_is_rec (first->t) && cs_canon (first->t)->rec == r) {
       /* (a call's class result or a class value: the object itself, C++17's, written with C's declared-with-value form,
          c: / V struct prog / (a / operator+ / b): no constructor runs, the destructor at exit as any (the user, 2026-12-12)) */
@@ -1288,7 +1291,7 @@ static int cx_member (struct node *m, struct cs_rec *r)
   struct cs_spec spc;
   struct cs_dinfo dinf;
   struct cs_ty *t;
-  if (cs_is (m, "ctor") || cs_is (m, "ctor explicit") || cs_is (m, "dtor")) { cx_structor (r, m, 0); return 1; }
+  if (cs_is (m, "ctor") || cs_is (m, "ctor explicit") || cs_is (m, "ctor constexpr") || cs_is (m, "ctor explicit constexpr") || cs_is (m, "dtor")) { cx_structor (r, m, 0); return 1; }
   if (T->cxx && cx_member_op (m, r)) return 1;
   if (cs_is (m, "fun def")) {
     cs_type_of_specs (m->kids[0], &spc);
@@ -3209,12 +3212,13 @@ static int cx_auto_cint (struct cs_ex *e)
   if (e->k == E_CHR || e->k == E_TRAIT) return 1;
   return 0;
 }
-/* the type auto finds for the value e (an rvalue): C++'s, bool for a comparison (csema types it int, as C) */
-static struct cs_ty *cx_auto_dty (struct cs_ex *e, struct node *where)
+/* the type auto finds for the value e (an rvalue): C++'s, bool for a comparison (csema types it int, as C); a class's
+   only for a variable's (rec) */
+static struct cs_ty *cx_auto_dty (struct cs_ex *e, struct node *where, int rec)
 {
   struct cs_ty *t = cs_unqual (e->t);
   if (cx_auto_cint (e) == 2) t = cs_basic (TY_BOOL);
-  if (cs_is_rec (t)) cs_fail ("not yet: auto of a class, struct or union (Q17: a question for the user)", where);
+  if (cs_is_rec (t) && !rec) cs_fail ("not yet: a function's auto result of a class, struct or union", where);
   if (cs_kind (t) == TY_ARRAY || cs_kind (t) == TY_FUNC) cs_fail ("not yet: auto of an array or a function", where);
   if (cs_is_complex (t) || cs_kind (t) == TY_VECTOR) cs_fail ("not yet: auto of a complex or vector value", where);
   return t;
@@ -3229,30 +3233,93 @@ static struct cs_ex *cx_auto_typed (struct cs_ex *e, struct cs_ty *t)
   c->op = CK_INTEGRALCAST;
   return c;
 }
-/* auto at a variable's declaration: a local's, alone (no *, & or [] in its declarator), with its value */
+/* auto at a variable's declaration (Q17's 1b and its follow-ups, the user's (a) of 2026-12-20): alone or under *, & or
+   && (auto &first, const auto *p, auto &&r), a local's, a global's or a static's, with its value (= v, (v) or {v}) */
 static void cx_auto_check (struct cs_spec *spc, struct cs_ty *t, int where, struct node *init, struct node *cargs, struct node *id)
 {
-  if (cx_is_ref (t)) cs_fail ("not yet: auto & or auto && (Q17: a question for the user)", id);
-  if (!cs_canon (t)->isauto) cs_fail ("not yet: auto with *, [] or () in its declarator (Q17: a question for the user)", id);
-  if (where == 0 || spc->sc == SC_STATIC || spc->sc == SC_EXTERN || (spc->thr & 1)) cs_fail ("not yet: auto on a variable outside a function, or a static one (Q17: a question for the user)", id);
-  if (!init && !cargs) cs_fail ("an auto variable declared without its value", id);
-  if (init && (cs_is (init, "{}") || cs_is (init, "{"))) cs_fail ("not yet: auto with its value in braces", id);
+  struct cs_ty *c = cs_canon (t);
+  int k = 0;
+  (void) where;
+  while (c->k == TY_PTR && k < 8) { if (c->ref && k) cs_fail ("not yet: auto under a reference inside its declarator (auto &*p)", id); c = cs_canon (c->to); k++; }
+  if (!c->isauto) cs_fail ("not yet: auto with [] or () in its declarator, or under more than 7 *, & or &&", id);
+  if (spc->sc == SC_EXTERN) cs_fail ("not yet: an extern variable declared with auto", id);
+  if (spc->thr & 1) cs_fail ("not yet: a thread-local variable declared with auto", id);
+  if (!init && !cargs) cs_fail ("an auto variable declared without its value (g++: has no initializer)", id);
+  if (init && (cs_is (init, "{}") || cs_is (init, "{"))) cs_fail ("not yet: auto with its value in braces after = (auto y = {1, 2} is a std::initializer_list: with the library)", id);
+  if (cargs && cargs->count != 1) cs_fail ("not yet: auto x (a, b)", id);
 }
-/* the value of d, a local declared with auto: d's type the value's (const kept: const auto) */
-static struct cs_ex *cx_auto_var (struct cs_decl *d, struct node *init, struct cs_ty *t)
+/* auto's place p (under *s) matched with the type a: the type that makes, a's own qualifiers kept, p's added */
+static struct cs_ty *cx_auto_match (struct cs_ty *p, struct cs_ty *a, struct node *where, int ptr)
 {
-  struct cs_ex *e = cs_rv (cs_ex_of (init));
-  struct cs_ty *dt = cx_auto_dty (e, init);
-  if (cs_is_void (dt)) cs_fail ("an auto variable of a void value", init);
-  d->t = cs_qual (dt, cs_quals (t));
-  return cx_auto_typed (e, dt);
+  struct cs_ty *pc = cs_canon (p), *ac = cs_canon (a);
+  if (pc->isauto) {
+    if (!ptr && (ac->k == TY_FUNC || ac->k == TY_ARRAY)) cs_fail ("not yet: a reference to a function or an array (auto &)", where);
+    if (cs_is_complex (a) || ac->k == TY_VECTOR) cs_fail ("not yet: auto of a complex or vector value", where);
+    return cs_qual (a, cs_quals (p));
+  }
+  if (pc->k == TY_PTR && !pc->ref) {
+    if (ac->k != TY_PTR || ac->ref) cs_fail ("unable to deduce auto * from a value that is no address (g++)", where);
+    return cs_qual (cs_ptr_to (cx_auto_match (pc->to, ac->to, where, 1)), cs_quals (p));
+  }
+  cs_fail ("not yet: auto under a reference inside its declarator", where);
+  return 0;
+}
+/* the type of d, a variable declared with auto (t its declared type), from its value: init's (or cargs' one) read now,
+   kept in cx_auto_pre for what builds d's value; the words of *, & and && over auto (from auto out) noted for cl. auto
+   alone: the value's type as an rvalue's (bool for a comparison; a class's too: p: / auto / make_pt / 1 / 2); under *:
+   the address's matched (const auto *p = &origin: const Pt *); under &: the object's (auto &first = table[0]: int &);
+   under && of an lvalue: its lvalue reference, else the value's && */
+/* 1 if e names d */
+static int cx_auto_names (struct cs_ex *e, struct cs_decl *d)
+{
+  long i = 0;
+  if (!e) return 0;
+  if (e->k == E_REF && e->d == d) return 1;
+  while (i < e->nk) { if (cx_auto_names (e->kid[i], d)) return 1; i++; }
+  return 0;
+}
+static struct cs_ty *cx_auto_decl (struct cs_decl *d, struct cs_ty *t, struct node **init, struct node **cargs, struct node *where)
+{
+  struct cs_ty *c = cs_canon (t), *dt;
+  struct cs_ex *e;
+  int k = 0, i;
+  if (!*init) { *init = (*cargs)->kids[0]; *cargs = 0; }
+  while (c->k == TY_PTR) { d->cxaw[k++] = c->ref == 1 ? 2 : c->ref == 2 ? 3 : 1; c = cs_canon (c->to); }
+  i = 0;
+  while (i < k / 2) { unsigned char w = d->cxaw[i]; d->cxaw[i] = d->cxaw[k - 1 - i]; d->cxaw[k - 1 - i] = w; i++; }
+  d->cxak = k;
+  e = cs_ex_of (*init);
+  if (cx_auto_names (e, d)) cs_fail ("use of a variable before deduction of auto (its own value names it)", *init);
+  if (!e->t || cs_is_void (e->t)) cs_fail ("an auto variable of a void value", *init);
+  if (!k) {
+    /* (a class's object: as the class's own declaration would take it, cx_decl_ctor or C's copy) */
+    if (cs_is_rec (e->t)) { dt = cs_unqual (e->t); cx_auto_pre = cx_class_with (dt, 0) ? e : cs_assign_conv (dt, e); return cs_qual (dt, cs_quals (t)); }
+    e = cs_rv (e);
+    dt = cx_auto_dty (e, *init, 1);
+    cx_auto_pre = cx_auto_typed (e, dt);
+    return cs_qual (dt, cs_quals (t));
+  }
+  if (cx_is_ref (t)) {
+    int rk = cs_canon (t)->ref;
+    struct cs_ty *p = cs_canon (t)->to, *in, *r;
+    if (rk == 2 && cs_canon (p)->isauto && !cs_quals (p) && e->lv) { in = e->t; rk = 1; }
+    else in = cx_auto_match (p, e->t, *init, 0);
+    cx_auto_pre = e;
+    r = cs_ptr_to (in);
+    r->ref = rk;
+    return cs_qual (r, cs_quals (t));
+  }
+  e = cs_rv (e);
+  dt = cx_auto_match (t, e->t, *init, 0);
+  cx_auto_pre = cs_assign_conv (cs_unqual (dt), e);
+  return dt;
 }
 /* a return of the function read now, its result auto: the first return gives the type, each other the same (e 0: a
    return without a value, void) */
 static struct cs_ex *cx_auto_ret (struct cs_ex *e, struct node *where)
 {
   struct cs_ty *dt, *ft = cs_canon (T->fn->t);
-  if (e) { e = cs_rv (e); dt = cx_auto_dty (e, where); } else dt = cs_basic (TY_VOID);
+  if (e) { e = cs_rv (e); dt = cx_auto_dty (e, where, 0); } else dt = cs_basic (TY_VOID);
   if (!T->fnded) {
     T->fnded = 1;
     ft->to = dt;
@@ -3414,34 +3481,34 @@ static struct cs_st *cx_ce_case (struct cs_st *s, long long v, struct cs_st **df
   }
   return 0;
 }
-/* a call of a constexpr function or method: its arguments, then its body in a frame of its own */
-static int cx_ce_call_in (struct cs_ex *e, struct cx_cv *out)
+/* an object of the class type t not built yet: its fields not set (k 0) */
+static int cx_ce_blank (struct cs_ty *t, struct cx_cv *o)
 {
-  struct cs_ex *f = e->kid[0], *obj = 0;
-  struct cs_decl *d;
+  struct cs_ty *c = cs_canon (t);
+  if (c->k != TY_STRUCT || !c->rec) return 0;
+  o->k = 2;
+  o->rec = c->rec;
+  o->nf = cx_ce_nfields (c->rec);
+  o->f = alloc ((o->nf + 1) * sizeof (struct cx_cv));
+  return 1;
+}
+/* the call of d, a constexpr function, method or constructor, with the arguments a (na), on the object thisp (0 none):
+   its arguments' values, then its body in a frame of its own; a constructor's out is 0 */
+static int cx_ce_run (struct cs_decl *d, struct cs_ex **a, long na, struct cx_cv *thisp, struct cs_ty *rt, struct cx_cv *out)
+{
   struct cx_cframe fr, *saved = CXF;
-  struct cx_cv *args, *thisp = 0;
-  long i = 1, r;
-  while ((f->k == E_ICE || f->k == E_PAREN) && f->nk) f = f->kid[0];
-  if (f->k == E_REF) d = f->d;
-  else if (f->k == E_MEM && f->d && f->nk) { d = f->d; obj = f->kid[0]; }
-  else return 0;
-  if (!d || d->k != DK_FUNC || !d->cexpr || !d->body || d->mkind > 1) return 0;
+  struct cx_cv *args;
+  long i = 0, r;
   if (cx_ce_depth >= 512) cs_fail ("a constexpr evaluation deeper than 512 calls", 0);
-  args = alloc (e->nk * sizeof (struct cx_cv));
-  while (i < e->nk) { if (!cx_ce_ex (e->kid[i], &args[i - 1])) return 0; i++; }
-  if (obj && !d->mstatic) {
-    if (f->arrow) { struct cx_cv p; if (!cx_ce_ex (obj, &p) || p.k != 3) return 0; thisp = p.to; }
-    else { thisp = cx_ce_place (obj); if (!thisp) { thisp = cx_ce_new (); if (!cx_ce_ex (obj, thisp)) return 0; } }
-    if (thisp->k != 2) return 0;
-  }
+  args = alloc ((na + 1) * sizeof (struct cx_cv));
+  while (i < na) { if (!cx_ce_ex (a[i], &args[i])) return 0; i++; }
   fr.vars = 0;
   fr.thisp = thisp;
   fr.thisd = d->thisd;
   fr.ret.k = 0;
   CXF = &fr;
   i = 0;
-  while (i < d->np && i < e->nk - 1) {
+  while (i < d->np && i < na) {
     struct cx_cv *v = cx_ce_new ();
     cx_ce_copy (v, &args[i]);
     if (d->ps[i].name) cx_ce_bind (0, d->ps[i].name, d->ps[i].nlen, v);
@@ -3451,9 +3518,48 @@ static int cx_ce_call_in (struct cs_ex *e, struct cx_cv *out)
   r = cx_ce_st (d->body);
   cx_ce_depth--;
   CXF = saved;
+  if (d->mkind == 2) {
+    if (r < 0 || r == 1) return 0;
+    out->k = 1;
+    out->v = 0;
+    return 1;
+  }
   if (r != 1 || !fr.ret.k) return 0;
   cx_ce_copy (out, &fr.ret);
-  if (out->k == 1) out->v = cs_wrap (out->v, e->t);
+  if (out->k == 1) out->v = cs_wrap (out->v, rt);
+  return 1;
+}
+/* a call of a constexpr function or method (a constructor's on a field, as a constructor's list builds it) */
+static int cx_ce_call_in (struct cs_ex *e, struct cx_cv *out)
+{
+  struct cs_ex *f = e->kid[0], *obj = 0;
+  struct cs_decl *d;
+  struct cx_cv *thisp = 0;
+  while ((f->k == E_ICE || f->k == E_PAREN) && f->nk) f = f->kid[0];
+  if (f->k == E_REF) d = f->d;
+  else if (f->k == E_MEM && f->d && f->nk) { d = f->d; obj = f->kid[0]; }
+  else return 0;
+  if (!d || d->k != DK_FUNC || !d->cexpr || !d->body || d->mkind > 2 || (d->mkind == 2 && !obj)) return 0;
+  if (obj && d->mkind == 2) {
+    /* (a constructor on an object not built yet: a field in a constructor's list) */
+    if (f->arrow) { struct cx_cv p; if (!cx_ce_ex (obj, &p) || p.k != 3) return 0; thisp = p.to; }
+    else thisp = cx_ce_place (obj);
+    if (!thisp || !cx_ce_blank (obj->t, thisp)) return 0;
+  } else if (obj && !d->mstatic) {
+    if (f->arrow) { struct cx_cv p; if (!cx_ce_ex (obj, &p) || p.k != 3) return 0; thisp = p.to; }
+    else { thisp = cx_ce_place (obj); if (!thisp) { thisp = cx_ce_new (); if (!cx_ce_ex (obj, thisp)) return 0; } }
+    if (thisp->k != 2) return 0;
+  }
+  return cx_ce_run (d, e->kid + 1, e->nk - 1, thisp, e->t, out);
+}
+/* a class value its constexpr constructor builds (Pt (1, 2)): the object */
+static int cx_ce_construct (struct cs_ex *e, struct cx_cv *out)
+{
+  struct cs_decl *c = e->d;
+  struct cx_cv *o = cx_ce_new (), z;
+  if (!c || c->k != DK_FUNC || !c->cexpr || !c->body || c->mkind != 2 || !cx_ce_blank (e->t, o)) return 0;
+  if (!cx_ce_run (c, e->kid, e->nk, o, e->t, &z)) return 0;
+  cx_ce_copy (out, o);
   return 1;
 }
 /* a number's operator */
@@ -3541,6 +3647,7 @@ static int cx_ce_ex (struct cs_ex *e, struct cx_cv *out)
   }
   if (e->k == E_MEM && e->fd) { p = cx_ce_place (e); if (!p || !p->k) return 0; cx_ce_copy (out, p); return 1; }
   if (e->k == E_CALL) return cx_ce_call_in (e, out);
+  if (e->k == E_CONSTRUCT) return cx_ce_construct (e, out);
   if (e->k == E_COND && e->nk == 3) { if (!cx_ce_ex (e->kid[0], &x) || x.k != 1) return 0; return cx_ce_ex (e->kid[x.v ? 1 : 2], out); }
   if (e->k == E_UN && e->nk) {
     unsigned char *o = e->name;
@@ -3790,6 +3897,64 @@ static struct cs_ex *cx_cexpr_value (struct cs_decl *d, struct cs_ex *e, struct 
   }
   if (cx_ce_hascall (e)) cs_fail ("not yet: a constexpr variable's value that calls a function, of a type not an integer's", where);
   return e;
+}
+/* the items of the object v (of the class t) as an initializer list: its fields' numbers, in their order */
+static struct cs_ex *cx_ce_init (struct cx_cv *v, struct cs_ty *t, struct node *where)
+{
+  struct cs_ty *c = cs_canon (t);
+  struct cs_ex *il = cs_mk (E_INIT, cs_unqual (t), 0);
+  struct cs_field *g = c->rec->first;
+  long i = 0;
+  while (g) {
+    struct cx_cv *f = &v->f[i];
+    if (g->width >= 0) cs_fail ("not yet: a constexpr object of a class with a bit-field, built by its constructor", where);
+    if (!f->k) cs_fail ("a constexpr object whose constructor leaves a field without its value (g++: must be initialized)", where);
+    if (f->k == 2 && cs_is_rec (g->t)) cs_add (il, cx_ce_init (f, g->t, where));
+    else if (f->k == 1 && cs_is_int (g->t)) cs_add (il, cx_ce_lit (f->v, g->t));
+    else cs_fail ("not yet: a constexpr object built by its constructor with a field csema does not work out (an address, a floating value)", where);
+    g = g->nxt;
+    i++;
+  }
+  return il;
+}
+/* (Q17's follow-ups, the user's (a) of 2026-12-20) a constexpr object of a class with a constructor: csema runs the
+   constructor while compiling and writes its fields' values under the mark fields (origin: / constexpr / Pt / fields / 2 /
+   2): no constructor's call at run time; its members are constants csema knows (origin.x). Its value an object of the
+   class (a class value, a call) is worked out the same way */
+static struct cs_ex *cx_cexpr_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where)
+{
+  struct cs_rec *r = cx_class_with (d->t, 0);
+  struct cs_ex *x;
+  struct cx_cv v;
+  long saved = cx_ce_steps;
+  int ok;
+  if (cx_structor_of (r, 3)) cs_fail ("a constexpr object of a class with a destructor (g++: not a literal type)", where);
+  if (cargs || !init) {
+    long na = cargs ? cargs->count : 0;
+    struct cs_ex **xs = cx_args_of (cargs ? cargs->kids : 0, na);
+    struct cs_decl *c = cx_pick_ctor (r, xs, na, where, 0);
+    x = cs_mk (E_CONSTRUCT, cs_unqual (d->t), 0);
+    x->d = c;
+    x->kid = cx_ctor_args (c, xs, &na, where);
+    x->nk = na;
+    x->room = na + 1;
+    x->src = where;
+  } else {
+    if (cs_is (init, "{}") || cs_is (init, "{")) cs_fail ("not yet: a constexpr object of a class with a constructor initialized in braces", where);
+    x = cx_auto_pre ? cx_auto_pre : cs_ex_of (init);
+    cx_auto_pre = 0;
+    if (!cs_is_rec (x->t) || cs_canon (x->t)->rec != r) cs_fail ("not yet: a constexpr object of a class built from a value of another type", where);
+  }
+  if (!CXF) cx_ce_steps = 0;
+  T->cexok++;
+  ok = cx_ce_ex (x, &v);
+  T->cexok--;
+  cx_ce_steps = saved;
+  if (!ok || v.k != 2) cs_fail ("the value of a constexpr variable that is no constant (or not yet one csema works out)", where);
+  d->cfields = 1;
+  d->ctor = 0;
+  d->ncargs = 0;
+  return cx_ce_init (&v, d->t, where);
 }
 /* a write (=, op=, ++, --) to a constexpr variable or a member of one: g++'s error */
 static void cx_ce_write (struct cs_ex *l, struct node *where)

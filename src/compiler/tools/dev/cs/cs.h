@@ -142,6 +142,11 @@ struct cs_decl {
   /* C++ (Q17, the user's "1b 2a 3b 4a"): written with auto (a local's type, a function's result: the tree has the word
      auto there, ttpc finds the type from the value); constexpr (the mark constexpr first under its name) */
   int cxauto, cexpr;
+  /* C++ (Q17's follow-ups, the user's (a) of 2026-12-20): a variable's auto under *, & or && (cxaw: their words from auto
+     out, 1 * pointer, 2 & reference, 3 && moved, cxak of them); a constexpr object its constructor built while csema
+     compiled (cfields: the mark fields before its items, no constructor's call) */
+  int cxak, cfields;
+  unsigned char cxaw[8];
 };
 struct cs_ex {
   int k;                /* E_ */
