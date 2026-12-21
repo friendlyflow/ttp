@@ -40,11 +40,16 @@
    C layer's && and || jumps threaded on to where they end), then copy and
    constant propagation, folding, the same operation again as a copy (in
    a block and the blocks it falls into), what is known of upper bits and
-   0/1 values, compare and branch, dead code, and graph colouring
+   0/1 values (in a block, and of a whole web: what all its defs make), an
+   extension to 64 bits whose upper bits nothing reads as a copy, sums and
+   shifts reassociated (the constant last, into a load's offset), compare
+   and branch, dead code, constants and addresses (FP's, a global's) of a
+   loop defined before it, and graph colouring
    (Chaitin-Briggs with iterated coalescing, Appel's; constants and FP's
    addresses rematerialised) onto the target's registers (the callee-saved
    ones it takes kept on the frame's top, the C layer's frame moved below
-   them); then jumps (to jumps, over jumps, to the next), loops with their
+   them); then jumps (to jumps, over jumps, to the next, a jump to code
+   nothing else reaches replaced by that code), loops with their
    test at the bottom too, and the target's own instructions, a branch
    short where a measure of the code bounds its label within reach (its own
    labels are never ttpc's: their branches are the bytes to them, a number,
@@ -1074,7 +1079,7 @@ static struct obj *objs;
 static long nobj, objcap;
 
 /* ---- the labels of the message */
-struct lab { long num; int placed; long depth; int known; long sstart, slen; int blk; int conflict, done, resets; long rec; };
+struct lab { long num; int placed; long depth, mindepth; int known; long sstart, slen; int blk; int conflict, done, resets; long rec; };
 static struct lab *labs;
 static long nlab, labcap;
 static int *lhash;
@@ -1118,7 +1123,8 @@ static int cleanups;          /* cleanups past the body: their locals' addresses
 static long pend_args;       /* argument registers set since the last call */
 static int fail;
 static char *why;
-static void bail (char *m) { if (!fail) { fail = 1; why = m; } }
+static long cur_rec, bail_rec;   /* the record build was at, and where it failed (dumps) */
+static void bail (char *m) { if (!fail) { fail = 1; why = m; bail_rec = cur_rec; } }
 static void ab_none (struct ab *a) { a->k = K_NONE; a->c = 0; }
 static void save_slots (int l)
 {
@@ -1135,24 +1141,30 @@ static int same_slots (int l)
   while (i < nss) { if (ssave[labs[l].sstart + i].off != sstk[i].off) return 0; i++; }
   return 1;
 }
-/* a way into label l from here: the depth and the slots must be the same on every way */
-static int depth_unknown;    /* past a label reached at two depths, until a cc_spfp sets it */
+/* a way into label l from here. The ways may differ in depth (a scope's locals left by a jump): past the label the
+   depth is the C layer's own count, the one the code before the label left (a cc_spfp past a jump sets it, its code
+   not run), the pushed slots those every way has (at the same offsets); a way that comes back to a label placed
+   before must have its slots */
+static int depth_unknown;    /* (no longer set: kept for the label's facts) */
 static void jump_state (int l)
 {
   if (labs[l].known) {
-    if (depth_unknown || labs[l].depth != depth || !same_slots (l)) {
+    if (labs[l].done) {
       long i = 0;
-      /* the C layer sets sp past such a label (cc_spfp) before it needs the depth: known again there; the slots both ways have */
-      if (labs[l].resets) return;
-      if (labs[l].done) { bail ("a label reached at two depths"); return; }
+      while (i < labs[l].slen && i < nss && ssave[labs[l].sstart + i].off == sstk[i].off) i++;
+      if (i < labs[l].slen) bail ("a label reached again without its slots");
+      return;
+    }
+    if (labs[l].depth != depth || !same_slots (l)) {
+      long i = 0;
       labs[l].conflict = 1;
+      if (depth < labs[l].mindepth) labs[l].mindepth = depth;
       while (i < labs[l].slen && i < nss && ssave[labs[l].sstart + i].off == sstk[i].off) i++;
       labs[l].slen = i;
     }
     return;
   }
-  labs[l].known = 1; labs[l].depth = depth;
-  if (depth_unknown) labs[l].conflict = 1;
+  labs[l].known = 1; labs[l].depth = depth; labs[l].mindepth = depth;
   save_slots (l);
 }
 static void drop_slots (void) { while (nss > 0 && sstk[nss - 1].off < -depth) nss--; }
@@ -1266,7 +1278,8 @@ static long thread_jump (long r, long target, int nonzero)   /* the label (numbe
       target = recs[j]->w[2];
       continue;
     }
-    /* falls through past record j: there, if all between is exact */
+    /* falls through past record j: to the label there if there is one, else there if all between is exact */
+    { long nx = j + 1; while (nx < nrec && recs[nx]->kind == 3) nx++; if (nx < nrec && recs[nx]->kind == 2) { target = recs[nx]->w[0]; continue; } }
     lo = r < j ? r : j; hi = r < j ? j : r;
     k = lo; while (k <= hi && exact_rec (recs[k])) k++;
     if (k <= hi || j + 1 >= nrec) return target;
@@ -1302,15 +1315,14 @@ static void place_label (long num)
   /* reached only by jumps still to come (a loop's head past the jump to its test): the depth and the slots before the last jump, checked at those jumps */
   jump_state (l);
   ngcse = 0;
-  depth = labs[l].depth;
-  depth_unknown = labs[l].conflict || labs[l].resets;
+  depth_unknown = 0;   /* depth: as the code before left it */
   labs[l].done = 1;
-  nss = labs[l].resets ? 0 : labs[l].slen;
+  nss = labs[l].slen;
   sstk = grow (sstk, &sscap, nss + 1, (long) sizeof (struct pslot));
   { long k = 0; while (k < nss) { sstk[k] = ssave[labs[l].sstart + k]; k++; } }
   ab_none (&aV); ab_none (&aL); ab_none (&aX);
   i = emit_ins (O_LABEL); i->c = num;
-  i->uses = depth_unknown ? 0 : depth;   /* sp is at least this far below FP on every way in */
+  i->uses = labs[l].mindepth;   /* sp is at least this far below FP on every way in */
 }
 /* the records of a whole body as IR; 0 where it cannot be (fail, why) */
 static int build (void)
@@ -1348,6 +1360,7 @@ static int build (void)
     struct pinfo *p;
     long a2, a3;
     int dv;
+    cur_rec = r;
     if (ownat[r] && !labs[lab_of (ownat[r])].done) { place_label (ownat[r]); reach = 1; }
     if (rc->kind == 8) {
       if (rc->w[0] == 3) {
@@ -1372,8 +1385,14 @@ static int build (void)
       gen_pass (g, r);
       r++; continue;
     }
-    if (!reach) {   /* past a jump, before a label: it never runs (its bytes too) */
+    if (!reach) {   /* past a jump, before a label: it never runs (its bytes too); the C layer's count of the depth goes on */
       if (p->code == P_TEXT) r += 2;
+      else if (p->code == P_LI) { int x = vlx (rstr (rc)); if (x >= 0) { abof (x)->k = K_CONST; abof (x)->c = rc->w[2]; } }
+      else if (p->code == P_SPFP && aL.k == K_CONST && -aL.c >= 0) depth = -aL.c;
+      else if (p->code == P_PUSH || p->code == P_PUSHL) depth += slot;
+      else if (p->code == P_POP) depth -= slot;
+      else if (p->code == P_DROP) depth -= rc->w[2];
+      else { ab_none (&aV); ab_none (&aL); ab_none (&aX); }
       r++; continue;
     }
     a2 = rc->w[2]; a3 = rc->w[3];
@@ -1527,7 +1546,17 @@ static int build (void)
       if (p->code != P_JMP) { a2 = thread_jump (r, a2, p->code == P_JNZ); l = lab_of (a2); }
       jump_state (l);
       if (p->code == P_JMP) { i = emit_ins (O_JMP); i->c = a2; reach = 0; }
-      else { i = emit_ins (O_BR); i->sub = p->code == P_JZ ? B_EQ : B_NE; i->a = VV; i->b = R_ZERO; i->c = a2; }
+      else {
+        long q = r + 1;
+        i = emit_ins (O_BR); i->sub = p->code == P_JZ ? B_EQ : B_NE; i->a = VV; i->b = R_ZERO; i->c = a2;
+        /* where it falls through to the code of && or || (a label, cc_bool, a jz or jnz), the value known: on, as the
+           jump goes on */
+        while (q < nrec && recs[q]->kind == 3) q++;
+        if (q < nrec && recs[q]->kind == 2) {
+          long ft = thread_jump (r, recs[q]->w[0], p->code == P_JZ);
+          if (ft != recs[q]->w[0]) { jump_state (lab_of (ft)); i = emit_ins (O_JMP); i->c = ft; reach = 0; }
+        }
+      }
       break;
     }
     case P_PARAM:
@@ -2033,6 +2062,151 @@ static long extcap;
 static int ext_of_const (long k) { return (k >= 0 && k <= 4294967295L ? 1 : 0) | (k == (long) (int) k ? 2 : 0); }
 static void to_li (struct ins *c, long k) { c->op = O_LI; c->sub = 0; c->c = k; c->a = c->b = -1; }
 static void to_mov (struct ins *c, int a) { c->op = O_MOV; c->sub = 0; c->a = a; c->b = -1; c->c = 0; }
+/* what the result of c is known to be (ext's bits), its operands' known as x says */
+static int ext_res (struct ins *c, unsigned char *x)
+{
+  int e = 0;
+  switch (c->op) {
+  case O_LI: e = ext_of_const (c->c) | (c->sub == 0 && (c->c == 0 || c->c == 1) ? 4 : 0); break;
+  case O_MOV: e = c->a >= VBASE && c->a < nreg ? x[c->a] : 0; break;
+  case O_LD: e = c->sub == 1 || c->sub == 2 ? 3 : c->sub == 4 ? 1 : c->sub == 9 || c->sub == 10 || c->sub == 12 ? 2 : 0; break;
+  case O_UN:
+    if (c->sub == U_U32) e = 1;
+    else if (c->sub == U_BOOL || c->sub == U_NOT) e = 7;
+    else if (c->sub == U_U8 || c->sub == U_U16) e = 3;
+    else if (c->sub == U_I32 || c->sub == U_I8 || c->sub == U_I16) e = 2;
+    break;
+  case O_BIN: {
+    int xa = c->a >= VBASE && c->a < nreg ? x[c->a] : 0, xb = c->b >= VBASE && c->b < nreg ? x[c->b] : c->b == R_ZERO ? 3 : 0;
+    if (c->sub >= B_EQ) e = 7;
+    else if (c->sub == B_OR || c->sub == B_XOR) e = xa & xb;
+    else if (c->sub == B_AND) e = ((xa | xb) & 1) | (xa & xb & 2) | ((xa | xb) & 4 ? 7 : 0);
+    else if (c->sub == B_SHR && (xa & 1)) e = 1;
+    break;
+  }
+  case O_BINI: {
+    int xa = c->a >= VBASE && c->a < nreg ? x[c->a] : 0;
+    if (c->sub == B_AND && (c->c == 0 || c->c == 1)) e = 7;
+    else if (c->sub == B_AND && c->c >= 0) e = 3 | (xa & 4);
+    else if (c->sub == B_AND) e = xa;
+    else if ((c->sub == B_OR || c->sub == B_XOR) && c->c >= 0) e = (c->c == 0 || c->c == 1) ? xa : xa & 3;
+    else if (c->sub == B_SHR && (xa & 1)) e = 1;
+    else if (c->sub == B_SHR && c->c >= 32) e = c->c > 32 ? 3 : 1;
+    else if (c->sub == B_LT || c->sub == B_LTU) e = 7;
+    break;
+  }
+  }
+  return e;
+}
+/* facts of a whole web (global): where no path from the entry reaches a use without a def (the web is not live there),
+   each use reads a value one of its defs made; what all its defs make is known everywhere: gext (ext's bits, the
+   meet of its defs' results, from 7 down to a fixed point) and gk (one constant, the same LI at every def) */
+static unsigned char *gext, *gk;
+static long *gkv;
+static long gecap, gkcap, gkvcap;
+static void gfacts (void)
+{
+  long i, v;
+  int changed = 1;
+  gext = grow (gext, &gecap, nreg + 1, 1);
+  gk = grow (gk, &gkcap, nreg + 1, 1);
+  gkv = grow (gkv, &gkvcap, nreg + 1, 8);
+  v = 0;
+  while (v < nreg) { int in = v >= VBASE && !BIT (lin, v); gext[v] = in ? 7 : 0; gk[v] = in ? 2 : 0; gkv[v] = 0; v++; }
+  /* constants: 2 no def seen yet, 1 one constant, 0 not one */
+  i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    int j = 0;
+    uses_defs (c);
+    while (j < nd) {
+      int dv = dd[j];
+      if (dv >= VBASE && dv < nreg && gk[dv]) {
+        if (c->op == O_LI && c->sub == 0 && dv == c->d && (gk[dv] == 2 || gkv[dv] == c->c)) { gk[dv] = 1; gkv[dv] = c->c; }
+        else gk[dv] = 0;
+      }
+      j++;
+    }
+    i++;
+  }
+  v = 0; while (v < nreg) { if (gk[v] == 2) gk[v] = 0; v++; }
+  while (changed) {
+    changed = 0;
+    i = 0;
+    while (i < ncode) {
+      struct ins *c = &code[i];
+      int j = 0;
+      uses_defs (c);
+      while (j < nd) {
+        int dv = dd[j];
+        if (dv >= VBASE && dv < nreg && gext[dv]) {
+          int r = dv == c->d && c->op != O_PASS && c->op != O_ENTRY ? ext_res (c, gext) : 0;
+          if ((gext[dv] & r) != gext[dv]) { gext[dv] = (unsigned char) (gext[dv] & r); changed = 1; }
+        }
+        j++;
+      }
+      i++;
+    }
+  }
+}
+/* the low 32 bits only: need[v] 0 none of v's bits is read, 1 its low 32 only, 2 more; an extension to 64 bits (U32, I32)
+   whose result is read low 32 bits only is a copy */
+static unsigned char *need;
+static long needcap;
+static int need_of (struct ins *c, int r)   /* the bits of register r instruction c reads */
+{
+  int nd0 = c->d >= VBASE && c->d < nreg ? need[c->d] : 2;
+  switch (c->op) {
+  case O_MOV: return nd0;
+  case O_BIN:
+    if (c->sub == B_ADD || c->sub == B_SUB || c->sub == B_MUL || c->sub == B_AND || c->sub == B_OR || c->sub == B_XOR) return nd0;
+    if (c->sub == B_SHL) return r == c->a ? (nd0 ? nd0 : 0) : (nd0 ? 1 : 0);   /* the amount: its low 6 bits */
+    if ((c->sub == B_SHR || c->sub == B_SAR) && r != c->a) return nd0 ? 1 : 0;
+    return 2;
+  case O_BINI:
+    if (c->sub == B_ADD || c->sub == B_AND || c->sub == B_OR || c->sub == B_XOR || c->sub == B_SHL) return nd0;
+    return 2;
+  case O_UN:
+    if (c->sub == U_NEG || c->sub == U_INV) return nd0;
+    if (c->sub == U_U32 || c->sub == U_I32 || c->sub == U_U8 || c->sub == U_U16 || c->sub == U_I8 || c->sub == U_I16) return nd0 ? 1 : 0;
+    return 2;
+  case O_ST: return r == c->a && r != c->b && c->sub <= 4 ? 1 : 2;
+  case O_STC: return c->sub <= 4 ? 1 : 2;
+  }
+  return 2;
+}
+static long narrow (void)
+{
+  long i, n = 0;
+  int changed = 1;
+  need = grow (need, &needcap, nreg + 1, 1);
+  zero (need, nreg + 1);
+  while (changed) {
+    changed = 0;
+    i = ncode - 1;
+    while (i >= 0) {
+      struct ins *c = &code[i];
+      int j = 0;
+      uses_defs (c);
+      while (j < nu) {
+        int r = uu[j];
+        if (r >= VBASE && r < nreg && need[r] < 2) {
+          int k = need_of (c, r);
+          if (k > need[r]) { need[r] = (unsigned char) k; changed = 1; }
+        }
+        j++;
+      }
+      i--;
+    }
+  }
+  i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    if (c->op == O_UN && (c->sub == U_U32 || c->sub == U_I32) && c->d >= VBASE && c->d < nreg && need[c->d] <= 1) { to_mov (c, c->a); n++; }
+    i++;
+  }
+  return n;
+}
 struct lvn { int op, sub, a, b, va, vb, d, vd; long c; };
 static struct lvn lvn[256];
 static int nlvn;
@@ -2082,11 +2256,16 @@ static void prop_block (long b)
     }
     if (c->op == O_BIN && c->sub == B_NE && c->b == R_ZERO && c->a >= VBASE && c->a < nreg && (ext[c->a] & 4)) to_mov (c, c->a);
     if (c->op == O_BR && c->b >= VBASE && kis[c->b] && kval[c->b] == 0) c->b = R_ZERO;
+    if ((c->op == O_ST || c->op == O_STC) && c->a >= VBASE && c->a < nreg && kis[c->a] && kval[c->a] == 0 && c->a != c->b) c->a = R_ZERO;
     /* the same operation of the same values again in the block: a copy of the first's result */
     if ((c->op == O_BIN || c->op == O_BINI || c->op == O_UN || c->op == O_FPA) && c->d >= VBASE && c->d < nreg
         && (c->a < 0 || (c->a >= VBASE && c->a < nreg) || c->a == R_ZERO || c->a == R_FP)
         && (c->b < 0 || (c->b >= VBASE && c->b < nreg) || c->b == R_ZERO || c->b == R_FP) && c->d != c->a && c->d != c->b) {
-      long h = (((long) c->op * 31 + c->sub) * 131 + c->a * 7 + c->b * 13 + c->c * 17) & 255, n = 0;
+      long h, n = 0;
+      if (c->op == O_BIN && c->b >= VBASE && c->a > c->b && (c->sub == B_ADD || c->sub == B_MUL || c->sub == B_AND || c->sub == B_OR || c->sub == B_XOR || c->sub == B_EQ || c->sub == B_NE)) {
+        int t = c->a; c->a = c->b; c->b = t;   /* what commutes in one order, so that b + a is a + b again */
+      }
+      h = (((long) c->op * 31 + c->sub) * 131 + c->a * 7 + c->b * 13 + c->c * 17) & 255;
       int va = c->a >= 0 ? ver[c->a] : 0, vb = c->b >= 0 ? ver[c->b] : 0, hit = -1;
       while (n < 256 && lvn[h].d >= 0) {
         struct lvn *x = &lvn[h];
@@ -2100,36 +2279,7 @@ static void prop_block (long b)
       }
     }
     /* what the result is known to be */
-    switch (c->op) {
-    case O_LI: e = ext_of_const (c->c) | (c->sub == 0 && (c->c == 0 || c->c == 1) ? 4 : 0); break;
-    case O_MOV: e = c->a >= VBASE && c->a < nreg ? ext[c->a] : 0; break;
-    case O_LD: e = c->sub == 1 || c->sub == 2 ? 3 : c->sub == 4 ? 1 : c->sub == 9 || c->sub == 10 || c->sub == 12 ? 2 : 0; break;
-    case O_UN:
-      if (c->sub == U_U32) e = 1;
-      else if (c->sub == U_BOOL || c->sub == U_NOT) e = 7;
-      else if (c->sub == U_U8 || c->sub == U_U16) e = 3;
-      else if (c->sub == U_I32 || c->sub == U_I8 || c->sub == U_I16) e = 2;
-      break;
-    case O_BIN: {
-      int xa = c->a >= VBASE && c->a < nreg ? ext[c->a] : 0, xb = c->b >= VBASE && c->b < nreg ? ext[c->b] : c->b == R_ZERO ? 3 : 0;
-      if (c->sub >= B_EQ) e = 7;
-      else if (c->sub == B_OR || c->sub == B_XOR) e = xa & xb;
-      else if (c->sub == B_AND) e = ((xa | xb) & 1) | (xa & xb & 2) | ((xa | xb) & 4 ? 7 : 0);
-      else if (c->sub == B_SHR && (xa & 1)) e = 1;
-      break;
-    }
-    case O_BINI: {
-      int xa = c->a >= VBASE && c->a < nreg ? ext[c->a] : 0;
-      if (c->sub == B_AND && (c->c == 0 || c->c == 1)) e = 7;
-      else if (c->sub == B_AND && c->c >= 0) e = 3 | (xa & 4);
-      else if (c->sub == B_AND) e = xa;
-      else if ((c->sub == B_OR || c->sub == B_XOR) && c->c >= 0) e = (c->c == 0 || c->c == 1) ? xa : xa & 3;
-      else if (c->sub == B_SHR && (xa & 1)) e = 1;
-      else if (c->sub == B_SHR && c->c >= 32) e = c->c > 32 ? 3 : 1;
-      else if (c->sub == B_LT || c->sub == B_LTU) e = 7;
-      break;
-    }
-    }
+    e = ext_res (c, ext);
     uses_defs (c);
     j = 0;
     while (j < nd) { int dv = dd[j]; if (dv >= VBASE && dv < nreg) { kis[dv] = 0; ver[dv]++; csrc[dv] = -1; ext[dv] = 0; } j++; }
@@ -2145,7 +2295,7 @@ static void prop_block (long b)
 static long prev_real (long i, long from)
 {
   long k = i - 1;
-  while (k >= from && (code[k].op == O_NOP || code[k].op == O_ROW)) k--;
+  while (k >= from && (code[k].op == O_NOP || code[k].op == O_ROW || (code[k].op == O_LABEL && code[k].sub))) k--;   /* (a label no one jumps to too) */
   return k;
 }
 static int negc[NB];
@@ -2167,7 +2317,9 @@ static void fuse_block (long b)
         usecount[base]--; if (nb < nreg) usecount[nb]++;
       }
     }
-    if (c->op == O_BR && c->b == R_ZERO && c->a >= VBASE && c->a < nreg && usecount[c->a] == 1 && defcount[c->a] == 1) {
+    /* a branch on a value made just before it, dead past the branch (its only use; the web may have other defs, as
+       the value of && or ||): the compare in the branch */
+    if (c->op == O_BR && c->b == R_ZERO && c->a >= VBASE && c->a < nreg && i == blks[b].to - 1 && !BIT (lout + b * words, c->a)) {
       long k = prev_real (i, blks[b].from);
       if (k >= blks[b].from && code[k].d == c->a && code[k].op != O_ST && code[k].op != O_BR) {
         struct ins *e = &code[k];
@@ -2198,22 +2350,143 @@ static void local_opts (void)
   negc[B_EQ] = B_NE; negc[B_NE] = B_EQ; negc[B_LT] = B_GE; negc[B_GE] = B_LT; negc[B_LTU] = B_GEU; negc[B_GEU] = B_LTU;
   negc[B_GT] = B_LE; negc[B_LE] = B_GT; negc[B_GTU] = B_LEU; negc[B_LEU] = B_GTU;
   ext = grow (ext, &extcap, nreg + 1, 1);
+  gfacts ();
   b = 0;
   while (b < nblk) {
     /* a block only the one before falls into (no label: past a branch) keeps what was known */
     if (b == 0 || code[blks[b].from].op == O_LABEL) {
-      zero (kis, nreg + 1);
-      zero (ext, nreg + 1);
+      { long v = 0; while (v < nreg) { kis[v] = gk[v]; kval[v] = gkv[v]; ext[v] = gext[v]; v++; } }
       { int h = 0; while (h < 256) lvn[h++].d = -1; nlvn = 0; }
       { long v = 0; while (v < nreg) { csrc[v] = -1; ver[v] = 0; v++; } }
     }
     prop_block (b);
     b++;
   }
+  live_dce ();   /* (copies made dead go first: a compare just before its branch) */
   count_uses ();
   b = 0; while (b < nblk) { fuse_block (b); b++; }
 }
 
+/* ---- sums and shifts again: of two instructions one after the other, the first's result read only by the second,
+   t = x + k; u = t << s  as  t = x << s; u = t + (k << s);   t = y + k; w = b + t  as  t = b + y; w = t + k;
+   t = x + k; w = t + j  as  w = x + (k + j): the constants go last, where a load or store takes them, and the same
+   x << s or b + y again is a copy (local_opts once more) */
+static long next_real0 (long i) { while (i < ncode && (code[i].op == O_NOP || code[i].op == O_ROW || (code[i].op == O_LABEL && code[i].sub))) i++; return i; }
+static long reassoc (void)
+{
+  long i, n = 0;
+  count_uses ();
+  i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i], *u;
+    long k;
+    int t = c->d;
+    if (c->op != O_BINI || c->sub != B_ADD || t < VBASE || t >= nreg || defcount[t] != 1 || usecount[t] != 1 || c->a == t) { i++; continue; }
+    k = next_real0 (i + 1);
+    if (k >= ncode) break;
+    u = &code[k];
+    if (u->op == O_BINI && u->sub == B_SHL && u->a == t && u->c >= 0 && u->c < 64 && fits12 ((long) ((unsigned long) c->c << u->c))) {
+      long kk = (long) ((unsigned long) c->c << u->c);
+      c->sub = B_SHL; c->c = u->c;
+      u->sub = B_ADD; u->c = kk;
+      n++;
+    } else if (u->op == O_BIN && u->sub == B_ADD && (u->a == t) != (u->b == t) && u->d >= VBASE) {
+      int base = u->a == t ? u->b : u->a;
+      if (base >= 0 && base != t) {
+        long kk = c->c;
+        c->op = O_BIN; c->sub = B_ADD; c->b = base; c->c = 0;   /* t = y + b */
+        u->op = O_BINI; u->sub = B_ADD; u->a = t; u->b = -1; u->c = kk;
+        if (base < nreg) usecount[base]++;
+        n++;
+      }
+    } else if (u->op == O_BINI && u->sub == B_ADD && u->a == t && fits12 (c->c + u->c)) {
+      u->a = c->a; u->c += c->c;
+      c->op = O_NOP;
+      n++;
+    }
+    i++;
+  }
+  return n;
+}
+/* ---- loop-invariant constants: in a loop (blocks h .. e, e's jump back to h the last) entered only where the block
+   before h falls into it, a variable defined once, by a constant (LI), an address on the frame (FPA) or a global's
+   address (cc_global's record and its copy out of V), is defined before h's label instead */
+static struct ins *code2;
+static long code2cap;
+static long *moveto, mtcap;     /* per instruction: the header block it goes before, -1 none */
+static int *npred, *predmin, *predmax;
+static long npcap, pmncap, pmxcap;
+static int is_global_pass (struct ins *c)
+{
+  struct pinfo *p;
+  if (c->op != O_PASS || c->nrec != 1 || c->rec < 0) return 0;
+  p = plook (rname (recs[c->rec]));
+  return p && p->code == P_GLOBAL;
+}
+static long licm (void)
+{
+  long b, i, n = 0;
+  find_blocks ();
+  liveness ();
+  count_uses ();
+  moveto = grow (moveto, &mtcap, ncode + 1, 8);
+  i = 0; while (i < ncode) moveto[i++] = -1;
+  npred = grow (npred, &npcap, nblk + 1, (long) sizeof (int));
+  predmin = grow (predmin, &pmncap, nblk + 1, (long) sizeof (int));
+  predmax = grow (predmax, &pmxcap, nblk + 1, (long) sizeof (int));
+  b = 0; while (b < nblk) { npred[b] = 0; predmin[b] = (int) nblk; predmax[b] = -1; b++; }
+  b = 0;
+  while (b < nblk) {
+    int k = 0;
+    while (k < blks[b].nsucc) {
+      int t = blks[b].succ[k];
+      npred[t]++; if (b < predmin[t]) predmin[t] = (int) b; if (b > predmax[t]) predmax[t] = (int) b;
+      k++;
+    }
+    b++;
+  }
+  /* the innermost first: a header's loop ends where its last jump back is */
+  b = nblk - 1;
+  while (b >= 1) {
+    long h = b, e = predmax[b], x;
+    int ok;
+    b--;
+    if (e < h || code[blks[h].from].op != O_LABEL) continue;
+    /* entered by falling in from h - 1 only: no jump into h .. e from outside */
+    ok = blks[h - 1].nsucc > 0 && code[blks[h - 1].to - 1].op != O_JMP;
+    { int k = 0, f = 0; while (k < blks[h - 1].nsucc) { if (blks[h - 1].succ[k] == h) f = 1; k++; } if (!f) ok = 0; }
+    if (predmin[h] < h - 1) ok = 0;
+    x = h + 1;
+    while (ok && x <= e) { if (predmin[x] < h || predmax[x] > e) ok = 0; x++; }
+    if (!ok) continue;
+    x = blks[h].from;
+    while (x < blks[e].to) {
+      struct ins *c = &code[x];
+      if (moveto[x] < 0 && (((c->op == O_LI && c->sub <= 1) || c->op == O_FPA) && c->d >= VBASE && c->d < nreg && defcount[c->d] == 1)) { moveto[x] = h; n++; }
+      else if (moveto[x] < 0 && is_global_pass (c) && x + 1 < blks[e].to && code[x + 1].op == O_MOV && code[x + 1].a == R_V
+               && code[x + 1].d >= VBASE && code[x + 1].d < nreg && defcount[code[x + 1].d] == 1 && !BIT (lin + h * words, R_V)) {
+        moveto[x] = h; moveto[x + 1] = h; n++; x++;
+      }
+      x++;
+    }
+  }
+  if (n == 0) return 0;
+  /* the code again: what moves, before its header's label, in its order */
+  code2 = grow (code2, &code2cap, ncode + 1, (long) sizeof (struct ins));
+  {
+    long o = 0;
+    b = 0;
+    while (b < nblk) {
+      long y = blks[b].from;
+      i = 0;
+      while (i < ncode) { if (moveto[i] == b) code2[o++] = code[i]; i++; }
+      while (y < blks[b].to) { if (moveto[y] < 0) code2[o++] = code[y]; y++; }
+      b++;
+    }
+    { struct ins *t = code; long tc = ccap; code = code2; ccap = code2cap; code2 = t; code2cap = tc; ncode = o; }
+  }
+  return n;
+}
 /* ---- register allocation: Appel's iterated register coalescing */
 static int nn;                       /* nodes: the registers 0 .. nn-1 */
 static unsigned char *adjm;          /* the interference matrix, nn x nn bits */
@@ -2605,6 +2878,7 @@ static long lab_find (long num)   /* the label's index, -1 if none */
   while (lhash[h] >= 0) { if (labs[lhash[h]].num == num) return lhash[h]; h = (h + 1) & (lhcap - 1); }
   return -1;
 }
+static int rg_of (int r) { return r >= VBASE ? color[r] : r; }
 static long final_label (long lab)
 {
   int n = 0;
@@ -2673,12 +2947,41 @@ static void rotate (void)
     h++;
   }
 }
+/* a jump forward to a label nothing falls into and nothing else jumps to, its code up to a jump or exit of its own:
+   that code where the jump was (a loop's body after its test, not after its increment) */
+static int move_chain (long i)
+{
+  long L = code[i].c, li = -1, k, e, n = 0, n0 = ncode, x;
+  struct ins *t;
+  if (code[i].op != O_JMP || L < 0) return 0;
+  k = 0;
+  while (k < n0) {
+    if ((code[k].op == O_JMP || code[k].op == O_BR) && code[k].c == L) n++;
+    if (code[k].op == O_LABEL && code[k].c == L) li = k;
+    k++;
+  }
+  if (n != 1 || li <= i) return 0;
+  k = li - 1;
+  while (k > i && (code[k].op == O_NOP || code[k].op == O_ROW)) k--;
+  if (k <= i || (code[k].op != O_JMP && code[k].op != O_EXIT)) return 0;
+  e = li + 1;
+  while (e < n0 && code[e].op != O_JMP && code[e].op != O_EXIT && code[e].op != O_END) e++;
+  if (e >= n0 || code[e].op == O_END || e - li > 400) return 0;
+  old = grow (old, &oldcap, n0 + 1, (long) sizeof (struct ins));
+  x = 0; while (x < n0) { old[x] = code[x]; x++; }
+  ncode = 0;
+  x = 0; while (x < i) { t = emit_ins (O_NOP); *t = old[x]; x++; }
+  x = li; while (x <= e) { t = emit_ins (O_NOP); *t = old[x]; x++; }
+  x = i + 1; while (x < li) { t = emit_ins (O_NOP); *t = old[x]; x++; }
+  x = e + 1; while (x < n0) { t = emit_ins (O_NOP); *t = old[x]; x++; }
+  return 1;
+}
 static void jumps (void)
 {
   long i, l;
-  int changed = 1, rounds = 0;
+  int changed = 1, rounds = 0, moves = 0;
   labat = grow (labat, &labatcap, nlab + 1, 8);
-  while (changed && rounds++ < 4) {
+  while (changed && rounds++ < 24) {
     changed = 0;
     l = 0; while (l < nlab) { labat[l] = -1; l++; }
     i = 0; while (i < ncode) { if (code[i].op == O_LABEL) { long x = lab_find (code[i].c); if (x >= 0) labat[x] = i; } i++; }
@@ -2689,6 +2992,15 @@ static void jumps (void)
         long t = final_label (c->c);
         if (t != c->c) { c->c = t; changed = 1; }
       }
+      if (c->op == O_BR && c->c >= 0) {   /* to a branch of the same test of the same registers: on where that one goes */
+        long x = lab_find (c->c), k;
+        if (x >= 0 && labat[x] >= 0) {
+          k = labat[x];
+          while (k < ncode && (code[k].op == O_NOP || code[k].op == O_ROW || code[k].op == O_LABEL)) k++;
+          if (k < ncode && code[k].op == O_BR && k != i && code[k].sub == c->sub && code[k].c >= 0 && code[k].c != c->c
+              && rg_of (code[k].a) == rg_of (c->a) && rg_of (code[k].b) == rg_of (c->b)) { c->c = code[k].c; changed = 1; }
+        }
+      }
       if (c->op == O_BR) {
         long j = next_real (i + 1);
         if (j < ncode && code[j].op == O_JMP && falls_to (j + 1, c->c)) {
@@ -2696,6 +3008,7 @@ static void jumps (void)
         }
       }
       if (c->op == O_JMP && falls_to (i + 1, c->c)) { c->op = O_NOP; changed = 1; }
+      if (c->op == O_JMP && moves < 16 && move_chain (i)) { moves++; changed = 1; break; }
       if (c->op == O_JMP || c->op == O_EXIT) {
         long j = i + 1;
         while (j < ncode && code[j].op != O_LABEL && code[j].op != O_END) {
@@ -3113,7 +3426,10 @@ static int optimise (void)
   }
   liveness ();
   local_opts ();
+  narrow ();
   live_dce ();
+  { int t = 0, m = 0; while (t < 4 && reassoc () > 0) { t++; m = 1; } if (m) { find_blocks (); liveness (); local_opts (); live_dce (); } }
+  { int t = 0; while (t < 4 && licm () > 0) t++; }
   if (dumping) {
     long k = 0;
     dstr ("== cells\n");
@@ -3243,7 +3559,18 @@ int ffopt_main (int argc, char **argv)
     oword (0);
     if (!identity && optimise ()) { nopt++; if (stating) dstr ("ffopt-stat: opt\n"); }
     else {
-      if (stating) { dstr ("ffopt-stat: id "); dstr (why ? why : ntried ? "-" : "region"); dstr ("\n"); } olen = 8; { long i = 0; while (i < nrec) { out_rec (recs[i]); i++; } } }
+      if (stating) { dstr ("ffopt-stat: id "); dstr (why ? why : ntried ? "-" : "region"); dstr ("\n"); }
+      if (dumping && why) {   /* the records up to where it failed */
+        long k = bail_rec - 40;
+        dstr ("== id: "); dstr (why); dstr (" at record "); dnum (bail_rec); dstr ("\n");
+        if (k < 0) k = 0;
+        while (k <= bail_rec + 3 && k < nrec) {
+          dnum (k); dstr (" kind "); dnum (recs[k]->kind);
+          if (recs[k]->kind == 1 || recs[k]->kind == 4) { dstr (" "); dstr (rname (recs[k])); dstr (" "); dnum (recs[k]->w[2]); dstr (" "); dnum (recs[k]->w[3]); if (rstr (recs[k])) { dstr (" "); dstr (rstr (recs[k])); } }
+          else if (recs[k]->kind == 2) { dstr (" label "); dnum (recs[k]->w[0]); }
+          dstr ("\n"); k++;
+        }
+      } olen = 8; { long i = 0; while (i < nrec) { out_rec (recs[i]); i++; } } }
     put_word (ob, olen - 8);
     put (ob, olen);
   }
