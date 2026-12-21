@@ -1,0 +1,10 @@
+exit 0
+inner 5
+breaks 3
+jumps1 10
+jumps0 12
+middle1 6
+middle0 2
+allocs 11
+frees 11
+bad 0
