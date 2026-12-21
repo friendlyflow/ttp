@@ -4127,7 +4127,7 @@ static void a_sp (long p)   /* sp = FP - p */
   if (a_spnow == p) return;
   a_spbound = p;
   if (p >= 0 && p < 4096) ins3 ("subi", p, R_FP, 31);
-  else { a_li (R_SCR, p, 0); ins3 ("sub.ext", R_SCR, R_FP, 31); }
+  else { a_li (R_SCR, p, 0); iop[0] = R_SCR; iop[1] = 3; iop[2] = 0; iop[3] = R_FP; iop[4] = 31; itag[0] = itag[1] = itag[2] = itag[3] = itag[4] = 0; out_ins ("sub.ext", 5); }
   a_spnow = p;
 }
 static char *a_ldn (int sz) { switch (sz) { case 1: return "ldrb"; case 2: return "ldrh"; case 4: return "ldrw"; case 9: return "ldrsb"; case 10: return "ldrsh"; case 12: return "ldrsw"; } return "ldr"; }
