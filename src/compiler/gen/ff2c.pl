@@ -190,6 +190,13 @@ for my $page (@top) {
             $glibcpage{$name} = 1 if $glibc;
             next;
         }
+        # avx, avx512: x86_64 code for AVX (AVX-512), its vectors of 32 (64)
+        # bytes in ymm (zmm) registers: C's target ("avx2") (("avx512f"))
+        if ($w eq 'avx' || $w eq 'avx512') {
+            $fn{$name} = { kind => 'c', node => $d, from => 1, attr => $w eq 'avx' ? 'target("avx2")' : 'target("avx512f")' };
+            $glibcpage{$name} = 1 if $glibc;
+            next;
+        }
         if ($w eq 'thread local') { $var{$name} = { node => $d, from => 1, tls => 1, glibc => $glibc }; next }
         # a global of a named section; its bounds __start_ and __stop_ of
         # the name are arrays of its type, as C declares them
