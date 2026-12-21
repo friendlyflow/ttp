@@ -2701,7 +2701,8 @@ static void combine (int u, int v)
     if (active_adj (t)) { add_edge (t, u); decrement (t); }
     k = pool[k + 1];
   }
-  cost[u] += cost[v];
+  /* names double: on arm ttpc gives a library page's function no room for a double reached only through a global double * (cost[u] += cost[v] stopped it) */
+  { double cv = cost[v]; cost[u] += cv; }
   if (nospill[v]) nospill[u] = 1;
   if (!precol (u) && degree[u] >= K && state[u] == N_FRZ) state[u] = N_SPL;
 }
