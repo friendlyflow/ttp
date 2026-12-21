@@ -222,9 +222,27 @@ static long CALLER, CALLEE, ALLOCM;   /* masks of registers */
 static int argreg[8], nargreg, sysreg[8];
 static int corder[40], ncorder;       /* the colours in the order tried */
 static int slot;                      /* bytes of a push */
+static int cur_abi = 4;
+static void use_tables (int abi);
 static int setup_target (int abi, int callee_ok)
 {
   int i;
+  if (abi != cur_abi && (abi == 4 || abi == 2)) {
+    cur_abi = abi; use_tables (abi);
+  }
+  if (abi == 2) {   /* aarch64: V x0, L x9, X x10, FP x29; x15 ffopt's scratch; sp a number of its own (31 is xzr here) */
+    R_V = 0; R_L = 9; R_X = 10; R_FP = 29; R_SP = 32; R_ZERO = 31; R_SCR = 15; slot = 16;
+    i = 0; while (i < 8) { argreg[i] = i; sysreg[i] = i; i++; }
+    nargreg = 8; R_SYSNO = 8; R_RES2 = 1;
+    CALLER = 0x3ffffL | (1L << 30); CALLEE = 0x3ffL << 19;
+    ncorder = 0;
+    corder[ncorder++] = 11; corder[ncorder++] = 12; corder[ncorder++] = 13; corder[ncorder++] = 14;
+    corder[ncorder++] = 9; corder[ncorder++] = 10;
+    i = 8; while (i >= 0) corder[ncorder++] = i--;
+    if (callee_ok) { i = 19; while (i <= 28) corder[ncorder++] = i++; }
+    ALLOCM = 0; i = 0; while (i < ncorder) { ALLOCM |= 1L << corder[i]; i++; }
+    return 1;
+  }
   if (abi != 4) return 0;
   R_V = 10; R_L = 5; R_X = 6; R_FP = 8; R_SP = 2; R_ZERO = 0; R_SCR = 31; slot = 8;
   i = 0; while (i < 8) { argreg[i] = 10 + i; sysreg[i] = 10 + i; i++; }
@@ -1686,6 +1704,10 @@ static void sizetab_init (void)   /* the index of size_cur's names */
   while (i < 2048) szix[i++] = -1;
   i = 0;
   while (size_cur[i].name) { h = shash (size_cur[i].name); while (szix[h] >= 0) h = (h + 1) & 2047; szix[h] = i; i++; }
+}
+static void use_tables (int abi)   /* the target's barriers and sizes */
+{
+  gen_cur = abi == 2 ? gen_a64 : gen_rv; size_cur = abi == 2 ? size_a64 : size_rv; sizetab_init ();
 }
 static long msize (char *name, int rec)   /* a macro's most bytes; ffopt's own instruction's 4; MBIG what is not known */
 {
@@ -4080,6 +4102,159 @@ static void emit_rv (void)
   }
 }
 
+/* ---- aarch64 (targ_abi 2): the same IR, its own instructions; registers by number (31: xzr in register forms) */
+static void ins4 (char *name, long a, long b, long c, long d) { iop[0] = a; iop[1] = b; iop[2] = c; iop[3] = d; itag[0] = itag[1] = itag[2] = itag[3] = 0; out_ins (name, 4); }
+static int acond[NB];   /* the condition codes of a OP b after subs (a - b) */
+static void a_li (int dr, long c, int form)
+{
+  if (form == 2) ins2 ("cc_li_big", c, dr);
+  else if (form == 0 && c >= 0 && c < 65536) ins3 ("movz", 0, c, dr);
+  else if (form == 0 && c < 0 && c >= -65536) ins3 ("movn", 0, ~c, dr);
+  else if (c >= 0 && c <= 4294967295L) ins2 ("cc_li_pos32", c, dr);
+  else if (c < 0 && c >= -4294967296L) ins2 ("cc_li_neg32", c, dr);
+  else ins2 ("cc_li_big", c, dr);
+}
+static void a_mov (int dr, int ar) { if (dr != ar) ins3 ("orr", ar, 31, dr); }
+static void a_addi (int dr, int ar, long k)   /* dr = ar + k; ar may be FP, never xzr */
+{
+  if (k >= 0 && k < 4096) ins3 ("addi", k, ar, dr);
+  else if (k < 0 && k > -4096) ins3 ("subi", -k, ar, dr);
+  else { a_li (R_SCR, k, 0); ins3 ("add", R_SCR, ar, dr); }
+}
+static long a_spnow, a_spbound;
+static void a_sp (long p)   /* sp = FP - p */
+{
+  if (a_spnow == p) return;
+  a_spbound = p;
+  if (p >= 0 && p < 4096) ins3 ("subi", p, R_FP, 31);
+  else { a_li (R_SCR, p, 0); ins3 ("sub.ext", R_SCR, R_FP, 31); }
+  a_spnow = p;
+}
+static char *a_ldn (int sz) { switch (sz) { case 1: return "ldrb"; case 2: return "ldrh"; case 4: return "ldrw"; case 9: return "ldrsb"; case 10: return "ldrsh"; case 12: return "ldrsw"; } return "ldr"; }
+static char *a_stn (int sz) { return sz == 1 ? "strb" : sz == 2 ? "strh" : sz == 4 ? "strw" : "str"; }
+static void a_mem (char *name, int sz, int reg, int base, long off)   /* name's scaled form, ldur/stur's unscaled, or through x15 */
+{
+  int b = sz & 7; char u[16]; int i = 0, j = 0;
+  if (b == 0) b = 8;
+  if (off >= 0 && off < 4096L * b && off % b == 0) { ins3 (name, off, base, reg); return; }
+  u[j++] = name[i++]; u[j++] = name[i++]; u[j++] = 'u'; while (name[i]) u[j++] = name[i++]; u[j] = 0;
+  if (off >= -256 && off < 256) { ins3 (u, off, base, reg); return; }
+  a_li (R_SCR, off, 0); ins3 ("add", R_SCR, base, R_SCR); ins3 (name, 0, R_SCR, reg);
+}
+static void a_bin (int op, int dr, int ar, int br)
+{
+  switch (op) {
+  case B_ADD: ins3 ("add", br, ar, dr); break;
+  case B_SUB: ins3 ("sub", br, ar, dr); break;
+  case B_MUL: ins4 ("madd", br, 31, ar, dr); break;
+  case B_DIV: ins3 ("sdiv", br, ar, dr); break;
+  case B_DIVU: ins3 ("udiv", br, ar, dr); break;
+  case B_REM: ins3 ("sdiv", br, ar, R_SCR); ins4 ("msub", br, ar, R_SCR, dr); break;
+  case B_REMU: ins3 ("udiv", br, ar, R_SCR); ins4 ("msub", br, ar, R_SCR, dr); break;
+  case B_AND: ins3 ("and", br, ar, dr); break;
+  case B_OR: ins3 ("orr", br, ar, dr); break;
+  case B_XOR: ins3 ("eor", br, ar, dr); break;
+  case B_SHL: ins3 ("lslv", br, ar, dr); break;
+  case B_SHR: ins3 ("lsrv", br, ar, dr); break;
+  case B_SAR: ins3 ("asrv", br, ar, dr); break;
+  default: ins3 ("subs", br, ar, 31); ins4 ("csinc", 31, acond[op] ^ 1, 31, dr); break;
+  }
+}
+static void a_bini (int op, int dr, int ar, long k)
+{
+  if (ar == 31) { a_li (R_SCR, 0, 0); ar = R_SCR; }   /* xzr is sp in the immediate forms */
+  switch (op) {
+  case B_ADD: a_addi (dr, ar, k); return;
+  case B_SHL: ins4 ("ubfm", (64 - k) & 63, 63 - k, ar, dr); return;
+  case B_SHR: ins4 ("ubfm", k, 63, ar, dr); return;
+  case B_SAR: ins4 ("sbfm", k, 63, ar, dr); return;
+  case B_LT: case B_LTU:
+    if (k >= 0 && k < 4096) { ins3 ("subsi", k, ar, 31); ins4 ("csinc", 31, acond[op] ^ 1, 31, dr); return; }
+    break;
+  }
+  a_li (R_SCR, k, 0); a_bin (op, dr, ar, R_SCR);
+}
+static void a_un (int op, int dr, int ar)
+{
+  switch (op) {
+  case U_NEG: ins3 ("sub", ar, 31, dr); break;
+  case U_INV: ins3 ("orn", ar, 31, dr); break;
+  case U_BOOL: ins3 ("subs", 31, ar, 31); ins4 ("csinc", 31, 0, 31, dr); break;   /* ne: csinc on eq */
+  case U_NOT: ins3 ("subs", 31, ar, 31); ins4 ("csinc", 31, 1, 31, dr); break;
+  case U_I8: ins4 ("sbfm", 0, 7, ar, dr); break;
+  case U_I16: ins4 ("sbfm", 0, 15, ar, dr); break;
+  case U_I32: ins4 ("sbfm", 0, 31, ar, dr); break;
+  case U_U8: ins4 ("ubfm", 0, 7, ar, dr); break;
+  case U_U16: ins4 ("ubfm", 0, 15, ar, dr); break;
+  case U_U32: ins4 ("ubfm", 0, 31, ar, dr); break;
+  }
+}
+static void a_restore (void) { long k = 0; while (k < nsave) { a_mem ("ldr", 8, saved[k], R_FP, -8 * (k + 1)); k++; } }
+static void emit_a64 (void)
+{
+  long i = 0;
+  acond[B_EQ] = 0; acond[B_NE] = 1; acond[B_GEU] = 2; acond[B_LTU] = 3; acond[B_GTU] = 8; acond[B_LEU] = 9;
+  acond[B_GE] = 10; acond[B_LT] = 11; acond[B_GT] = 12; acond[B_LE] = 13;
+  brname[B_EQ] = "cc_jeqrr"; brname[B_NE] = "cc_jnerr"; brname[B_LT] = "cc_jltrr"; brname[B_LTU] = "cc_jlturr";
+  brname[B_GT] = "cc_jgtrr"; brname[B_GTU] = "cc_jgturr"; brname[B_LE] = "cc_jlerr"; brname[B_LEU] = "cc_jleurr";
+  brname[B_GE] = "cc_jgerr"; brname[B_GEU] = "cc_jgeurr";
+  a_spnow = 0; a_spbound = 0;
+  if (measuring) { ipos = grow (ipos, &iposcap, ncode + 1, 8); iexact = grow (iexact, &iexcap, ncode + 1, 8); }
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    int dr = c->d >= 0 ? rg (c->d) : -1, ar = c->a >= 0 ? rg (c->a) : -1, br = c->b >= 0 ? rg (c->b) : -1;
+    if ((c->op == O_BR || c->op == O_JMP || (c->op == O_LABEL && !c->sub)) && a_spnow != maxdepth + E) a_sp (maxdepth + E);
+    if (measuring) { ipos[i] = mpos; iexact[i] = minexact; }
+    switch (c->op) {
+    case O_ROW: out_rec (recs[c->rec]); break;
+    case O_LABEL: out_label (c->c); break;
+    case O_ENTRY: { long k = 0; a_sp (maxdepth + E); while (k < nsave) { a_mem ("str", 8, saved[k], R_FP, -8 * (k + 1)); k++; } break; }
+    case O_MOV: a_mov (dr, ar); break;
+    case O_LI: a_li (dr, c->c, c->sub); break;
+    case O_FPA: a_addi (dr, R_FP, fpoff (c->c)); break;
+    case O_BIN: a_bin (c->sub, dr, ar, br); break;
+    case O_BINI: a_bini (c->sub, dr, ar, c->c); break;
+    case O_UN: a_un (c->sub, dr, ar); break;
+    case O_LD: {
+      long o = ar == R_FP ? fpoff (c->c) : c->c;
+      if (ar == R_FP && o < -a_spbound) a_sp (maxdepth + E);
+      a_mem (a_ldn (c->sub), c->sub, dr, ar, o);
+      break;
+    }
+    case O_ST: {
+      long o = br == R_FP ? fpoff (c->c) : c->c;
+      if (br == R_FP && o < -a_spbound) a_sp (maxdepth + E);
+      a_mem (a_stn (c->sub), c->sub, ar, br, o);
+      break;
+    }
+    case O_BR:
+      if (c->c < 0) {   /* to a label of ffopt's own: subs, then b.cond with the bytes to it */
+        long off = measuring ? 0 : mownpos[-1 - c->c] - ipos[i];
+        static char *bn[14] = { "b.eq", "b.ne", "b.hs", "b.lo", "b.mi", "b.pl", "b.vs", "b.vc", "b.hi", "b.ls", "b.ge", "b.lt", "b.gt", "b.le" };
+        ins3 ("subs", br, ar, 31);
+        iop[0] = off - 4; itag[0] = 0; out_ins (bn[acond[c->sub]], 1);
+        break;
+      }
+      iop[0] = ar; itag[0] = 0; iop[1] = c->c; itag[1] = 1; iop[2] = br; itag[2] = 0;
+      out_ins (brname[c->sub], 3);
+      break;
+    case O_JMP:
+      if (c->c < 0) { iop[0] = measuring ? 0 : mownpos[-1 - c->c] - ipos[i]; itag[0] = 0; out_ins ("b", 1); break; }
+      iop[0] = c->c; itag[0] = 1; out_ins ("cc_jmp", 1); break;
+    case O_EXIT: a_restore (); iop[0] = c->c; itag[0] = 1; out_ins ("cc_jmp", 1); break;
+    case O_END: a_restore (); break;
+    case O_PASS: {
+      long k = 0;
+      if (c->sp) a_sp (c->c + E);
+      if (c->sub == 1) { iop[0] = 0; itag[0] = 0; out_ins ("svc", 1); }
+      else while (k < c->nrec) { out_rec (recs[c->rec + k]); k++; }
+      break;
+    }
+    }
+    i++;
+  }
+}
+
 
 /* ---- a dump of the IR on stderr (ffopt-dump: its name ends in -dump) */
 static int dumping, stating, identity;
@@ -4237,7 +4412,7 @@ static int optimise (void)
       x++;
     }
   }
-  emit_rv ();
+  if (cur_abi == 2) emit_a64 (); else emit_rv ();
   return 1;
 }
 static void measure (void)
@@ -4249,7 +4424,7 @@ static void measure (void)
   x = 0; while (x < 64) mownpos[x++] = -1;
   shortb = grow (shortb, &shortcap, ncode + 1, 1);
   measuring = 1; mpos = 0; minexact = 0;
-  emit_rv ();
+  if (cur_abi == 2) emit_a64 (); else emit_rv ();
   measuring = 0;
 }
 
