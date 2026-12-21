@@ -530,7 +530,25 @@ sub summary {
             } elsif ($t->[0] eq "unknown") { push @to, ["unknown", $t->[2]] }
             elsif ($t->[0] eq "realloc") { push @to, ["unknown", "realloc"] }
         }
-        push @to, ["free"] if @{ $log->{hand} };
+        # a free of the parameter, or of another name of it, that is also given a value of its own in the
+        # function (w_addword's word = strdup, getcwd's dir = malloc): of that block, on its path (not counted)
+        my @hand = grep {
+            my $x = $_->{children}[0];
+            my $own = 0;
+            if ($x && leaf($x)) {
+                my $xn = $x->{content};
+                walk($f, sub {
+                    my $kk = $_[0]{children};
+                    for my $j (0 .. $#$kk - 2) {
+                        next unless leaf($kk->[$j]) && $kk->[$j]{content} eq $xn && $kk->[$j + 1]{content} eq "=" && leaf($kk->[$j + 1]);
+                        my $r = $kk->[$j + 2];
+                        $own = 1 unless leaf($r) && $log->{names}{ $r->{content} };
+                    }
+                });
+            }
+            !$own;
+        } @{ $log->{hand} };
+        push @to, ["free"] if @hand;
         $s{$pi} = { name => $pn, to => \@to, log => $log };
     }
     $summary{$fname} = \%s;
