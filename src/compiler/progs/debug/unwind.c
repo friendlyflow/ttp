@@ -7,10 +7,11 @@
  *
  * unwind.c FILE: libgcc's unwinder walks the frames of an ff program built
  * with ttpc -g (progs/cdebug.ff). gcc builds this (static, against glibc's
- * libc.a and libgcc_eh) far from ff's addresses; it maps FILE's PT_LOAD
- * where FILE says, gives libgcc FILE's frames (.eh_frame through
- * PT_GNU_EH_FRAME, __register_frame; arm's .ARM.exidx through PT_ARM_EXIDX,
- * which __gnu_Unwind_Find_exidx returns for its addresses), points FILE's
+ * libc.a and libgcc_eh) far from ff's addresses; it maps FILE's PT_LOADs
+ * (its runs of code and of data, gen/patches/segments.pl) where FILE says,
+ * gives libgcc FILE's frames (.eh_frame through PT_GNU_EH_FRAME,
+ * __register_frame; arm's .ARM.exidx through PT_ARM_EXIDX, which
+ * __gnu_Unwind_Find_exidx returns for its addresses), points FILE's
  * hook at walk and calls deep (3): walk runs _Unwind_Backtrace and prints
  * each frame by FILE's symbols (.symtab), "gcc" for one of this program's,
  * up to the first of this program's past FILE's. */
@@ -112,12 +113,14 @@ int main(int argc, char **argv)
     void *eh = 0;
     for (int i = 0; i < e->phnum; i++) {
         Phdr *p = (Phdr *) (file + e->phoff + i * e->phentsize);
-        if (p->type == 1 && !hi) {
+        if (p->type == 1) {
             ulong page = p->vaddr & ~4095ul;
             if (mmap((void *) page, p->vaddr + p->memsz - page, 7, 0x32, -1, 0) != (void *) page)
                 return printf("unwind: no memory at %lx\n", page), 1;
             memcpy((void *) p->vaddr, file + p->offset, p->filesz);
-            lo = p->vaddr, hi = p->vaddr + p->memsz;
+            if (!hi)
+                lo = p->vaddr;
+            hi = p->vaddr + p->memsz;
         }
         if (p->type == 0x6474e550) {
             unsigned char *h = (unsigned char *) p->vaddr;

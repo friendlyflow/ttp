@@ -505,10 +505,11 @@ static void a64_source (void)
           s_cat (st, s_is (k, "long") || s_is (k, "word") ? "4" : s_is (k, "quad") || s_is (k, "xword") ? "8" : s_is (k, "byte") ? "1" : "2");
         }
         if (m (st, "^\\.(zero|space)\\s+(\\d+)$") && pending->n) {
-          struct str *first = pending->v[0], *x;
+          long k = zero_first (pending);
+          struct str *first = pending->v[k], *x;
           if (!zeroed->n || h_has (zeroed, first)) {
             for (i = 0; i < pending->n; i++) h_set (datadef, pending->v[i], 1);
-            for (i = 1; i < pending->n; i++) v_push (a_data, alias_of (pending->v[i], first));
+            for (i = 0; i < pending->n; i++) if (i != k) v_push (a_data, alias_of (pending->v[i], first));
           }
           x = s_of ("s2ff: "); s_app (x, where); s_cat (x, ": "); s_app (x, first); s_cat (x, " is zero, c2ff --zero "); s_app (x, first); s_cat (x, " makes it\n");
           e_s (x);

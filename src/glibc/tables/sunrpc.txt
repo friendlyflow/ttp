@@ -1,0 +1,57 @@
+# glibc's sunrpc tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-15 (0728ee2); src/glibc make tests-ref AREA=sunrpc TESTS_PATTERN='*'. The reasons last.
+
+tests-ref sunrpc (riscv64): 11 tests, 0 equal, 0 differ, 11 not yet
+  thrsvc               not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-bug22542         not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-bug28768         not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-getmyaddr        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-svc_register     not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-error        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-garbage      not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-nonblocking  not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-timeout      not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-xdrmem           not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-xdrmem2          not yet: gcc's link: collect2: error: ld returned 1 exit status
+
+tests-ref sunrpc (x86_64): 11 tests, 0 equal, 0 differ, 11 not yet
+  thrsvc               not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-bug22542         not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-bug28768         not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-getmyaddr        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-svc_register     not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-error        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-garbage      not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-nonblocking  not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-timeout      not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-xdrmem           not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-xdrmem2          not yet: gcc's link: collect2: error: ld returned 1 exit status
+
+tests-ref sunrpc (aarch64): 11 tests, 0 equal, 0 differ, 11 not yet
+  thrsvc               not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-bug22542         not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-bug28768         not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-getmyaddr        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-svc_register     not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-error        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-garbage      not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-nonblocking  not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-timeout      not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-xdrmem           not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-xdrmem2          not yet: gcc's link: collect2: error: ld returned 1 exit status
+
+tests-ref sunrpc (arm): 11 tests, 0 equal, 0 differ, 11 not yet
+  thrsvc               not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-bug22542         not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-bug28768         not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-getmyaddr        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-svc_register     not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-error        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-garbage      not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-nonblocking  not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-udp-timeout      not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-xdrmem           not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-xdrmem2          not yet: gcc's link: collect2: error: ld returned 1 exit status
+
+# reasons of what is not equal
+#   all 11 tests (4 targets): not yet: gcc's link fails: since glibc 2.32 Sun RPC (xdr_*, clnt_*, svc_*, authunix_create_default, get_myaddress, xdrmem_create) is in the shared libc only as compat symbols, for old binaries (libtirpc replaces it); libc.a has none of it, and this lane links statically

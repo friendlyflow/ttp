@@ -54,12 +54,24 @@ ff, the language ttpc compiles
               call
                 b
               ret
+        a call of the C layer holds its arguments past 255 in layers the same way: ttpc passes them as if every one were a child of the call, in their order (csema writes them so)
+          example
+            n:
+              int
+              sum
+                0:
+                  3
+                  1
+                1:
+                  2
+                  3
       first the function, then the call
   pages
     every page but the last holds definitions: instructions, macros, constants, sections
     the last page is the program: its functions are placed labels, block form, they hold the code up to the next label; nested ones are local
     two passes: the first finds the labels, the second emits
     a program page without origin or elf_header of its own is wrapped in the target's frame (origin, ELF header, program, file_end, bss, mem_end)
+    the frame lays the program out in runs, each a load of its own from a page of its own: code read and run (R-X), with the texts (of functions and of globals), and data read and written (RW), the globals; a write to a text faults (SIGSEGV)
     include path, first on a program page, reads that tree and puts its pages in front of the program, each path once, from the folder of the tree
       a folder with an index.ff is a library, read lazily: only the files of what the program reaches (index.ff is a page index: of name: / file)
   asm
@@ -351,6 +363,12 @@ ff, the language ttpc compiles
       ttpc lays a constructor's address out between __init_array_start and __init_array_end, which glibc's start walks, as ld does; each one of the program and of its library is compiled
       constructor / 101 gives it a priority, lower first, those without one last
       destructor, the same way, runs it at exit (C's __attribute__ ((destructor))): between __fini_array_start and __fini_array_end, walked from the end
+      section and a name, first under a global's name (after its align), places it with the other globals of that section, between __start_name and __stop_name (named so where the name is a C name)
+      the name is written as C has it, one leaf, dots too: section / .data.rel.ro (the user's choice b, 2026-12-15); a leaf that starts with a dot is a plain leaf, only . alone is a member's
+        ttpc makes 16 sections a program; a global of one more is a global of none, where it stands, and the compile goes on (glibc's link_warning .gnu.warning.<name>, one section each, were 110)
+        csema leaves out a name the source spells with an escape or a quote (link_warning's "\\n\\t#" after it, a comment for gcc's assembler), a blank or a control byte
+      a global of .preinit_array, .init_array or .fini_array is laid out between __preinit_array_start, __init_array_start or __fini_array_start and its end instead, as gcc's static startup and exit run it:
+        after the constructors (destructors) of a priority, among those of none in the order of the definitions; the preinit ones first, before _init and the init ones (glibc's call_init)
       example
         init:
           constructor
@@ -444,6 +462,7 @@ ff, the language ttpc compiles
               ap
               long
       a struct name as a value, its items the siblings after it, one for each of its places, is a temporary of that type (a compound literal, C's (point){1, 2} is point, 1, 2): its named fields, an anonymous member's in place, padding none; zeros written out
+        an anonymous union is one place, its first member's: its item is that member's (C's { .lock = PTHREAD_MUTEX_INITIALIZER } on arm, whose mutex ends in one); a member after the first has no item of its own, csema stops on it
       a complex type as a value is one too, its two places its real and its imaginary part (complex double, 3, 4)
       a union name as a value, then a field's name, then its item, is one of a union: (union val){ .str = "x" } is val, str, x
       an array node with its count as a value, its count's items after it, is a temporary array, its value its address (C's (char *[]){ "sh", 0 } is (array / char / * pointer / 2), sh, 0)

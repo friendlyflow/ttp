@@ -26,5 +26,8 @@ PKG_RESULTS := $(CURDIR)/results.sh
 # (ttpc: up to 3 hours for gawk's 13 MB of tree, port.mk's PKG_TTPCSECS:
 # on x86_64 it took 61 minutes on 2026-11-23, with another ttpc running)
 PKG_TTPCSECS := 10800
-PKG_LOCALES := en_US:UTF-8:en_US.utf8 fr_FR:UTF-8:fr_FR.utf8 ja_JP:UTF-8:ja_JP.utf8 ru_RU:UTF-8:ru_RU.utf8
+# (el_GR.iso88597@euro too: test/Makefile's charset tests ask `locale -a` for
+# all five, port.mk's locale lists LOCPATH's)
+PKG_LOCALES := en_US:UTF-8:en_US.utf8 fr_FR:UTF-8:fr_FR.utf8 ja_JP:UTF-8:ja_JP.utf8 ru_RU:UTF-8:ru_RU.utf8 \
+    el_GR@euro:ISO-8859-7:el_GR.iso88597@euro
 include ../port.mk

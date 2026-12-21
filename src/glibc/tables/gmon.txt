@@ -1,0 +1,43 @@
+# glibc's gmon tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-16 (05647c3); src/glibc make tests-ref AREA=gmon TESTS_PATTERN='*'. The reasons last.
+
+tests-ref gmon (riscv64): 7 tests, 0 equal, 1 differ, 6 not yet
+  tst-gmon             not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-gmon-pie         not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-gmon-static      not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-gmon-static-pie  not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-mcleanup         not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-mcount-overflow  not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-sprofil          differ: ttpc's on rv64: other output
+
+tests-ref gmon (x86_64): 7 tests, 0 equal, 1 differ, 6 not yet
+  tst-gmon             not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-gmon-pie         not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-gmon-static      not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-gmon-static-pie  not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-mcleanup         not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-mcount-overflow  not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-sprofil          differ: ttpc's on native: other output
+
+tests-ref gmon (aarch64): 7 tests, 0 equal, 1 differ, 6 not yet
+  tst-gmon             not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-gmon-pie         not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-gmon-static      not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-gmon-static-pie  not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-mcleanup         not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-mcount-overflow  not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-sprofil          differ: ttpc's on max: other output
+
+tests-ref gmon (arm): 6 tests, 0 equal, 1 differ, 5 not yet
+  tst-gmon             not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-gmon-pie         not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-gmon-static      not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-mcleanup         not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-mcount-overflow  not yet: no profiling instrumentation in ttpc (gcc's build has -pg or -profile)
+  tst-sprofil          differ: ttpc's on max: other output
+# reasons
+#   tst-gmon, tst-gmon-pie, tst-gmon-static, tst-gmon-static-pie, tst-mcleanup, tst-mcount-overflow: not yet, no
+#   profiling instrumentation in ttpc: gcc's build compiles them with -pg (mcount's calls) or links them with -profile
+#   (gcrt1's monstartup); ttpc has no such instrumentation (the plan has perf instead of gprof)
+#   tst-gmon-static-pie on arm: not yet, gcc's own static-pie link of it fails
+#   tst-sprofil: compared, but its output is timing: gcc's build differs from itself run to run

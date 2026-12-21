@@ -196,8 +196,9 @@ static long cl_places_count (char *name, int depth)
       if (f->anon) {
         struct cl_wrec *in = cl_get (&C->recw, cl_txt (f->run->v[0]));
         if (!in) cl_fail ("words: an anonymous member that is not a struct", 0);
-        if (cl_eq (in->kind, "union")) cl_fail ("words: an anonymous union in a literal", 0);
-        count = count + cl_places_count (cl_txt (f->run->v[0]), depth + 1);
+        /* (an anonymous union is one place, its first member's: ttpc's places and litinit) */
+        if (cl_eq (in->kind, "union")) count++;
+        else count = count + cl_places_count (cl_txt (f->run->v[0]), depth + 1);
       } else count++;
     }
     i++;
@@ -625,11 +626,23 @@ static void cl_new_fields (char *name, struct cl_items *items, int depth, struct
     if (!f->pad) {
       if (f->anon) {
         struct cl_items *sub = alloc (sizeof (struct cl_items));
+        struct cl_wrec *in;
         if (it) {
           if (!(cl_is (it->v[0], ":") && it->n == 1)) cl_fail ("words: an anonymous member's item that is not a :", 0);
           sub = cl_items_of (cl_sub (it->v[0], 0), 0);
         }
-        cl_new_fields (cl_txt (f->run->v[0]), sub, depth + 1, o);
+        in = cl_wrec_of (cl_txt (f->run->v[0]));
+        /* (an anonymous union in place is one place, its first member's, as ttpc's literals take it:
+           an item for each member put two in a row, arm's PTHREAD_MUTEX_INITIALIZER in resolv's
+           tests; its items before are the zeros of the members before the one set) */
+        if (cl_eq (in->kind, "union")) {
+          long j;
+          struct cl_list *run;
+          if (sub->n > 1) cl_fail ("words: a literal's anonymous union set through a member after its first", 0);
+          if (!in->nf || in->f[0]->pad || in->f[0]->anon) cl_fail ("words: a literal's anonymous union whose first member has no name", 0);
+          run = cl_newrun (in->f[0]->run, 0, &j);
+          cl_new_place (run, sub->n ? sub->v[0] : 0, depth, o);
+        } else cl_new_fields (cl_txt (f->run->v[0]), sub, depth + 1, o);
       } else {
         long j;
         struct cl_list *run = cl_newrun (f->run, 0, &j);

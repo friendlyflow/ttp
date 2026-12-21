@@ -37,6 +37,7 @@ struct cl_state {
   char *page;
   char *ifile, *glibc_src, *libgcc_src, *shared;
   struct cl_map fn, var, alias, ifunc, weak, regvar, section, asml;
+  struct cl_map ifasm, ifdecl, ifasm_def;   /* asm-form ifuncs: the names of a .type NAME, %gnu_indirect_function; each function's first declaration without a body */
   struct cl_map withfn;   /* --with FN=NAME: FN's definition places NAME with it (a list of NAME nodes) */
   struct cl_map rec, enumd, anon_tag, anon_name, tagname, wanttag, tdone, enumof, enumval, enumref, enumused;
   struct cl_map textenum;      /* (Q14) the tree names of enums of a type ttpc reads a leaf after a pointer to as text (char, u8) */

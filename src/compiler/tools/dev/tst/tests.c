@@ -13,7 +13,7 @@
      tests mk <obj dir> <area> <pattern>
      tests why <log>
      tests locales <area Makefile>
-     tests run <dir> <test> <input> [NAME=VALUE...] <slot command> -- <qemu> <cpu>...
+     tests run <dir> <test> <input> [NAME=VALUE...] <slot command> -- <qemu> <cpu>... [-- <arg>...]
      tests table <area> <target> <dir> <test>...
 
    as tests.pl's (its comment says each). Where the Perl runs ar t, this
@@ -340,6 +340,8 @@ static int cmd_locales (struct str *mk)
   if (!mf (c, "^LOCALES\\s*:?=([^\\n]*)", "m")) { o_flush (); return 0; }
   l = g0 (1);
   l = ssub (l, "#.*", "", "");
+  /* (a make variable in the list, iconvdata's $(NULL) at its end: empty) */
+  l = ssub (l, "\\$\\([^)]*\\)", "g", "");
   w = words (l);
   for (i = 0; i < w->n; i++) { o_s (w->v[i]); o_str ("\n"); }
   o_flush ();
@@ -400,7 +402,7 @@ struct got { long st; struct str *out, *err; };
 static int cmd_run (int argc, char **argv)
 {
   struct str *dir = argv_s (argv, 2, argc), *t = argv_s (argv, 3, argc), *input = argv_s (argv, 4, argc), *run, *qemu, *tq;
-  struct vec *envk = v_new (), *envv = v_new (), *slot = v_new (), *cpus = v_new (), *diff = v_new ();
+  struct vec *envk = v_new (), *envv = v_new (), *slot = v_new (), *cpus = v_new (), *targs = v_new (), *diff = v_new ();
   struct got *got[2][64];
   long a = 5, i, b, c, q;
   implarea = mf (dir, "/(?:string|wcsmbs)/*$", "");
@@ -413,7 +415,10 @@ static int cmd_run (int argc, char **argv)
   a++;
   qemu = argv_s (argv, a++, argc);
   low5 = s_is (qemu, "qemu-riscv64") || s_is (qemu, "qemu-arm");
-  while (a < argc) v_push (cpus, s_of (argv[a++]));
+  while (a < argc && !s_is (s_of (argv[a]), "--")) v_push (cpus, s_of (argv[a++]));
+  /* (the test's arguments after a second --: make check's script's) */
+  if (a < argc) a++;
+  while (a < argc) v_push (targs, s_of (argv[a++]));
   /* (the slot command by its full path: each run is in a folder of its own) */
   for (i = 0; i < slot->n; i++) { struct str *x = slot->v[i]; if (f_exists ((char *) x->p)) { struct str *p = abs_path ((char *) x->p); slot->v[i] = p ? p : s_of (""); } }
   /* (the program's own name, test.ref or test-prog, as the test's) */
@@ -460,6 +465,7 @@ static int cmd_run (int argc, char **argv)
       /* (natively where the machine is the target: no qemu, one run each) */
       if (s_is (qemu, "native")) v_push (av, bin);
       else { v_push (av, qemu); v_push (av, s_of ("-cpu")); v_push (av, cpu); v_push (av, bin); }
+      for (i = 0; i < targs->n; i++) v_push (av, targs->v[i]);
       st = ts_run ("/bin/sh", cvec (av), cvec (ev));
       s = st & 127 ? 128 + (st & 127) : (st >> 8) & 255;
       got[b][c] = alloc (sizeof (struct got));

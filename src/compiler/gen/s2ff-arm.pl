@@ -70,13 +70,13 @@ sub rn { S2ffRes::name('arm', $_[0]) }
 use armdec;
 
 my $page = 'glibc asm';
-my (@files, $size, $items, $facts, @then, %zeroed);
+my (@files, $size, $items, $facts, @then, %zeroed, @zero);
 my %plt;
 while (@ARGV) {
     my $a = shift @ARGV;
     if ($a eq '--page') { $page = shift @ARGV; next }
     if ($a eq '--then') { @then = splice @ARGV, 0, 2; next }
-    if ($a eq '--zero') { $zeroed{ shift @ARGV } = 1; next }
+    if ($a eq '--zero') { push @zero, $ARGV[0]; $zeroed{ shift @ARGV } = 1; next }
     if ($a eq '--plt') { $plt{ shift @ARGV } = 1; next }
     if ($a eq '--size') { $size = 1; next }
     # (--facts FILE: the ff, and in FILE what --size prints)
@@ -304,7 +304,7 @@ sub gotoff { my ($t) = @_; $got{$t} = node('word', node(rn($t))); node('sub', no
             if ($st =~ /^\.(zero|space)\s+(\d+)$/ && $blk && !grep { $_->{content} ne 'align' } @{ $blk->{nodes} }) {
                 my @ls = grep { $_->[0] !~ /^\.L/ } @{ $blk->{labels} };
                 if (@ls) {
-                    my ($first, @more) = map { $_->[0] } @ls;
+                    my ($first, @more) = S2ffRes::zero_first(\@zero, map { $_->[0] } @ls);
                     push @aliases, map { node(rn($_) . ":", node('alias'), node(rn($first))) } @more if !%zeroed || $zeroed{$first};
                     warn "s2ff-arm: $where: $first is zero, c2ff --zero $first makes it\n";
                     undef $blk;

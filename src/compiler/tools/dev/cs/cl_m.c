@@ -29,7 +29,11 @@ static void cl_enter (struct cl_unit *u)
 }
 static void cl_ifunc_node (char *name, struct cs_decl *d)
 {
-  struct cs_ty *f = cs_canon (d->t);
+  struct cs_ty *f;
+  /* (an asm-form ifunc, cl_asm_ifuncs: its type a declaration's of its name, as its callers have it (elf's
+     ifuncmain1.c: extern int foo (void)); with none, its resolver's) */
+  if (cl_val (&C->ifasm_def, name)) { struct cs_decl *o = cl_get (&C->ifdecl, name); if (o) d->t = o->t; }
+  f = cs_canon (d->t);
   struct cl_list *x = cl_l ();
   long i = 0;
   cl_enter (0);

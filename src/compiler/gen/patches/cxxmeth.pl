@@ -866,6 +866,12 @@ MT:
 ") . "        TL:\n");
 
 # args: the object's address first, when a method's call asks for it
+# (manyargs3.pl's frame holds a record per child of the call: room for one
+# more, the object's, which is no child)
+my ($as, $ae) = find(\$t, 'cc/args');
+if (substr($t, $as, $ae - $as) =~ /^        addi\n          47\n          t2\n          t2\n/m) {
+    edit(\$t, 'cc/args', asm(8, "addi 47 t2 t2\n") => asm(8, "addi 63 t2 t2\n"));
+}
 edit(\$t, 'cc/args',
     "          s9\n        L1:\n" => "          s9\n" . asm(8, "
     la cxm_arg t0

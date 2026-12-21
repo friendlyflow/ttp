@@ -720,7 +720,9 @@ at('cxmmeth', "mv a0 s4\ncall cxypage", "mv a0 s4\nli 1 a1\ncall cxkwalk\nmv s4 
 # auto: typerun's leaf, decl's run, fnbody, return
 edit(\$t, 'typerun', "        mv\n          s6\n          a0\n        call\n          type\n" => "        mv\n          s6\n          a0\n        call\n          cxatype\n");
 at('decl', "addi 1 t1 t1\nsd 0 t1 t0\ncall typerun\nla tdefonly t3", "addi 1 t1 t1\nsd 0 t1 t0\ncall cxudrun\nla tdefonly t3", 'replace');
-at('fnbody', "call bpskip\nadd a0 s6 s6", "mv s6 a0\nmv s4 a1\nmv s10 a2\ncall cxufnin\n", 'after');
+# (avx.pl's fnbody skips its marks with mkskip, base pcs's bpskip among them)
+my $bpk = $t =~ /^      mkskip:\n/m ? 'mkskip' : 'bpskip';
+at('fnbody', "call $bpk\nadd a0 s6 s6", "mv s6 a0\nmv s4 a1\nmv s10 a2\ncall cxufnin\n", 'after');
 at('fnbody', "call stmts\ncall cjvpop", "call cxufnout\n", 'after');
 at('stmt', "call exprof\ncall cxmintoclr", "call exprof\ncall cxuret\ncall cxmintoclr", 'replace');
 at('stmt', "li 0 a0\ncall seemit", "call cxuvoid\n", 'before');

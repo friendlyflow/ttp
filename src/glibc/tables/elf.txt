@@ -1,0 +1,1503 @@
+# glibc's elf tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-20 (1335f95); src/glibc make tests-ref AREA=elf TESTS_PATTERN='*'. The reasons last.
+
+tests-ref elf (riscv64): 338 tests, 276 equal, 20 differ, 42 not yet
+  argv0test                                    differ: ttpc's on rv64: other output
+  circleload1                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  constload1                                   equal: exit 0 (PASS)
+  dblload                                      equal: exit 0 (PASS)
+  dblunload                                    equal: exit 0 (PASS)
+  filtmod1.so                                  not yet: glibc's build did not make it (TOBJ/elf.log)
+  global                                       equal: exit 0 (PASS)
+  ifuncmain1                                   equal: exit 0 (PASS)
+  ifuncmain1pic                                equal: exit 0 (PASS)
+  ifuncmain1picstatic                          equal: exit 0 (PASS)
+  ifuncmain1pie                                equal: exit 0 (PASS)
+  ifuncmain1static                             equal: exit 0 (PASS)
+  ifuncmain1staticpic                          equal: exit 0 (PASS)
+  ifuncmain1staticpie                          equal: exit 0 (PASS)
+  ifuncmain1vis                                equal: exit 134 (FAIL, signal 6)
+  ifuncmain1vispic                             equal: exit 134 (FAIL, signal 6)
+  ifuncmain1vispie                             equal: exit 134 (FAIL, signal 6)
+  ifuncmain2                                   equal: exit 0 (PASS)
+  ifuncmain2pic                                equal: exit 0 (PASS)
+  ifuncmain2picstatic                          equal: exit 0 (PASS)
+  ifuncmain2static                             equal: exit 0 (PASS)
+  ifuncmain3                                   equal: exit 134 (FAIL, signal 6)
+  ifuncmain4                                   equal: exit 0 (PASS)
+  ifuncmain4picstatic                          equal: exit 0 (PASS)
+  ifuncmain4static                             equal: exit 0 (PASS)
+  ifuncmain5                                   equal: exit 0 (PASS)
+  ifuncmain5pic                                equal: exit 0 (PASS)
+  ifuncmain5picstatic                          equal: exit 0 (PASS)
+  ifuncmain5pie                                equal: exit 0 (PASS)
+  ifuncmain5static                             equal: exit 0 (PASS)
+  ifuncmain5staticpic                          equal: exit 0 (PASS)
+  ifuncmain6pie                                equal: exit 0 (PASS)
+  ifuncmain7                                   equal: exit 0 (PASS)
+  ifuncmain7pic                                equal: exit 0 (PASS)
+  ifuncmain7picstatic                          equal: exit 0 (PASS)
+  ifuncmain7pie                                equal: exit 0 (PASS)
+  ifuncmain7static                             equal: exit 0 (PASS)
+  ifuncmain9                                   equal: exit 0 (PASS)
+  ifuncmain9pic                                equal: exit 0 (PASS)
+  ifuncmain9picstatic                          equal: exit 0 (PASS)
+  ifuncmain9pie                                equal: exit 0 (PASS)
+  ifuncmain9static                             equal: exit 0 (PASS)
+  initfirst                                    equal: exit 0 (PASS)
+  lateglobal                                   equal: exit 0 (PASS)
+  loadfail                                     equal: exit 1 (FAIL)
+  loadtest                                     not yet: ttpc: ttpc: cannot compile: _r_debug
+  multiload                                    equal: exit 1 (FAIL)
+  neededtest                                   not yet: ttpc: ttpc: cannot compile: _r_debug
+  neededtest2                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  neededtest3                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  neededtest4                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  next                                         equal: exit 1 (FAIL)
+  nodelete                                     equal: exit 1 (FAIL)
+  nodelete2                                    equal: exit 1 (FAIL)
+  nodlopen                                     equal: exit 0 (PASS)
+  nodlopen2                                    equal: exit 0 (PASS)
+  noload                                       equal: exit 1 (FAIL)
+  order                                        equal: exit 0 (PASS)
+  order2                                       equal: exit 1 (FAIL)
+  origtest                                     equal: exit 1 (FAIL)
+  preloadtest                                  equal: exit 1 (FAIL)
+  reldep                                       equal: exit 0 (PASS)
+  reldep2                                      equal: exit 0 (PASS)
+  reldep3                                      equal: exit 0 (PASS)
+  reldep4                                      equal: exit 0 (PASS)
+  reldep5                                      equal: exit 0 (PASS)
+  reldep6                                      equal: exit 0 (PASS)
+  reldep7                                      equal: exit 0 (PASS)
+  reldep8                                      equal: exit 0 (PASS)
+  resolvfail                                   equal: exit 0 (PASS)
+  restest1                                     equal: exit 127 (FAIL)
+  restest2                                     equal: exit 1 (FAIL)
+  test-as-const-dl-link                        not yet: c2ff: mki: elf/test-as-const-dl-link.o: the compiler failed
+  tst-_dl_addr_inside_object                   equal: exit 0 (PASS)
+  tst-absolute-sym                             not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-absolute-zero                            not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-addr1                                    equal: exit 1 (FAIL)
+  tst-align                                    equal: exit 0 (PASS)
+  tst-align2                                   equal: exit 0 (PASS)
+  tst-align3                                   equal: exit 0 (PASS)
+  tst-array1                                   equal: exit 0 (PASS)
+  tst-array1-static                            equal: exit 0 (PASS)
+  tst-array2                                   differ: ttpc's on rv64: other output
+  tst-array3                                   equal: exit 0 (PASS)
+  tst-array4                                   equal: exit 0 (PASS)
+  tst-array5                                   differ: ttpc's on rv64: other output
+  tst-array5-static                            equal: exit 0 (PASS)
+  tst-atrandom-scrub                           not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-atrandom-scrub-static                    differ: ttpc's on rv64: other output
+  tst-audit-tlsdesc                            equal: exit 0 (PASS)
+  tst-audit-tlsdesc-dlopen                     equal: exit 1 (FAIL)
+  tst-audit-tlsdesc-dlopen2                    equal: exit 0 (PASS)
+  tst-audit1                                   equal: exit 0 (PASS)
+  tst-audit11                                  equal: exit 1 (FAIL)
+  tst-audit12                                  equal: exit 1 (FAIL)
+  tst-audit13                                  equal: exit 0 (PASS)
+  tst-audit14                                  equal: exit 0 (PASS)
+  tst-audit14a                                 equal: exit 0 (PASS)
+  tst-audit15                                  equal: exit 0 (PASS)
+  tst-audit16                                  equal: exit 0 (PASS)
+  tst-audit17                                  equal: exit 0 (PASS)
+  tst-audit18                                  equal: exit 1 (FAIL)
+  tst-audit19a                                 equal: exit 0 (PASS)
+  tst-audit19b                                 equal: exit 1 (FAIL)
+  tst-audit2                                   equal: exit 0 (PASS)
+  tst-audit20                                  equal: exit 0 (PASS)
+  tst-audit21                                  equal: exit 0 (PASS)
+  tst-audit22                                  equal: exit 1 (FAIL)
+  tst-audit23                                  equal: exit 1 (FAIL)
+  tst-audit24a                                 equal: exit 1 (FAIL)
+  tst-audit24b                                 equal: exit 1 (FAIL)
+  tst-audit24c                                 equal: exit 1 (FAIL)
+  tst-audit24d                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-audit25a                                 equal: exit 1 (FAIL)
+  tst-audit25b                                 equal: exit 1 (FAIL)
+  tst-audit28                                  equal: exit 1 (FAIL)
+  tst-audit8                                   equal: exit 0 (PASS)
+  tst-audit9                                   equal: exit 1 (FAIL)
+  tst-auditmany                                equal: exit 0 (PASS)
+  tst-auxobj                                   equal: exit 1 (FAIL)
+  tst-auxobj-dlopen                            equal: exit 0 (PASS)
+  tst-auxv                                     equal: exit 0 (PASS)
+  tst-big-note-lib.so                          not yet: glibc's build did not make it (TOBJ/elf.log)
+  tst-bz26577                                  equal: exit 1 (FAIL)
+  tst-bz26577-minstack                         equal: exit 0 (PASS)
+  tst-create_format1                           equal: exit 0 (PASS)
+  tst-debug1                                   equal: exit 0 (PASS)
+  tst-decorate-maps                            equal: exit 1 (FAIL)
+  tst-deep1                                    equal: exit 1 (FAIL)
+  tst-dl-cache-long-path                       equal: exit 1 (FAIL)
+  tst-dl-hash                                  equal: exit 0 (PASS)
+  tst-dl-hwcaps_split                          equal: exit 0 (PASS)
+  tst-dl-is_dso                                equal: exit 0 (PASS)
+  tst-dl-iter-static                           equal: exit 0 (PASS)
+  tst-dl-llp-stack                             equal: exit 1 (FAIL)
+  tst-dl-path-buf                              equal: exit 0 (PASS)
+  tst-dl-printf-static                         equal: exit 0 (PASS)
+  tst-dl_find_object                           differ: ttpc's on rv64: other output
+  tst-dl_find_object-static                    differ: ttpc's on rv64: exit 0, gcc's 1
+  tst-dl_find_object-threads                   equal: exit 0 (PASS)
+  tst-dlclose-lazy                             equal: exit 0 (PASS)
+  tst-dlmodcount                               equal: exit 0 (PASS)
+  tst-dlmopen-dlerror                          equal: exit 1 (FAIL)
+  tst-dlmopen-gethostbyname                    equal: exit 1 (FAIL)
+  tst-dlmopen-twice                            equal: exit 1 (FAIL)
+  tst-dlmopen1                                 equal: exit 1 (FAIL)
+  tst-dlmopen2                                 equal: exit 0 (PASS)
+  tst-dlmopen3                                 equal: exit 1 (FAIL)
+  tst-dlmopen4                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-dlmopen4-nonpic                          not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-dlmopen4-pic                             not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-dlopen-auditdup                          equal: exit 1 (FAIL)
+  tst-dlopen-constructor-null                  equal: exit 1 (FAIL)
+  tst-dlopen-pie                               equal: exit 0 (PASS)
+  tst-dlopen-self                              differ: ttpc's on rv64: exit 1, gcc's 0
+  tst-dlopen-self-container                    differ: ttpc's on rv64: exit 1, gcc's 0
+  tst-dlopen-self-pie                          differ: ttpc's on rv64: exit 1, gcc's 0
+  tst-dlopen-sgid                              differ: ttpc's on rv64: other output
+  tst-dlopen-tlsmodid                          equal: exit 0 (PASS)
+  tst-dlopen-tlsmodid-container                equal: exit 1 (FAIL)
+  tst-dlopen-tlsmodid-pie                      equal: exit 0 (PASS)
+  tst-dlopen-tlsreinit1                        equal: exit 1 (FAIL)
+  tst-dlopen-tlsreinit2                        equal: exit 1 (FAIL)
+  tst-dlopen-tlsreinit3                        equal: exit 1 (FAIL)
+  tst-dlopen-tlsreinit4                        equal: exit 1 (FAIL)
+  tst-dlopenfail                               equal: exit 0 (PASS)
+  tst-dlopenfail-2                             equal: exit 0 (PASS)
+  tst-dlopenrpath                              equal: exit 1 (FAIL)
+  tst-dlsym-error                              equal: exit 1 (FAIL)
+  tst-dst-needed-minstack                      equal: exit 0 (PASS)
+  tst-dst-static                               equal: exit 0 (PASS)
+  tst-env-setuid                               differ: ttpc's on rv64: other output
+  tst-env-setuid-static                        differ: ttpc's on rv64: other output
+  tst-env-setuid-tunables                      differ: ttpc's on rv64: other output
+  tst-execstack                                equal: exit 0 (PASS)
+  tst-execstack-needed                         not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/elf/tst-execstack-needed.i -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/elf/tst-execstack-mod.i /home/nico/.cache/ttp/build/tests2/ ...
+  tst-execstack-prog                           not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/elf/tst-execstack-prog.i /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/risc ...
+  tst-execstack-prog-static                    not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/elf/tst-execstack-prog-static.i /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/ ...
+  tst-execstack-prog-static-tunable            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/elf/tst-execstack-prog-static-tunable.i /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build ...
+  tst-execstack-tunable                        equal: exit 1 (FAIL)
+  tst-filterobj                                equal: exit 1 (FAIL)
+  tst-filterobj-dlopen                         equal: exit 0 (PASS)
+  tst-getauxval-static                         equal: exit 0 (PASS)
+  tst-glibc-hwcaps                             equal: exit 0 (PASS)
+  tst-glibc-hwcaps-mask                        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-glibc-hwcaps-prepend                     not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-glibc-hwcaps-prepend-cache               equal: exit 1 (FAIL)
+  tst-global1                                  equal: exit 1 (FAIL)
+  tst-global2                                  equal: exit 0 (PASS)
+  tst-hash-collision1                          equal: exit 0 (PASS)
+  tst-hash-collision1-gnu                      equal: exit 0 (PASS)
+  tst-hash-collision1-sysv                     equal: exit 0 (PASS)
+  tst-hash-collision2                          equal: exit 0 (PASS)
+  tst-hash-collision2-gnu                      equal: exit 0 (PASS)
+  tst-hash-collision2-sysv                     equal: exit 0 (PASS)
+  tst-hash-collision3                          not yet: ttpc: ttpc: unknown name: ref_foo1
+  tst-ifunc-bz28817                            equal: exit 0 (PASS)
+  tst-ifunc-fault-bindnow                      differ: ttpc's on rv64: exit 1, gcc's 139
+  tst-ifunc-fault-lazy                         differ: ttpc's on rv64: exit 1, gcc's 139
+  tst-ifunc-plt                                not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-ifunc-plt-bindnow                        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-ifunc-plt-dlopen                         equal: exit 0 (PASS)
+  tst-ifunc-plt-dlopen-bindnow                 equal: exit 0 (PASS)
+  tst-ifunc-resolver-protector                 equal: exit 0 (PASS)
+  tst-ifunc-resolver-protector-static          equal: exit 0 (PASS)
+  tst-ifunc-resolver-protector-static-non-pie  equal: exit 0 (PASS)
+  tst-ifunc-textrel                            not yet: ttpc: ttpc: used before it is declared: address'
+  tst-ifunc-tls-init                           equal: exit 0 (PASS)
+  tst-ifunc-tls-init-gd-ld                     equal: exit 1 (FAIL)
+  tst-ifunc-tls-write                          equal: exit 0 (PASS)
+  tst-initfinilazyfail                         equal: exit 1 (FAIL)
+  tst-initorder                                equal: exit 0 (PASS)
+  tst-initorder2                               equal: exit 0 (PASS)
+  tst-latepthread                              equal: exit 0 (PASS)
+  tst-ld_profile                               equal: exit 1 (FAIL)
+  tst-ldconfig-bad-aux-cache                   equal: exit 1 (FAIL)
+  tst-ldconfig-cache                           equal: exit 1 (FAIL)
+  tst-ldconfig-ld_so_conf-update               equal: exit 1 (FAIL)
+  tst-leaks1                                   equal: exit 0 (PASS)
+  tst-link-map-contiguous-ldso                 equal: exit 0 (PASS)
+  tst-link-map-contiguous-libc                 equal: exit 1 (FAIL)
+  tst-linkall-static                           equal: exit 0 (PASS)
+  tst-main1                                    equal: exit 0 (PASS)
+  tst-next-ver                                 equal: exit 1 (FAIL)
+  tst-nodelete-dlclose                         equal: exit 0 (PASS)
+  tst-nodelete-opened                          equal: exit 1 (FAIL)
+  tst-nodelete2                                equal: exit 0 (PASS)
+  tst-nodeps1                                  equal: exit 0 (PASS)
+  tst-nodeps2                                  equal: exit 1 (FAIL)
+  tst-noload                                   equal: exit 1 (FAIL)
+  tst-non-directory-path                       equal: exit 0 (PASS)
+  tst-null-argv                                equal: exit 0 (PASS)
+  tst-origin                                   not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-p_align1                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-p_align2                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-p_align3                                 equal: exit 0 (PASS)
+  tst-pathopt                                  equal: exit 1 (FAIL)
+  tst-pie-address                              equal: exit 0 (PASS)
+  tst-pie-address-static                       equal: exit 0 (PASS)
+  tst-pie-bss                                  equal: exit 0 (PASS)
+  tst-pie-bss-static                           equal: exit 0 (PASS)
+  tst-pie1                                     equal: exit 0 (PASS)
+  tst-pie2                                     equal: exit 0 (PASS)
+  tst-pldd                                     differ: ttpc's on rv64: other output
+  tst-preload-pthread-libc                     equal: exit 1 (FAIL)
+  tst-protected1a                              equal: exit 1 (FAIL)
+  tst-protected1b                              equal: exit 1 (FAIL)
+  tst-ptrguard-static-dlopen                   equal: exit 0 (PASS)
+  tst-ptrguard1                                not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-ptrguard1-static                         equal: exit 1 (FAIL)
+  tst-recursive-tls                            equal: exit 139 (FAIL, signal 11)
+  tst-relsort1                                 equal: exit 1 (FAIL)
+  tst-ro-dynamic                               equal: exit 0 (PASS)
+  tst-rootdir                                  equal: exit 1 (FAIL)
+  tst-rseq-tls-range                           differ: ttpc's on rv64: other output
+  tst-rseq-tls-range-4096                      differ: ttpc's on rv64: other output
+  tst-rtld-no-malloc                           equal: exit 1 (FAIL)
+  tst-rtld-no-malloc-audit                     equal: exit 1 (FAIL)
+  tst-rtld-no-malloc-preload                   equal: exit 1 (FAIL)
+  tst-rtld-run-static                          equal: exit 1 (FAIL)
+  tst-single_threaded                          equal: exit 1 (FAIL)
+  tst-single_threaded-pthread                  equal: exit 1 (FAIL)
+  tst-single_threaded-pthread-static           equal: exit 0 (PASS)
+  tst-single_threaded-static                   equal: exit 0 (PASS)
+  tst-single_threaded-static-dlopen            equal: exit 0 (PASS)
+  tst-sonamemove-dlopen                        equal: exit 0 (PASS)
+  tst-sonamemove-link                          equal: exit 0 (PASS)
+  tst-sprof-basic                              equal: exit 0 (PASS)
+  tst-stackguard1                              equal: exit 1 (FAIL)
+  tst-stackguard1-static                       equal: exit 1 (FAIL)
+  tst-startup-errno                            equal: exit 0 (PASS)
+  tst-stringtable                              equal: exit 0 (PASS)
+  tst-thp-1                                    not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-no-s-code                          not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-no-s-code-pde                      not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-no-s-code-static                   not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-pde                                not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-static                             not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/riscv64/tests/i/elf/tst-thp-size.i
+  tst-thp-align                                equal: exit 0 (PASS)
+  tst-thrlock                                  differ: ttpc's on rv64: other output
+  tst-tls-allocation-failure-static            equal: exit 0 (PASS)
+  tst-tls-dlinfo                               equal: exit 1 (FAIL)
+  tst-tls-ie                                   equal: exit 1 (FAIL)
+  tst-tls-ie-dlmopen                           equal: exit 1 (FAIL)
+  tst-tls-manydynamic                          equal: exit 1 (FAIL)
+  tst-tls-surplus                              equal: exit 1 (FAIL)
+  tst-tls-tdata-reloc                          equal: exit 0 (PASS)
+  tst-tls1                                     equal: exit 0 (PASS)
+  tst-tls1-static                              equal: exit 0 (PASS)
+  tst-tls1-static-non-pie                      equal: exit 0 (PASS)
+  tst-tls10                                    equal: exit 0 (PASS)
+  tst-tls11                                    equal: exit 0 (PASS)
+  tst-tls12                                    equal: exit 0 (PASS)
+  tst-tls13                                    equal: exit 1 (FAIL)
+  tst-tls14                                    equal: exit 0 (PASS)
+  tst-tls15                                    equal: exit 0 (PASS)
+  tst-tls16                                    equal: exit 1 (FAIL)
+  tst-tls17                                    equal: exit 1 (FAIL)
+  tst-tls18                                    equal: exit 1 (FAIL)
+  tst-tls19                                    equal: exit 1 (FAIL)
+  tst-tls20                                    equal: exit 1 (FAIL)
+  tst-tls21                                    differ: ttpc's on rv64: other output
+  tst-tls22                                    not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-tls22-gnu2                               not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-tls23                                    equal: exit 1 (FAIL)
+  tst-tls3                                     equal: exit 0 (PASS)
+  tst-tls4                                     equal: exit 1 (FAIL)
+  tst-tls5                                     equal: exit 1 (FAIL)
+  tst-tls6                                     equal: exit 1 (FAIL)
+  tst-tls7                                     equal: exit 1 (FAIL)
+  tst-tls8                                     equal: exit 1 (FAIL)
+  tst-tls9                                     equal: exit 1 (FAIL)
+  tst-tls9-static                              equal: exit 1 (FAIL)
+  tst-tls_tp_offset                            not yet: ttpc: ttpc: cannot compile: _r_debug
+  tst-tlsalign                                 equal: exit 0 (PASS)
+  tst-tlsalign-extern                          equal: exit 0 (PASS)
+  tst-tlsalign-extern-static                   equal: exit 0 (PASS)
+  tst-tlsalign-static                          equal: exit 0 (PASS)
+  tst-tlsgap                                   equal: exit 1 (FAIL)
+  tst-tunables                                 equal: exit 1 (FAIL)
+  tst-tunables-enable_secure                   equal: exit 1 (FAIL)
+  tst-tunables-enable_secure-env               equal: exit 1 (FAIL)
+  tst-tunconf1                                 equal: exit 1 (FAIL)
+  tst-unique1                                  equal: exit 0 (PASS)
+  tst-unique2                                  not yet: ttpc: ttpc: unknown name: var
+  tst-unwind-ctor                              equal: exit 0 (PASS)
+  tst-unwind-main                              equal: exit 0 (PASS)
+  tst-version-hash-zero                        equal: exit 0 (PASS)
+  unload                                       not yet: ttpc: ttpc: cannot compile: _r_debug
+  unload2                                      not yet: ttpc: ttpc: cannot compile: _r_debug
+  unload3                                      equal: exit 139 (FAIL, signal 11)
+  unload4                                      equal: exit 139 (FAIL, signal 11)
+  unload5                                      equal: exit 0 (PASS)
+  unload6                                      equal: exit 0 (PASS)
+  unload7                                      equal: exit 1 (FAIL)
+  unload8                                      equal: exit 1 (FAIL)
+  valgrind-test                                equal: exit 0 (PASS)
+  vismain                                      equal: exit 1 (FAIL)
+
+tests-ref elf (x86_64): 382 tests, 311 equal, 18 differ, 53 not yet
+  argv0test                                    differ: ttpc's on native: other output
+  circleload1                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  constload1                                   equal: exit 0 (PASS)
+  dblload                                      equal: exit 0 (PASS)
+  dblunload                                    equal: exit 0 (PASS)
+  filtmod1.so                                  not yet: glibc's build did not make it (TOBJ/elf.log)
+  global                                       equal: exit 0 (PASS)
+  ifuncmain1                                   equal: exit 0 (PASS)
+  ifuncmain1pic                                equal: exit 0 (PASS)
+  ifuncmain1picstatic                          equal: exit 0 (PASS)
+  ifuncmain1pie                                equal: exit 0 (PASS)
+  ifuncmain1static                             equal: exit 0 (PASS)
+  ifuncmain1staticpic                          equal: exit 0 (PASS)
+  ifuncmain1staticpie                          equal: exit 0 (PASS)
+  ifuncmain1vis                                equal: exit 134 (FAIL, signal 6)
+  ifuncmain1vispic                             equal: exit 134 (FAIL, signal 6)
+  ifuncmain1vispie                             equal: exit 134 (FAIL, signal 6)
+  ifuncmain2                                   equal: exit 0 (PASS)
+  ifuncmain2pic                                equal: exit 0 (PASS)
+  ifuncmain2picstatic                          equal: exit 0 (PASS)
+  ifuncmain2static                             equal: exit 0 (PASS)
+  ifuncmain3                                   equal: exit 134 (FAIL, signal 6)
+  ifuncmain4                                   equal: exit 0 (PASS)
+  ifuncmain4picstatic                          equal: exit 0 (PASS)
+  ifuncmain4static                             equal: exit 0 (PASS)
+  ifuncmain5                                   equal: exit 0 (PASS)
+  ifuncmain5pic                                equal: exit 0 (PASS)
+  ifuncmain5picstatic                          equal: exit 0 (PASS)
+  ifuncmain5pie                                equal: exit 0 (PASS)
+  ifuncmain5static                             equal: exit 0 (PASS)
+  ifuncmain5staticpic                          equal: exit 0 (PASS)
+  ifuncmain6pie                                equal: exit 0 (PASS)
+  ifuncmain7                                   equal: exit 0 (PASS)
+  ifuncmain7pic                                equal: exit 0 (PASS)
+  ifuncmain7picstatic                          equal: exit 0 (PASS)
+  ifuncmain7pie                                equal: exit 0 (PASS)
+  ifuncmain7static                             equal: exit 0 (PASS)
+  ifuncmain9                                   equal: exit 0 (PASS)
+  ifuncmain9pic                                equal: exit 0 (PASS)
+  ifuncmain9picstatic                          equal: exit 0 (PASS)
+  ifuncmain9pie                                equal: exit 0 (PASS)
+  ifuncmain9static                             equal: exit 0 (PASS)
+  initfirst                                    equal: exit 0 (PASS)
+  lateglobal                                   equal: exit 0 (PASS)
+  loadfail                                     equal: exit 1 (FAIL)
+  loadtest                                     not yet: ttpc: ttpc: cannot compile: _r_debug
+  multiload                                    equal: exit 1 (FAIL)
+  neededtest                                   not yet: ttpc: ttpc: cannot compile: _r_debug
+  neededtest2                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  neededtest3                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  neededtest4                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  next                                         equal: exit 1 (FAIL)
+  nodelete                                     equal: exit 1 (FAIL)
+  nodelete2                                    equal: exit 1 (FAIL)
+  nodlopen                                     equal: exit 0 (PASS)
+  nodlopen2                                    equal: exit 0 (PASS)
+  noload                                       equal: exit 1 (FAIL)
+  order                                        equal: exit 0 (PASS)
+  order2                                       equal: exit 1 (FAIL)
+  origtest                                     equal: exit 1 (FAIL)
+  preloadtest                                  equal: exit 1 (FAIL)
+  reldep                                       equal: exit 0 (PASS)
+  reldep2                                      equal: exit 0 (PASS)
+  reldep3                                      equal: exit 0 (PASS)
+  reldep4                                      equal: exit 0 (PASS)
+  reldep5                                      equal: exit 0 (PASS)
+  reldep6                                      equal: exit 0 (PASS)
+  reldep7                                      equal: exit 0 (PASS)
+  reldep8                                      equal: exit 0 (PASS)
+  resolvfail                                   equal: exit 0 (PASS)
+  restest1                                     equal: exit 127 (FAIL)
+  restest2                                     equal: exit 1 (FAIL)
+  tst-_dl_addr_inside_object                   equal: exit 0 (PASS)
+  tst-absolute-sym                             not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-absolute-zero                            not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-addr1                                    equal: exit 1 (FAIL)
+  tst-align                                    equal: exit 0 (PASS)
+  tst-align2                                   equal: exit 0 (PASS)
+  tst-align3                                   equal: exit 0 (PASS)
+  tst-array1                                   equal: exit 0 (PASS)
+  tst-array1-static                            equal: exit 0 (PASS)
+  tst-array2                                   differ: ttpc's on native: other output
+  tst-array3                                   equal: exit 0 (PASS)
+  tst-array4                                   equal: exit 0 (PASS)
+  tst-array5                                   differ: ttpc's on native: other output
+  tst-array5-static                            equal: exit 0 (PASS)
+  tst-atrandom-scrub                           not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-atrandom-scrub-static                    differ: ttpc's on native: other output
+  tst-audit-tlsdesc                            equal: exit 0 (PASS)
+  tst-audit-tlsdesc-dlopen                     equal: exit 0 (PASS)
+  tst-audit-tlsdesc-dlopen2                    equal: exit 0 (PASS)
+  tst-audit1                                   equal: exit 0 (PASS)
+  tst-audit10                                  equal: exit 77 (UNSUPPORTED)
+  tst-audit11                                  equal: exit 1 (FAIL)
+  tst-audit12                                  equal: exit 1 (FAIL)
+  tst-audit13                                  equal: exit 0 (PASS)
+  tst-audit14                                  equal: exit 0 (PASS)
+  tst-audit14a                                 equal: exit 0 (PASS)
+  tst-audit15                                  equal: exit 0 (PASS)
+  tst-audit16                                  equal: exit 0 (PASS)
+  tst-audit17                                  equal: exit 0 (PASS)
+  tst-audit18                                  equal: exit 1 (FAIL)
+  tst-audit19a                                 equal: exit 0 (PASS)
+  tst-audit19b                                 equal: exit 1 (FAIL)
+  tst-audit2                                   equal: exit 0 (PASS)
+  tst-audit20                                  equal: exit 0 (PASS)
+  tst-audit21                                  equal: exit 0 (PASS)
+  tst-audit22                                  equal: exit 1 (FAIL)
+  tst-audit23                                  equal: exit 1 (FAIL)
+  tst-audit24a                                 equal: exit 1 (FAIL)
+  tst-audit24b                                 equal: exit 1 (FAIL)
+  tst-audit24c                                 equal: exit 1 (FAIL)
+  tst-audit24d                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-audit25a                                 equal: exit 1 (FAIL)
+  tst-audit25b                                 equal: exit 1 (FAIL)
+  tst-audit28                                  equal: exit 1 (FAIL)
+  tst-audit3                                   equal: exit 0 (PASS)
+  tst-audit4                                   equal: exit 1 (FAIL)
+  tst-audit5                                   equal: exit 1 (FAIL)
+  tst-audit6                                   equal: exit 1 (FAIL)
+  tst-audit7                                   equal: exit 1 (FAIL)
+  tst-audit8                                   equal: exit 0 (PASS)
+  tst-audit9                                   equal: exit 1 (FAIL)
+  tst-auditmany                                equal: exit 0 (PASS)
+  tst-auxobj                                   equal: exit 1 (FAIL)
+  tst-auxobj-dlopen                            equal: exit 0 (PASS)
+  tst-auxv                                     equal: exit 0 (PASS)
+  tst-avx                                      differ: ttpc's on native: exit 1, gcc's 0
+  tst-avx512                                   equal: exit 77 (UNSUPPORTED)
+  tst-big-note-lib.so                          not yet: glibc's build did not make it (TOBJ/elf.log)
+  tst-bz26577                                  equal: exit 1 (FAIL)
+  tst-bz26577-minstack                         equal: exit 0 (PASS)
+  tst-cpu-features-cpuinfo                     equal: exit 0 (PASS)
+  tst-cpu-features-cpuinfo-static              equal: exit 0 (PASS)
+  tst-cpu-features-supports                    differ: ttpc's on native: other output
+  tst-cpu-features-supports-static             differ: ttpc's on native: other output
+  tst-create_format1                           equal: exit 0 (PASS)
+  tst-debug1                                   equal: exit 0 (PASS)
+  tst-decorate-maps                            equal: exit 1 (FAIL)
+  tst-deep1                                    equal: exit 1 (FAIL)
+  tst-dl-cache-long-path                       equal: exit 1 (FAIL)
+  tst-dl-hash                                  equal: exit 0 (PASS)
+  tst-dl-hwcaps_split                          equal: exit 0 (PASS)
+  tst-dl-is_dso                                equal: exit 0 (PASS)
+  tst-dl-iter-static                           equal: exit 0 (PASS)
+  tst-dl-llp-stack                             equal: exit 77 (UNSUPPORTED)
+  tst-dl-path-buf                              equal: exit 0 (PASS)
+  tst-dl-printf-static                         equal: exit 0 (PASS)
+  tst-dl_find_object                           differ: ttpc's on native: other output
+  tst-dl_find_object-static                    differ: ttpc's on native: exit 0, gcc's 1
+  tst-dl_find_object-threads                   equal: exit 0 (PASS)
+  tst-dlclose-lazy                             equal: exit 0 (PASS)
+  tst-dlmodcount                               equal: exit 0 (PASS)
+  tst-dlmopen-dlerror                          equal: exit 1 (FAIL)
+  tst-dlmopen-gethostbyname                    equal: exit 1 (FAIL)
+  tst-dlmopen-twice                            equal: exit 1 (FAIL)
+  tst-dlmopen1                                 equal: exit 1 (FAIL)
+  tst-dlmopen2                                 equal: exit 0 (PASS)
+  tst-dlmopen3                                 equal: exit 1 (FAIL)
+  tst-dlmopen4                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-dlmopen4-nonpic                          not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-dlmopen4-pic                             not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-dlopen-auditdup                          equal: exit 1 (FAIL)
+  tst-dlopen-constructor-null                  equal: exit 1 (FAIL)
+  tst-dlopen-pie                               equal: exit 0 (PASS)
+  tst-dlopen-self                              equal: exit 0 (PASS)
+  tst-dlopen-self-container                    equal: exit 0 (PASS)
+  tst-dlopen-self-pie                          equal: exit 0 (PASS)
+  tst-dlopen-sgid                              equal: exit 0 (PASS)
+  tst-dlopen-tlsmodid                          equal: exit 0 (PASS)
+  tst-dlopen-tlsmodid-container                equal: exit 1 (FAIL)
+  tst-dlopen-tlsmodid-pie                      equal: exit 0 (PASS)
+  tst-dlopen-tlsreinit1                        equal: exit 1 (FAIL)
+  tst-dlopen-tlsreinit2                        equal: exit 1 (FAIL)
+  tst-dlopen-tlsreinit3                        equal: exit 1 (FAIL)
+  tst-dlopen-tlsreinit4                        equal: exit 1 (FAIL)
+  tst-dlopenfail                               equal: exit 0 (PASS)
+  tst-dlopenfail-2                             equal: exit 0 (PASS)
+  tst-dlopenrpath                              equal: exit 1 (FAIL)
+  tst-dlsym-error                              equal: exit 1 (FAIL)
+  tst-dst-needed-minstack                      equal: exit 0 (PASS)
+  tst-dst-static                               equal: exit 0 (PASS)
+  tst-env-setuid                               equal: exit 0 (PASS)
+  tst-env-setuid-static                        equal: exit 0 (PASS)
+  tst-env-setuid-tunables                      equal: exit 0 (PASS)
+  tst-execstack                                differ: ttpc's on native: exit 1, gcc's 0
+  tst-execstack-needed                         not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-execstack-needed.i -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-execstack-mod.i /home/nico/.cache/ttp/build/tests2/tb ...
+  tst-execstack-prog                           not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-execstack-prog.i /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/x86_64 ...
+  tst-execstack-prog-static                    not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-execstack-prog-static.i /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb ...
+  tst-execstack-prog-static-tunable            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-execstack-prog-static-tunable.i /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/t ...
+  tst-execstack-tunable                        differ: ttpc's on native: other output
+  tst-filterobj                                equal: exit 1 (FAIL)
+  tst-filterobj-dlopen                         equal: exit 0 (PASS)
+  tst-get-cpu-features                         equal: exit 0 (PASS)
+  tst-get-cpu-features-static                  equal: exit 0 (PASS)
+  tst-getauxval-static                         equal: exit 0 (PASS)
+  tst-glibc-hwcaps                             not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-glibc-hwcaps-2                           not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-glibc-hwcaps-2-cache                     not yet: ttpc: ttpc: wrong number of arguments: :
+  tst-glibc-hwcaps-cache                       equal: exit 1 (FAIL)
+  tst-glibc-hwcaps-mask                        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-glibc-hwcaps-prepend                     not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-glibc-hwcaps-prepend-cache               equal: exit 127 (FAIL)
+  tst-global1                                  equal: exit 1 (FAIL)
+  tst-global2                                  equal: exit 0 (PASS)
+  tst-gnu2-tls1                                equal: exit 0 (PASS)
+  tst-gnu2-tls2                                equal: exit 1 (FAIL)
+  tst-gnu2-tls2-amx                            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-gnu2-tls2-amx.i /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/x86_64/ ...
+  tst-gnu2-tls2-x86-noxsave                    equal: exit 1 (FAIL)
+  tst-gnu2-tls2-x86-noxsavec                   equal: exit 1 (FAIL)
+  tst-gnu2-tls2-x86-noxsavexsavec              equal: exit 1 (FAIL)
+  tst-hash-collision1                          equal: exit 0 (PASS)
+  tst-hash-collision1-gnu                      equal: exit 0 (PASS)
+  tst-hash-collision1-sysv                     equal: exit 0 (PASS)
+  tst-hash-collision2                          equal: exit 0 (PASS)
+  tst-hash-collision2-gnu                      equal: exit 0 (PASS)
+  tst-hash-collision2-sysv                     equal: exit 0 (PASS)
+  tst-hash-collision3                          not yet: ttpc: ttpc: unknown name: ref_foo1
+  tst-hwcap-tunables                           equal: exit 1 (FAIL)
+  tst-ifunc-bz28817                            equal: exit 0 (PASS)
+  tst-ifunc-fault-bindnow                      differ: ttpc's on native: exit 1, gcc's 139
+  tst-ifunc-fault-lazy                         differ: ttpc's on native: exit 1, gcc's 139
+  tst-ifunc-isa-1                              equal: exit 0 (PASS)
+  tst-ifunc-isa-1-static                       equal: exit 0 (PASS)
+  tst-ifunc-isa-2                              equal: exit 0 (PASS)
+  tst-ifunc-isa-2-static                       equal: exit 0 (PASS)
+  tst-ifunc-plt                                not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-ifunc-plt-bindnow                        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-ifunc-plt-dlopen                         equal: exit 0 (PASS)
+  tst-ifunc-plt-dlopen-bindnow                 equal: exit 0 (PASS)
+  tst-ifunc-resolver-protector                 equal: exit 0 (PASS)
+  tst-ifunc-resolver-protector-static          equal: exit 0 (PASS)
+  tst-ifunc-resolver-protector-static-non-pie  equal: exit 0 (PASS)
+  tst-ifunc-textrel                            not yet: ttpc: ttpc: used before it is declared: address'
+  tst-ifunc-tls-init                           equal: exit 0 (PASS)
+  tst-ifunc-tls-init-gd-ld                     equal: exit 1 (FAIL)
+  tst-ifunc-tls-init-tlsdesc                   equal: exit 0 (PASS)
+  tst-ifunc-tls-write                          equal: exit 0 (PASS)
+  tst-initfinilazyfail                         equal: exit 1 (FAIL)
+  tst-initorder                                equal: exit 0 (PASS)
+  tst-initorder2                               equal: exit 0 (PASS)
+  tst-isa-level-1                              equal: exit 0 (PASS)
+  tst-latepthread                              equal: exit 0 (PASS)
+  tst-ld_profile                               equal: exit 1 (FAIL)
+  tst-ldconfig-bad-aux-cache                   equal: exit 1 (FAIL)
+  tst-ldconfig-cache                           equal: exit 1 (FAIL)
+  tst-ldconfig-ld_so_conf-update               equal: exit 1 (FAIL)
+  tst-leaks1                                   equal: exit 0 (PASS)
+  tst-link-map-contiguous-ldso                 equal: exit 0 (PASS)
+  tst-link-map-contiguous-libc                 equal: exit 1 (FAIL)
+  tst-linkall-static                           equal: exit 0 (PASS)
+  tst-main1                                    equal: exit 0 (PASS)
+  tst-map-32bit-1a                             equal: exit 0 (PASS)
+  tst-map-32bit-1b                             equal: exit 0 (PASS)
+  tst-map-32bit-2                              equal: exit 0 (PASS)
+  tst-next-ver                                 equal: exit 1 (FAIL)
+  tst-nodelete-dlclose                         equal: exit 0 (PASS)
+  tst-nodelete-opened                          equal: exit 1 (FAIL)
+  tst-nodelete2                                equal: exit 0 (PASS)
+  tst-nodeps1                                  equal: exit 0 (PASS)
+  tst-nodeps2                                  equal: exit 1 (FAIL)
+  tst-noload                                   equal: exit 1 (FAIL)
+  tst-non-directory-path                       equal: exit 0 (PASS)
+  tst-null-argv                                equal: exit 0 (PASS)
+  tst-origin                                   not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-p_align1                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-p_align2                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-p_align3                                 equal: exit 0 (PASS)
+  tst-pathopt                                  equal: exit 1 (FAIL)
+  tst-pie-address                              equal: exit 0 (PASS)
+  tst-pie-address-static                       equal: exit 0 (PASS)
+  tst-pie-bss                                  equal: exit 0 (PASS)
+  tst-pie-bss-static                           equal: exit 0 (PASS)
+  tst-pie1                                     equal: exit 0 (PASS)
+  tst-pie2                                     equal: exit 0 (PASS)
+  tst-platform-1                               equal: exit 1 (FAIL)
+  tst-pldd                                     differ: ttpc's on native: other output
+  tst-plt-rewrite1                             equal: exit 0 (PASS)
+  tst-plt-rewrite2                             equal: exit 0 (PASS)
+  tst-preload-pthread-libc                     equal: exit 1 (FAIL)
+  tst-ptrguard-static-dlopen                   equal: exit 0 (PASS)
+  tst-ptrguard1                                not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-ptrguard1-static                         equal: exit 1 (FAIL)
+  tst-quad1                                    not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-quadmod1.i
+  tst-quad1pie                                 not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-quadmod1pie.i
+  tst-quad2                                    not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-quadmod2.i
+  tst-quad2pie                                 not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-quadmod2pie.i
+  tst-recursive-tls                            equal: exit 139 (FAIL, signal 11)
+  tst-relr                                     not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-relr-pie                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-relr2                                    equal: exit 0 (PASS)
+  tst-relr3                                    not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-relr4                                    not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-relsort1                                 equal: exit 1 (FAIL)
+  tst-ro-dynamic                               equal: exit 0 (PASS)
+  tst-rootdir                                  equal: exit 1 (FAIL)
+  tst-rseq-tls-range                           differ: ttpc's on native: other output
+  tst-rseq-tls-range-4096                      differ: ttpc's on native: other output
+  tst-rtld-no-malloc                           equal: exit 1 (FAIL)
+  tst-rtld-no-malloc-audit                     equal: exit 1 (FAIL)
+  tst-rtld-no-malloc-preload                   equal: exit 1 (FAIL)
+  tst-rtld-run-static                          equal: exit 1 (FAIL)
+  tst-single_threaded                          equal: exit 1 (FAIL)
+  tst-single_threaded-pthread                  equal: exit 1 (FAIL)
+  tst-single_threaded-pthread-static           equal: exit 0 (PASS)
+  tst-single_threaded-static                   equal: exit 0 (PASS)
+  tst-single_threaded-static-dlopen            equal: exit 0 (PASS)
+  tst-sonamemove-dlopen                        equal: exit 0 (PASS)
+  tst-sonamemove-link                          equal: exit 0 (PASS)
+  tst-split-dynreloc                           equal: exit 0 (PASS)
+  tst-sprof-basic                              equal: exit 0 (PASS)
+  tst-sse                                      equal: exit 0 (PASS)
+  tst-stackguard1                              equal: exit 1 (FAIL)
+  tst-stackguard1-static                       equal: exit 1 (FAIL)
+  tst-startup-errno                            equal: exit 0 (PASS)
+  tst-stringtable                              equal: exit 0 (PASS)
+  tst-thp-1                                    not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-no-s-code                          not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-no-s-code-pde                      not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-no-s-code-static                   not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-pde                                not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-static                             not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/x86_64/tests/i/elf/tst-thp-size.i
+  tst-thp-align                                equal: exit 0 (PASS)
+  tst-thrlock                                  differ: ttpc's on native: other output
+  tst-tls-allocation-failure-static            equal: exit 0 (PASS)
+  tst-tls-dlinfo                               equal: exit 1 (FAIL)
+  tst-tls-ie                                   equal: exit 1 (FAIL)
+  tst-tls-ie-dlmopen                           equal: exit 1 (FAIL)
+  tst-tls-manydynamic                          equal: exit 1 (FAIL)
+  tst-tls-surplus                              equal: exit 1 (FAIL)
+  tst-tls-tdata-reloc                          equal: exit 0 (PASS)
+  tst-tls1                                     equal: exit 0 (PASS)
+  tst-tls1-static                              equal: exit 0 (PASS)
+  tst-tls1-static-non-pie                      equal: exit 0 (PASS)
+  tst-tls10                                    equal: exit 0 (PASS)
+  tst-tls11                                    equal: exit 0 (PASS)
+  tst-tls12                                    equal: exit 0 (PASS)
+  tst-tls13                                    equal: exit 1 (FAIL)
+  tst-tls14                                    equal: exit 0 (PASS)
+  tst-tls15                                    equal: exit 0 (PASS)
+  tst-tls16                                    equal: exit 1 (FAIL)
+  tst-tls17                                    equal: exit 1 (FAIL)
+  tst-tls18                                    equal: exit 1 (FAIL)
+  tst-tls19                                    equal: exit 1 (FAIL)
+  tst-tls20                                    equal: exit 1 (FAIL)
+  tst-tls21                                    differ: ttpc's on native: other output
+  tst-tls22                                    not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-tls22-gnu2                               not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-tls23                                    equal: exit 1 (FAIL)
+  tst-tls3                                     equal: exit 0 (PASS)
+  tst-tls4                                     equal: exit 1 (FAIL)
+  tst-tls5                                     equal: exit 1 (FAIL)
+  tst-tls6                                     equal: exit 1 (FAIL)
+  tst-tls7                                     equal: exit 1 (FAIL)
+  tst-tls8                                     equal: exit 1 (FAIL)
+  tst-tls9                                     equal: exit 1 (FAIL)
+  tst-tls9-static                              equal: exit 1 (FAIL)
+  tst-tls_tp_offset                            not yet: ttpc: ttpc: cannot compile: _r_debug
+  tst-tlsalign                                 equal: exit 0 (PASS)
+  tst-tlsalign-extern                          equal: exit 0 (PASS)
+  tst-tlsalign-extern-static                   equal: exit 0 (PASS)
+  tst-tlsalign-static                          equal: exit 0 (PASS)
+  tst-tlsgap                                   equal: exit 1 (FAIL)
+  tst-tunables                                 equal: exit 1 (FAIL)
+  tst-tunables-enable_secure                   equal: exit 1 (FAIL)
+  tst-tunables-enable_secure-env               equal: exit 1 (FAIL)
+  tst-tunconf1                                 equal: exit 1 (FAIL)
+  tst-unique1                                  equal: exit 0 (PASS)
+  tst-unique2                                  not yet: ttpc: ttpc: unknown name: var
+  tst-unwind-ctor                              equal: exit 0 (PASS)
+  tst-unwind-main                              equal: exit 0 (PASS)
+  tst-version-hash-zero                        equal: exit 0 (PASS)
+  tst-x86-64-tls-1                             equal: exit 0 (PASS)
+  unload                                       not yet: ttpc: ttpc: cannot compile: _r_debug
+  unload2                                      not yet: ttpc: ttpc: cannot compile: _r_debug
+  unload3                                      equal: exit 0 (PASS)
+  unload4                                      equal: exit 0 (PASS)
+  unload5                                      equal: exit 0 (PASS)
+  unload6                                      equal: exit 0 (PASS)
+  unload7                                      equal: exit 1 (FAIL)
+  unload8                                      equal: exit 1 (FAIL)
+  valgrind-test                                equal: exit 0 (PASS)
+
+tests-ref elf (aarch64): 356 tests, 292 equal, 16 differ, 48 not yet
+  argv0test                                    differ: ttpc's on max: other output
+  circleload1                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  constload1                                   equal: exit 0 (PASS)
+  dblload                                      equal: exit 0 (PASS)
+  dblunload                                    equal: exit 0 (PASS)
+  filtmod1.so                                  not yet: glibc's build did not make it (TOBJ/elf.log)
+  global                                       equal: exit 0 (PASS)
+  ifuncmain1                                   equal: exit 0 (PASS)
+  ifuncmain1pic                                equal: exit 0 (PASS)
+  ifuncmain1picstatic                          equal: exit 0 (PASS)
+  ifuncmain1pie                                equal: exit 0 (PASS)
+  ifuncmain1static                             equal: exit 0 (PASS)
+  ifuncmain1staticpic                          equal: exit 0 (PASS)
+  ifuncmain1staticpie                          equal: exit 0 (PASS)
+  ifuncmain1vis                                equal: exit 134 (FAIL, signal 6)
+  ifuncmain1vispic                             equal: exit 134 (FAIL, signal 6)
+  ifuncmain1vispie                             equal: exit 134 (FAIL, signal 6)
+  ifuncmain2                                   equal: exit 0 (PASS)
+  ifuncmain2pic                                equal: exit 0 (PASS)
+  ifuncmain2picstatic                          equal: exit 0 (PASS)
+  ifuncmain2static                             equal: exit 0 (PASS)
+  ifuncmain3                                   equal: exit 134 (FAIL, signal 6)
+  ifuncmain4                                   equal: exit 0 (PASS)
+  ifuncmain4picstatic                          equal: exit 0 (PASS)
+  ifuncmain4static                             equal: exit 0 (PASS)
+  ifuncmain5                                   equal: exit 0 (PASS)
+  ifuncmain5pic                                equal: exit 0 (PASS)
+  ifuncmain5picstatic                          equal: exit 0 (PASS)
+  ifuncmain5pie                                equal: exit 0 (PASS)
+  ifuncmain5static                             equal: exit 0 (PASS)
+  ifuncmain5staticpic                          equal: exit 0 (PASS)
+  ifuncmain6pie                                equal: exit 0 (PASS)
+  ifuncmain7                                   equal: exit 0 (PASS)
+  ifuncmain7pic                                equal: exit 0 (PASS)
+  ifuncmain7picstatic                          equal: exit 0 (PASS)
+  ifuncmain7pie                                equal: exit 0 (PASS)
+  ifuncmain7static                             equal: exit 0 (PASS)
+  ifuncmain9                                   equal: exit 0 (PASS)
+  ifuncmain9pic                                equal: exit 0 (PASS)
+  ifuncmain9picstatic                          equal: exit 0 (PASS)
+  ifuncmain9pie                                equal: exit 0 (PASS)
+  ifuncmain9static                             equal: exit 0 (PASS)
+  initfirst                                    equal: exit 0 (PASS)
+  lateglobal                                   equal: exit 0 (PASS)
+  loadfail                                     equal: exit 1 (FAIL)
+  loadtest                                     not yet: ttpc: ttpc: cannot compile: _r_debug
+  multiload                                    equal: exit 1 (FAIL)
+  neededtest                                   not yet: ttpc: ttpc: cannot compile: _r_debug
+  neededtest2                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  neededtest3                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  neededtest4                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  next                                         equal: exit 1 (FAIL)
+  nodelete                                     equal: exit 1 (FAIL)
+  nodelete2                                    equal: exit 1 (FAIL)
+  nodlopen                                     equal: exit 0 (PASS)
+  nodlopen2                                    equal: exit 0 (PASS)
+  noload                                       equal: exit 1 (FAIL)
+  order                                        equal: exit 0 (PASS)
+  order2                                       equal: exit 1 (FAIL)
+  origtest                                     equal: exit 1 (FAIL)
+  preloadtest                                  equal: exit 1 (FAIL)
+  reldep                                       equal: exit 0 (PASS)
+  reldep2                                      equal: exit 0 (PASS)
+  reldep3                                      equal: exit 0 (PASS)
+  reldep4                                      equal: exit 0 (PASS)
+  reldep5                                      equal: exit 0 (PASS)
+  reldep6                                      equal: exit 0 (PASS)
+  reldep7                                      equal: exit 0 (PASS)
+  reldep8                                      equal: exit 0 (PASS)
+  resolvfail                                   equal: exit 0 (PASS)
+  restest1                                     equal: exit 127 (FAIL)
+  restest2                                     equal: exit 1 (FAIL)
+  test-as-const-dl-link                        not yet: c2ff: mki: elf/test-as-const-dl-link.o: the compiler failed
+  test-as-const-rtld-global-offsets            not yet: c2ff: mki: elf/test-as-const-rtld-global-offsets.o: the compiler failed
+  tst-_dl_addr_inside_object                   equal: exit 0 (PASS)
+  tst-absolute-sym                             not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-absolute-zero                            not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-addr1                                    equal: exit 1 (FAIL)
+  tst-align                                    equal: exit 0 (PASS)
+  tst-align2                                   equal: exit 0 (PASS)
+  tst-align3                                   equal: exit 0 (PASS)
+  tst-array1                                   equal: exit 0 (PASS)
+  tst-array1-static                            equal: exit 0 (PASS)
+  tst-array2                                   differ: ttpc's on max: other output
+  tst-array3                                   equal: exit 0 (PASS)
+  tst-array4                                   equal: exit 0 (PASS)
+  tst-array5                                   differ: ttpc's on max: other output
+  tst-array5-static                            equal: exit 0 (PASS)
+  tst-atrandom-scrub                           not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-atrandom-scrub-static                    differ: ttpc's on max: other output
+  tst-audit-tlsdesc                            equal: exit 0 (PASS)
+  tst-audit-tlsdesc-dlopen                     equal: exit 0 (PASS)
+  tst-audit-tlsdesc-dlopen2                    equal: exit 0 (PASS)
+  tst-audit1                                   equal: exit 0 (PASS)
+  tst-audit11                                  equal: exit 1 (FAIL)
+  tst-audit12                                  equal: exit 1 (FAIL)
+  tst-audit13                                  equal: exit 0 (PASS)
+  tst-audit14                                  equal: exit 0 (PASS)
+  tst-audit14a                                 equal: exit 0 (PASS)
+  tst-audit15                                  equal: exit 0 (PASS)
+  tst-audit16                                  equal: exit 0 (PASS)
+  tst-audit17                                  equal: exit 0 (PASS)
+  tst-audit18                                  equal: exit 1 (FAIL)
+  tst-audit19a                                 equal: exit 0 (PASS)
+  tst-audit19b                                 equal: exit 1 (FAIL)
+  tst-audit2                                   equal: exit 0 (PASS)
+  tst-audit20                                  equal: exit 0 (PASS)
+  tst-audit21                                  equal: exit 0 (PASS)
+  tst-audit22                                  equal: exit 1 (FAIL)
+  tst-audit23                                  equal: exit 1 (FAIL)
+  tst-audit24a                                 equal: exit 1 (FAIL)
+  tst-audit24b                                 equal: exit 1 (FAIL)
+  tst-audit24c                                 equal: exit 1 (FAIL)
+  tst-audit24d                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-audit25a                                 equal: exit 1 (FAIL)
+  tst-audit25b                                 equal: exit 1 (FAIL)
+  tst-audit26                                  equal: exit 0 (PASS)
+  tst-audit27                                  equal: exit 0 (PASS)
+  tst-audit28                                  equal: exit 1 (FAIL)
+  tst-audit8                                   equal: exit 0 (PASS)
+  tst-audit9                                   equal: exit 1 (FAIL)
+  tst-auditmany                                equal: exit 0 (PASS)
+  tst-auxobj                                   equal: exit 1 (FAIL)
+  tst-auxobj-dlopen                            equal: exit 0 (PASS)
+  tst-auxv                                     equal: exit 0 (PASS)
+  tst-big-note-lib.so                          not yet: glibc's build did not make it (TOBJ/elf.log)
+  tst-bz26577                                  equal: exit 1 (FAIL)
+  tst-bz26577-minstack                         equal: exit 0 (PASS)
+  tst-cpu-tunable-static-pie                   equal: exit 0 (PASS)
+  tst-create_format1                           equal: exit 0 (PASS)
+  tst-debug1                                   equal: exit 0 (PASS)
+  tst-decorate-maps                            equal: exit 1 (FAIL)
+  tst-deep1                                    equal: exit 1 (FAIL)
+  tst-dl-cache-long-path                       equal: exit 1 (FAIL)
+  tst-dl-hash                                  equal: exit 0 (PASS)
+  tst-dl-hwcaps_split                          equal: exit 0 (PASS)
+  tst-dl-is_dso                                equal: exit 0 (PASS)
+  tst-dl-iter-static                           equal: exit 0 (PASS)
+  tst-dl-llp-stack                             equal: exit 1 (FAIL)
+  tst-dl-path-buf                              equal: exit 0 (PASS)
+  tst-dl-printf-static                         equal: exit 0 (PASS)
+  tst-dl_find_object                           differ: ttpc's on max: other output
+  tst-dl_find_object-static                    differ: ttpc's on max: exit 0, gcc's 1
+  tst-dl_find_object-threads                   equal: exit 0 (PASS)
+  tst-dlclose-lazy                             equal: exit 0 (PASS)
+  tst-dlmodcount                               equal: exit 0 (PASS)
+  tst-dlmopen-dlerror                          equal: exit 1 (FAIL)
+  tst-dlmopen-gethostbyname                    equal: exit 1 (FAIL)
+  tst-dlmopen-twice                            equal: exit 1 (FAIL)
+  tst-dlmopen1                                 equal: exit 1 (FAIL)
+  tst-dlmopen2                                 equal: exit 0 (PASS)
+  tst-dlmopen3                                 equal: exit 1 (FAIL)
+  tst-dlmopen4                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-dlmopen4-nonpic                          not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-dlmopen4-pic                             not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-dlopen-auditdup                          equal: exit 1 (FAIL)
+  tst-dlopen-constructor-null                  equal: exit 1 (FAIL)
+  tst-dlopen-pie                               equal: exit 0 (PASS)
+  tst-dlopen-self                              equal: exit 0 (PASS)
+  tst-dlopen-self-container                    equal: exit 0 (PASS)
+  tst-dlopen-self-pie                          equal: exit 0 (PASS)
+  tst-dlopen-sgid                              differ: ttpc's on max: other output
+  tst-dlopen-tlsmodid                          equal: exit 0 (PASS)
+  tst-dlopen-tlsmodid-container                equal: exit 1 (FAIL)
+  tst-dlopen-tlsmodid-pie                      equal: exit 0 (PASS)
+  tst-dlopen-tlsreinit1                        equal: exit 0 (PASS)
+  tst-dlopen-tlsreinit2                        equal: exit 1 (FAIL)
+  tst-dlopen-tlsreinit3                        equal: exit 0 (PASS)
+  tst-dlopen-tlsreinit4                        equal: exit 1 (FAIL)
+  tst-dlopenfail                               equal: exit 0 (PASS)
+  tst-dlopenfail-2                             equal: exit 0 (PASS)
+  tst-dlopenrpath                              equal: exit 1 (FAIL)
+  tst-dlsym-error                              equal: exit 1 (FAIL)
+  tst-dst-needed-minstack                      equal: exit 0 (PASS)
+  tst-dst-static                               equal: exit 0 (PASS)
+  tst-env-setuid                               differ: ttpc's on max: other output
+  tst-env-setuid-static                        differ: ttpc's on max: other output
+  tst-env-setuid-tunables                      differ: ttpc's on max: other output
+  tst-execstack                                equal: exit 0 (PASS)
+  tst-execstack-needed                         not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/elf/tst-execstack-needed.i -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/elf/tst-execstack-mod.i /home/nico/.cache/ttp/build/tests2/ ...
+  tst-execstack-prog                           not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/elf/tst-execstack-prog.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/aarc ...
+  tst-execstack-prog-static                    not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/elf/tst-execstack-prog-static.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/ ...
+  tst-execstack-prog-static-tunable            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/elf/tst-execstack-prog-static-tunable.i /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build ...
+  tst-execstack-tunable                        equal: exit 1 (FAIL)
+  tst-filterobj                                equal: exit 1 (FAIL)
+  tst-filterobj-dlopen                         equal: exit 0 (PASS)
+  tst-getauxval-static                         equal: exit 0 (PASS)
+  tst-glibc-hwcaps                             equal: exit 0 (PASS)
+  tst-glibc-hwcaps-mask                        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-glibc-hwcaps-prepend                     not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-glibc-hwcaps-prepend-cache               equal: exit 1 (FAIL)
+  tst-global1                                  equal: exit 1 (FAIL)
+  tst-global2                                  equal: exit 0 (PASS)
+  tst-gnu2-tls1                                equal: exit 0 (PASS)
+  tst-gnu2-tls2                                equal: exit 1 (FAIL)
+  tst-hash-collision1                          equal: exit 0 (PASS)
+  tst-hash-collision1-gnu                      equal: exit 0 (PASS)
+  tst-hash-collision1-sysv                     equal: exit 0 (PASS)
+  tst-hash-collision2                          equal: exit 0 (PASS)
+  tst-hash-collision2-gnu                      equal: exit 0 (PASS)
+  tst-hash-collision2-sysv                     equal: exit 0 (PASS)
+  tst-hash-collision3                          not yet: ttpc: ttpc: unknown name: ref_foo1
+  tst-ifunc-arg-1                              equal: exit 0 (PASS)
+  tst-ifunc-arg-2                              equal: exit 0 (PASS)
+  tst-ifunc-arg-3                              equal: exit 0 (PASS)
+  tst-ifunc-arg-4                              equal: exit 0 (PASS)
+  tst-ifunc-bz28817                            equal: exit 0 (PASS)
+  tst-ifunc-fault-bindnow                      differ: ttpc's on max: exit 1, gcc's 139
+  tst-ifunc-fault-lazy                         differ: ttpc's on max: exit 1, gcc's 139
+  tst-ifunc-plt                                not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-ifunc-plt-bindnow                        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-ifunc-plt-dlopen                         equal: exit 0 (PASS)
+  tst-ifunc-plt-dlopen-bindnow                 equal: exit 0 (PASS)
+  tst-ifunc-resolver-protector                 equal: exit 0 (PASS)
+  tst-ifunc-resolver-protector-static          equal: exit 0 (PASS)
+  tst-ifunc-resolver-protector-static-non-pie  equal: exit 0 (PASS)
+  tst-ifunc-textrel                            not yet: ttpc: ttpc: used before it is declared: address'
+  tst-ifunc-tls-init                           equal: exit 0 (PASS)
+  tst-ifunc-tls-init-gd-ld                     equal: exit 0 (PASS)
+  tst-ifunc-tls-init-tlsdesc                   equal: exit 0 (PASS)
+  tst-ifunc-tls-write                          equal: exit 0 (PASS)
+  tst-initfinilazyfail                         equal: exit 1 (FAIL)
+  tst-initorder                                equal: exit 0 (PASS)
+  tst-initorder2                               equal: exit 0 (PASS)
+  tst-latepthread                              equal: exit 0 (PASS)
+  tst-ld_profile                               equal: exit 1 (FAIL)
+  tst-ldconfig-bad-aux-cache                   equal: exit 1 (FAIL)
+  tst-ldconfig-cache                           equal: exit 1 (FAIL)
+  tst-ldconfig-ld_so_conf-update               equal: exit 1 (FAIL)
+  tst-leaks1                                   equal: exit 0 (PASS)
+  tst-link-map-contiguous-ldso                 equal: exit 1 (FAIL)
+  tst-link-map-contiguous-libc                 equal: exit 1 (FAIL)
+  tst-linkall-static                           equal: exit 0 (PASS)
+  tst-main1                                    equal: exit 0 (PASS)
+  tst-next-ver                                 equal: exit 1 (FAIL)
+  tst-nodelete-dlclose                         equal: exit 0 (PASS)
+  tst-nodelete-opened                          equal: exit 1 (FAIL)
+  tst-nodelete2                                equal: exit 0 (PASS)
+  tst-nodeps1                                  equal: exit 0 (PASS)
+  tst-nodeps2                                  equal: exit 1 (FAIL)
+  tst-noload                                   equal: exit 1 (FAIL)
+  tst-non-directory-path                       equal: exit 0 (PASS)
+  tst-null-argv                                equal: exit 0 (PASS)
+  tst-origin                                   not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-p_align1                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-p_align2                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-p_align3                                 equal: exit 0 (PASS)
+  tst-pathopt                                  equal: exit 1 (FAIL)
+  tst-pie-address                              equal: exit 0 (PASS)
+  tst-pie-address-static                       equal: exit 0 (PASS)
+  tst-pie-bss                                  equal: exit 0 (PASS)
+  tst-pie-bss-static                           equal: exit 0 (PASS)
+  tst-pie1                                     equal: exit 0 (PASS)
+  tst-pie2                                     equal: exit 0 (PASS)
+  tst-pldd                                     differ: ttpc's on max: other output
+  tst-preload-pthread-libc                     equal: exit 1 (FAIL)
+  tst-protected1a                              equal: exit 1 (FAIL)
+  tst-protected1b                              equal: exit 1 (FAIL)
+  tst-ptrguard-static-dlopen                   equal: exit 0 (PASS)
+  tst-ptrguard1                                not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-ptrguard1-static                         equal: exit 1 (FAIL)
+  tst-recursive-tls                            equal: exit 139 (FAIL, signal 11)
+  tst-relr                                     not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-relr-pie                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-relr2                                    equal: exit 0 (PASS)
+  tst-relr3                                    not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-relr4                                    not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-relsort1                                 equal: exit 1 (FAIL)
+  tst-ro-dynamic                               equal: exit 0 (PASS)
+  tst-rootdir                                  equal: exit 1 (FAIL)
+  tst-rseq-tls-range                           differ: ttpc's on max: other output
+  tst-rseq-tls-range-4096                      differ: ttpc's on max: other output
+  tst-rtld-no-malloc                           equal: exit 1 (FAIL)
+  tst-rtld-no-malloc-audit                     equal: exit 1 (FAIL)
+  tst-rtld-no-malloc-preload                   equal: exit 1 (FAIL)
+  tst-rtld-run-static                          equal: exit 1 (FAIL)
+  tst-single_threaded                          equal: exit 1 (FAIL)
+  tst-single_threaded-pthread                  equal: exit 1 (FAIL)
+  tst-single_threaded-pthread-static           equal: exit 0 (PASS)
+  tst-single_threaded-static                   equal: exit 0 (PASS)
+  tst-single_threaded-static-dlopen            equal: exit 0 (PASS)
+  tst-sonamemove-dlopen                        equal: exit 0 (PASS)
+  tst-sonamemove-link                          equal: exit 0 (PASS)
+  tst-sprof-basic                              equal: exit 0 (PASS)
+  tst-stackguard1                              equal: exit 1 (FAIL)
+  tst-stackguard1-static                       equal: exit 1 (FAIL)
+  tst-startup-errno                            equal: exit 0 (PASS)
+  tst-stringtable                              equal: exit 0 (PASS)
+  tst-thp-1                                    not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-no-s-code                          not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-no-s-code-pde                      not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-no-s-code-static                   not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-pde                                not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/elf/tst-thp-size.i
+  tst-thp-1-static                             not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/elf/tst-thp-size.i
+  tst-thp-align                                equal: exit 0 (PASS)
+  tst-thrlock                                  differ: ttpc's on max: other output
+  tst-tls-allocation-failure-static            equal: exit 0 (PASS)
+  tst-tls-dlinfo                               equal: exit 1 (FAIL)
+  tst-tls-ie                                   equal: exit 1 (FAIL)
+  tst-tls-ie-dlmopen                           equal: exit 1 (FAIL)
+  tst-tls-manydynamic                          equal: exit 1 (FAIL)
+  tst-tls-surplus                              equal: exit 1 (FAIL)
+  tst-tls-tdata-reloc                          equal: exit 0 (PASS)
+  tst-tls1                                     equal: exit 0 (PASS)
+  tst-tls1-static                              equal: exit 0 (PASS)
+  tst-tls1-static-non-pie                      equal: exit 0 (PASS)
+  tst-tls10                                    equal: exit 0 (PASS)
+  tst-tls11                                    equal: exit 0 (PASS)
+  tst-tls12                                    equal: exit 0 (PASS)
+  tst-tls13                                    equal: exit 1 (FAIL)
+  tst-tls14                                    equal: exit 1 (FAIL)
+  tst-tls15                                    equal: exit 0 (PASS)
+  tst-tls16                                    equal: exit 1 (FAIL)
+  tst-tls17                                    equal: exit 0 (PASS)
+  tst-tls18                                    equal: exit 0 (PASS)
+  tst-tls19                                    equal: exit 0 (PASS)
+  tst-tls20                                    equal: exit 1 (FAIL)
+  tst-tls21                                    equal: exit 1 (FAIL)
+  tst-tls22                                    not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-tls22-gnu2                               not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-tls23                                    equal: exit 1 (FAIL)
+  tst-tls3                                     equal: exit 0 (PASS)
+  tst-tls4                                     equal: exit 1 (FAIL)
+  tst-tls5                                     equal: exit 1 (FAIL)
+  tst-tls6                                     equal: exit 1 (FAIL)
+  tst-tls7                                     equal: exit 0 (PASS)
+  tst-tls8                                     equal: exit 1 (FAIL)
+  tst-tls9                                     equal: exit 1 (FAIL)
+  tst-tls9-static                              equal: exit 1 (FAIL)
+  tst-tls_tp_offset                            not yet: ttpc: ttpc: cannot compile: _r_debug
+  tst-tlsalign                                 equal: exit 0 (PASS)
+  tst-tlsalign-extern                          equal: exit 0 (PASS)
+  tst-tlsalign-extern-static                   equal: exit 0 (PASS)
+  tst-tlsalign-static                          equal: exit 0 (PASS)
+  tst-tlsdesc-pac                              equal: exit 134 (FAIL, signal 6)
+  tst-tlsgap                                   equal: exit 1 (FAIL)
+  tst-tunables                                 equal: exit 1 (FAIL)
+  tst-tunables-enable_secure                   equal: exit 1 (FAIL)
+  tst-tunables-enable_secure-env               equal: exit 1 (FAIL)
+  tst-tunconf1                                 equal: exit 1 (FAIL)
+  tst-unique1                                  equal: exit 0 (PASS)
+  tst-unique2                                  not yet: ttpc: ttpc: unknown name: var
+  tst-unwind-ctor                              equal: exit 0 (PASS)
+  tst-unwind-main                              equal: exit 0 (PASS)
+  tst-version-hash-zero                        equal: exit 0 (PASS)
+  tst-vpcs                                     not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/aarch64/tests/i/elf/tst-vpcs-mod.i
+  unload                                       not yet: ttpc: ttpc: cannot compile: _r_debug
+  unload2                                      not yet: ttpc: ttpc: cannot compile: _r_debug
+  unload3                                      equal: exit 0 (PASS)
+  unload4                                      equal: exit 0 (PASS)
+  unload5                                      equal: exit 0 (PASS)
+  unload6                                      equal: exit 0 (PASS)
+  unload7                                      equal: exit 1 (FAIL)
+  unload8                                      equal: exit 1 (FAIL)
+  valgrind-test                                equal: exit 0 (PASS)
+  vismain                                      equal: exit 1 (FAIL)
+
+tests-ref elf (arm): 343 tests, 285 equal, 17 differ, 41 not yet
+  argv0test                                    differ: ttpc's on max: other output
+  circleload1                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  constload1                                   equal: exit 0 (PASS)
+  dblload                                      equal: exit 0 (PASS)
+  dblunload                                    equal: exit 0 (PASS)
+  filtmod1.so                                  not yet: glibc's build did not make it (TOBJ/elf.log)
+  global                                       equal: exit 0 (PASS)
+  ifuncmain1                                   equal: exit 0 (PASS)
+  ifuncmain1pic                                equal: exit 0 (PASS)
+  ifuncmain1picstatic                          equal: exit 0 (PASS)
+  ifuncmain1pie                                equal: exit 0 (PASS)
+  ifuncmain1static                             equal: exit 0 (PASS)
+  ifuncmain1staticpic                          equal: exit 0 (PASS)
+  ifuncmain1staticpie                          equal: exit 0 (PASS)
+  ifuncmain1vis                                equal: exit 134 (FAIL, signal 6)
+  ifuncmain1vispic                             equal: exit 134 (FAIL, signal 6)
+  ifuncmain1vispie                             equal: exit 134 (FAIL, signal 6)
+  ifuncmain2                                   equal: exit 0 (PASS)
+  ifuncmain2pic                                equal: exit 0 (PASS)
+  ifuncmain2picstatic                          equal: exit 0 (PASS)
+  ifuncmain2static                             equal: exit 0 (PASS)
+  ifuncmain3                                   equal: exit 134 (FAIL, signal 6)
+  ifuncmain4                                   equal: exit 0 (PASS)
+  ifuncmain4picstatic                          equal: exit 0 (PASS)
+  ifuncmain4static                             equal: exit 0 (PASS)
+  ifuncmain5                                   equal: exit 0 (PASS)
+  ifuncmain5pic                                equal: exit 0 (PASS)
+  ifuncmain5picstatic                          equal: exit 0 (PASS)
+  ifuncmain5pie                                equal: exit 0 (PASS)
+  ifuncmain5static                             equal: exit 0 (PASS)
+  ifuncmain5staticpic                          equal: exit 0 (PASS)
+  ifuncmain6pie                                equal: exit 0 (PASS)
+  ifuncmain7                                   equal: exit 0 (PASS)
+  ifuncmain7pic                                equal: exit 0 (PASS)
+  ifuncmain7picstatic                          equal: exit 0 (PASS)
+  ifuncmain7pie                                equal: exit 0 (PASS)
+  ifuncmain7static                             equal: exit 0 (PASS)
+  ifuncmain9                                   equal: exit 0 (PASS)
+  ifuncmain9pic                                equal: exit 0 (PASS)
+  ifuncmain9picstatic                          equal: exit 0 (PASS)
+  ifuncmain9pie                                equal: exit 0 (PASS)
+  ifuncmain9static                             equal: exit 0 (PASS)
+  initfirst                                    equal: exit 0 (PASS)
+  lateglobal                                   equal: exit 0 (PASS)
+  loadfail                                     equal: exit 1 (FAIL)
+  loadtest                                     not yet: ttpc: ttpc: cannot compile: _r_debug
+  multiload                                    equal: exit 1 (FAIL)
+  neededtest                                   not yet: ttpc: ttpc: cannot compile: _r_debug
+  neededtest2                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  neededtest3                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  neededtest4                                  not yet: ttpc: ttpc: cannot compile: _r_debug
+  next                                         equal: exit 1 (FAIL)
+  nodelete                                     equal: exit 1 (FAIL)
+  nodelete2                                    equal: exit 1 (FAIL)
+  nodlopen                                     equal: exit 0 (PASS)
+  nodlopen2                                    equal: exit 0 (PASS)
+  noload                                       equal: exit 1 (FAIL)
+  order                                        equal: exit 0 (PASS)
+  order2                                       equal: exit 1 (FAIL)
+  origtest                                     equal: exit 1 (FAIL)
+  preloadtest                                  equal: exit 1 (FAIL)
+  reldep                                       equal: exit 0 (PASS)
+  reldep2                                      equal: exit 0 (PASS)
+  reldep3                                      equal: exit 0 (PASS)
+  reldep4                                      equal: exit 0 (PASS)
+  reldep5                                      equal: exit 0 (PASS)
+  reldep6                                      equal: exit 0 (PASS)
+  reldep7                                      equal: exit 0 (PASS)
+  reldep8                                      equal: exit 0 (PASS)
+  resolvfail                                   equal: exit 0 (PASS)
+  restest1                                     equal: exit 127 (FAIL)
+  restest2                                     equal: exit 1 (FAIL)
+  tst-_dl_addr_inside_object                   equal: exit 0 (PASS)
+  tst-absolute-sym                             not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-absolute-zero                            not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-addr1                                    equal: exit 1 (FAIL)
+  tst-align                                    equal: exit 0 (PASS)
+  tst-align2                                   equal: exit 0 (PASS)
+  tst-align3                                   equal: exit 0 (PASS)
+  tst-armtlsdescextlazy                        equal: exit 0 (PASS)
+  tst-armtlsdescextnow                         equal: exit 0 (PASS)
+  tst-armtlsdescloc                            equal: exit 0 (PASS)
+  tst-array1                                   equal: exit 0 (PASS)
+  tst-array1-static                            equal: exit 0 (PASS)
+  tst-array2                                   differ: ttpc's on max: other output
+  tst-array3                                   equal: exit 0 (PASS)
+  tst-array4                                   equal: exit 0 (PASS)
+  tst-array5                                   differ: ttpc's on max: other output
+  tst-array5-static                            equal: exit 0 (PASS)
+  tst-atrandom-scrub                           not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-atrandom-scrub-static                    differ: ttpc's on max: other output
+  tst-audit-tlsdesc                            equal: exit 0 (PASS)
+  tst-audit-tlsdesc-dlopen                     equal: exit 0 (PASS)
+  tst-audit-tlsdesc-dlopen2                    equal: exit 0 (PASS)
+  tst-audit1                                   equal: exit 0 (PASS)
+  tst-audit11                                  equal: exit 1 (FAIL)
+  tst-audit12                                  equal: exit 1 (FAIL)
+  tst-audit13                                  equal: exit 0 (PASS)
+  tst-audit14                                  equal: exit 0 (PASS)
+  tst-audit14a                                 equal: exit 0 (PASS)
+  tst-audit15                                  equal: exit 0 (PASS)
+  tst-audit16                                  equal: exit 0 (PASS)
+  tst-audit17                                  equal: exit 0 (PASS)
+  tst-audit18                                  equal: exit 1 (FAIL)
+  tst-audit19a                                 equal: exit 0 (PASS)
+  tst-audit19b                                 equal: exit 1 (FAIL)
+  tst-audit2                                   equal: exit 0 (PASS)
+  tst-audit20                                  equal: exit 0 (PASS)
+  tst-audit21                                  equal: exit 0 (PASS)
+  tst-audit22                                  equal: exit 1 (FAIL)
+  tst-audit23                                  equal: exit 1 (FAIL)
+  tst-audit24a                                 equal: exit 1 (FAIL)
+  tst-audit24b                                 equal: exit 1 (FAIL)
+  tst-audit24c                                 equal: exit 1 (FAIL)
+  tst-audit24d                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-audit25a                                 equal: exit 1 (FAIL)
+  tst-audit25b                                 equal: exit 1 (FAIL)
+  tst-audit28                                  equal: exit 1 (FAIL)
+  tst-audit8                                   equal: exit 0 (PASS)
+  tst-audit9                                   equal: exit 1 (FAIL)
+  tst-auditmany                                equal: exit 0 (PASS)
+  tst-auxobj                                   equal: exit 1 (FAIL)
+  tst-auxobj-dlopen                            equal: exit 0 (PASS)
+  tst-auxv                                     equal: exit 0 (PASS)
+  tst-big-note-lib.so                          not yet: glibc's build did not make it (TOBJ/elf.log)
+  tst-bz26577                                  equal: exit 1 (FAIL)
+  tst-bz26577-minstack                         equal: exit 0 (PASS)
+  tst-bz34144                                  equal: exit 0 (PASS)
+  tst-bz34144-audit                            equal: exit 0 (PASS)
+  tst-create_format1                           equal: exit 0 (PASS)
+  tst-debug1                                   equal: exit 0 (PASS)
+  tst-decorate-maps                            equal: exit 1 (FAIL)
+  tst-deep1                                    equal: exit 1 (FAIL)
+  tst-dl-cache-long-path                       equal: exit 1 (FAIL)
+  tst-dl-hash                                  equal: exit 0 (PASS)
+  tst-dl-hwcaps_split                          equal: exit 0 (PASS)
+  tst-dl-is_dso                                equal: exit 0 (PASS)
+  tst-dl-iter-static                           equal: exit 0 (PASS)
+  tst-dl-llp-stack                             equal: exit 1 (FAIL)
+  tst-dl-path-buf                              equal: exit 0 (PASS)
+  tst-dl-printf-static                         differ: ttpc's on max: exit 1, gcc's 0
+  tst-dl_find_object                           equal: exit 1 (FAIL)
+  tst-dl_find_object-static                    equal: exit 0 (PASS)
+  tst-dl_find_object-threads                   equal: exit 0 (PASS)
+  tst-dlclose-lazy                             equal: exit 0 (PASS)
+  tst-dlmodcount                               equal: exit 0 (PASS)
+  tst-dlmopen-dlerror                          equal: exit 1 (FAIL)
+  tst-dlmopen-gethostbyname                    equal: exit 1 (FAIL)
+  tst-dlmopen-twice                            equal: exit 1 (FAIL)
+  tst-dlmopen1                                 equal: exit 1 (FAIL)
+  tst-dlmopen2                                 equal: exit 0 (PASS)
+  tst-dlmopen3                                 equal: exit 1 (FAIL)
+  tst-dlmopen4                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-dlmopen4-nonpic                          not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-dlmopen4-pic                             not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-dlopen-auditdup                          equal: exit 1 (FAIL)
+  tst-dlopen-constructor-null                  equal: exit 1 (FAIL)
+  tst-dlopen-pie                               equal: exit 0 (PASS)
+  tst-dlopen-self                              equal: exit 0 (PASS)
+  tst-dlopen-self-container                    equal: exit 0 (PASS)
+  tst-dlopen-self-pie                          equal: exit 0 (PASS)
+  tst-dlopen-sgid                              differ: ttpc's on max: other output
+  tst-dlopen-tlsmodid                          equal: exit 1 (FAIL)
+  tst-dlopen-tlsmodid-container                equal: exit 1 (FAIL)
+  tst-dlopen-tlsmodid-pie                      equal: exit 1 (FAIL)
+  tst-dlopen-tlsreinit1                        equal: exit 1 (FAIL)
+  tst-dlopen-tlsreinit2                        equal: exit 1 (FAIL)
+  tst-dlopen-tlsreinit3                        equal: exit 1 (FAIL)
+  tst-dlopen-tlsreinit4                        equal: exit 1 (FAIL)
+  tst-dlopenfail                               equal: exit 0 (PASS)
+  tst-dlopenfail-2                             equal: exit 0 (PASS)
+  tst-dlopenrpath                              equal: exit 1 (FAIL)
+  tst-dlsym-error                              equal: exit 1 (FAIL)
+  tst-dst-needed-minstack                      equal: exit 0 (PASS)
+  tst-dst-static                               equal: exit 0 (PASS)
+  tst-env-setuid                               differ: ttpc's on max: other output
+  tst-env-setuid-static                        differ: ttpc's on max: other output
+  tst-env-setuid-tunables                      differ: ttpc's on max: other output
+  tst-execstack                                differ: ttpc's on max: exit 1, gcc's 0
+  tst-execstack-needed                         not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/elf/tst-execstack-needed.i -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/elf/tst-execstack-mod.i /home/nico/.cache/ttp/build/tests2/tb/arm/t ...
+  tst-execstack-prog                           not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/elf/tst-execstack-prog.i /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/ ...
+  tst-execstack-prog-static                    not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/elf/tst-execstack-prog-static.i /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/tb/arm/t ...
+  tst-execstack-prog-static-tunable            not yet: c2ff: -O /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/elf/tst-execstack-prog-static-tunable.i /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/support/blob_repeat.i /home/nico/.cache/ttp/build/tests2/ ...
+  tst-execstack-tunable                        differ: ttpc's on max: exit 0, gcc's 1
+  tst-filterobj                                equal: exit 1 (FAIL)
+  tst-filterobj-dlopen                         equal: exit 0 (PASS)
+  tst-getauxval-static                         equal: exit 0 (PASS)
+  tst-glibc-hwcaps                             equal: exit 0 (PASS)
+  tst-glibc-hwcaps-mask                        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-glibc-hwcaps-prepend                     not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-glibc-hwcaps-prepend-cache               equal: exit 1 (FAIL)
+  tst-global1                                  equal: exit 1 (FAIL)
+  tst-global2                                  equal: exit 0 (PASS)
+  tst-gnu2-tls1                                equal: exit 0 (PASS)
+  tst-gnu2-tls2                                equal: exit 1 (FAIL)
+  tst-hash-collision1                          equal: exit 0 (PASS)
+  tst-hash-collision1-gnu                      equal: exit 0 (PASS)
+  tst-hash-collision1-sysv                     equal: exit 0 (PASS)
+  tst-hash-collision2                          equal: exit 0 (PASS)
+  tst-hash-collision2-gnu                      equal: exit 0 (PASS)
+  tst-hash-collision2-sysv                     equal: exit 0 (PASS)
+  tst-hash-collision3                          not yet: ttpc: ttpc: unknown name: ref_foo1
+  tst-ifunc-bz28817                            equal: exit 0 (PASS)
+  tst-ifunc-fault-bindnow                      differ: ttpc's on max: exit 1, gcc's 139
+  tst-ifunc-fault-lazy                         differ: ttpc's on max: exit 1, gcc's 139
+  tst-ifunc-plt                                not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-ifunc-plt-bindnow                        not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-ifunc-plt-dlopen                         equal: exit 0 (PASS)
+  tst-ifunc-plt-dlopen-bindnow                 equal: exit 0 (PASS)
+  tst-ifunc-resolver-protector                 equal: exit 0 (PASS)
+  tst-ifunc-resolver-protector-static          equal: exit 0 (PASS)
+  tst-ifunc-resolver-protector-static-non-pie  equal: exit 0 (PASS)
+  tst-ifunc-textrel                            not yet: ttpc: ttpc: used before it is declared: address'
+  tst-ifunc-tls-init                           equal: exit 0 (PASS)
+  tst-ifunc-tls-init-gd-ld                     equal: exit 1 (FAIL)
+  tst-ifunc-tls-init-tlsdesc                   equal: exit 0 (PASS)
+  tst-ifunc-tls-write                          equal: exit 0 (PASS)
+  tst-initfinilazyfail                         equal: exit 1 (FAIL)
+  tst-initorder                                equal: exit 0 (PASS)
+  tst-initorder2                               equal: exit 0 (PASS)
+  tst-latepthread                              equal: exit 0 (PASS)
+  tst-ld_profile                               equal: exit 1 (FAIL)
+  tst-ldconfig-bad-aux-cache                   equal: exit 1 (FAIL)
+  tst-ldconfig-cache                           equal: exit 1 (FAIL)
+  tst-ldconfig-ld_so_conf-update               equal: exit 1 (FAIL)
+  tst-leaks1                                   equal: exit 0 (PASS)
+  tst-link-map-contiguous-ldso                 equal: exit 0 (PASS)
+  tst-link-map-contiguous-libc                 equal: exit 1 (FAIL)
+  tst-linkall-static                           equal: exit 0 (PASS)
+  tst-main1                                    equal: exit 0 (PASS)
+  tst-next-ver                                 equal: exit 1 (FAIL)
+  tst-nodelete-dlclose                         equal: exit 0 (PASS)
+  tst-nodelete-opened                          equal: exit 1 (FAIL)
+  tst-nodelete2                                equal: exit 0 (PASS)
+  tst-nodeps1                                  equal: exit 0 (PASS)
+  tst-nodeps2                                  equal: exit 1 (FAIL)
+  tst-noload                                   equal: exit 1 (FAIL)
+  tst-non-directory-path                       equal: exit 0 (PASS)
+  tst-null-argv                                equal: exit 0 (PASS)
+  tst-origin                                   not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-p_align1                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-p_align2                                 not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-p_align3                                 equal: exit 0 (PASS)
+  tst-pathopt                                  equal: exit 1 (FAIL)
+  tst-pie-address                              equal: exit 0 (PASS)
+  tst-pie-bss                                  equal: exit 0 (PASS)
+  tst-pie1                                     equal: exit 0 (PASS)
+  tst-pie2                                     equal: exit 0 (PASS)
+  tst-pldd                                     differ: ttpc's on max: other output
+  tst-preload-pthread-libc                     equal: exit 1 (FAIL)
+  tst-protected1a                              equal: exit 1 (FAIL)
+  tst-protected1b                              equal: exit 1 (FAIL)
+  tst-ptrguard-static-dlopen                   equal: exit 0 (PASS)
+  tst-ptrguard1                                not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-ptrguard1-static                         equal: exit 1 (FAIL)
+  tst-recursive-tls                            equal: exit 139 (FAIL, signal 11)
+  tst-relsort1                                 equal: exit 1 (FAIL)
+  tst-ro-dynamic                               equal: exit 0 (PASS)
+  tst-rootdir                                  equal: exit 1 (FAIL)
+  tst-rseq-tls-range                           differ: ttpc's on max: other output
+  tst-rseq-tls-range-4096                      differ: ttpc's on max: other output
+  tst-rtld-no-malloc                           equal: exit 1 (FAIL)
+  tst-rtld-no-malloc-audit                     equal: exit 1 (FAIL)
+  tst-rtld-no-malloc-preload                   equal: exit 1 (FAIL)
+  tst-rtld-run-static                          equal: exit 1 (FAIL)
+  tst-single_threaded                          equal: exit 1 (FAIL)
+  tst-single_threaded-pthread                  equal: exit 1 (FAIL)
+  tst-single_threaded-pthread-static           equal: exit 0 (PASS)
+  tst-single_threaded-static                   equal: exit 0 (PASS)
+  tst-single_threaded-static-dlopen            equal: exit 0 (PASS)
+  tst-sonamemove-dlopen                        equal: exit 0 (PASS)
+  tst-sonamemove-link                          equal: exit 0 (PASS)
+  tst-sprof-basic                              equal: exit 0 (PASS)
+  tst-stackguard1                              equal: exit 1 (FAIL)
+  tst-stackguard1-static                       equal: exit 1 (FAIL)
+  tst-startup-errno                            equal: exit 0 (PASS)
+  tst-stringtable                              equal: exit 0 (PASS)
+  tst-thp-1                                    not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/elf/tst-thp-size.i
+  tst-thp-1-no-s-code                          not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/elf/tst-thp-size.i
+  tst-thp-1-no-s-code-pde                      not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/elf/tst-thp-size.i
+  tst-thp-1-no-s-code-static                   not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/elf/tst-thp-size.i
+  tst-thp-1-pde                                not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/elf/tst-thp-size.i
+  tst-thp-1-static                             not yet: c2ff: tool: cannot open /home/nico/.cache/ttp/build/tests2/tb/arm/tests/i/elf/tst-thp-size.i
+  tst-thp-align                                equal: exit 0 (PASS)
+  tst-thrlock                                  differ: ttpc's on max: other output
+  tst-tls-allocation-failure-static            equal: exit 0 (PASS)
+  tst-tls-dlinfo                               equal: exit 1 (FAIL)
+  tst-tls-ie                                   equal: exit 1 (FAIL)
+  tst-tls-ie-dlmopen                           equal: exit 1 (FAIL)
+  tst-tls-manydynamic                          equal: exit 1 (FAIL)
+  tst-tls-surplus                              equal: exit 1 (FAIL)
+  tst-tls-tdata-reloc                          equal: exit 0 (PASS)
+  tst-tls1                                     equal: exit 0 (PASS)
+  tst-tls1-static                              equal: exit 0 (PASS)
+  tst-tls1-static-non-pie                      equal: exit 0 (PASS)
+  tst-tls10                                    equal: exit 0 (PASS)
+  tst-tls11                                    equal: exit 0 (PASS)
+  tst-tls12                                    equal: exit 0 (PASS)
+  tst-tls13                                    equal: exit 1 (FAIL)
+  tst-tls14                                    equal: exit 0 (PASS)
+  tst-tls15                                    equal: exit 0 (PASS)
+  tst-tls16                                    equal: exit 1 (FAIL)
+  tst-tls17                                    equal: exit 1 (FAIL)
+  tst-tls18                                    equal: exit 1 (FAIL)
+  tst-tls19                                    equal: exit 1 (FAIL)
+  tst-tls20                                    equal: exit 1 (FAIL)
+  tst-tls21                                    equal: exit 0 (PASS)
+  tst-tls22                                    not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-tls22-gnu2                               not yet: gcc's link: collect2: error: ld returned 1 exit status
+  tst-tls23                                    equal: exit 1 (FAIL)
+  tst-tls3                                     equal: exit 0 (PASS)
+  tst-tls4                                     equal: exit 1 (FAIL)
+  tst-tls5                                     equal: exit 1 (FAIL)
+  tst-tls6                                     equal: exit 1 (FAIL)
+  tst-tls7                                     equal: exit 1 (FAIL)
+  tst-tls8                                     equal: exit 1 (FAIL)
+  tst-tls9                                     equal: exit 1 (FAIL)
+  tst-tls9-static                              equal: exit 1 (FAIL)
+  tst-tls_tp_offset                            not yet: ttpc: ttpc: cannot compile: _r_debug
+  tst-tlsalign                                 equal: exit 0 (PASS)
+  tst-tlsalign-extern                          equal: exit 0 (PASS)
+  tst-tlsalign-extern-static                   equal: exit 0 (PASS)
+  tst-tlsalign-static                          equal: exit 0 (PASS)
+  tst-tlsgap                                   equal: exit 1 (FAIL)
+  tst-tunables                                 equal: exit 1 (FAIL)
+  tst-tunables-enable_secure                   equal: exit 1 (FAIL)
+  tst-tunables-enable_secure-env               equal: exit 1 (FAIL)
+  tst-tunconf1                                 equal: exit 1 (FAIL)
+  tst-unique1                                  equal: exit 0 (PASS)
+  tst-unique2                                  not yet: ttpc: ttpc: unknown name: var
+  tst-unwind-ctor                              equal: exit 0 (PASS)
+  tst-unwind-main                              equal: exit 0 (PASS)
+  tst-version-hash-zero                        equal: exit 0 (PASS)
+  unload                                       not yet: ttpc: ttpc: cannot compile: _r_debug
+  unload2                                      not yet: ttpc: ttpc: cannot compile: _r_debug
+  unload3                                      equal: exit 0 (PASS)
+  unload4                                      equal: exit 0 (PASS)
+  unload5                                      equal: exit 0 (PASS)
+  unload6                                      equal: exit 0 (PASS)
+  unload7                                      equal: exit 1 (FAIL)
+  unload8                                      equal: exit 1 (FAIL)
+  valgrind-test                                equal: exit 0 (PASS)
+  vismain                                      equal: exit 1 (FAIL)
+# reasons
+#   (round 45, 2026-12-20: dlfcn, elf, csu, gnulib from scratch on 4 targets; test modules from the tests build's own
+#   glibc build, found through LD_LIBRARY_PATH=TOBJ/elf:TOBJ/dlfcn; ttpc's build links a test's module units into the one
+#   static program it makes, gcc's links them as make check does; static dlopen of other modules works in both)
+#   ifuncmain1 ... ifuncmain9 and their pic, pie, static, vis forms: equal since F-19 (ttpc: an ifunc's bare name is a
+#   call, ifuncbare.pl) and csema's asm-form ifunc (.type foo, %gnu_indirect_function makes foo an ifunc)
+#   tst-initorder, tst-initorder2, tst-nodeps1, tst-unwind-ctor: equal since csema's return 0 at main's end (they
+#   exited with what their last call left in the result's register)
+#   circleload1, loadtest, neededtest, neededtest2-4, unload, unload2, tst-tls_tp_offset: not yet: they read
+#   _r_debug.r_map; since s2ff's fix glibc in ff has _r_debug: alias _r_debug_extended (dl-debug-symbols.S's one
+#   object, csema's of struct r_debug_extended), and ttpc cannot take a field of the alias, C's struct r_debug of
+#   link.h ("cannot compile: _r_debug")
+#   tst-avx (x86_64): differ, fault F-21: ttpc passes and returns a 256-bit vector (__m256i) in an xmm register, 16 of
+#   its 32 bytes (gcc with -mavx uses ymm); avx_test aborts at tst-avxmod.c:16
+#   tst-execstack (x86_64, arm), tst-execstack-tunable (x86_64, arm): differ, fault F-22: ttpc's program has no
+#   PT_GNU_STACK, so glibc takes the default stack protections, executable on x86_64 and arm, and the dlopen of the
+#   execstack module succeeds; tst-execstack-tunable also needs make check's GLIBC_TUNABLES=glibc.rtld.execstack=2,
+#   not given here (gcc's build fails "h != NULL"; equal, FAIL in both on riscv64 and aarch64)
+#   tst-dlopen-self, tst-dlopen-self-pie, tst-dlopen-self-container (riscv64): differ, fault F-23: ttpc's riscv64 ELF
+#   has e_flags 0 (gcc's 0x5, RVC and the double-float ABI), so dlopen rejects the file as of another machine before
+#   its "cannot dynamically load executable"
+#   tst-execstack-needed, tst-execstack-prog, -prog-static, -prog-static-tunable: not yet, csema: a GNU C nested function
+#   (tst-execstack-mod.c's callback in tryme)
+#   tst-glibc-hwcaps-2-cache (x86_64): not yet: &((char *) { NULL }), a compound literal of a pointer type: csema writes
+#   a cast in a :, which holds a typed literal or a compound literal only (ttpc: "wrong number of arguments: :")
+#   tst-ifunc-textrel: not yet: a static in section .text initialized by its own address, used by a function before its
+#   definition in the program (ttpc: "used before it is declared")
+#   tst-unique2: not yet: var is defined by its modules' file-scope asm only (.type var, %gnu_unique_object), which csema
+#   -l does not take
+#   tst-hash-collision3: not yet: symbol_version_reference (.symver ref_foo1, foo@Hxxxyoa), symbol versions, which one
+#   static program has none of
+#   tst-gnu2-tls2-amx (x86_64): not yet, csema: the asm constraint i (clear_tile_register)
+#   tst-quad1, tst-quad1pie, tst-quad2, tst-quad2pie (x86_64), tst-thp-1 and its 5 kin, tst-vpcs (aarch64): not yet: a
+#   module or object of the test's own in asm (tst-quadmod*.S, tst-thp-size.S, tst-vpcs-mod.S); the tests build takes
+#   a test's C units only
+#   test-as-const-dl-link (riscv64, aarch64), test-as-const-rtld-global-offsets (aarch64): not yet: their .c is made from a
+#   .sym by gen-as-const in make check and not kept; they check constants at compile time, no run
+#   filtmod1.so, tst-big-note-lib.so: not yet, glibc's own build of them did not make it (TOBJ/elf.log)
+#   gcc's link fails (not yet): the tests build links each test statically with its modules' objects:
+#   tst-dlmopen4, -pic, -nonpic, tst-relr, tst-relr-pie (x86_64, aarch64): _DYNAMIC; tst-atrandom-scrub, tst-ptrguard1:
+#   __pointer_chk_guard (ld.so's own); tst-absolute-sym, tst-absolute-zero: absolute (a linker script's symbol);
+#   tst-audit24d, tst-glibc-hwcaps, -2, -mask, -prepend, tst-ifunc-plt, -bindnow, tst-origin, tst-p_align1, -2, tst-relr3,
+#   tst-relr4 (x86_64, aarch64), tst-tls22, tst-tls22-gnu2: a function or variable of a module the link does not have
+#   (a module's own module, or one of LDFLAGS-/LDLIBS- only)
+#   argv0test: differ, an outside cause: it prints its own path's length and bytes; the two programs' names differ
+#   tst-array2, tst-array5: differ, an outside cause: the module's init_array/fini_array share names with the
+#   program's; ttpc's build links the module's units into the program and keeps one definition, so the module's lines
+#   are missing
+#   tst-atrandom-scrub-static: differ, an outside cause: it prints the random stack guard, pointer guard and AT_RANDOM
+#   tst-ifunc-fault-bindnow, tst-ifunc-fault-lazy: differ, an outside cause: make check never runs them (ld.so --verify
+#   and LD_TRACE_LOADED_OBJECTS, the resolver must not run); run directly, gcc's static link applies the IRELATIVE and
+#   crashes in the resolver (139), and csema -l keeps only what main reaches (no magic_ptr), main returns 1
+#   tst-dl_find_object, tst-dl_find_object-static (x86_64, riscv64, aarch64): differ, an outside cause: both static
+#   here; gcc's static link has no PT_GNU_EH_FRAME (no --eh-frame-hdr with -static) and fails "dlfo_eh_frame !=
+#   NULL", ttpc's program has one; dlsym of _r_debug fails in both (no dynamic symbols); arm: both have EXIDX, equal
+#   tst-dl-printf-static (arm): differ, an outside cause, a glibc fault that depends on the frame: _dl_debug_vdprintf
+#   writes "-2147483647" (11 bytes) into ifmtbuf[niov] of IFMTSIZE 10 on a 32-bit target; the '-' lands one byte before
+#   it, in ttpc's frame the top byte of the next local (gcc's harmless), and the store iov[niov].iov_base faults
+#   tst-dlopen-sgid, tst-env-setuid, tst-env-setuid-static, tst-env-setuid-tunables (riscv64, aarch64, arm): differ, an
+#   outside cause, qemu: /proc/self/exe is qemu, of which support_copy_file copies a part in both builds; the line
+#   differs in the random folder's name and the count
+#   tst-cpu-features-supports, -static (x86_64): differ, an outside cause: it prints __builtin_cpu_supports's value,
+#   gcc's the feature's mask bit, ttpc's 1; true and false the same in every line, "0 differences" in both
+#   tst-pldd: differ, an outside cause: FAIL in both (the pldd child exits 1); the output differs in the pid only
+#   tst-rseq-tls-range, tst-rseq-tls-range-4096: differ, an outside cause: it prints the program's PT_TLS p_memsz, of
+#   each link's own TLS layout (x86_64 0x80 against gcc's 0x54); its checks pass in both
+#   tst-thrlock: differ, an outside cause: libm.so.6 is not on the library path, dlopen fails in its 10 threads in both;
+#   how many lines before exit (1) is a race
+#   tst-tls21 (riscv64, x86_64): differ, an outside cause: it prints how many threads were made while the dlopen ran
+#   equal, FAIL in both builds (bug-atexit1, tst-audit*, tst-tls*, tst-dlmopen*, unload7 and the rest): an outside
+#   cause: they need a dynamic main program, LD_AUDIT/LD_PRELOAD into ld.so, ldconfig, containers or make check's
+#   -ENV/--command, which the static programs and the bare runs here do not have
+#   tst-stackguard1-static, tst-ptrguard1-static, tst-tunables: equal, FAIL in both builds: make check runs them with
+#   --command and their own program as the child (re-exec with other settings); the tests build runs them bare

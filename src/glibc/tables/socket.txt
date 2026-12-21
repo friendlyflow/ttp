@@ -1,0 +1,51 @@
+# glibc's socket tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-15 (0728ee2); src/glibc make tests-ref AREA=socket TESTS_PATTERN='*'. The reasons last.
+
+tests-ref socket (riscv64): 9 tests, 9 equal, 0 differ, 0 not yet
+  tst-accept4                  equal: exit 0 (PASS)
+  tst-cmsg_cloexec             equal: exit 0 (PASS)
+  tst-cmsghdr                  equal: exit 1 (FAIL)
+  tst-connect                  equal: exit 0 (PASS)
+  tst-shutdown                 equal: exit 0 (PASS)
+  tst-sockaddr_un_set          equal: exit 0 (PASS)
+  tst-socket-timestamp         equal: exit 1 (FAIL)
+  tst-socket-timestamp-compat  equal: exit 0 (PASS)
+  tst-sockopt                  equal: exit 0 (PASS)
+
+tests-ref socket (x86_64): 9 tests, 9 equal, 0 differ, 0 not yet
+  tst-accept4                  equal: exit 0 (PASS)
+  tst-cmsg_cloexec             equal: exit 0 (PASS)
+  tst-cmsghdr                  equal: exit 1 (FAIL)
+  tst-connect                  equal: exit 0 (PASS)
+  tst-shutdown                 equal: exit 0 (PASS)
+  tst-sockaddr_un_set          equal: exit 0 (PASS)
+  tst-socket-timestamp         equal: exit 0 (PASS)
+  tst-socket-timestamp-compat  equal: exit 0 (PASS)
+  tst-sockopt                  equal: exit 0 (PASS)
+
+tests-ref socket (aarch64): 9 tests, 9 equal, 0 differ, 0 not yet
+  tst-accept4                  equal: exit 0 (PASS)
+  tst-cmsg_cloexec             equal: exit 0 (PASS)
+  tst-cmsghdr                  equal: exit 1 (FAIL)
+  tst-connect                  equal: exit 0 (PASS)
+  tst-shutdown                 equal: exit 0 (PASS)
+  tst-sockaddr_un_set          equal: exit 0 (PASS)
+  tst-socket-timestamp         equal: exit 1 (FAIL)
+  tst-socket-timestamp-compat  equal: exit 0 (PASS)
+  tst-sockopt                  equal: exit 0 (PASS)
+
+tests-ref socket (arm): 12 tests, 12 equal, 0 differ, 0 not yet
+  tst-accept4                         equal: exit 0 (PASS)
+  tst-cmsg_cloexec                    equal: exit 0 (PASS)
+  tst-cmsghdr                         equal: exit 1 (FAIL)
+  tst-connect                         equal: exit 0 (PASS)
+  tst-shutdown                        equal: exit 0 (PASS)
+  tst-sockaddr_un_set                 equal: exit 0 (PASS)
+  tst-socket-timestamp                equal: exit 1 (FAIL)
+  tst-socket-timestamp-compat         equal: exit 1 (FAIL)
+  tst-socket-timestamp-compat-time64  equal: exit 1 (FAIL)
+  tst-socket-timestamp-time64         equal: exit 1 (FAIL)
+  tst-sockopt                         equal: exit 0 (PASS)
+  tst-sockopt-time64                  equal: exit 0 (PASS)
+
+# all equal on 4 targets

@@ -296,14 +296,19 @@ IX:
     li 1 a0
     leave5
 ") . "        I0:\n");
-# the full expressions' ends
+# the full expressions' ends (an expression statement's optevd, -O's
+# optvd.pl, kept right after its expr where ttpc has it)
+my ($sf, $st) = find(\$t, 'cc/stmt');
+my $evd = substr($t, $sf, $st - $sf) =~ /^        L8:\n          li\n            1\n            a0\n          call\n            expr\n          call\n            optevd\n/m
+    ? "          call\n            optevd\n" : '';
 edit(\$t, 'cc/stmt',
-    "        L8:\n          li\n            1\n            a0\n          call\n            expr\n          j\n            L9\n" => asm(8, "
+    "        L8:\n          li\n            1\n            a0\n          call\n            expr\n${evd}          j\n            L9\n" => asm(8, "
 L8:
     la se_top t0
     ld 0 t0 s5
     li 1 a0
     call expr
+" . ($evd ? "    call optevd\n" : '') . "
     mv s5 a0
     call cxmflush
     j L9

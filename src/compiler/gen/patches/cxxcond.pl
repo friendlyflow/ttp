@@ -8,7 +8,8 @@
 # body's exits do not see them. -O compiles no condition of a C++ program
 # (a method on the page) as jumps (cjok), so this holds with -O too; a
 # condition compiled as jumps with such a temporary would stop ttpc
-# (cxmnocond), as && and || of one do (cxmnocj).
+# (cxmnocond), as && and || of one do (cxmnocj). -O's rotated loops
+# (optrot.pl: rwhile, rdowhile, rforloop, where they are) the same way.
 # Test: progs/ctemps (if, while, for, do while, switch conditions that make
 # a temporary), src/cxx tests/m1/condtemps (ff-check, as g++).
 our ($t, $tf); do "$ENV{PATCHLIB}" or die $@;
@@ -77,7 +78,9 @@ HP8:
     substr($t, $e, 0) = $fn;
 }
 my ($n_keep, $n_cj) = (0, 0);
-for my $name (qw(if while dowhile forloop switch)) {
+# (-O's rotated loops, optrot.pl's rwhile, rdowhile, rforloop: their conditions the same way, where they are)
+my @rot = grep { $t =~ /^      $_:\n/m } qw(rwhile rdowhile rforloop);
+for my $name (qw(if while dowhile forloop switch), @rot) {
     my ($f, $e) = find(\$t, "cc/$name");
     my $b = substr($t, $f, $e - $f);
     $b =~ s{^( +)li\n +1\n +a0\n +call\n +expr\n(?=((?: .*\n){8}))}{
@@ -87,12 +90,12 @@ for my $name (qw(if while dowhile forloop switch)) {
         my $push = asm($i, "call cxmhpush\n");
         my $call = "$ind" . "li\n$ind  1\n$ind  a0\n$ind" . "call\n$ind  expr\n";
         if ($w =~ /^ld 0 sp a0/) { $call }
-        elsif ($w =~ /^mv a0 s7 j|^mv s8 a1|^la ccs t0 ld CC_brk t0 a1/) { $n_cj++; $push . $call . asm($i, "call cxmcjck\n") }
+        elsif ($w =~ /^mv a0 s7 j|^mv s8 a1|^la ccs t0 ld CC_brk t0 a1|^mv s4 a1 call cjalias/) { $n_cj++; $push . $call . asm($i, "call cxmcjck\n") }
         else { $n_keep++; $push . $call . asm($i, "call cxmhpop\ncall cxmkeep\n") }
     }gme;
     substr($t, $f, $e - $f) = $b;
 }
-die "cxxcond: $n_keep conditions kept and $n_cj as jumps, not 5 and 4\n" unless $n_keep == 5 && $n_cj == 4;
+die "cxxcond: $n_keep conditions kept and $n_cj as jumps, not " . (5 + @rot) . " and " . (4 + @rot) . "\n" unless $n_keep == 5 + @rot && $n_cj == 4 + @rot;
 # a C++ program's conditions are not compiled as jumps (cjok 0 where a method is on the page): exact, as above
 edit(\$t, 'cc/cjok', "        la\n          opt_on\n          t0\n" => asm(8, "
     la cxm_this t1

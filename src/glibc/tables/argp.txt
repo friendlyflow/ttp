@@ -1,0 +1,36 @@
+# glibc's argp tests: each built by csema -l + ttpc against all of glibc in ff, and by gcc against libc.a, run alike (qemu; x86_64 natively) and compared: equal, differ, not yet.
+# The tests4 lane: every test's latest result as of 2026-12-15 (0728ee2); src/glibc make tests-ref AREA=argp TESTS_PATTERN='*'. The reasons last.
+
+tests-ref argp (riscv64): 6 tests, 6 equal, 0 differ, 0 not yet
+  argp-test      equal: exit 0 (PASS)
+  bug-argp1      equal: exit 0 (PASS)
+  bug-argp2      equal: exit 1 (FAIL)
+  tst-argp1      equal: exit 0 (PASS)
+  tst-argp2      equal: exit 0 (PASS)
+  tst-ldbl-argp  equal: exit 0 (PASS)
+
+tests-ref argp (x86_64): 6 tests, 6 equal, 0 differ, 0 not yet
+  argp-test      equal: exit 0 (PASS)
+  bug-argp1      equal: exit 0 (PASS)
+  bug-argp2      equal: exit 1 (FAIL)
+  tst-argp1      equal: exit 0 (PASS)
+  tst-argp2      equal: exit 0 (PASS)
+  tst-ldbl-argp  equal: exit 0 (PASS)
+
+tests-ref argp (aarch64): 6 tests, 6 equal, 0 differ, 0 not yet
+  argp-test      equal: exit 0 (PASS)
+  bug-argp1      equal: exit 0 (PASS)
+  bug-argp2      equal: exit 1 (FAIL)
+  tst-argp1      equal: exit 0 (PASS)
+  tst-argp2      equal: exit 0 (PASS)
+  tst-ldbl-argp  equal: exit 0 (PASS)
+
+tests-ref argp (arm): 6 tests, 6 equal, 0 differ, 0 not yet
+  argp-test      equal: exit 0 (PASS)
+  bug-argp1      equal: exit 0 (PASS)
+  bug-argp2      equal: exit 1 (FAIL)
+  tst-argp1      equal: exit 0 (PASS)
+  tst-argp2      equal: exit 0 (PASS)
+  tst-ldbl-argp  equal: exit 0 (PASS)
+
+# all equal on 4 targets

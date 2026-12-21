@@ -15,24 +15,27 @@
 # where a local of that place would be, newest first (csema writes only
 # such declarations whose one temporary is the one bound: C++'s
 # lifetime extension). With cxxrefdefs in ttpc.defs.ff (KW_lref 67,
-# KW_rref 68, after KW_basepcs): run on ttpc.ff, then with
-# T=ttpc.defs.ff. & address after a call of a function whose result is
+# KW_rref 68, after KW_basepcs; 69 and 70 after avx.pl's KW_avx512):
+# run on ttpc.ff, then with T=ttpc.defs.ff. & address after a call of a function whose result is
 # in memory (cxrcall, chain) is the address of that result's temporary:
 # C++'s F &&h = make (3) is h: / F / && moved / make / 3 / & address.
 # Test: progs/crefs (ctest), src/cxx tests/m1/references
 # (ff-check, as g++).
 our ($t, $tf); do "$ENV{PATCHLIB}" or die $@;
 
+# (after avx.pl's avx and avx512, 67 and 68, where it ran: then 69 and 70)
 if ($t =~ /^ttpc:\n/m) {
-    once(\$t, "  KW_basepcs:\n    addi\n      66\n      zero\n      a0\n",
-        "  KW_basepcs:\n    addi\n      66\n      zero\n      a0\n  KW_lref:\n    addi\n      67\n      zero\n      a0\n  KW_rref:\n    addi\n      68\n      zero\n      a0\n", 'KW_basepcs');
+    my ($last, $n) = $t =~ /^  KW_avx512:\n/m ? ('KW_avx512', 68) : ('KW_basepcs', 66);
+    once(\$t, "  $last:\n    addi\n      $n\n      zero\n      a0\n",
+        "  $last:\n    addi\n      $n\n      zero\n      a0\n  KW_lref:\n    addi\n      " . ($n + 1) . "\n      zero\n      a0\n  KW_rref:\n    addi\n      " . ($n + 2) . "\n      zero\n      a0\n", 'KW_basepcs');
     save();
     exit;
 }
 
-# the words, after base pcs
-once(\$t, "      set debug\\x00set optimise\\x00set jobs\\x00base pcs\\x00\\x00\n",
-    "      set debug\\x00set optimise\\x00set jobs\\x00base pcs\\x00& reference\\x00&& moved\\x00\\x00\n", 'cc_kw');
+# the words, after base pcs (and avx.pl's avx, avx512)
+my $kw = $t =~ /base pcs\\x00avx\\x00avx512\\x00\\x00\n/ ? "base pcs\\x00avx\\x00avx512\\x00" : "base pcs\\x00";
+once(\$t, "      set debug\\x00set optimise\\x00set jobs\\x00$kw\\x00\n",
+    "      set debug\\x00set optimise\\x00set jobs\\x00$kw& reference\\x00&& moved\\x00\\x00\n", 'cc_kw');
 
 my $fn = "      cxrkw:\n        comment\n          a0 a word's number (kwof's): & reference and && moved as * pointer (an address type in a type run), any other kept\n"
     . asm(8, "
