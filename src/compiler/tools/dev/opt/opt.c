@@ -1757,7 +1757,7 @@ struct ins {
   int sp;               /* O_PASS: 1 where sp must be the code's (FP - c) */
   int cell, csz;        /* a cell's load (csz 100 + its bytes) or store (csz its bytes) made a variable's: the cell */
   int bi; long bk;      /* O_BR (aarch64): a compared with the number bk (b -1) */
-  int shk, sha;         /* O_BIN (aarch64): b shifted first (shk 1 lsl, 2 lsr, 3 asr; sha bits) */
+  int shk, sha;         /* O_BIN (aarch64): b shifted first (shk 1 lsl, 2 lsr, 3 asr; sha bits); O_LD with b: sha 1 b scaled */
 };
 static struct ins *code;
 static long ncode, ccap;
@@ -2469,7 +2469,8 @@ static void uses_defs (struct ins *i)
 {
   nu = nd = 0;
   switch (i->op) {
-  case O_MOV: case O_UN: case O_BINI: case O_LD: uu[nu++] = i->a; dd[nd++] = i->d; break;
+  case O_MOV: case O_UN: case O_BINI: uu[nu++] = i->a; dd[nd++] = i->d; break;
+  case O_LD: uu[nu++] = i->a; if (i->b >= 0) uu[nu++] = i->b; dd[nd++] = i->d; break;   /* (b: aarch64's index) */
   case O_LI: case O_FPA: case O_LDC: dd[nd++] = i->d; break;
   case O_BIN: uu[nu++] = i->a; uu[nu++] = i->b; dd[nd++] = i->d; break;
   case O_ST: case O_BR: uu[nu++] = i->a; uu[nu++] = i->b; break;
@@ -3256,7 +3257,8 @@ static long licm (void)
   return n;
 }
 /* ---- aarch64's shifted operands: t = x SHIFT k just before u = a OP t (t read only there; OP add, sub, and, orr,
-   eor) is u = a OP (x SHIFT k), one instruction */
+   eor) is u = a OP (x SHIFT k), one instruction; t = a + b (or a + (b << the size's bits)) just before a load of
+   [t] (t read only there): the load of [a, b] (ldr.reg) */
 static void a64_fuse (void)
 {
   long b = 0;
@@ -3276,6 +3278,16 @@ static void a64_fuse (void)
             c->shk = e->sub == B_SHL ? 1 : e->sub == B_SHR ? 2 : 3; c->sha = (int) e->c; c->b = e->a;
             e->op = O_NOP;
           }
+        }
+      }
+      if (c->op == O_LD && c->b < 0 && c->c == 0 && c->a >= VBASE && c->a < nreg && usecount[c->a] == 1 && defcount[c->a] == 1) {
+        long k = prev_real (i, blks[b].from);
+        struct ins *e = k >= blks[b].from ? &code[k] : 0;
+        int lg = (c->sub & 7) == 1 ? 0 : (c->sub & 7) == 2 ? 1 : (c->sub & 7) == 4 ? 2 : 3;
+        if (e && e->op == O_BIN && e->sub == B_ADD && e->d == c->a && (!e->shk || (e->shk == 1 && e->sha == lg))
+            && e->a != R_ZERO && e->a != R_SP && e->a != R_FP && e->b != R_ZERO && e->b != R_SP && e->a != e->d && e->b != e->d) {
+          c->a = e->a; c->b = e->b; c->sha = e->shk ? 1 : 0;
+          e->op = O_NOP;
         }
       }
       i++;
@@ -3692,12 +3704,14 @@ static long final_label (long lab)
 /* a loop's test also at its bottom: "L: test; branch out; body; jump L; out:" becomes
    "L: test; branch out; M: body; test; branch to M if not out; out:", M a label of ffopt's own (-1 - k)
    that ttpc never sees: the branch back is a number, the bytes back to M (made only where the body and the
-   test have no part of a size not exact, nothing of ttpc's, and the branch reaches). The test: up to 12
-   instructions of registers and loads, and rows. ipos/iexact: from a measuring run of the code as it is. */
+   test have no part of a size not exact, nothing of ttpc's, and the branch reaches). The test: up to 16
+   instructions of registers and loads, and rows. Where out is not past a jump back: the first jump back, and
+   "jump out" after the branch back. ipos/iexact: from a measuring run of the code as it is. */
 static long *ipos, iposcap, *iexact, iexcap;
 static int rotate_at (long i)   /* the loop whose head is the label at i; 1 if made */
 {
   long k = i + 1, nt = 0, b = -1, j, x, n0 = ncode, out = 0;
+  int jout = 0;
   if (nown >= 60) return 0;
   while (k < n0) {   /* the test: up to its last branch out (each of its branches goes out) */
     int op = code[k].op;
@@ -3713,7 +3727,12 @@ static int rotate_at (long i)   /* the loop whose head is the label at i; 1 if m
     if (code[j].op == O_LABEL && code[j].c == code[i].c) return 0;
     j++;
   }
-  if (j >= n0) return 0;
+  if (j >= n0) {   /* no jump back with the way out past it: the first jump back, and a jump out after the branch back */
+    j = b + 1;
+    while (j < n0 && !(code[j].op == O_JMP && code[j].c == code[i].c)) j++;
+    if (j >= n0) return 0;
+    jout = 1;
+  }
   if (iexact[b] != iexact[i + 1] || iexact[j] != iexact[b + 1]) return 0;
   if ((ipos[j] - ipos[b + 1]) + (ipos[b] - ipos[i + 1]) + 64 > 3800) return 0;
   {
@@ -3727,6 +3746,7 @@ static int rotate_at (long i)   /* the loop whose head is the label at i; 1 if m
     while (x < j) { e = emit_ins (O_NOP); *e = old[x]; x++; }
     x = i + 1; while (x < b) { e = emit_ins (O_NOP); *e = old[x]; if (e->op == O_LABEL) e->op = O_NOP; x++; }
     e = emit_ins (O_NOP); *e = old[b]; e->sub = negc[old[b].sub]; e->c = lb;
+    if (jout) { e = emit_ins (O_JMP); e->c = old[b].c; }
     x = j + 1; while (x < n0) { e = emit_ins (O_NOP); *e = old[x]; x++; }
   }
   return 1;
@@ -4268,6 +4288,14 @@ static void emit_a64 (void)
     case O_UN: a_un (c->sub, dr, ar); break;
     case O_LD: {
       long o = ar == R_FP ? fpoff (c->c) : c->c;
+      if (br >= 0) {   /* [a, b] or [a, b << the size's bits]: rm, option (lsl), scale, rn, rt */
+        char nm[16]; char *s0 = a_ldn (c->sub); int q = 0;
+        while (s0[q]) { nm[q] = s0[q]; q++; }
+        nm[q++] = '.'; nm[q++] = 'r'; nm[q++] = 'e'; nm[q++] = 'g'; nm[q] = 0;
+        iop[0] = br; iop[1] = 3; iop[2] = c->sha; iop[3] = ar; iop[4] = dr; itag[0] = itag[1] = itag[2] = itag[3] = itag[4] = 0;
+        out_ins (nm, 5);
+        break;
+      }
       if (ar == R_FP && o < -a_spbound) a_sp (maxdepth + E);
       a_mem (a_ldn (c->sub), c->sub, dr, ar, o);
       break;
