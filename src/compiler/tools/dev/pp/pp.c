@@ -3015,6 +3015,7 @@ struct opts {
   char **defs; int *defk; long ndefs; /* -D (1), -U (0), in order */
   char **iq, **ib, **is, **ia; long niq, nib, nis, nia;
   int nostdinc, g, notf;
+  int isa;                          /* --isa-pragma: the options' AVX level as a #pragma GCC target first (csema's avx marks) */
   char **sd; int *sdk; long nsd;   /* gcc's own include directories, their kinds (--predef's sysdir) */
   char *preinc;
   unsigned char *key; long klen;
@@ -3068,6 +3069,7 @@ static void parse_opts (struct opts *o, int argc, char **argv)
     }
     if (starts (a, "--predef=")) { o->predef = a + 9; i++; continue; }
     if (starts (a, "--collect")) { pps->collect = 1; i++; continue; }
+    if (is ((unsigned char *) a, slen (a), "--isa-pragma")) { o->isa = 1; i++; continue; }
     if (is ((unsigned char *) a, slen (a), "-o") || is ((unsigned char *) a, slen (a), "-I") || is ((unsigned char *) a, slen (a), "-D")
         || is ((unsigned char *) a, slen (a), "-U") || is ((unsigned char *) a, slen (a), "-isystem") || is ((unsigned char *) a, slen (a), "-iquote")
         || is ((unsigned char *) a, slen (a), "-idirafter") || is ((unsigned char *) a, slen (a), "-include") || is ((unsigned char *) a, slen (a), "-imacros")
@@ -3449,6 +3451,20 @@ int cpp_main (int argc, char **argv)
     } else run_directive (D_UNDEF, (unsigned char *) d, n);
   }
   pps->forced = 0;
+  /* --isa-pragma (F-21): what -mavx, -mavx2, -mfma, -mavx512f ... make of the code, the predefined
+     __AVX512F__, __AVX2__ or __AVX__ of their set, as a #pragma GCC target ahead of the unit: csema marks
+     its functions avx (avx512) as gcc compiles them; gcc -E writes no such line (cpp-check runs without it) */
+  if (popts->isa && !pps->lang_asm) {
+    char *x = 0;
+    if (defined_p (lookup_s ("__AVX512F__"))) x = "avx512f";
+    else if (defined_p (lookup_s ("__AVX2__"))) x = "avx2";
+    else if (defined_p (lookup_s ("__AVX__"))) x = "avx";
+    if (x) {
+      if (pps->printed) { o_ch ('\n'); pps->printed = 0; }
+      o_str ("#pragma GCC target (\""); o_str (x); o_str ("\")\n");
+      pps->src_line++;
+    }
+  }
   next_include = 0;
   push_next_include ();
   scan ();

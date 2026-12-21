@@ -1484,6 +1484,13 @@ static void definitions (struct node *page)
     /* base pcs: arm's base procedure call standard, C's pcs ("aapcs") */
     else if (s_is (w, "base pcs") && dk->n > 1 && is (K (dk, 1), "function")) h_setp (fntype, name, d);
     else if (s_is (w, "base pcs")) { struct fn *f = fn_new ("c", d, 1); f->attr = "pcs(\"aapcs\")"; h_setp (fn, name, f); if (glibc) h_set (glibcpage, name, 1); }
+    /* avx, avx512: x86_64 code for AVX (AVX-512), its vectors of 32 (64) bytes in ymm (zmm) registers: C's target ("avx2") (("avx512f")) */
+    else if (s_is (w, "avx") || s_is (w, "avx512")) {
+      struct fn *f = fn_new ("c", d, 1);
+      if (s_is (w, "avx")) f->attr = "target(\"avx2\")"; else f->attr = "target(\"avx512f\")";
+      h_setp (fn, name, f);
+      if (glibc) h_set (glibcpage, name, 1);
+    }
     else if (s_is (w, "thread local")) { struct var *v = var_new (d, 1); v->tls = 1; v->glibc = glibc; h_setp (var, name, v); }
     /* a global of a named section; its bounds __start_ and __stop_ of the name are arrays of its type */
     else if (s_is (w, "section")) {

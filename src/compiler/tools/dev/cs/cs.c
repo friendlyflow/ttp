@@ -57,6 +57,7 @@ struct cs_spec {
   long long vec; int packed; int transparent; int thr; int defined_rec; int autotype;
   /* (T3c) the attributes the C layer takes */
   long long alnmax; int hasaln; int weak, ctor, err, pcs, used, ainl; long long ctorprio;
+  int avx;                /* (F-21) 1 the code is for AVX, 2 for AVX-512: target ("avx"), #pragma GCC target */
   char *aliasee, *ifunc, *section, *cleanup, *asmlabel;
   int linkc;            /* C++: declared in extern "C" (cparse's leaf extern "C" among the specifiers) */
   int expl;             /* C++: explicit (a conversion operator's; Q7) */
@@ -118,6 +119,7 @@ struct cs_cst {
      needs is evaluated now (an array's count, a case, a static_assert, a constexpr variable's value, if constexpr): a call
      of a constexpr function is evaluated by csema then */
   int fnauto, fnded, cexok;
+  int avx, avxsp, avxstk[64];   /* (F-21) #pragma GCC target's mark now, push_options' before */
 };
 static struct cs_cst *T;
 /* one of two texts (a conditional of texts is not one ttpc takes) */

@@ -417,6 +417,61 @@ static void afx (void)
   check (g_fxs (), "g_fxs");
 }
 #endif
+int cb_v2 (int a, v2i x, double d, v2i y) { return a + 2 * (x[0] + 3 * x[1]) + 3 * (int) d + 4 * (y[0] + 3 * y[1]); }
+v2i cb_r_v2 (int a) { v2i r = { a, a + 1 }; return r; }
+int cb_v4 (int a, v4i x, v4i y) { return a + 2 * VW4 (x) + 3 * VW4 (y); }
+int cb_v4n (v4i a, v4i b, v4i c, v4i d, v4i e, v4i f, v4i g, v4i h, v4i i, int j)
+{ return VW4 (a) + 2 * VW4 (b) + 3 * VW4 (c) + 4 * VW4 (d) + 5 * VW4 (e) + 6 * VW4 (f) + 7 * VW4 (g) + 8 * VW4 (h) + 9 * VW4 (i) + 10 * j; }
+int cb_v8 (int a, v8i x, int b, v8i y) { return a + 2 * VW8 (x) + 3 * b + 4 * VW8 (y); }
+v4i cb_r_v4 (int a) { v4i r = { a, a + 1, a + 2, a + 3 }; return r; }
+v8i cb_r_v8 (int a) { v8i r = { a, a + 1, a + 2, a + 3, a + 4, a + 5, a + 6, a + 7 }; return r; }
+int cb_v16 (int a, v8i x, v16i y) { return a + 2 * VW8 (x) + 3 * VW16 (y); }
+v16i cb_r_v16 (int a) { v16i r = { a, a + 1, a + 2, a + 3, a + 4, a + 5, a + 6, a + 7, a + 8, a + 9, a + 10, a + 11, a + 12, a + 13, a + 14, a + 15 }; return r; }
+/* the vectors: 8 bytes, 16, 32 and 64, arguments past the registers, results, both ways */
+static void vec (void)
+{
+  int (*p_f_v4) (int, v4i, v4i) = f_v4;
+  double (*p_f_v2d) (v2d, double, v2d) = f_v2d;
+  int (*p_f_v8) (int, v8i, int, v8i) = f_v8;
+  v4i (*p_r_v4) (int) = r_v4;
+  v8i (*p_r_v8) (int) = r_v8;
+  int (*p_f_v16) (int, v8i, v16i) = f_v16;
+  v16i (*p_r_v16) (int) = r_v16;
+  v2i (*p_r_v2) (int) = r_v2;
+  v2i s = { 1, 2 }, sy = { 10, 11 };
+  check (f_v2 (5, s, 2.0, sy) == 5 + 2 * 7 + 6 + 4 * 43, "an 8-byte vector");
+  v2i rs = p_r_v2 (7);
+  check (rs[0] == 7 && rs[1] == 8, "an 8-byte vector result");
+  check (g_v2 () == 5 + 2 * 7 + 6 + 4 * 43, "gcc calls ttpc: an 8-byte vector");
+  check (g_r_v2 () == 7 + 24, "gcc calls ttpc: an 8-byte vector result");
+  v4i x = { 1, 2, 3, 4 }, y = { 10, 20, 30, 40 };
+  check (f_v4 (5, x, y) == 5 + 2 * 50 + 3 * 500, "a 16-byte vector");
+  check (p_f_v4 (5, x, y) == 5 + 2 * 50 + 3 * 500, "a 16-byte vector through a pointer");
+  v2d dx = { 1.5, 2.5 }, dy = { 4.0, 8.0 };
+  check (p_f_v2d (dx, 3.0, dy) == 1.5 + 5 + 9 + 16 + 40, "a vector of doubles");
+  v4i a1 = { 1, 2, 3, 4 }, a2 = { 2, 3, 4, 5 }, a3 = { 3, 4, 5, 6 }, a4 = { 4, 5, 6, 7 }, a5 = { 5, 6, 7, 8 };
+  v4i a6 = { 6, 7, 8, 9 }, a7 = { 7, 8, 9, 10 }, a8 = { 8, 9, 10, 11 }, a9 = { 9, 10, 11, 12 };
+  check (f_v4n (a1, a2, a3, a4, a5, a6, a7, a8, a9, 10) == 6190, "16-byte vectors past the registers");
+  v8i u = { 1, 2, 3, 4, 5, 6, 7, 8 }, w = { 10, 20, 30, 40, 50, 60, 70, 80 };
+  /* (through a pointer: a direct call of an asm function with such a vector stops on x86_64) */
+  check (p_f_v8 (3, u, 4, w) == 3 + 2 * 372 + 12 + 4 * 3720, "a 32-byte vector");
+  /* (results through pointers: an asm function's result is a word in ff) */
+  v4i r4 = p_r_v4 (3);
+  check (r4[0] == 3 && r4[3] == 6, "a 16-byte vector result");
+  v8i r8 = p_r_v8 (3);
+  check (r8[0] == 3 && r8[3] == 6 && r8[4] == 7 && r8[7] == 10, "a 32-byte vector result");
+  check (g_v4 () == 5 + 2 * 50 + 3 * 194, "gcc calls ttpc: a 16-byte vector");
+  check (g_v4n () == 6190, "gcc calls ttpc: 16-byte vectors past the registers");
+  check (g_v8 () == 3 + 2 * 372 + 12 + 4 * 3720, "gcc calls ttpc: a 32-byte vector");
+  check (g_r_v4 () == 3 + 12 + 25 + 42, "gcc calls ttpc: a 16-byte vector result");
+  check (g_r_v8 () == 3 + 12 + 25 + 42 + 63 + 88 + 117 + 150, "gcc calls ttpc: a 32-byte vector result");
+  v16i z = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
+  check (p_f_v16 (3, u, z) == 3 + 2 * 372 + 3 * 2856, "a 64-byte vector after a 32-byte one");
+  v16i r16 = p_r_v16 (3);
+  check (r16[0] == 3 && r16[8] == 11 && r16[15] == 18, "a 64-byte vector result");
+  check (g_v16 () == 3 + 2 * 372 + 3 * 2856, "gcc calls ttpc: a 64-byte vector after a 32-byte one");
+  check (g_r_v16 () == 3368, "gcc calls ttpc: a 64-byte vector result");
+}
 int main (void)
 {
   /* the functions of gcc whose result is not an int: through pointers of
@@ -515,5 +570,6 @@ int main (void)
 #if defined __x86_64__ || defined __aarch64__ || defined __riscv
   f16 ();
 #endif
+  vec ();
   return fails;
 }

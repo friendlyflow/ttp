@@ -14,7 +14,9 @@ static char *cl_reserved_words[] = {
   /* (the words ttpc takes by their name alone, the shared page's and its own: license a comment to it, as comment (gzip's
      license (), whose call a bare leaf license dropped), the layout's frame, program, origin and elf_header, the data's
      ascii, align, reserve, bss, bits and rel, and with, packed, cleanup and alloca: as an instruction word, 2026-11-26) */
-  "license", "frame", "program", "origin", "elf_header", "ascii", "align", "reserve", "bss", "bits", "rel", "with", "packed", "cleanup", "alloca", 0
+  "license", "frame", "program", "origin", "elf_header", "ascii", "align", "reserve", "bss", "bits", "rel", "with", "packed", "cleanup", "alloca",
+  /* (and avx, avx512: a function's mark of AVX code, 2026-12-20) */
+  "avx", "avx512", 0
 };
 static char *cl_reg_words[] = { "zero", "ra", "sp", "gp", "tp", "fp", "pc", 0 };
 static char *cl_reg_pre[] = { "x", "a", "s", "t", "f", "fa", "fs", "ft", "v", 0 };

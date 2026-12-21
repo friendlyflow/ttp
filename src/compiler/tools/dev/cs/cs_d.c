@@ -240,6 +240,7 @@ static int cs_mode_of (struct node *w)
   return 0;
 }
 /* an attribute's argument as text: a name, or its strings without their quotes, joined */
+static int cs_avx_of (char *s);
 static char *cs_attr_text (struct node *a, long s, long e)
 {
   struct cs_buf b;
@@ -293,6 +294,7 @@ static void cs_attrs (struct node *a, struct cs_spec *spc)
     else if (cs_attr_is (w, "used")) spc->used = 1;
     else if (cs_attr_is (w, "always_inline")) spc->ainl = 1;
     else if (cs_attr_is (w, "pcs")) spc->pcs = 1;
+    else if (cs_attr_is (w, "target") && e > s) { int m = cs_avx_of (cs_attr_text (a, s + 1, e)); if (m > spc->avx) spc->avx = m; }
     else if (cs_attr_is (w, "error")) spc->err = 1;
     else if (cs_attr_is (w, "alias") && e > s) spc->aliasee = cs_attr_text (a, s + 1, e);
     else if (cs_attr_is (w, "ifunc") && e > s) spc->ifunc = cs_attr_text (a, s + 1, e);
@@ -381,6 +383,7 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
   spc->t = 0; spc->sc = SC_NONE; spc->istypedef = 0; spc->inl = 0; spc->noret = 0; spc->algn = 0; spc->mode = 0;
   spc->vec = 0; spc->packed = 0; spc->transparent = 0; spc->thr = 0; spc->defined_rec = 0; spc->autotype = 0; spc->cxxauto = 0; spc->cexpr = 0;
   spc->alnmax = 0; spc->hasaln = 0; spc->weak = 0; spc->ctor = 0; spc->err = 0; spc->ctorprio = -1; spc->pcs = 0; spc->used = 0; spc->ainl = 0;
+  spc->avx = T->avx;
   spc->aliasee = 0; spc->ifunc = 0; spc->section = 0; spc->cleanup = 0; spc->asmlabel = 0; spc->linkc = 0; spc->expl = 0;
   alone = T->alone;
   T->alone = 0;
@@ -1183,6 +1186,7 @@ static void cs_sp_inherit (struct cs_spec *sp, struct cs_decl *old)
   if (!sp->ctor) { sp->ctor = o->ctor; sp->ctorprio = o->ctorprio; }
   if (!sp->weak) sp->weak = o->weak;
   if (!sp->pcs) sp->pcs = o->pcs;
+  if (sp->avx < o->avx) sp->avx = o->avx;
   if (!sp->err) sp->err = o->err;
   if (!sp->section) sp->section = o->section;
   if (!sp->hasaln && o->hasaln) { sp->hasaln = 1; sp->alnmax = o->alnmax; }
@@ -1431,6 +1435,72 @@ static char *nd_cstr (struct node *n)
   while (i < n->len) { c[i] = n->text[i]; i++; }
   return c;
 }
+/* (F-21) the AVX mark of gcc's target options, a list as "avx2,bmi2": 2 for AVX-512 (avx512f ..., avx10.1), 1 for AVX
+   (avx, avx2, fma, f16c ...: a 32-byte vector in a ymm register, as -mavx passes it), else 0; ttpc's words avx, avx512 */
+static int cs_avx_opt (char *s, long n)
+{
+  if (n >= 3 && s[0] == 'n' && s[1] == 'o' && s[2] == '-') return 0;
+  if (n >= 6 && s[0] == 'a' && s[1] == 'v' && s[2] == 'x' && s[3] == '5' && s[4] == '1' && s[5] == '2') return 2;
+  if (n >= 5 && s[0] == 'a' && s[1] == 'v' && s[2] == 'x' && s[3] == '1' && s[4] == '0') return 2;
+  if (n >= 3 && s[0] == 'a' && s[1] == 'v' && s[2] == 'x') return 1;
+  if (same ((unsigned char *) s, n, "fma") || same ((unsigned char *) s, n, "fma4") || same ((unsigned char *) s, n, "f16c") || same ((unsigned char *) s, n, "xop")) return 1;
+  return 0;
+}
+static int cs_avx_of (char *s)
+{
+  int m = 0, k;
+  long i = 0, j;
+  while (s[i]) {
+    while (s[i] == ' ' || s[i] == ',') i++;
+    j = i;
+    while (s[j] && s[j] != ',' && s[j] != ' ') j++;
+    k = cs_avx_opt (s + i, j - i);
+    if (k > m) m = k;
+    i = j;
+  }
+  return m;
+}
+static int cs_at (char *s, long i, char *w)
+{
+  long k = 0;
+  while (w[k]) { if (s[i + k] != w[k]) return 0; k++; }
+  return 1;
+}
+/* #pragma GCC target ("..."), push_options, pop_options, reset_options: T->avx, the mark of what follows (gcc's
+   intrinsics' headers: push_options, target ("avx"), their functions, pop_options) */
+static void cs_pragma_avx (struct node *n)
+{
+  char *s = nd_cstr (n);
+  long i = 0;
+  if (s[i] == '#') i++;
+  while (s[i] == ' ' || s[i] == '\t') i++;
+  if (!cs_at (s, i, "pragma")) return;
+  i = i + 6;
+  while (s[i] == ' ' || s[i] == '\t') i++;
+  if (!cs_at (s, i, "GCC")) return;
+  i = i + 3;
+  while (s[i] == ' ' || s[i] == '\t') i++;
+  if (cs_at (s, i, "push_options")) { if (T->avxsp < 64) T->avxstk[T->avxsp] = T->avx; T->avxsp++; return; }
+  if (cs_at (s, i, "pop_options")) { if (T->avxsp > 0) { T->avxsp--; if (T->avxsp < 64) T->avx = T->avxstk[T->avxsp]; } return; }
+  if (cs_at (s, i, "reset_options")) { T->avx = 0; return; }
+  if (!cs_at (s, i, "target")) return;
+  i = i + 6;
+  while (s[i]) {
+    if (s[i] == '"') {
+      long j = i + 1, k = 0;
+      char *o;
+      int m;
+      while (s[j] && s[j] != '"') j++;
+      o = alloc (j - i);
+      while (k < j - i - 1) { o[k] = s[i + 1 + k]; k++; }
+      o[k] = 0;
+      m = cs_avx_of (o);
+      if (m > T->avx) T->avx = m;
+      i = j;
+      if (s[i]) i++;
+    } else i++;
+  }
+}
 static struct cs_st *cs_st_new (int k, struct node *n)
 {
   struct cs_st *s = alloc (sizeof (struct cs_st));
@@ -1488,7 +1558,7 @@ static struct cs_st *cs_item (struct node *n)
     while (i < n->count) { cs_label_decl (n->kids[i]->text, n->kids[i]->len); i++; }
     return cs_st_new (S_DECL, n);
   }
-  if (cs_is (n, "directive")) { cs_top_add (TOP_WEAK, 0, 0, n->kids[0], 1); return 0; }
+  if (cs_is (n, "directive")) { cs_pragma_avx (n->kids[0]); cs_top_add (TOP_WEAK, 0, 0, n->kids[0], 1); return 0; }
   /* (C++, Q9: a block's using-declaration or -directive: nothing in the tree) */
   if (cs_is (n, "using")) { cs_using (n->kids[0]); return cs_st_new (S_DECL, n); }
   if (cs_is (n, "using namespace")) { cs_using_dir (n->kids[0]); return cs_st_new (S_DECL, n); }
@@ -1967,7 +2037,7 @@ static void cs_external (struct node *n)
   if (cs_is (n, "__extension__")) { cs_external (n->kids[0]); return; }
   if (cs_is (n, "_Static_assert")) { cs_item (n); return; }
   if (cs_is (n, "asm")) { cs_top_add (TOP_ASM, 0, 0, n, 0); return; }
-  if (cs_is (n, "directive")) { cs_top_add (TOP_WEAK, 0, 0, n->kids[0], 0); return; }
+  if (cs_is (n, "directive")) { cs_pragma_avx (n->kids[0]); cs_top_add (TOP_WEAK, 0, 0, n->kids[0], 0); return; }
   /* C++ (Q9): namespaces and using */
   if (cs_is (n, "namespace") || cs_is (n, "inline namespace")) { cs_ns_def (n); return; }
   if (cs_is (n, "unnamed namespace")) {
@@ -2003,6 +2073,8 @@ void cs_run (struct node *root, unsigned char *src, long n, long skip, int targe
   long i = 0;
   struct cs_decl *d;
   T = alloc (sizeof (struct cs_cst));
+  T->avx = 0;
+  T->avxsp = 0;
   T->tab = alloc (65536 * sizeof (struct cs_bind *));
   cs_target_init (target);
   T->src = src;

@@ -313,7 +313,7 @@ edit(\$t, 'declare', "          sd\n            0\n            zero\n           
     sd 0 zero t2
     call orbind
 "));
-# a result: in memory
+# a result: in memory (a0 the type again after cxmnontriv: vecabi's a64resclass reads it, call vecsz)
 for my $f (['rvresclass', 'enter2', 'leave2'], ['x64resclass', 'enter1', 'leave1'], ['a64resclass', 'enter3', 'leave3']) {
     my ($n, $en, $lv) = @$f;
     edit(\$t, $n, "        $en\n        mv\n          a0\n          s4\n" => asm(8, "
@@ -322,6 +322,7 @@ for my $f (['rvresclass', 'enter2', 'leave2'], ['x64resclass', 'enter1', 'leave1
     mv s4 a0
     call cxmnontriv
     bnez XNT a0
+    mv s4 a0
 "));
     my ($s, $e) = find(\$t, $n);
     substr($t, $e, 0) = "        XNT:\n" . asm(10, "

@@ -242,3 +242,38 @@ int g_fx (void) { long _Accum v = cb_fx (0.5hr, 1.5lk, 2.25k, -3.5lk, 0.25r, 1.5
 int g_fxc (void) { return cb_fxc (0.5hr, 1.5lk, 2.25k, -3.5lk, 0.25r, 1.5uk); }
 int g_fxs (void) { fxs a = { 0.5r, 0.0k }; fxs r = cb_fxs (a, 1.5lk); return *(short *) &r.x == 0x4000 && *(int *) &r.y == (int) 0xc0000000; }
 #endif
+/* (gcc's vectors through memory, volatile: its element moves have forms s2ff has not) */
+typedef union { v2i v; int i[2]; } u2;
+typedef union { v4i v; int i[4]; } u4;
+typedef union { v8i v; int i[8]; } u8;
+typedef union { v16i v; int i[16]; } u16;
+typedef union { v2d v; double d[2]; } u2d;
+static int vw4 (v4i x) { volatile u4 u; u.v = x; return u.i[0] + 3 * u.i[1] + 5 * u.i[2] + 7 * u.i[3]; }
+static int vw8 (v8i x)
+{ volatile u8 u; u.v = x; return u.i[0] + 3 * u.i[1] + 5 * u.i[2] + 7 * u.i[3] + 9 * u.i[4] + 11 * u.i[5] + 13 * u.i[6] + 15 * u.i[7]; }
+static v4i mk4 (int a) { volatile u4 u; for (int k = 0; k < 4; k++) u.i[k] = a + k; return u.v; }
+static v8i mk8 (int a, int m) { volatile u8 u; for (int k = 0; k < 8; k++) u.i[k] = (a + k) * m; return u.v; }
+int f_v4 (int a, v4i x, v4i y) { return a + 2 * vw4 (x) + 3 * vw4 (y); }
+double f_v2d (v2d x, double b, v2d y) { volatile u2d u, w; u.v = x; w.v = y; return u.d[0] + 2 * u.d[1] + 3 * b + 4 * w.d[0] + 5 * w.d[1]; }
+int f_v4n (v4i a, v4i b, v4i c, v4i d, v4i e, v4i f, v4i g, v4i h, v4i i, int j)
+{ return vw4 (a) + 2 * vw4 (b) + 3 * vw4 (c) + 4 * vw4 (d) + 5 * vw4 (e) + 6 * vw4 (f) + 7 * vw4 (g) + 8 * vw4 (h) + 9 * vw4 (i) + 10 * j; }
+int f_v8 (int a, v8i x, int b, v8i y) { return a + 2 * vw8 (x) + 3 * b + 4 * vw8 (y); }
+v4i r_v4 (int a) { return mk4 (a); }
+v8i r_v8 (int a) { return mk8 (a, 1); }
+int g_v4 (void) { return cb_v4 (5, mk4 (1), mk4 (10)); }
+int g_v4n (void) { return cb_v4n (mk4 (1), mk4 (2), mk4 (3), mk4 (4), mk4 (5), mk4 (6), mk4 (7), mk4 (8), mk4 (9), 10); }
+int g_v8 (void) { return cb_v8 (3, mk8 (1, 1), 4, mk8 (1, 10)); }
+int g_r_v4 (void) { return vw4 (cb_r_v4 (3)); }
+int g_r_v8 (void) { return vw8 (cb_r_v8 (3)); }
+static int vw16 (v16i x) { volatile u16 u; u.v = x; int s = 0; for (int k = 0; k < 16; k++) s += (2 * k + 1) * u.i[k]; return s; }
+static v16i mk16 (int a) { volatile u16 u; for (int k = 0; k < 16; k++) u.i[k] = a + k; return u.v; }
+int f_v16 (int a, v8i x, v16i y) { return a + 2 * vw8 (x) + 3 * vw16 (y); }
+v16i r_v16 (int a) { return mk16 (a); }
+int g_v16 (void) { return cb_v16 (3, mk8 (1, 1), mk16 (1)); }
+int g_r_v16 (void) { return vw16 (cb_r_v16 (3)); }
+static v2i mk2 (int a) { volatile u2 u; u.i[0] = a; u.i[1] = a + 1; return u.v; }
+static int vw2 (v2i x) { volatile u2 u; u.v = x; return u.i[0] + 3 * u.i[1]; }
+int f_v2 (int a, v2i x, double d, v2i y) { return a + 2 * vw2 (x) + 3 * (int) d + 4 * vw2 (y); }
+v2i r_v2 (int a) { return mk2 (a); }
+int g_v2 (void) { return cb_v2 (5, mk2 (1), 2.0, mk2 (10)); }
+int g_r_v2 (void) { return vw2 (cb_r_v2 (7)); }

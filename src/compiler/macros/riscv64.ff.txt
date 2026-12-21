@@ -316,7 +316,7 @@ elf:
     dword
       0
     word
-      0
+      5
     half
       64
     half
@@ -348,8 +348,9 @@ elf:
     dword
       0x1000
   comment
-    elf_header_tls: elf_header whose program headers are at phdrs, up to phdrs_end (load_count of them): the loads of the program's runs (loads, ttpc's word) and the TLS image (PT_TLS, which glibc's static startup reads).
+    elf_header_tls: elf_header whose program headers are at phdrs, up to phdrs_end (load_count of them): the loads of the program's runs (loads, ttpc's word), the TLS image (PT_TLS, which glibc's static startup reads) and the stack (PT_GNU_STACK).
     The 120 bytes of the header are elf_header's, so the program follows at the same place; its one program header there is no longer read.
+    e_flags 5 in both: EF_RISCV_RVC | EF_RISCV_FLOAT_ABI_DOUBLE, lp64d's, as ld writes for gcc's code (gen/patches/rvflags.pl).
   elf_header_tls:
     entry
     file_end
@@ -374,7 +375,7 @@ elf:
     dword
       0
     word
-      0
+      5
     half
       64
     half
@@ -431,6 +432,25 @@ elf:
       tls_size
     dword
       tls_align
+  comment
+    stack_header: the program header of the stack (PT_GNU_STACK, gen/patches/gnustack.pl): RW (6), not executable, as ld writes it; the frame's last.
+  stack_header:
+    word
+      0x6474e551
+    word
+      6
+    dword
+      0
+    dword
+      0
+    dword
+      0
+    dword
+      0
+    dword
+      0
+    dword
+      16
   comment
     load_header start end mem flags: the program header of a load (PT_LOAD) of the bytes from start to end, its memory to mem, flags 5 (R-X, code), 6 (RW, data) or 7 (RWX); ttpc's word loads lays out one per run of the program (gen/patches/segments.pl).
     load_bytes from to: to - from. load_align: what the runs are aligned to, 4K, the page.
@@ -508,7 +528,7 @@ elf:
       mem_end
   comment
     frame: lays out a program whose page does not (no origin, no elf_header): its children go where program stands.
-    Its runs (gen/patches/segments.pl): code from elf_base, R-X, and data, RW, each from a page of its own; the last one, data, holds the program headers (loads, then the TLS header, up to phdrs_end) and the _end page.
+    Its runs (gen/patches/segments.pl): code from elf_base, R-X, and data, RW, each from a page of its own; the last one, data, holds the program headers (loads, the TLS header, then the stack's, up to phdrs_end) and the _end page.
     _end is the linker's end of the bss (ld's default script), mem_end: glibc's minimal malloc (ld.so's, dl-minimal-malloc.c) starts there.
     __global_pointer$ is the linker's name for gp, which start.S's load_gp sets: nothing ttpc makes is relative to it, so it is where the data ends.
   frame:
@@ -529,6 +549,7 @@ elf:
       file_end
       mem_end
     tls_header
+    stack_header
     phdrs_end:
     __global_pointer$:
     file_end:
