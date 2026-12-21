@@ -4648,6 +4648,8 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   }
 
   if (d->sp && d->sp->pcs) cl_unshift1 (head, cl_n ("base pcs"));
+  /* (F-21) code for AVX, AVX-512 on x86_64: its vectors of 32 (64) bytes in ymm (zmm) registers, ttpc's avx (avx512) */
+  if (d->sp && d->sp->avx && T->target == 1) cl_unshift1 (head, cl_n (cs_pick (d->sp->avx == 2, "avx512", "avx")));
   C->lfile = 0;
   C->lline = 0;
 
