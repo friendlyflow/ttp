@@ -727,8 +727,13 @@ objs_of = $(if $(filter $(2),$(LINKED)),$(filter-out $(ASMS_skip) $(OBJS_skip_$(
 # (a C object's .i is the C preprocessor in ff's, cpp, from the object's
 # command, as gcc -E's byte for byte: cpp-check, cpp-crosscheck; so is an
 # asm object's .s, cpp's -x assembler-with-cpp. cpp and predef-$(GTARGET).txt
-# only order the .i and .s: what they write does not change with them)
-CPPE = "$(CPRUN) $(abspath $(CPP))" --predef $(abspath $(PREDEF))
+# only order the .i and .s: what they write does not change with them;
+# but a unit of -mavx, -mavx2, -mfma or -mavx512f's starts with a #pragma GCC
+# target of its options' AVX level, cpp's --isa-pragma, which gcc -E does not
+# write and cpp-check runs without: csema marks its functions avx (avx512) as
+# gcc compiles them, F-21)
+CPPI = $(CPP) --isa-pragma
+CPPE = "$(CPRUN) $(abspath $(CPP)) --isa-pragma" --predef $(abspath $(PREDEF))
 $(I)/%.i: $(OBJ)/libc.a | $(MKIT) $(CPP) $(PREDEF)
 	$(RUN) -t 120 $(MKI) --cpp $(CPPE) $(OBJ) $(GLIBC_SRC) $*.o > /dev/null
 
@@ -1097,7 +1102,7 @@ $(FF)/%/index.ff: $(FF)/%.ff | $(FFSPLITT)
 $(FF)/gccrt-prog.i: progs/gccrt-fixed.h progs/gccrt-fixedops.h
 $(FF)/%-prog.i: progs/%.c | $(CPP) $(PREDEF)
 	mkdir -p $(FF)
-	$(RUN) -t 60 $(CPRUN) $(CPP) --predef=$(PREDEF) -E $(PROGFLAGS) $< -o $@
+	$(RUN) -t 60 $(CPRUN) $(CPPI) --predef=$(PREDEF) -E $(PROGFLAGS) $< -o $@
 $(FF)/%-prog.json: $(FF)/%-prog.i clang-prelude.h
 	$(RUN) -t 120 $(C2FF_CLANG) -x c -include clang-prelude.h $(PROGCLANG_$(GTARGET)) -Xclang -ast-dump=json \
 	    -fsyntax-only --target=$(CTARGET) $(PROGFLAGS) -std=gnu11 -w $< > $@
@@ -1728,7 +1733,7 @@ UNITS2 := units-a units-c units-b
 units-check: $(UNITS2:%=progs/%.c) progs/skeleton.h roundtrip.pl $(CSEMA) clang-prelude.h | $(FFSPLITT) $(FF2CT) $(ROUNDTRIPT)
 	@mkdir -p $(FF)/units
 	@for u in $(UNITS2); do \
-	    $(RUN) -t 60 $(CPRUN) $(CPP) --predef=$(PREDEF) -E $(PROGFLAGS) $(abspath progs)/$$u.c -o $(FF)/units/$$u.i && \
+	    $(RUN) -t 60 $(CPRUN) $(CPPI) --predef=$(PREDEF) -E $(PROGFLAGS) $(abspath progs)/$$u.c -o $(FF)/units/$$u.i && \
 	    $(RUN) -t 120 $(CLANG_AST) $(FF)/units/$$u.i > $(FF)/units/$$u.json || exit 1; \
 	done
 	@$(CPRUN) $(CPTOOLS)/csema -l -t $(GTARGET) -s "$(GLIBC_SRC)" -S ../compiler/shared.ff -K $(FF)/units/statics $(UNITS2:%=$(FF)/units/%.i) -- ua ub uc > $(FF)/units/page.ff.txt
@@ -1739,7 +1744,7 @@ units-check: $(UNITS2:%=progs/%.c) progs/skeleton.h roundtrip.pl $(CSEMA) clang-
 	@grep -q 'blist u header' $(FF)/units/page.ff.txt && grep -q 'clist u header' $(FF)/units/page.ff.txt && grep -q '^ *holder .*units-b' $(FF)/units/page.ff.txt && grep -q '^ *both .*units-a:' $(FF)/units/page.ff.txt && grep -q '^ *both:' $(FF)/units/page.ff.txt
 	@# (a program's external definition of a name that is a static in its tree: a name of its own)
 	@rm -rf $(FF)/units/tree; $(FFSPLIT) $(FF)/units/page.ff.txt $(FF)/units/tree > /dev/null
-	@$(RUN) -t 60 $(CPRUN) $(CPP) --predef=$(PREDEF) -E $(PROGFLAGS) $(abspath progs)/units-p.c -o $(FF)/units/units-p.i
+	@$(RUN) -t 60 $(CPRUN) $(CPPI) --predef=$(PREDEF) -E $(PROGFLAGS) $(abspath progs)/units-p.c -o $(FF)/units/units-p.i
 	@$(RUN) -t 120 $(CLANG_AST) $(FF)/units/units-p.i > $(FF)/units/units-p.json
 	@$(CPRUN) $(CPTOOLS)/csema -l -t $(GTARGET) -s "$(GLIBC_SRC)" -S ../compiler/shared.ff -P units -T -I $(FF)/units/tree/index.ff -J $(FF)/units/statics $(FF)/units/units-p.i main > $(FF)/units/prog.ff.txt
 	@grep -q '^twice units/units-p:' $(FF)/units/prog.ff.txt
@@ -3067,7 +3072,7 @@ $(foreach p,$(ALLPROGS),$(eval $(call allprog,$(p))))
 #   make GTARGET=riscv64|x86_64|aarch64|arm asmcall-check
 $(FF)/asmcall.ff: progs/asmcall.c progs/asmcall-$(GTARGET).ff.txt $(CSEMA) | $(CPP) $(PREDEF)
 	mkdir -p $(FF)
-	$(RUN) -t 60 $(CPRUN) $(CPP) --predef=$(PREDEF) -E $(PROGFLAGS) progs/asmcall.c -o $(FF)/asmcall.i
+	$(RUN) -t 60 $(CPRUN) $(CPPI) --predef=$(PREDEF) -E $(PROGFLAGS) progs/asmcall.c -o $(FF)/asmcall.i
 	$(RUN) -t 60 $(CPRUN) $(CSEMA) -l -t $(GTARGET) -S ../compiler/shared.ff $(FF)/asmcall.i -- main > $(FF)/asmcall.c.ff.txt
 	cat $(FF)/asmcall.c.ff.txt progs/asmcall-$(GTARGET).ff.txt > $(FF)/asmcall.ff.txt
 	perl ../compiler/gen/fftext.pl ff $(FF)/asmcall.ff.txt > $@
