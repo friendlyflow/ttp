@@ -1,1 +1,7 @@
 exit 42
+literal r-x
+sg rw-
+stext r-x
+utext r-x
+a text of a section
+another section's text
