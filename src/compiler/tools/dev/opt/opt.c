@@ -1756,6 +1756,8 @@ struct ins {
   long uses, defs, clob;  /* O_PASS: registers (masks) */
   int sp;               /* O_PASS: 1 where sp must be the code's (FP - c) */
   int cell, csz;        /* a cell's load (csz 100 + its bytes) or store (csz its bytes) made a variable's: the cell */
+  int bi; long bk;      /* O_BR (aarch64): a compared with the number bk (b -1) */
+  int shk, sha;         /* O_BIN (aarch64): b shifted first (shk 1 lsl, 2 lsr, 3 asr; sha bits) */
 };
 static struct ins *code;
 static long ncode, ccap;
@@ -3090,6 +3092,9 @@ static void fuse_block (long b)
         if (e->op == O_BIN && e->sub >= B_EQ && e->sub <= B_GEU) {
           c->sub = inv ? negc[e->sub] : e->sub; c->a = e->a; c->b = e->b;
           e->op = O_NOP;
+        } else if (cur_abi == 2 && e->op == O_BINI && (e->sub == B_LT || e->sub == B_LTU) && e->c >= 0 && e->c < 4096 && e->a != R_ZERO) {
+          c->sub = inv ? negc[e->sub] : e->sub; c->a = e->a; c->b = -1; c->bi = 1; c->bk = e->c;   /* (aarch64: subs's immediate) */
+          e->op = O_NOP;
         } else if (e->op == O_UN && (e->sub == U_BOOL || e->sub == U_NOT)) {
           int t = e->sub == U_NOT;
           c->sub = (inv ^ t) ? B_EQ : B_NE; c->a = e->a; c->b = R_ZERO;
@@ -3250,6 +3255,35 @@ static long licm (void)
   }
   return n;
 }
+/* ---- aarch64's shifted operands: t = x SHIFT k just before u = a OP t (t read only there; OP add, sub, and, orr,
+   eor) is u = a OP (x SHIFT k), one instruction */
+static void a64_fuse (void)
+{
+  long b = 0;
+  count_uses ();
+  while (b < nblk) {
+    long i = blks[b].from;
+    while (i < blks[b].to) {
+      struct ins *c = &code[i];
+      if (c->op == O_BIN && !c->shk && (c->sub == B_ADD || c->sub == B_SUB || c->sub == B_AND || c->sub == B_OR || c->sub == B_XOR)) {
+        long k = prev_real (i, blks[b].from);
+        struct ins *e = k >= blks[b].from ? &code[k] : 0;
+        if (e && e->op == O_BINI && (e->sub == B_SHL || e->sub == B_SHR || e->sub == B_SAR) && e->c > 0 && e->c < 64
+            && e->d >= VBASE && e->d < nreg && usecount[e->d] == 1 && defcount[e->d] == 1 && e->a != e->d && e->a != R_SP) {
+          int t = e->d;
+          if (c->a == t && c->b != t && c->sub != B_SUB) { c->a = c->b; c->b = t; }
+          if (c->b == t && c->a != t) {
+            c->shk = e->sub == B_SHL ? 1 : e->sub == B_SHR ? 2 : 3; c->sha = (int) e->c; c->b = e->a;
+            e->op = O_NOP;
+          }
+        }
+      }
+      i++;
+    }
+    b++;
+  }
+}
+
 /* ---- register allocation: Appel's iterated register coalescing */
 static int nn;                       /* nodes: the registers 0 .. nn-1 */
 static unsigned char *adjm;          /* the interference matrix, nn x nn bits */
@@ -3668,8 +3702,9 @@ static int rotate_at (long i)   /* the loop whose head is the label at i; 1 if m
   while (k < n0) {   /* the test: up to its last branch out (each of its branches goes out) */
     int op = code[k].op;
     if (op == O_NOP || op == O_ROW || (op == O_LABEL && code[k].sub)) { k++; continue; }
-    if (op == O_MOV || op == O_LI || op == O_FPA || op == O_BIN || op == O_BINI || op == O_UN || op == O_LD) { nt++; k++; if (nt > 16) return 0; continue; }
-    if (op == O_BR && code[k].c >= 0 && (b < 0 || code[k].c == out)) { out = code[k].c; b = k; nt++; k++; if (nt > 16) return 0; continue; }
+    /* (past 16: the test up to the last branch out seen, the rest the body's) */
+    if (op == O_MOV || op == O_LI || op == O_FPA || op == O_BIN || op == O_BINI || op == O_UN || op == O_LD) { nt++; k++; if (nt > 16) break; continue; }
+    if (op == O_BR && code[k].c >= 0 && (b < 0 || code[k].c == out)) { if (nt >= 16) break; out = code[k].c; b = k; nt++; k++; continue; }
     break;
   }
   if (b < 0) return 0;
@@ -3762,7 +3797,7 @@ static void jumps (void)
           k = labat[x];
           while (k < ncode && (code[k].op == O_NOP || code[k].op == O_ROW || code[k].op == O_LABEL)) k++;
           if (k < ncode && code[k].op == O_BR && k != i && code[k].sub == c->sub && code[k].c >= 0 && code[k].c != c->c
-              && rg_of (code[k].a) == rg_of (c->a) && rg_of (code[k].b) == rg_of (c->b)) { c->c = code[k].c; changed = 1; }
+              && rg_of (code[k].a) == rg_of (c->a) && rg_of (code[k].b) == rg_of (c->b) && code[k].bi == c->bi && code[k].bk == c->bk) { c->c = code[k].c; changed = 1; }
         }
       }
       if (c->op == O_BR) {
@@ -4221,7 +4256,14 @@ static void emit_a64 (void)
       if (o <= -4096 && k >= 0 && k < 4096) ins3 ("addi", k, 31, dr); else a_addi (dr, R_FP, o);
       break;
     }
-    case O_BIN: a_bin (c->sub, dr, ar, br); break;
+    case O_BIN:
+      if (c->shk) {   /* shift, rm, amount, rn, rd */
+        static char *shn[] = { "add.sh", "sub.sh", 0, 0, 0, 0, 0, "and.sh", "orr.sh", "eor.sh" };
+        iop[0] = c->shk - 1; iop[1] = br; iop[2] = c->sha; iop[3] = ar; iop[4] = dr; itag[0] = itag[1] = itag[2] = itag[3] = itag[4] = 0;
+        out_ins (shn[c->sub], 5);
+        break;
+      }
+      a_bin (c->sub, dr, ar, br); break;
     case O_BINI: a_bini (c->sub, dr, ar, c->c); break;
     case O_UN: a_un (c->sub, dr, ar); break;
     case O_LD: {
@@ -4240,10 +4282,11 @@ static void emit_a64 (void)
       if (c->c < 0) {   /* to a label of ffopt's own: subs, then b.cond with the bytes to it */
         long off = measuring ? 0 : mownpos[-1 - c->c] - ipos[i];
         static char *bn[14] = { "b.eq", "b.ne", "b.hs", "b.lo", "b.mi", "b.pl", "b.vs", "b.vc", "b.hi", "b.ls", "b.ge", "b.lt", "b.gt", "b.le" };
-        ins3 ("subs", br, ar, 31);
+        if (c->bi) ins3 ("subsi", c->bk, ar, 31); else ins3 ("subs", br, ar, 31);
         iop[0] = off - 4; itag[0] = 0; out_ins (bn[acond[c->sub]], 1);
         break;
       }
+      if (c->bi) { a_li (R_SCR, c->bk, 0); br = R_SCR; }   /* (ttpc's label: its branch macros compare registers) */
       iop[0] = ar; itag[0] = 0; iop[1] = c->c; itag[1] = 1; iop[2] = br; itag[2] = 0;
       out_ins (brname[c->sub], 3);
       break;
@@ -4287,6 +4330,8 @@ static void dump_ir (char *title, int colours)
     if (c->op != O_NOP) {
       dnum (i); dstr (": "); dstr (opn[c->op]); dstr ("."); dnum (c->sub);
       dreg (c->d); dreg (c->a); dreg (c->b); dstr (" c="); dnum (c->c);
+      if (c->shk) { dstr (" sh"); dnum (c->shk); dstr (":"); dnum (c->sha); }
+      if (c->bi) { dstr (" #"); dnum (c->bk); }
       if (c->op == O_PASS) { dstr (" "); dstr (rname (recs[c->rec])); }
       if (colours) { dstr (" |"); if (c->d >= VBASE) { dstr (" d:"); dnum (color[c->d]); } if (c->a >= VBASE) { dstr (" a:"); dnum (color[c->a]); } if (c->b >= VBASE) { dstr (" b:"); dnum (color[c->b]); } }
       dstr ("\n");
@@ -4356,6 +4401,7 @@ static int optimise (void)
   live_dce ();
   { int t = 0, m = 0; while (t < 4 && reassoc () > 0) { t++; m = 1; } if (m) { find_blocks (); liveness (); local_opts (); live_dce (); } }
   { int t = 0; while (t < 4 && licm () > 0) t++; }
+  if (cur_abi == 2) { find_blocks (); a64_fuse (); }
   if (dumping) {
     long k = 0;
     dstr ("== cells\n");
