@@ -4139,6 +4139,11 @@ static void a_mem (char *name, int sz, int reg, int base, long off)   /* name's 
   if (off >= 0 && off < 4096L * b && off % b == 0) { ins3 (name, off, base, reg); return; }
   u[j++] = name[i++]; u[j++] = name[i++]; u[j++] = 'u'; while (name[i]) u[j++] = name[i++]; u[j] = 0;
   if (off >= -256 && off < 256) { ins3 (u, off, base, reg); return; }
+  if (base == R_FP) {   /* below FP's reach: from sp, a_spnow bytes below FP (never above what is read: the callers set sp first) */
+    long k = off + a_spnow;
+    if (k >= 0 && k < 4096L * b && k % b == 0) { ins3 (name, k, 31, reg); return; }
+    if (k >= -256 && k < 256) { ins3 (u, k, 31, reg); return; }
+  }
   a_li (R_SCR, off, 0); ins3 ("add", R_SCR, base, R_SCR); ins3 (name, 0, R_SCR, reg);
 }
 static void a_bin (int op, int dr, int ar, int br)
@@ -4211,7 +4216,11 @@ static void emit_a64 (void)
     case O_ENTRY: { long k = 0; a_sp (maxdepth + E); while (k < nsave) { a_mem ("str", 8, saved[k], R_FP, -8 * (k + 1)); k++; } break; }
     case O_MOV: a_mov (dr, ar); break;
     case O_LI: a_li (dr, c->c, c->sub); break;
-    case O_FPA: a_addi (dr, R_FP, fpoff (c->c)); break;
+    case O_FPA: {   /* FP - p; past subi's reach from sp, a_spnow bytes below FP */
+      long o = fpoff (c->c), k = o + a_spnow;
+      if (o <= -4096 && k >= 0 && k < 4096) ins3 ("addi", k, 31, dr); else a_addi (dr, R_FP, o);
+      break;
+    }
     case O_BIN: a_bin (c->sub, dr, ar, br); break;
     case O_BINI: a_bini (c->sub, dr, ar, c->c); break;
     case O_UN: a_un (c->sub, dr, ar); break;
