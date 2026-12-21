@@ -1082,6 +1082,11 @@ bootstraps: $(if $(CAN_RISCV),bootstrap) $(RUNNABLE:%=bootstrap-%) $(RUNNABLE:%=
 # trees (csema's of src/glibc's units, generic and textcount programs: whole,
 # split, by pages; arm's), src/glibc's ff2c-crosscheck on the tree of every
 # round trip of a BUILD.
+# gen/ffown.pl in ff: tools/ffown.ff and its _start, ffown-start.ff (its dev
+# C tools/dev/own, on s2ff's lib.c; the tree fftree.ff's), the same tree,
+# messages and status; tools-check runs both on progs/cown* (ffown's output,
+# -u, ffown of -u's, -c) and on trees it cannot read, own-glibc-tool on
+# glibc's pages (as own-glibc).
 # TOOLFLAGS: stage2 builds them with -O (the user's choice, 2026-10-24);
 # ttpc3's from tools/old/ stay without (the frozen ttpc3 has no -O), and so
 # do stage1 and stage2.
@@ -1090,11 +1095,19 @@ TOOLLIB := tools/rt.ff tools/sha256.ff tools/fftree.ff tools/words.ff tools/mk.f
 MKFFLIB := tools/isa.ff isa/riscv64.ff isa/x86_64.ff isa/aarch64.ff isa/arm.ff
 CLIB := tools/c.ff
 CSLIB := tools/csem.ff
-TOOLS := fftext sha256sum unlicense trim frozen mkhost mkwhole mkff decls licenses insize ffmerge cparse cprint csema cpp mki s2ff ffsplit headers ff2c roundtrip tests
+TOOLS := fftext sha256sum unlicense trim frozen mkhost mkwhole mkff decls licenses insize ffmerge cparse cprint csema cpp mki s2ff ffsplit headers ff2c roundtrip tests ffown
 TL := $(BUILD)/tools
 RUN_riscv64 := $(QEMU)
 TOOLT := $(or $(filter x86_64 riscv64,$(ARCH)),$(if $(filter aarch64 arm64,$(ARCH)),aarch64),$(if $(filter armv7l armv8l,$(ARCH)),arm),riscv64)
 TOOLTARGETS := $(if $(CAN_RISCV),riscv64) $(RUNNABLE)
+# own-glibc-tool: the same with tools/ffown.ff (this machine's target's
+# build), each page's output held against own-glibc's (run it first).
+own-glibc-tool: $(TL)/$(TOOLT)/ffown | $(BUILD)
+	@set -e; d=$(BUILD)/own-glibc; test -f $$d/summary || { echo "own-glibc-tool: make own-glibc first"; exit 1; }; mkdir -p $$d/tool; \
+	for t in $(GLIBCFF)/*.ff; do b=$$(basename $$t .ff); $(RUN_$(TOOLT)) $(TL)/$(TOOLT)/ffown -c -I $(GLIBCFF)/types.ff $$t 2> $$d/tool/$$b.own; \
+	    cmp -s $$d/$$b.own $$d/tool/$$b.own || { echo "own-glibc-tool: tools/ffown.ff and ffown.pl differ on $$b"; exit 1; }; done; \
+	echo "own-glibc-tool: tools/ffown.ff and ffown.pl agree on $$(ls $(GLIBCFF)/*.ff | wc -l) pages"
+.PHONY: own-glibc-tool
 SHAV := $(TL)/vectors
 SHAVFILES := abc empty m448 m896 million $(foreach n,0 1 55 56 63 64 65 119 120 127 128 1000 65536 65537,r$(n))
 
@@ -1168,6 +1181,11 @@ $(TL)/$(1)/headers: tools/headers.ff tools/headers-start.ff $(TOOLLIB) $(CLIB) $
 $(TL)/$(1)/ff2c: tools/ff2c.ff tools/ff2c-start.ff $(TOOLLIB) $(CLIB) $(SHARED) $(BOOT)/stage2
 	@mkdir -p $$(dir $$@)
 	$(QEMU) $(BOOT)/stage2 $(J) --target $(1) $(TOOLFLAGS) $(SHARED) $(TOOLLIB) $(CLIB) tools/ff2c.ff tools/ff2c-start.ff $$@ > $$@.lst
+	chmod +x $$@
+
+$(TL)/$(1)/ffown: tools/ffown.ff tools/ffown-start.ff $(TOOLLIB) $(CLIB) $(SHARED) $(BOOT)/stage2
+	@mkdir -p $$(dir $$@)
+	$(QEMU) $(BOOT)/stage2 $(J) --target $(1) $(TOOLFLAGS) $(SHARED) $(TOOLLIB) $(CLIB) tools/ffown.ff tools/ffown-start.ff $$@ > $$@.lst
 	chmod +x $$@
 
 $(TL)/$(1)/roundtrip: tools/roundtrip.ff tools/roundtrip-start.ff $(TOOLLIB) $(CLIB) $(SHARED) $(BOOT)/stage2
@@ -1347,6 +1365,16 @@ tools-check-$(1): $(TOOLS:%=$(TL)/$(1)/%) $(SHAV)/want $(CPREF)/result $(CSREF)/
 	same --target arm $$$$p/textcount-arm.ff.txt o.c n.txt; same --target riscv64 --split c $$$$p/generic.ff.txt list n.txt; \
 	same --target riscv64 --pages 'glibc units,glibc x' $$$$p/units.ff.txt o.c n.txt; same $$$$d/bad.ff.txt o.c n.txt; same $$$$d/none.ff.txt o.c n.txt
 	@echo "tools-check-$(1): ff2c agrees with ff2c.pl (files, messages, status) on progs/ff2c's trees (csema's of src/glibc's units, generic and textcount), split and by pages, and on trees it cannot read"
+	@set -e; d=$(abspath $(TL))/$(1).own; mkdir -p $$$$d; printf 'a:\n    x\n' > $$$$d/bad.ff.txt; cp progs/cowndefs.ff progs/cownchaindefs.ff $$$$d/; \
+	same() { k=$$$$1; shift; for w in pl ff; do \
+	    if test $$$$w = pl; then c="perl $(abspath gen/ffown.pl)"; else c="$(RUN_$(1)) $(abspath $(TL))/$(1)/ffown"; fi; \
+	    s=0; $$$$c "$$$$@" $$$$d/$$$$k.$$$$w.out 2> $$$$d/$$$$k.$$$$w.err || s=$$$$?; echo "exit $$$$s" >> $$$$d/$$$$k.$$$$w.err; \
+	    cat $$$$d/$$$$k.$$$$w.out 2> /dev/null | cksum >> $$$$d/$$$$k.$$$$w.err; done; \
+	    cmp -s $$$$d/$$$$k.pl.err $$$$d/$$$$k.ff.err || { echo "tools-check-$(1): ffown $$$$*"; exit 1; }; }; \
+	for p in cowndefs cownchaindefs $(COWN) cownleak; do \
+	    same $$$$p progs/$$$$p.ff; same $$$$p.u -u progs/$$$$p.ff; same $$$$p.c -c progs/$$$$p.ff; same $$$$p.src $$$$d/$$$$p.u.pl.out; done; \
+	same bad -c $$$$d/bad.ff.txt; same none -c $$$$d/none.ff; same usage -c -u x.ff
+	@echo "tools-check-$(1): ffown agrees with ffown.pl (tree, messages, status) on progs/cown*: its output, -u, ffown of -u's and -c, and on trees it cannot read"
 endef
 # mki on a glibc build's log of each kind of command (C, .os, a .S, a
 # syscall stub from (echo ...) | gcc, an -aux.S of -S, misc's dummy.o, an

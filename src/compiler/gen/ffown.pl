@@ -1142,14 +1142,14 @@ sub entry {
     node("$e->{name}:", @k);
 }
 # the headers, then their of: (the list's hash, which leaves headers out)
+# (every list's log made before any header goes in: a list's items, and the if / else's in it, as its author has them)
 my @hdrs;
 for my $key (keys %entries) {
     my $l = $listof{$key};
     my @ents = map { entry($l, $_) } @{ $entries{$key} };
-    my $h = node("header:", node("of:", node("0" x 64)), node("uses:", @ents));
-    unshift @{ $l->{children} }, $h;
-    push @hdrs, [$l, $h];
+    push @hdrs, [$l, node("header:", node("of:", node("0" x 64)), node("uses:", @ents))];
 }
+unshift @{ $_->[0]{children} }, $_->[1] for @hdrs;
 FF::rehash($root);
 for (@hdrs) { my ($l, $h) = @$_; $h->{children}[0]{children}[0]{content} = unpack "H*", $l->{hash} }
 
