@@ -51,8 +51,8 @@ primitives to ffopt, a separate tool in ff (`tools/ffopt.ff`, from the C of
 `src/compiler/tools/dev/opt`; ttpc runs PATH as a child, over two pipes),
 and makes the code it answers: the stack machine's values and the locals as
 variables in registers by graph colouring, propagation, dead code, jumps
-threaded. It is meaningful on riscv64 for now; on the other targets ffopt
-answers what it got, and the bytes are those without `-O2`. `-O2` turns
+threaded. It is meaningful on riscv64 and aarch64 for now; on the other
+targets ffopt answers what it got, and the bytes are those without `-O2`. `-O2` turns
 `-O` off (with both, in either order, it is `-O2` alone: the peephole's
 stages hold primitives across ffopt's windows); a workspace's `set optimise`
 does not turn it on again. If ffopt cannot start or stops, ttpc stops with
