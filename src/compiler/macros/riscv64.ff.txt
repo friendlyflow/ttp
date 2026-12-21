@@ -316,7 +316,7 @@ elf:
     dword
       0
     word
-      0
+      5
     half
       64
     half
@@ -350,6 +350,7 @@ elf:
   comment
     elf_header_tls: elf_header whose program headers are at phdrs, up to phdrs_end (load_count of them): the loads of the program's runs (loads, ttpc's word), the TLS image (PT_TLS, which glibc's static startup reads) and the stack (PT_GNU_STACK).
     The 120 bytes of the header are elf_header's, so the program follows at the same place; its one program header there is no longer read.
+    e_flags 5 in both: EF_RISCV_RVC | EF_RISCV_FLOAT_ABI_DOUBLE, lp64d's, as ld writes for gcc's code (gen/patches/rvflags.pl).
   elf_header_tls:
     entry
     file_end
@@ -374,7 +375,7 @@ elf:
     dword
       0
     word
-      0
+      5
     half
       64
     half
