@@ -47,12 +47,27 @@ for (@flat) {
   $r |= $w if $br;
   $out .= sprintf "  { \"%s\", 0x%xL, 0x%xL },\n", $n, $r, $w;
 }
-# the sizes: each macro's most bytes (4 an instruction; li32, la, call, tail and dword 8, li 32, word 4; a macro
+# the sizes: each macro's most bytes, and whether that is its size whatever its operands (exact) (4 an instruction; li32, la, call, tail and dword 8, li 32, word 4; a macro
 # named as an instruction its own size), none for one with align, ascii or what is not known
 my (%body, %size);
 for (@flat) { $body{$_->[0]} = $_->[1] if $_->[0] ne '' }
 my %bare = map { $_ => 1 } qw(ecall ret fence nop ebreak);
 my %fixed = (li32 => 8, la => 8, lla => 8, call => 8, tail => 8, dword => 8, li => 32, word => 4, half => 2, byte => 1);
+# exact: no part whose size depends on its operands (li, a macro that is not exact)
+my %exact;
+my $ex; $ex = sub {
+  my ($n, $d) = @_;
+  return $exact{$n} if exists $exact{$n};
+  return 0 if $d > 8;
+  my $e = 1;
+  for my $i (@{$body{$n}}) {
+    my @t = split " ", $i; my $op = shift @t;
+    next if !@t && !$bare{$op};
+    if ($op eq 'li') { $e = 0; last }
+    if (exists $body{$op} && !exists $fixed{$op}) { $e = 0, last if !$ex->($op, $d + 1) }
+  }
+  return $exact{$n} = $e;
+};
 my $sz; $sz = sub {
   my ($n, $d) = @_;
   return $size{$n} if exists $size{$n};
@@ -68,8 +83,8 @@ my $sz; $sz = sub {
   return $size{$n} = $s;
 };
 my $sout = '';
-for my $n (sort keys %body) { my $k = $sz->($n, 0); $sout .= sprintf "  { \"%s\", %d },\n", $n, $k if $k >= 0 && $n =~ /^[a-z0-9_.]+$/ }
+for my $n (sort keys %body) { my $k = $sz->($n, 0); $sout .= sprintf "  { \"%s\", %d, %d },\n", $n, $k, $ex->($n, 0) if $k >= 0 && $n =~ /^[a-z0-9_.]+$/ }
 open my $g, '<', $c or die "gentab: $c\n"; local $/; my $t = <$g>; close $g;
 $t =~ s/(gentab riscv64 \{[^\n]*\n).*?(  \{ 0, 0, 0 \} \/\* \} gentab \*\/)/$1$out$2/s or die "gentab: no markers in $c\n";
-$t =~ s/(sizetab riscv64 \{[^\n]*\n).*?(  \{ 0, 0 \} \/\* \} sizetab \*\/)/$1$sout$2/s or die "gentab: no sizetab markers in $c\n";
+$t =~ s/(sizetab riscv64 \{[^\n]*\n).*?(  \{ 0, 0, 0 \} \/\* \} sizetab \*\/)/$1$sout$2/s or die "gentab: no sizetab markers in $c\n";
 open $g, '>', $c or die; print $g $t; close $g;
