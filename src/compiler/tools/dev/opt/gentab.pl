@@ -60,7 +60,7 @@ for (@flat) {
   }
   next if $r < 0;
   $r |= $w if $br;
-  $out .= sprintf "  { \"%s\", 0x%xL, 0x%xL },\n", $n, $r, $w;
+  $out .= sprintf "  { \"%s\", 0x%xLL, 0x%xLL },\n", $n, $r, $w;
 }
 # the sizes: each macro's most bytes, and whether that is its size whatever its operands (exact) (4 an instruction; li32, la, call, tail and dword 8, li 32, word 4; a macro
 # named as an instruction its own size), none for one with align, ascii or what is not known
