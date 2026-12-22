@@ -35,8 +35,9 @@
         taken there)
 
    A message that is a whole body (2 ... 4) on riscv64, aarch64 or x86_64
-   (on arm: answered as it came), made only of the primitives below, is optimised: the stack machine's V, L and X, its pushed slots
-   and the locals become variables, the variables webs (the C layer's &&
+   (on arm: answered as it came), made only of the primitives below, is
+   optimised: the stack machine's V, L and X, its pushed slots and the
+   locals become variables, the variables webs (the C layer's &&
    and || jumps threaded on to where they end), then copy and constant
    propagation, folding, the same operation again as a copy (in a block
    and the blocks it falls into), what is known of upper bits and 0/1
@@ -5001,6 +5002,7 @@ static void rewrite_spills (void)
   while (i < n0) {
     struct ins c = old[i];
     struct ins *e;
+    if (c.op == O_NOP || c.op == O_ROW || c.op == O_LABEL) { e = emit_ins (O_NOP); *e = c; i++; continue; }   /* (a fused one's old operands: no reload) */
     if (spilled (c.a)) { int t = reload (c.a); if (c.b == c.a) c.b = t; c.a = t; }
     if (spilled (c.b)) c.b = reload (c.b);
     if (defreg (&c) >= 0 && spilled (c.d) && rmi[getalias (c.d)] >= 0) { i++; continue; }
