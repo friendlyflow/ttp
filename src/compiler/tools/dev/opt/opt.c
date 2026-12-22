@@ -34,9 +34,8 @@
         cleanups the code past it calls (se_top: their locals' addresses
         taken there)
 
-   A message that is a whole body (2 ... 4) on riscv64 or aarch64 (on
-   x86_64 and arm: answered as it came), made only of the primitives
-   below, is optimised: the stack machine's V, L and X, its pushed slots
+   A message that is a whole body (2 ... 4) on riscv64, aarch64 or x86_64
+   (on arm: answered as it came), made only of the primitives below, is optimised: the stack machine's V, L and X, its pushed slots
    and the locals become variables, the variables webs (the C layer's &&
    and || jumps threaded on to where they end), then copy and constant
    propagation, folding, the same operation again as a copy (in a block
@@ -46,7 +45,10 @@
    shifts reassociated (the constant last, into a load's offset), compare
    and branch, dead code, constants and addresses (FP's, a global's) of a
    loop defined before it, on aarch64 a shift into the operand of an add,
-   sub, and, orr or eor and a load at a base and an index, and graph
+   sub, and, orr or eor and a load at a base and an index, on x86_64 a
+   shift by 1..3 into an add (lea), an add into a load's address (base,
+   index scaled, displacement) and a load into the operation or compare
+   that is its only use (the memory its operand), and graph
    colouring (Chaitin-Briggs with iterated coalescing, Appel's; constants
    and FP's addresses rematerialised) onto the target's registers (the
    callee-saved ones it takes kept on the frame's top, the C layer's frame
@@ -201,10 +203,14 @@ static void out_rec (struct rec *r)
 }
 /* kind 7: name, n operands, iop/itag (0 a number, 1 a label's number) */
 static long long iop[6], itag[6];
+static int cur_abi = 4;   /* the target: targ_abi (aarch64 2, x86_64 3, riscv64 4) */
+static long long opos;       /* x86_64: the bytes out_ins answered so far (of the instruction's own branches: the bytes before the jump) */
+static long long msize (char *name, int rec);
 static void out_ins (char *name, long long n)
 {
   long long l = slen (name), i = 0, tags = 0;
   if (measuring) { mpos += msize (name, 0); if (streq (name, "cc_li_big")) minexact++; return; }
+  if (cur_abi == 3) opos += msize (name, 0);
   oword (7); oword (0); oword (n);
   while (i < 6) { oword (i < n ? iop[i] : 0); if (i < n) tags |= itag[i] << (8 * i); i++; }
   oword (tags); oword (l);
@@ -217,24 +223,24 @@ static void ins2 (char *name, long long a, long long b) { iop[0] = a; iop[1] = b
 static void ins3 (char *name, long long a, long long b, long long c) { iop[0] = a; iop[1] = b; iop[2] = c; itag[0] = itag[1] = itag[2] = 0; out_ins (name, 3); }
 static void out_label (long long n) { if (measuring) mlabel (n); else if (n >= 0) { oword (2); oword (n); } }
 
-/* ---- the target (riscv64, aarch64): registers by their numbers */
+/* ---- the target (riscv64, aarch64, x86_64): registers by their numbers */
 #define NPH 64              /* register numbers below are the target's, from here on virtual */
 #define VBASE NPH
 static int R_V, R_L, R_X, R_FP, R_SP, R_ZERO, R_SCR, R_SYSNO, R_RES2;
 static long long CALLER, CALLEE, ALLOCM;   /* masks of registers */
+static long long SYSCLOB;                  /* what a system call clobbers besides V (x86_64: rcx, r11) */
 static int argreg[8], nargreg, sysreg[8];
 static int corder[40], ncorder;       /* the colours in the order tried */
 static int slot;                      /* bytes of a push */
-static int cur_abi = 4;
 static void use_tables (int abi);
 static int setup_target (int abi, int callee_ok)
 {
   int i;
-  if (abi != cur_abi && (abi == 4 || abi == 2)) {
+  if (abi != cur_abi && (abi == 4 || abi == 2 || abi == 3)) {
     cur_abi = abi; use_tables (abi);
   }
   if (abi == 2) {   /* aarch64: V x0, L x9, X x10, FP x29; x15 ffopt's scratch; sp a number of its own (31 is xzr here) */
-    R_V = 0; R_L = 9; R_X = 10; R_FP = 29; R_SP = 32; R_ZERO = 31; R_SCR = 15; slot = 16;
+    R_V = 0; R_L = 9; R_X = 10; R_FP = 29; R_SP = 32; R_ZERO = 31; R_SCR = 15; slot = 16; SYSCLOB = 0;
     i = 0; while (i < 8) { argreg[i] = i; sysreg[i] = i; i++; }
     nargreg = 8; R_SYSNO = 8; R_RES2 = 1;
     CALLER = 0x3ffffLL | (1LL << 30); CALLEE = 0x3ffLL << 19;
@@ -246,8 +252,23 @@ static int setup_target (int abi, int callee_ok)
     ALLOCM = 0; i = 0; while (i < ncorder) { ALLOCM |= 1LL << corder[i]; i++; }
     return 1;
   }
+  if (abi == 3) {   /* x86_64: V rax, L r10, X r11, FP rbp; no zero register (32 a number of its own), no scratch: shifts take
+                       rcx, divisions rax and rdx (clobbered, uses_defs) */
+    static int xa[6] = { 7, 6, 2, 1, 8, 9 }, xs[6] = { 7, 6, 2, 10, 8, 9 };
+    R_V = 0; R_L = 10; R_X = 11; R_FP = 5; R_SP = 4; R_ZERO = 32; R_SCR = -1; slot = 8;
+    i = 0; while (i < 6) { argreg[i] = xa[i]; sysreg[i] = xs[i]; i++; }
+    nargreg = 6; R_SYSNO = 0; R_RES2 = 2; SYSCLOB = (1LL << 1) | (1LL << 11);
+    /* caller-saved: rax rcx rdx rsi rdi r8-r11; callee-saved: rbx r12-r15 */
+    CALLER = 0xfc7LL; CALLEE = (1LL << 3) | (0xfLL << 12);
+    ncorder = 0;
+    corder[ncorder++] = 6; corder[ncorder++] = 7; corder[ncorder++] = 8; corder[ncorder++] = 9;
+    corder[ncorder++] = 10; corder[ncorder++] = 11; corder[ncorder++] = 1; corder[ncorder++] = 2; corder[ncorder++] = 0;
+    if (callee_ok) { corder[ncorder++] = 3; i = 12; while (i <= 15) corder[ncorder++] = i++; }
+    ALLOCM = 0; i = 0; while (i < ncorder) { ALLOCM |= 1LL << corder[i]; i++; }
+    return 1;
+  }
   if (abi != 4) return 0;
-  R_V = 10; R_L = 5; R_X = 6; R_FP = 8; R_SP = 2; R_ZERO = 0; R_SCR = 31; slot = 8;
+  R_V = 10; R_L = 5; R_X = 6; R_FP = 8; R_SP = 2; R_ZERO = 0; R_SCR = 31; slot = 8; SYSCLOB = 0;
   i = 0; while (i < 8) { argreg[i] = 10 + i; sysreg[i] = 10 + i; i++; }
   nargreg = 8; R_SYSNO = 17; R_RES2 = 11;
   /* caller-saved: ra t0-t2 a0-a7 t3-t6; callee-saved: s1 s2-s11 */
@@ -612,6 +633,156 @@ static struct gen gen_a64[] = {
   { "cc_cvt_h_d", 0x1LL, 0x1LL },
   { "cc_cvt_s_h", 0x1LL, 0x1LL },
   { "cc_cvt_d_h", 0x1LL, 0x1LL },
+  { 0, 0, 0 } /* } gentab */
+};
+static struct gen gen_x64[] = {
+/* gentab x86_64 { (tools/dev/opt/gentab.pl macros/x86_64 flattened, opt.c) */
+  { "cc_ptrd1", 0x401LL, 0x1LL },
+  { "cc_uwl", 0x400LL, 0x400LL },
+  { "cc_wadd", 0x401LL, 0x1LL },
+  { "cc_wmul", 0x401LL, 0x1LL },
+  { "cc_wsub", 0x401LL, 0x1LL },
+  { "cc_v", 0x0LL, 0x0LL },
+  { "cc_l", 0x0LL, 0x0LL },
+  { "cc_x", 0x0LL, 0x0LL },
+  { "cc_slot", 0x0LL, 0x0LL },
+  { "cc_word", 0x0LL, 0x0LL },
+  { "cc_char", 0x0LL, 0x0LL },
+  { "cc_argoff", 0x0LL, 0x0LL },
+  { "cc_entryoff", 0x0LL, 0x0LL },
+  { "cc_tls", 0x0LL, 0x0LL },
+  { "cc_tlsend", 0x0LL, 0x0LL },
+  { "cc_irel", 0x0LL, 0x0LL },
+  { "cc_fixed", 0x0LL, 0x0LL },
+  { "cc_addx", 0x801LL, 0x1LL },
+  { "cc_mulx", 0x801LL, 0x1LL },
+  { "cc_mulx_l", 0xc00LL, 0x400LL },
+  { "cc_bool", 0x1LL, 0x1LL },
+  { "cc_neg", 0x1LL, 0x1LL },
+  { "cc_not", 0x1LL, 0x1LL },
+  { "cc_inv", 0x1LL, 0x1LL },
+  { "cc_or", 0x401LL, 0x1LL },
+  { "cc_xor", 0x401LL, 0x1LL },
+  { "cc_andt", 0xc00LL, 0x400LL },
+  { "cc_and", 0x401LL, 0x1LL },
+  { "cc_eq", 0x401LL, 0x401LL },
+  { "cc_ne", 0x401LL, 0x401LL },
+  { "cc_lt", 0x401LL, 0x401LL },
+  { "cc_ltu", 0x401LL, 0x401LL },
+  { "cc_gt", 0x401LL, 0x401LL },
+  { "cc_gtu", 0x401LL, 0x401LL },
+  { "cc_le", 0x401LL, 0x401LL },
+  { "cc_leu", 0x401LL, 0x401LL },
+  { "cc_ge", 0x401LL, 0x401LL },
+  { "cc_geu", 0x401LL, 0x401LL },
+  { "cc_add", 0x401LL, 0x1LL },
+  { "cc_sub", 0x401LL, 0x1LL },
+  { "cc_mul", 0x401LL, 0x1LL },
+  { "cc_fadd_s", 0x401LL, 0x1LL },
+  { "cc_fsub_s", 0x401LL, 0x1LL },
+  { "cc_fmul_s", 0x401LL, 0x1LL },
+  { "cc_fdiv_s", 0x401LL, 0x1LL },
+  { "cc_feq_s", 0xc01LL, 0x801LL },
+  { "cc_fne_s", 0xc01LL, 0x801LL },
+  { "cc_flt_s", 0x401LL, 0x1LL },
+  { "cc_fgt_s", 0x401LL, 0x1LL },
+  { "cc_fle_s", 0x401LL, 0x1LL },
+  { "cc_fge_s", 0x401LL, 0x1LL },
+  { "cc_fneg_s", 0x1LL, 0x1LL },
+  { "cc_cvt_s_l", 0x1LL, 0x1LL },
+  { "cc_cvt_l_s", 0x1LL, 0x1LL },
+  { "cc_fadd_d", 0x401LL, 0x1LL },
+  { "cc_fsub_d", 0x401LL, 0x1LL },
+  { "cc_fmul_d", 0x401LL, 0x1LL },
+  { "cc_fdiv_d", 0x401LL, 0x1LL },
+  { "cc_feq_d", 0xc01LL, 0x801LL },
+  { "cc_fne_d", 0xc01LL, 0x801LL },
+  { "cc_flt_d", 0x401LL, 0x1LL },
+  { "cc_fgt_d", 0x401LL, 0x1LL },
+  { "cc_fle_d", 0x401LL, 0x1LL },
+  { "cc_fge_d", 0x401LL, 0x1LL },
+  { "cc_fneg_d", 0x1LL, 0x1LL },
+  { "cc_cvt_d_l", 0x1LL, 0x1LL },
+  { "cc_cvt_l_d", 0x1LL, 0x1LL },
+  { "cc_cvt_d_s", 0x1LL, 0x1LL },
+  { "cc_cvt_s_d", 0x1LL, 0x1LL },
+  { "cc_swap", 0x401LL, 0x401LL },
+  { "cc_ext_i8", 0x1LL, 0x1LL },
+  { "cc_ext_i16", 0x1LL, 0x1LL },
+  { "cc_ext_i32", 0x1LL, 0x1LL },
+  { "cc_ext_u8", 0x1LL, 0x1LL },
+  { "cc_ext_u16", 0x1LL, 0x1LL },
+  { "cc_ext_u32", 0x1LL, 0x1LL },
+  { "cc_uw", 0x401LL, 0x401LL },
+  { "cc_load_i8", 0x1LL, 0x1LL },
+  { "cc_load_i16", 0x1LL, 0x1LL },
+  { "cc_load_i32", 0x1LL, 0x1LL },
+  { "cc_load_i64", 0x1LL, 0x1LL },
+  { "cc_load_u8", 0x1LL, 0x1LL },
+  { "cc_load_u16", 0x1LL, 0x1LL },
+  { "cc_load_u32", 0x1LL, 0x1LL },
+  { "cc_load_u64", 0x1LL, 0x1LL },
+  { "cc_store_8", 0x401LL, 0x0LL },
+  { "cc_store_16", 0x401LL, 0x0LL },
+  { "cc_store_32", 0x401LL, 0x0LL },
+  { "cc_store_64", 0x401LL, 0x0LL },
+  { "cc_ctreg", 0x0LL, 0x0LL },
+  { "cc_abi", 0x0LL, 0x0LL },
+  { "cc_x64_resf", 0x1LL, 0x1LL },
+  { "cc_x64_resd", 0x1LL, 0x1LL },
+  { "cc_x64_rstq", 0x800LL, 0x0LL },
+  { "cc_x64_rstt", 0x800LL, 0x800LL },
+  { "cc_x64_rstt2", 0x800LL, 0x800LL },
+  { "cc_x64_resv", 0x800LL, 0x1LL },
+  { "cc_x64_retf", 0x1LL, 0x0LL },
+  { "cc_x64_retd", 0x1LL, 0x0LL },
+  { "cc_x64_retq", 0x1LL, 0x0LL },
+  { "cc_x64_rett", 0x1LL, 0x1LL },
+  { "cc_x64_rett2", 0x1LL, 0x1LL },
+  { "cc_x64_retb", 0x1LL, 0x800LL },
+  { "cc_load_p", 0x1LL, 0x5LL },
+  { "cc_store_p", 0x405LL, 0x0LL },
+  { "cc_ext_p", 0x1LL, 0x4LL },
+  { "cc_ext_pu", 0x0LL, 0x4LL },
+  { "cc_ext_lp", 0x400LL, 0x200LL },
+  { "cc_ext_lpu", 0x0LL, 0x200LL },
+  { "cc_bool_p", 0x5LL, 0x1LL },
+  { "cc_not_p", 0x5LL, 0x1LL },
+  { "cc_neg_p", 0x5LL, 0x5LL },
+  { "cc_inv_p", 0x5LL, 0x5LL },
+  { "cc_addx_p", 0x805LL, 0x7LL },
+  { "cc_or_p", 0x605LL, 0x5LL },
+  { "cc_xor_p", 0x605LL, 0x5LL },
+  { "cc_and_p", 0x605LL, 0x5LL },
+  { "cc_add_p", 0x605LL, 0x5LL },
+  { "cc_sub_p", 0x605LL, 0x605LL },
+  { "cc_eq_p", 0x605LL, 0x5LL },
+  { "cc_ne_p", 0x605LL, 0x5LL },
+  { "cc_lt_p", 0x605LL, 0x601LL },
+  { "cc_ltu_p", 0x605LL, 0x601LL },
+  { "cc_ge_p", 0x605LL, 0x601LL },
+  { "cc_geu_p", 0x605LL, 0x601LL },
+  { "cc_gt_p", 0x605LL, 0x5LL },
+  { "cc_gtu_p", 0x605LL, 0x5LL },
+  { "cc_le_p", 0x605LL, 0x5LL },
+  { "cc_leu_p", 0x605LL, 0x5LL },
+  { "cc_mul_p", 0x605LL, 0x605LL },
+  { "cc_shl_p", 0x601LL, 0x807LL },
+  { "cc_shr_p", 0x601LL, 0x807LL },
+  { "cc_sar_p", 0x601LL, 0x807LL },
+  { "cc_args2_p", 0x605LL, 0xc6LL },
+  { "cc_load_i8_s1", 0x1LL, 0x1LL },
+  { "cc_load_i16_s1", 0x1LL, 0x1LL },
+  { "cc_load_i32_s1", 0x1LL, 0x1LL },
+  { "cc_load_i64_s1", 0x1LL, 0x1LL },
+  { "cc_load_u8_s1", 0x1LL, 0x1LL },
+  { "cc_load_u16_s1", 0x1LL, 0x1LL },
+  { "cc_load_u32_s1", 0x1LL, 0x1LL },
+  { "cc_load_u64_s1", 0x1LL, 0x1LL },
+  { "cc_store_8_s1", 0x401LL, 0x0LL },
+  { "cc_store_16_s1", 0x401LL, 0x0LL },
+  { "cc_store_32_s1", 0x401LL, 0x0LL },
+  { "cc_store_64_s1", 0x401LL, 0x0LL },
   { 0, 0, 0 } /* } gentab */
 };
 static struct gen *gen_cur = gen_rv;
@@ -1699,32 +1870,1146 @@ static struct msz size_a64[] = {
   { "vs", 4, 1 },
   { 0, 0, 0 } /* } sizetab */
 };
+static struct msz size_x64[] = {
+/* sizetab x86_64 { (tools/dev/opt/gentab.pl) */
+  { "addq", 3, 1 },
+  { "addq.i", 7, 1 },
+  { "addq.i8", 4, 1 },
+  { "addq.m", 8, 1 },
+  { "addq.mi", 12, 1 },
+  { "addq.mi8", 9, 1 },
+  { "addq.mr", 8, 1 },
+  { "addq.x", 8, 1 },
+  { "addq.xi", 12, 1 },
+  { "addq.xi8", 9, 1 },
+  { "addq.xr", 8, 1 },
+  { "andq", 3, 1 },
+  { "andq.i", 7, 1 },
+  { "andq.i8", 4, 1 },
+  { "andq.m", 8, 1 },
+  { "andq.mi", 12, 1 },
+  { "andq.mi8", 9, 1 },
+  { "andq.mr", 8, 1 },
+  { "andq.x", 8, 1 },
+  { "andq.xi", 12, 1 },
+  { "andq.xi8", 9, 1 },
+  { "andq.xr", 8, 1 },
+  { "cc_add", 3, 1 },
+  { "cc_add_p", 6, 1 },
+  { "cc_addfp", 3, 1 },
+  { "cc_addfp_l", 3, 1 },
+  { "cc_addpi", 7, 1 },
+  { "cc_addpi_s1", 4, 1 },
+  { "cc_addreg", 3, 1 },
+  { "cc_addtls", 9, 1 },
+  { "cc_addx", 3, 1 },
+  { "cc_addx_p", 13, 1 },
+  { "cc_addxd", 7, 1 },
+  { "cc_addxd_s1", 4, 1 },
+  { "cc_alfl", 11, 1 },
+  { "cc_alloca", 87, 1 },
+  { "cc_alpush", 15, 1 },
+  { "cc_alsync", 16, 1 },
+  { "cc_and", 3, 1 },
+  { "cc_and_p", 6, 1 },
+  { "cc_andni", 7, 1 },
+  { "cc_andni_s1", 4, 1 },
+  { "cc_andpi", 7, 1 },
+  { "cc_andpi_s1", 4, 1 },
+  { "cc_andt", 3, 1 },
+  { "cc_arg", 8, 1 },
+  { "cc_arg_s1", 5, 1 },
+  { "cc_args2_p", 12, 1 },
+  { "cc_bool", 11, 1 },
+  { "cc_bool_p", 11, 1 },
+  { "cc_call", 5, 1 },
+  { "cc_call_l", 182, 1 },
+  { "cc_call_l_s1", 174, 1 },
+  { "cc_calll", 3, 1 },
+  { "cc_ctargs", 16, 1 },
+  { "cc_ctargs_s1", 8, 1 },
+  { "cc_cvt_d_dm", 20, 1 },
+  { "cc_cvt_d_l", 10, 1 },
+  { "cc_cvt_d_lu", 62, 1 },
+  { "cc_cvt_d_lu_s1", 59, 1 },
+  { "cc_cvt_d_s", 15, 1 },
+  { "cc_cvt_dm_d", 26, 1 },
+  { "cc_cvt_dm_l", 26, 1 },
+  { "cc_cvt_dm_lu", 67, 1 },
+  { "cc_cvt_dm_lu_s1", 64, 1 },
+  { "cc_cvt_dm_s", 26, 1 },
+  { "cc_cvt_l_d", 10, 1 },
+  { "cc_cvt_l_dm", 77, 1 },
+  { "cc_cvt_l_dm_s1", 71, 1 },
+  { "cc_cvt_l_s", 10, 1 },
+  { "cc_cvt_lu_d", 65, 1 },
+  { "cc_cvt_lu_dm", 167, 1 },
+  { "cc_cvt_lu_dm_s1", 154, 1 },
+  { "cc_cvt_lu_s", 60, 1 },
+  { "cc_cvt_q_dm", 66, 1 },
+  { "cc_cvt_q_dm_s1", 48, 1 },
+  { "cc_cvt_s_d", 15, 1 },
+  { "cc_cvt_s_dm", 23, 1 },
+  { "cc_cvt_s_l", 10, 1 },
+  { "cc_cvt_s_lu", 62, 1 },
+  { "cc_cvt_s_lu_s1", 59, 1 },
+  { "cc_div", 19, 1 },
+  { "cc_divu", 20, 1 },
+  { "cc_drop", 7, 1 },
+  { "cc_drop_s1", 4, 1 },
+  { "cc_enter", 5, 1 },
+  { "cc_eq", 11, 1 },
+  { "cc_eq_p", 17, 1 },
+  { "cc_ext_i16", 4, 1 },
+  { "cc_ext_i32", 3, 1 },
+  { "cc_ext_i8", 4, 1 },
+  { "cc_ext_lp", 7, 1 },
+  { "cc_ext_lpu", 7, 1 },
+  { "cc_ext_p", 7, 1 },
+  { "cc_ext_pu", 7, 1 },
+  { "cc_ext_u16", 4, 1 },
+  { "cc_ext_u32", 3, 1 },
+  { "cc_ext_u8", 4, 1 },
+  { "cc_fadd_d", 20, 1 },
+  { "cc_fadd_dm", 32, 1 },
+  { "cc_fadd_s", 20, 1 },
+  { "cc_fdiv_d", 20, 1 },
+  { "cc_fdiv_dm", 32, 1 },
+  { "cc_fdiv_s", 20, 1 },
+  { "cc_feq_d", 30, 1 },
+  { "cc_feq_dm", 35, 1 },
+  { "cc_feq_s", 29, 1 },
+  { "cc_fge_d", 23, 1 },
+  { "cc_fge_dm", 28, 1 },
+  { "cc_fge_s", 22, 1 },
+  { "cc_fgt_d", 23, 1 },
+  { "cc_fgt_dm", 28, 1 },
+  { "cc_fgt_s", 22, 1 },
+  { "cc_fle_d", 23, 1 },
+  { "cc_fle_dm", 28, 1 },
+  { "cc_fle_s", 22, 1 },
+  { "cc_flt_d", 23, 1 },
+  { "cc_flt_dm", 28, 1 },
+  { "cc_flt_s", 22, 1 },
+  { "cc_fmul_d", 20, 1 },
+  { "cc_fmul_dm", 32, 1 },
+  { "cc_fmul_s", 20, 1 },
+  { "cc_fne_d", 30, 1 },
+  { "cc_fne_dm", 35, 1 },
+  { "cc_fne_s", 29, 1 },
+  { "cc_fneg_d", 5, 1 },
+  { "cc_fneg_dm", 47, 1 },
+  { "cc_fneg_dm_s1", 29, 1 },
+  { "cc_fneg_q", 43, 1 },
+  { "cc_fneg_q_s1", 25, 1 },
+  { "cc_fneg_s", 5, 1 },
+  { "cc_fpa", 8, 1 },
+  { "cc_fpa_s1", 4, 1 },
+  { "cc_fsub_d", 20, 1 },
+  { "cc_fsub_dm", 32, 1 },
+  { "cc_fsub_s", 20, 1 },
+  { "cc_ge", 11, 1 },
+  { "cc_ge_p", 14, 1 },
+  { "cc_getreg", 3, 1 },
+  { "cc_geu", 11, 1 },
+  { "cc_geu_p", 14, 1 },
+  { "cc_global", 7, 1 },
+  { "cc_gt", 11, 1 },
+  { "cc_gt_p", 14, 1 },
+  { "cc_gtu", 11, 1 },
+  { "cc_gtu_p", 14, 1 },
+  { "cc_inv", 3, 1 },
+  { "cc_inv_p", 6, 1 },
+  { "cc_jeq", 9, 1 },
+  { "cc_jeqni", 13, 1 },
+  { "cc_jeqni_s1", 10, 1 },
+  { "cc_jeqpi", 13, 1 },
+  { "cc_jeqpi_s1", 10, 1 },
+  { "cc_jeqr", 9, 1 },
+  { "cc_jeqrr", 9, 1 },
+  { "cc_jge", 9, 1 },
+  { "cc_jgeni", 13, 1 },
+  { "cc_jgeni_s1", 10, 1 },
+  { "cc_jgepi", 13, 1 },
+  { "cc_jgepi_s1", 10, 1 },
+  { "cc_jger", 9, 1 },
+  { "cc_jgerr", 9, 1 },
+  { "cc_jgeu", 9, 1 },
+  { "cc_jgeuni", 13, 1 },
+  { "cc_jgeuni_s1", 10, 1 },
+  { "cc_jgeupi", 13, 1 },
+  { "cc_jgeupi_s1", 10, 1 },
+  { "cc_jgeur", 9, 1 },
+  { "cc_jgeurr", 9, 1 },
+  { "cc_jgt", 9, 1 },
+  { "cc_jgtni", 13, 1 },
+  { "cc_jgtni_s1", 10, 1 },
+  { "cc_jgtpi", 13, 1 },
+  { "cc_jgtpi_s1", 10, 1 },
+  { "cc_jgtr", 9, 1 },
+  { "cc_jgtrr", 9, 1 },
+  { "cc_jgtu", 9, 1 },
+  { "cc_jgtuni", 13, 1 },
+  { "cc_jgtuni_s1", 10, 1 },
+  { "cc_jgtupi", 13, 1 },
+  { "cc_jgtupi_s1", 10, 1 },
+  { "cc_jgtur", 9, 1 },
+  { "cc_jgturr", 9, 1 },
+  { "cc_jle", 9, 1 },
+  { "cc_jleni", 13, 1 },
+  { "cc_jleni_s1", 10, 1 },
+  { "cc_jlepi", 13, 1 },
+  { "cc_jlepi_s1", 10, 1 },
+  { "cc_jler", 9, 1 },
+  { "cc_jlerr", 9, 1 },
+  { "cc_jleu", 9, 1 },
+  { "cc_jleuni", 13, 1 },
+  { "cc_jleuni_s1", 10, 1 },
+  { "cc_jleupi", 13, 1 },
+  { "cc_jleupi_s1", 10, 1 },
+  { "cc_jleur", 9, 1 },
+  { "cc_jleurr", 9, 1 },
+  { "cc_jlt", 9, 1 },
+  { "cc_jltni", 13, 1 },
+  { "cc_jltni_s1", 10, 1 },
+  { "cc_jltpi", 13, 1 },
+  { "cc_jltpi_s1", 10, 1 },
+  { "cc_jltr", 9, 1 },
+  { "cc_jltrr", 9, 1 },
+  { "cc_jltu", 9, 1 },
+  { "cc_jltuni", 13, 1 },
+  { "cc_jltuni_s1", 10, 1 },
+  { "cc_jltupi", 13, 1 },
+  { "cc_jltupi_s1", 10, 1 },
+  { "cc_jltur", 9, 1 },
+  { "cc_jlturr", 9, 1 },
+  { "cc_jmp", 5, 1 },
+  { "cc_jne", 9, 1 },
+  { "cc_jneni", 13, 1 },
+  { "cc_jneni_s1", 10, 1 },
+  { "cc_jnepi", 13, 1 },
+  { "cc_jnepi_s1", 10, 1 },
+  { "cc_jner", 9, 1 },
+  { "cc_jnerr", 9, 1 },
+  { "cc_jnz", 9, 1 },
+  { "cc_jnz_p", 12, 1 },
+  { "cc_jv", 3, 1 },
+  { "cc_jz", 9, 1 },
+  { "cc_jz_p", 12, 1 },
+  { "cc_lddx_i16", 9, 1 },
+  { "cc_lddx_i16_s1", 5, 1 },
+  { "cc_lddx_i32", 8, 1 },
+  { "cc_lddx_i32_s1", 4, 1 },
+  { "cc_lddx_i64", 8, 1 },
+  { "cc_lddx_i64_s1", 4, 1 },
+  { "cc_lddx_i8", 9, 1 },
+  { "cc_lddx_i8_s1", 5, 1 },
+  { "cc_lddx_u16", 9, 1 },
+  { "cc_lddx_u16_s1", 5, 1 },
+  { "cc_lddx_u32", 8, 1 },
+  { "cc_lddx_u32_s1", 4, 1 },
+  { "cc_lddx_u64", 8, 1 },
+  { "cc_lddx_u64_s1", 4, 1 },
+  { "cc_lddx_u8", 9, 1 },
+  { "cc_lddx_u8_s1", 5, 1 },
+  { "cc_ldfp_i16", 9, 1 },
+  { "cc_ldfp_i16_s1", 5, 1 },
+  { "cc_ldfp_i32", 8, 1 },
+  { "cc_ldfp_i32_s1", 4, 1 },
+  { "cc_ldfp_i64", 8, 1 },
+  { "cc_ldfp_i64_s1", 4, 1 },
+  { "cc_ldfp_i8", 9, 1 },
+  { "cc_ldfp_i8_s1", 5, 1 },
+  { "cc_ldfp_u16", 9, 1 },
+  { "cc_ldfp_u16_s1", 5, 1 },
+  { "cc_ldfp_u32", 8, 1 },
+  { "cc_ldfp_u32_s1", 4, 1 },
+  { "cc_ldfp_u64", 8, 1 },
+  { "cc_ldfp_u64_s1", 4, 1 },
+  { "cc_ldfp_u8", 9, 1 },
+  { "cc_ldfp_u8_s1", 5, 1 },
+  { "cc_ldfx_i16", 9, 1 },
+  { "cc_ldfx_i16_s1", 5, 1 },
+  { "cc_ldfx_i32", 8, 1 },
+  { "cc_ldfx_i32_s1", 4, 1 },
+  { "cc_ldfx_i64", 8, 1 },
+  { "cc_ldfx_i64_s1", 4, 1 },
+  { "cc_ldfx_i8", 9, 1 },
+  { "cc_ldfx_i8_s1", 5, 1 },
+  { "cc_ldfx_u16", 9, 1 },
+  { "cc_ldfx_u16_s1", 5, 1 },
+  { "cc_ldfx_u32", 8, 1 },
+  { "cc_ldfx_u32_s1", 4, 1 },
+  { "cc_ldfx_u64", 8, 1 },
+  { "cc_ldfx_u64_s1", 4, 1 },
+  { "cc_ldfx_u8", 9, 1 },
+  { "cc_ldfx_u8_s1", 5, 1 },
+  { "cc_ldg_i64", 7, 1 },
+  { "cc_ldg_u64", 7, 1 },
+  { "cc_ldix_i16", 9, 1 },
+  { "cc_ldix_i16_s1", 6, 1 },
+  { "cc_ldix_i32", 8, 1 },
+  { "cc_ldix_i32_s1", 5, 1 },
+  { "cc_ldix_i64", 8, 1 },
+  { "cc_ldix_i64_s1", 5, 1 },
+  { "cc_ldix_i8", 9, 1 },
+  { "cc_ldix_i8_s1", 6, 1 },
+  { "cc_ldix_u16", 9, 1 },
+  { "cc_ldix_u16_s1", 6, 1 },
+  { "cc_ldix_u32", 8, 1 },
+  { "cc_ldix_u32_s1", 5, 1 },
+  { "cc_ldix_u64", 8, 1 },
+  { "cc_ldix_u64_s1", 5, 1 },
+  { "cc_ldix_u8", 9, 1 },
+  { "cc_ldix_u8_s1", 6, 1 },
+  { "cc_ldr_i16", 4, 1 },
+  { "cc_ldr_i32", 3, 1 },
+  { "cc_ldr_i64", 3, 1 },
+  { "cc_ldr_i8", 4, 1 },
+  { "cc_ldr_u16", 4, 1 },
+  { "cc_ldr_u32", 3, 1 },
+  { "cc_ldr_u64", 3, 1 },
+  { "cc_ldr_u8", 4, 1 },
+  { "cc_ldrd_i16", 9, 1 },
+  { "cc_ldrd_i16_s1", 5, 1 },
+  { "cc_ldrd_i16_s2", 6, 1 },
+  { "cc_ldrd_i32", 8, 1 },
+  { "cc_ldrd_i32_s1", 4, 1 },
+  { "cc_ldrd_i32_s2", 5, 1 },
+  { "cc_ldrd_i64", 8, 1 },
+  { "cc_ldrd_i64_s1", 4, 1 },
+  { "cc_ldrd_i64_s2", 5, 1 },
+  { "cc_ldrd_i8", 9, 1 },
+  { "cc_ldrd_i8_s1", 5, 1 },
+  { "cc_ldrd_i8_s2", 6, 1 },
+  { "cc_ldrd_u16", 9, 1 },
+  { "cc_ldrd_u16_s1", 5, 1 },
+  { "cc_ldrd_u16_s2", 6, 1 },
+  { "cc_ldrd_u32", 8, 1 },
+  { "cc_ldrd_u32_s1", 4, 1 },
+  { "cc_ldrd_u32_s2", 5, 1 },
+  { "cc_ldrd_u64", 8, 1 },
+  { "cc_ldrd_u64_s1", 4, 1 },
+  { "cc_ldrd_u64_s2", 5, 1 },
+  { "cc_ldrd_u8", 9, 1 },
+  { "cc_ldrd_u8_s1", 5, 1 },
+  { "cc_ldrd_u8_s2", 6, 1 },
+  { "cc_ldrl_i16", 4, 1 },
+  { "cc_ldrl_i32", 3, 1 },
+  { "cc_ldrl_i64", 3, 1 },
+  { "cc_ldrl_i8", 4, 1 },
+  { "cc_ldrl_u16", 4, 1 },
+  { "cc_ldrl_u32", 3, 1 },
+  { "cc_ldrl_u64", 3, 1 },
+  { "cc_ldrl_u8", 4, 1 },
+  { "cc_ldrm_i16", 9, 1 },
+  { "cc_ldrm_i16_s1", 4, 1 },
+  { "cc_ldrm_i16_s2", 5, 1 },
+  { "cc_ldrm_i16_s3", 5, 1 },
+  { "cc_ldrm_i32", 8, 1 },
+  { "cc_ldrm_i32_s1", 3, 1 },
+  { "cc_ldrm_i32_s2", 4, 1 },
+  { "cc_ldrm_i32_s3", 4, 1 },
+  { "cc_ldrm_i64", 8, 1 },
+  { "cc_ldrm_i64_s1", 3, 1 },
+  { "cc_ldrm_i64_s2", 4, 1 },
+  { "cc_ldrm_i64_s3", 4, 1 },
+  { "cc_ldrm_i8", 9, 1 },
+  { "cc_ldrm_i8_s1", 4, 1 },
+  { "cc_ldrm_i8_s2", 5, 1 },
+  { "cc_ldrm_i8_s3", 5, 1 },
+  { "cc_ldrm_u16", 9, 1 },
+  { "cc_ldrm_u16_s1", 4, 1 },
+  { "cc_ldrm_u16_s2", 5, 1 },
+  { "cc_ldrm_u16_s3", 5, 1 },
+  { "cc_ldrm_u32", 8, 1 },
+  { "cc_ldrm_u32_s1", 3, 1 },
+  { "cc_ldrm_u32_s2", 4, 1 },
+  { "cc_ldrm_u32_s3", 4, 1 },
+  { "cc_ldrm_u64", 8, 1 },
+  { "cc_ldrm_u64_s1", 3, 1 },
+  { "cc_ldrm_u64_s2", 4, 1 },
+  { "cc_ldrm_u64_s3", 4, 1 },
+  { "cc_ldrm_u8", 9, 1 },
+  { "cc_ldrm_u8_s1", 4, 1 },
+  { "cc_ldrm_u8_s2", 5, 1 },
+  { "cc_ldrm_u8_s3", 5, 1 },
+  { "cc_le", 11, 1 },
+  { "cc_le_p", 14, 1 },
+  { "cc_leaix", 8, 1 },
+  { "cc_leaix_s1", 5, 1 },
+  { "cc_leave", 6, 1 },
+  { "cc_leu", 11, 1 },
+  { "cc_leu_p", 14, 1 },
+  { "cc_li_big", 10, 1 },
+  { "cc_li_neg", 7, 1 },
+  { "cc_li_neg32", 7, 1 },
+  { "cc_li_pos", 7, 1 },
+  { "cc_li_pos32", 7, 1 },
+  { "cc_load_i16", 9, 1 },
+  { "cc_load_i16_s1", 4, 1 },
+  { "cc_load_i32", 8, 1 },
+  { "cc_load_i32_s1", 3, 1 },
+  { "cc_load_i64", 8, 1 },
+  { "cc_load_i64_s1", 3, 1 },
+  { "cc_load_i8", 9, 1 },
+  { "cc_load_i8_s1", 4, 1 },
+  { "cc_load_p", 16, 1 },
+  { "cc_load_u16", 9, 1 },
+  { "cc_load_u16_s1", 4, 1 },
+  { "cc_load_u32", 8, 1 },
+  { "cc_load_u32_s1", 3, 1 },
+  { "cc_load_u64", 8, 1 },
+  { "cc_load_u64_s1", 3, 1 },
+  { "cc_load_u8", 9, 1 },
+  { "cc_load_u8_s1", 4, 1 },
+  { "cc_lt", 11, 1 },
+  { "cc_lt_p", 14, 1 },
+  { "cc_ltu", 11, 1 },
+  { "cc_ltu_p", 14, 1 },
+  { "cc_mul", 4, 1 },
+  { "cc_mul_p", 17, 1 },
+  { "cc_mulx", 4, 1 },
+  { "cc_mulx_l", 4, 1 },
+  { "cc_ne", 11, 1 },
+  { "cc_ne_p", 17, 1 },
+  { "cc_neg", 3, 1 },
+  { "cc_neg_p", 13, 1 },
+  { "cc_not", 11, 1 },
+  { "cc_not_p", 11, 1 },
+  { "cc_or", 3, 1 },
+  { "cc_or_p", 6, 1 },
+  { "cc_orni", 7, 1 },
+  { "cc_orni_s1", 4, 1 },
+  { "cc_orpi", 7, 1 },
+  { "cc_orpi_s1", 4, 1 },
+  { "cc_param", 3, 1 },
+  { "cc_pop", 2, 1 },
+  { "cc_pop_p", 4, 1 },
+  { "cc_ptrd1", 6, 1 },
+  { "cc_ptrdiff", 15, 1 },
+  { "cc_ptrdp", 27, 1 },
+  { "cc_ptrdp_s1", 24, 1 },
+  { "cc_push", 2, 1 },
+  { "cc_push_p", 4, 1 },
+  { "cc_raddpi", 8, 1 },
+  { "cc_raddpi_s1", 4, 1 },
+  { "cc_raddpi_s2", 5, 1 },
+  { "cc_raddrr", 8, 1 },
+  { "cc_raddrr_s1", 5, 1 },
+  { "cc_raddxd", 8, 1 },
+  { "cc_raddxd_s1", 4, 1 },
+  { "cc_raddxd_s2", 5, 1 },
+  { "cc_rem", 22, 1 },
+  { "cc_remu", 23, 1 },
+  { "cc_rincpi", 8, 1 },
+  { "cc_rincpi_s1", 4, 1 },
+  { "cc_rincpi_s2", 5, 1 },
+  { "cc_rrest", 8, 1 },
+  { "cc_rrest_s1", 4, 1 },
+  { "cc_rsave", 8, 1 },
+  { "cc_rsave_s1", 4, 1 },
+  { "cc_rshliu", 7, 1 },
+  { "cc_sar", 13, 1 },
+  { "cc_sar_p", 38, 1 },
+  { "cc_sari", 4, 1 },
+  { "cc_setreg", 3, 1 },
+  { "cc_settls", 55, 1 },
+  { "cc_settls_s1", 46, 1 },
+  { "cc_shl", 13, 1 },
+  { "cc_shl_p", 38, 1 },
+  { "cc_shli", 4, 1 },
+  { "cc_shliu", 4, 1 },
+  { "cc_shr", 13, 1 },
+  { "cc_shr_p", 38, 1 },
+  { "cc_shri", 4, 1 },
+  { "cc_spfp", 8, 1 },
+  { "cc_spfp_s1", 5, 1 },
+  { "cc_spfpi", 8, 1 },
+  { "cc_spfpi_s1", 4, 1 },
+  { "cc_stfp_16", 9, 1 },
+  { "cc_stfp_16_s1", 5, 1 },
+  { "cc_stfp_32", 8, 1 },
+  { "cc_stfp_32_s1", 4, 1 },
+  { "cc_stfp_64", 8, 1 },
+  { "cc_stfp_64_s1", 4, 1 },
+  { "cc_stfp_8", 8, 1 },
+  { "cc_stfp_8_s1", 4, 1 },
+  { "cc_stfx_16", 9, 1 },
+  { "cc_stfx_16_s1", 5, 1 },
+  { "cc_stfx_32", 8, 1 },
+  { "cc_stfx_32_s1", 4, 1 },
+  { "cc_stfx_64", 8, 1 },
+  { "cc_stfx_64_s1", 4, 1 },
+  { "cc_stfx_8", 8, 1 },
+  { "cc_stfx_8_s1", 4, 1 },
+  { "cc_store_16", 9, 1 },
+  { "cc_store_16_s1", 4, 1 },
+  { "cc_store_32", 8, 1 },
+  { "cc_store_32_s1", 3, 1 },
+  { "cc_store_64", 8, 1 },
+  { "cc_store_64_s1", 3, 1 },
+  { "cc_store_8", 8, 1 },
+  { "cc_store_8_s1", 3, 1 },
+  { "cc_store_p", 16, 1 },
+  { "cc_str_16", 4, 1 },
+  { "cc_str_32", 3, 1 },
+  { "cc_str_64", 3, 1 },
+  { "cc_str_8", 4, 1 },
+  { "cc_sub", 6, 1 },
+  { "cc_sub_p", 12, 1 },
+  { "cc_subpi", 7, 1 },
+  { "cc_subpi_s1", 4, 1 },
+  { "cc_subreg", 6, 1 },
+  { "cc_swap", 3, 1 },
+  { "cc_sysarg", 8, 1 },
+  { "cc_sysarg_s1", 5, 1 },
+  { "cc_syscall", 4, 1 },
+  { "cc_text", 12, 1 },
+  { "cc_toarg", 3, 1 },
+  { "cc_uw", 6, 1 },
+  { "cc_uwl", 3, 1 },
+  { "cc_vand", 40, 1 },
+  { "cc_veqb", 41, 1 },
+  { "cc_veqd", 41, 1 },
+  { "cc_veqw", 41, 1 },
+  { "cc_vneb", 50, 1 },
+  { "cc_vned", 50, 1 },
+  { "cc_vnew", 50, 1 },
+  { "cc_vor", 40, 1 },
+  { "cc_vxor", 40, 1 },
+  { "cc_wadd", 3, 1 },
+  { "cc_wmul", 4, 1 },
+  { "cc_wsub", 6, 1 },
+  { "cc_x64_al", 6, 1 },
+  { "cc_x64_callp", 8, 1 },
+  { "cc_x64_entry", 2, 1 },
+  { "cc_x64_fwn", 15, 1 },
+  { "cc_x64_fwn_s1", 9, 1 },
+  { "cc_x64_fwn_s2", 12, 1 },
+  { "cc_x64_fwq", 10, 1 },
+  { "cc_x64_fwx", 8, 1 },
+  { "cc_x64_fwx_s1", 5, 1 },
+  { "cc_x64_ldd", 10, 1 },
+  { "cc_x64_ldq", 18, 1 },
+  { "cc_x64_ldq_s1", 15, 1 },
+  { "cc_x64_lds", 10, 1 },
+  { "cc_x64_ldsl", 18, 1 },
+  { "cc_x64_ldsl_s1", 15, 1 },
+  { "cc_x64_ldsw", 18, 1 },
+  { "cc_x64_ldsw_s1", 15, 1 },
+  { "cc_x64_ldxl", 16, 1 },
+  { "cc_x64_ldxl_s1", 9, 1 },
+  { "cc_x64_ldxl_s2", 12, 1 },
+  { "cc_x64_ldxl_s3", 13, 1 },
+  { "cc_x64_ldxw", 16, 1 },
+  { "cc_x64_ldxw_s1", 9, 1 },
+  { "cc_x64_ldxw_s2", 12, 1 },
+  { "cc_x64_ldxw_s3", 13, 1 },
+  { "cc_x64_ldy", 18, 1 },
+  { "cc_x64_ldz", 19, 1 },
+  { "cc_x64_pd", 5, 1 },
+  { "cc_x64_pf", 5, 1 },
+  { "cc_x64_pushr11", 2, 1 },
+  { "cc_x64_pushrdi", 2, 1 },
+  { "cc_x64_rdi", 8, 1 },
+  { "cc_x64_rdi_s1", 5, 1 },
+  { "cc_x64_realign", 26, 1 },
+  { "cc_x64_resd", 5, 1 },
+  { "cc_x64_resf", 5, 1 },
+  { "cc_x64_resv", 3, 1 },
+  { "cc_x64_retb", 3, 1 },
+  { "cc_x64_retd", 5, 1 },
+  { "cc_x64_retf", 5, 1 },
+  { "cc_x64_retq", 10, 1 },
+  { "cc_x64_rets", 10, 1 },
+  { "cc_x64_retsl", 10, 1 },
+  { "cc_x64_rett", 8, 1 },
+  { "cc_x64_rett2", 16, 1 },
+  { "cc_x64_retx", 8, 1 },
+  { "cc_x64_retx_s1", 4, 1 },
+  { "cc_x64_retxl", 8, 1 },
+  { "cc_x64_retxl_s1", 4, 1 },
+  { "cc_x64_rety", 10, 1 },
+  { "cc_x64_retz", 11, 1 },
+  { "cc_x64_room", 8, 1 },
+  { "cc_x64_room_s1", 5, 1 },
+  { "cc_x64_rstq", 10, 1 },
+  { "cc_x64_rsts", 10, 1 },
+  { "cc_x64_rstsl", 10, 1 },
+  { "cc_x64_rstt", 8, 1 },
+  { "cc_x64_rstt2", 16, 1 },
+  { "cc_x64_rstx", 8, 1 },
+  { "cc_x64_rstx_s1", 4, 1 },
+  { "cc_x64_rstxl", 8, 1 },
+  { "cc_x64_rstxl_s1", 4, 1 },
+  { "cc_x64_rsty", 10, 1 },
+  { "cc_x64_rstz", 11, 1 },
+  { "cc_x64_save", 135, 1 },
+  { "cc_x64_save_s1", 116, 1 },
+  { "cc_x64_savey", 87, 1 },
+  { "cc_x64_savez", 95, 1 },
+  { "cc_x64_stk", 16, 1 },
+  { "cc_x64_stk_s1", 10, 1 },
+  { "cc_x64_stk_s2", 13, 1 },
+  { "cc_x64_stk_s3", 13, 1 },
+  { "cc_x64_stkw", 24, 1 },
+  { "cc_x64_vam", 27, 1 },
+  { "cc_x64_vam16", 41, 1 },
+  { "cc_x64_vam16_s1", 23, 1 },
+  { "cc_x64_vam16_s2", 27, 1 },
+  { "cc_x64_vam_s1", 15, 1 },
+  { "cc_x64_vam_s2", 19, 1 },
+  { "cc_x64_vas1", 24, 1 },
+  { "cc_x64_vas1_s1", 15, 1 },
+  { "cc_x64_vas2", 32, 1 },
+  { "cc_x64_vas2_s1", 16, 1 },
+  { "cc_x64_vas2_s2", 20, 1 },
+  { "cc_x64_vas2_s3", 20, 1 },
+  { "cc_x64_vav", 73, 1 },
+  { "cc_x64_vav16", 87, 1 },
+  { "cc_x64_vax", 73, 1 },
+  { "cc_x64_vax16", 87, 1 },
+  { "cc_x64_vh", 16, 1 },
+  { "cc_x64_vh_s1", 9, 1 },
+  { "cc_x64_vh_s2", 13, 1 },
+  { "cc_x64_vhl", 16, 1 },
+  { "cc_x64_vhl_s1", 9, 1 },
+  { "cc_x64_vhl_s2", 13, 1 },
+  { "cc_xor", 3, 1 },
+  { "cc_xor_p", 6, 1 },
+  { "cc_xorni", 7, 1 },
+  { "cc_xorni_s1", 4, 1 },
+  { "cc_xorpi", 7, 1 },
+  { "cc_xorpi_s1", 4, 1 },
+  { "cc_zero", 17, 1 },
+  { "cmpb", 3, 1 },
+  { "cmpb.i", 4, 1 },
+  { "cmpb.m", 8, 1 },
+  { "cmpb.mi", 9, 1 },
+  { "cmpb.mr", 8, 1 },
+  { "cmpb.x", 8, 1 },
+  { "cmpb.xi", 9, 1 },
+  { "cmpb.xr", 8, 1 },
+  { "cmpl", 3, 1 },
+  { "cmpl.i", 7, 1 },
+  { "cmpl.i8", 4, 1 },
+  { "cmpl.m", 8, 1 },
+  { "cmpl.mi", 12, 1 },
+  { "cmpl.mi8", 9, 1 },
+  { "cmpl.mr", 8, 1 },
+  { "cmpl.x", 8, 1 },
+  { "cmpl.xi", 12, 1 },
+  { "cmpl.xi8", 9, 1 },
+  { "cmpl.xr", 8, 1 },
+  { "cmpq", 3, 1 },
+  { "cmpq.i", 7, 1 },
+  { "cmpq.i8", 4, 1 },
+  { "cmpq.m", 8, 1 },
+  { "cmpq.mi", 12, 1 },
+  { "cmpq.mi8", 9, 1 },
+  { "cmpq.mr", 8, 1 },
+  { "cmpq.x", 8, 1 },
+  { "cmpq.xi", 12, 1 },
+  { "cmpq.xi8", 9, 1 },
+  { "cmpq.xr", 8, 1 },
+  { "cmpw", 4, 1 },
+  { "cmpw.i", 6, 1 },
+  { "cmpw.i8", 5, 1 },
+  { "cmpw.m", 9, 1 },
+  { "cmpw.mi", 11, 1 },
+  { "cmpw.mi8", 10, 1 },
+  { "cmpw.mr", 9, 1 },
+  { "cmpw.x", 9, 1 },
+  { "cmpw.xi", 11, 1 },
+  { "cmpw.xi8", 10, 1 },
+  { "cmpw.xr", 9, 1 },
+  { "cqo", 2, 1 },
+  { "divq", 3, 1 },
+  { "divq.m", 8, 1 },
+  { "divq.x", 8, 1 },
+  { "idivq", 3, 1 },
+  { "idivq.m", 8, 1 },
+  { "idivq.x", 8, 1 },
+  { "imulq", 4, 1 },
+  { "imulq.1", 3, 1 },
+  { "imulq.1m", 8, 1 },
+  { "imulq.1x", 8, 1 },
+  { "imulq.i", 7, 1 },
+  { "imulq.i8", 4, 1 },
+  { "imulq.m", 9, 1 },
+  { "imulq.x", 9, 1 },
+  { "ja", 6, 1 },
+  { "ja.8", 2, 1 },
+  { "jae", 6, 1 },
+  { "jae.8", 2, 1 },
+  { "jb", 6, 1 },
+  { "jb.8", 2, 1 },
+  { "jbe", 6, 1 },
+  { "jbe.8", 2, 1 },
+  { "jc", 6, 1 },
+  { "jc.8", 2, 1 },
+  { "je", 6, 1 },
+  { "je.8", 2, 1 },
+  { "jg", 6, 1 },
+  { "jg.8", 2, 1 },
+  { "jge", 6, 1 },
+  { "jge.8", 2, 1 },
+  { "jl", 6, 1 },
+  { "jl.8", 2, 1 },
+  { "jle", 6, 1 },
+  { "jle.8", 2, 1 },
+  { "jmp", 5, 1 },
+  { "jmp.8", 2, 1 },
+  { "jmp.m", 8, 1 },
+  { "jmp.p", 6, 1 },
+  { "jmp.r", 3, 1 },
+  { "jmp.x", 8, 1 },
+  { "jna", 6, 1 },
+  { "jna.8", 2, 1 },
+  { "jnae", 6, 1 },
+  { "jnae.8", 2, 1 },
+  { "jnb", 6, 1 },
+  { "jnb.8", 2, 1 },
+  { "jnbe", 6, 1 },
+  { "jnbe.8", 2, 1 },
+  { "jnc", 6, 1 },
+  { "jnc.8", 2, 1 },
+  { "jne", 6, 1 },
+  { "jne.8", 2, 1 },
+  { "jng", 6, 1 },
+  { "jng.8", 2, 1 },
+  { "jnge", 6, 1 },
+  { "jnge.8", 2, 1 },
+  { "jnl", 6, 1 },
+  { "jnl.8", 2, 1 },
+  { "jnle", 6, 1 },
+  { "jnle.8", 2, 1 },
+  { "jno", 6, 1 },
+  { "jno.8", 2, 1 },
+  { "jnp", 6, 1 },
+  { "jnp.8", 2, 1 },
+  { "jns", 6, 1 },
+  { "jns.8", 2, 1 },
+  { "jnz", 6, 1 },
+  { "jnz.8", 2, 1 },
+  { "jo", 6, 1 },
+  { "jo.8", 2, 1 },
+  { "jp", 6, 1 },
+  { "jp.8", 2, 1 },
+  { "jpe", 6, 1 },
+  { "jpe.8", 2, 1 },
+  { "jpo", 6, 1 },
+  { "jpo.8", 2, 1 },
+  { "jrcxz.8", 2, 1 },
+  { "js", 6, 1 },
+  { "js.8", 2, 1 },
+  { "jz", 6, 1 },
+  { "jz.8", 2, 1 },
+  { "la", 7, 1 },
+  { "leaq.m", 8, 1 },
+  { "leaq.m0", 3, 1 },
+  { "leaq.m8", 4, 1 },
+  { "leaq.p", 7, 1 },
+  { "leaq.s0", 4, 1 },
+  { "leaq.s8", 5, 1 },
+  { "leaq.x", 8, 1 },
+  { "leaq.x0", 4, 1 },
+  { "leaq.x8", 5, 1 },
+  { "li", 10, 1 },
+  { "li32", 7, 1 },
+  { "movabsq", 10, 1 },
+  { "movb", 3, 1 },
+  { "movb.i", 3, 1 },
+  { "movb.m", 8, 1 },
+  { "movb.m0", 3, 1 },
+  { "movb.m0i", 4, 1 },
+  { "movb.m0r", 3, 1 },
+  { "movb.m8", 4, 1 },
+  { "movb.m8i", 5, 1 },
+  { "movb.m8r", 4, 1 },
+  { "movb.mi", 9, 1 },
+  { "movb.mr", 8, 1 },
+  { "movb.p", 7, 1 },
+  { "movb.pr", 7, 1 },
+  { "movb.s0", 4, 1 },
+  { "movb.s0i", 5, 1 },
+  { "movb.s0r", 4, 1 },
+  { "movb.s8", 5, 1 },
+  { "movb.s8i", 6, 1 },
+  { "movb.s8r", 5, 1 },
+  { "movb.x", 8, 1 },
+  { "movb.x0", 4, 1 },
+  { "movb.x0i", 5, 1 },
+  { "movb.x0r", 4, 1 },
+  { "movb.x8", 5, 1 },
+  { "movb.x8i", 6, 1 },
+  { "movb.x8r", 5, 1 },
+  { "movb.xi", 9, 1 },
+  { "movb.xr", 8, 1 },
+  { "movl", 3, 1 },
+  { "movl.i", 6, 1 },
+  { "movl.m", 8, 1 },
+  { "movl.m0", 3, 1 },
+  { "movl.m0i", 7, 1 },
+  { "movl.m0r", 3, 1 },
+  { "movl.m8", 4, 1 },
+  { "movl.m8i", 8, 1 },
+  { "movl.m8r", 4, 1 },
+  { "movl.mi", 12, 1 },
+  { "movl.mr", 8, 1 },
+  { "movl.p", 7, 1 },
+  { "movl.pr", 7, 1 },
+  { "movl.s0", 4, 1 },
+  { "movl.s0i", 8, 1 },
+  { "movl.s0r", 4, 1 },
+  { "movl.s8", 5, 1 },
+  { "movl.s8i", 9, 1 },
+  { "movl.s8r", 5, 1 },
+  { "movl.x", 8, 1 },
+  { "movl.x0", 4, 1 },
+  { "movl.x0i", 8, 1 },
+  { "movl.x0r", 4, 1 },
+  { "movl.x8", 5, 1 },
+  { "movl.x8i", 9, 1 },
+  { "movl.x8r", 5, 1 },
+  { "movl.xi", 12, 1 },
+  { "movl.xr", 8, 1 },
+  { "movq", 3, 1 },
+  { "movq.fromcr", 4, 1 },
+  { "movq.fromdr", 4, 1 },
+  { "movq.fromx", 5, 1 },
+  { "movq.i", 7, 1 },
+  { "movq.m", 8, 1 },
+  { "movq.m0", 3, 1 },
+  { "movq.m0i", 7, 1 },
+  { "movq.m0r", 3, 1 },
+  { "movq.m8", 4, 1 },
+  { "movq.m8i", 8, 1 },
+  { "movq.m8r", 4, 1 },
+  { "movq.mi", 12, 1 },
+  { "movq.mr", 8, 1 },
+  { "movq.p", 7, 1 },
+  { "movq.pr", 7, 1 },
+  { "movq.s0", 4, 1 },
+  { "movq.s0i", 8, 1 },
+  { "movq.s0r", 4, 1 },
+  { "movq.s8", 5, 1 },
+  { "movq.s8i", 9, 1 },
+  { "movq.s8r", 5, 1 },
+  { "movq.tocr", 4, 1 },
+  { "movq.todr", 4, 1 },
+  { "movq.tox", 5, 1 },
+  { "movq.x", 8, 1 },
+  { "movq.x0", 4, 1 },
+  { "movq.x0i", 8, 1 },
+  { "movq.x0r", 4, 1 },
+  { "movq.x8", 5, 1 },
+  { "movq.x8i", 9, 1 },
+  { "movq.x8r", 5, 1 },
+  { "movq.xi", 12, 1 },
+  { "movq.xr", 8, 1 },
+  { "movsbq", 4, 1 },
+  { "movsbq.m", 9, 1 },
+  { "movsbq.m0", 4, 1 },
+  { "movsbq.m8", 5, 1 },
+  { "movsbq.s0", 5, 1 },
+  { "movsbq.s8", 6, 1 },
+  { "movsbq.x", 9, 1 },
+  { "movsbq.x0", 5, 1 },
+  { "movsbq.x8", 6, 1 },
+  { "movslq", 3, 1 },
+  { "movslq.m", 8, 1 },
+  { "movslq.m0", 3, 1 },
+  { "movslq.m8", 4, 1 },
+  { "movslq.s0", 4, 1 },
+  { "movslq.s8", 5, 1 },
+  { "movslq.x", 8, 1 },
+  { "movslq.x0", 4, 1 },
+  { "movslq.x8", 5, 1 },
+  { "movswq", 4, 1 },
+  { "movswq.m", 9, 1 },
+  { "movswq.m0", 4, 1 },
+  { "movswq.m8", 5, 1 },
+  { "movswq.s0", 5, 1 },
+  { "movswq.s8", 6, 1 },
+  { "movswq.x", 9, 1 },
+  { "movswq.x0", 5, 1 },
+  { "movswq.x8", 6, 1 },
+  { "movw", 4, 1 },
+  { "movw.i", 5, 1 },
+  { "movw.m", 9, 1 },
+  { "movw.m0", 4, 1 },
+  { "movw.m0i", 6, 1 },
+  { "movw.m0r", 4, 1 },
+  { "movw.m8", 5, 1 },
+  { "movw.m8i", 7, 1 },
+  { "movw.m8r", 5, 1 },
+  { "movw.mi", 11, 1 },
+  { "movw.mr", 9, 1 },
+  { "movw.p", 8, 1 },
+  { "movw.pr", 8, 1 },
+  { "movw.s0", 5, 1 },
+  { "movw.s0i", 7, 1 },
+  { "movw.s0r", 5, 1 },
+  { "movw.s8", 6, 1 },
+  { "movw.s8i", 8, 1 },
+  { "movw.s8r", 6, 1 },
+  { "movw.x", 9, 1 },
+  { "movw.x0", 5, 1 },
+  { "movw.x0i", 7, 1 },
+  { "movw.x0r", 5, 1 },
+  { "movw.x8", 6, 1 },
+  { "movw.x8i", 8, 1 },
+  { "movw.x8r", 6, 1 },
+  { "movw.xi", 11, 1 },
+  { "movw.xr", 9, 1 },
+  { "movzbl", 4, 1 },
+  { "movzbl.m", 9, 1 },
+  { "movzbl.m0", 4, 1 },
+  { "movzbl.m8", 5, 1 },
+  { "movzbl.s0", 5, 1 },
+  { "movzbl.s8", 6, 1 },
+  { "movzbl.x", 9, 1 },
+  { "movzbl.x0", 5, 1 },
+  { "movzbl.x8", 6, 1 },
+  { "movzbq", 4, 1 },
+  { "movzbq.m", 9, 1 },
+  { "movzbq.m0", 4, 1 },
+  { "movzbq.m8", 5, 1 },
+  { "movzbq.s0", 5, 1 },
+  { "movzbq.s8", 6, 1 },
+  { "movzbq.x", 9, 1 },
+  { "movzbq.x0", 5, 1 },
+  { "movzbq.x8", 6, 1 },
+  { "movzwl", 4, 1 },
+  { "movzwl.m", 9, 1 },
+  { "movzwl.m0", 4, 1 },
+  { "movzwl.m8", 5, 1 },
+  { "movzwl.s0", 5, 1 },
+  { "movzwl.s8", 6, 1 },
+  { "movzwl.x", 9, 1 },
+  { "movzwl.x0", 5, 1 },
+  { "movzwl.x8", 6, 1 },
+  { "movzwq", 4, 1 },
+  { "movzwq.m", 9, 1 },
+  { "movzwq.m0", 4, 1 },
+  { "movzwq.m8", 5, 1 },
+  { "movzwq.s0", 5, 1 },
+  { "movzwq.s8", 6, 1 },
+  { "movzwq.x", 9, 1 },
+  { "movzwq.x0", 5, 1 },
+  { "movzwq.x8", 6, 1 },
+  { "mv", 3, 1 },
+  { "negq", 3, 1 },
+  { "negq.m", 8, 1 },
+  { "negq.x", 8, 1 },
+  { "notq", 3, 1 },
+  { "notq.m", 8, 1 },
+  { "notq.x", 8, 1 },
+  { "orq", 3, 1 },
+  { "orq.i", 7, 1 },
+  { "orq.i8", 4, 1 },
+  { "orq.m", 8, 1 },
+  { "orq.mi", 12, 1 },
+  { "orq.mi8", 9, 1 },
+  { "orq.mr", 8, 1 },
+  { "orq.x", 8, 1 },
+  { "orq.xi", 12, 1 },
+  { "orq.xi8", 9, 1 },
+  { "orq.xr", 8, 1 },
+  { "sarq.1", 3, 1 },
+  { "sarq.cl", 3, 1 },
+  { "sarq.i", 4, 1 },
+  { "sarq.m1", 8, 1 },
+  { "sarq.mcl", 8, 1 },
+  { "sarq.mi", 9, 1 },
+  { "sarq.x1", 8, 1 },
+  { "sarq.xcl", 8, 1 },
+  { "sarq.xi", 9, 1 },
+  { "seta", 4, 1 },
+  { "seta.m", 9, 1 },
+  { "seta.x", 9, 1 },
+  { "setae", 4, 1 },
+  { "setae.m", 9, 1 },
+  { "setae.x", 9, 1 },
+  { "setb", 4, 1 },
+  { "setb.m", 9, 1 },
+  { "setb.x", 9, 1 },
+  { "setbe", 4, 1 },
+  { "setbe.m", 9, 1 },
+  { "setbe.x", 9, 1 },
+  { "setc", 4, 1 },
+  { "setc.m", 9, 1 },
+  { "setc.x", 9, 1 },
+  { "sete", 4, 1 },
+  { "sete.m", 9, 1 },
+  { "sete.x", 9, 1 },
+  { "setg", 4, 1 },
+  { "setg.m", 9, 1 },
+  { "setg.x", 9, 1 },
+  { "setge", 4, 1 },
+  { "setge.m", 9, 1 },
+  { "setge.x", 9, 1 },
+  { "setl", 4, 1 },
+  { "setl.m", 9, 1 },
+  { "setl.x", 9, 1 },
+  { "setle", 4, 1 },
+  { "setle.m", 9, 1 },
+  { "setle.x", 9, 1 },
+  { "setna", 4, 1 },
+  { "setna.m", 9, 1 },
+  { "setna.x", 9, 1 },
+  { "setnae", 4, 1 },
+  { "setnae.m", 9, 1 },
+  { "setnae.x", 9, 1 },
+  { "setnb", 4, 1 },
+  { "setnb.m", 9, 1 },
+  { "setnb.x", 9, 1 },
+  { "setnbe", 4, 1 },
+  { "setnbe.m", 9, 1 },
+  { "setnbe.x", 9, 1 },
+  { "setnc", 4, 1 },
+  { "setnc.m", 9, 1 },
+  { "setnc.x", 9, 1 },
+  { "setne", 4, 1 },
+  { "setne.m", 9, 1 },
+  { "setne.x", 9, 1 },
+  { "setng", 4, 1 },
+  { "setng.m", 9, 1 },
+  { "setng.x", 9, 1 },
+  { "setnge", 4, 1 },
+  { "setnge.m", 9, 1 },
+  { "setnge.x", 9, 1 },
+  { "setnl", 4, 1 },
+  { "setnl.m", 9, 1 },
+  { "setnl.x", 9, 1 },
+  { "setnle", 4, 1 },
+  { "setnle.m", 9, 1 },
+  { "setnle.x", 9, 1 },
+  { "setno", 4, 1 },
+  { "setno.m", 9, 1 },
+  { "setno.x", 9, 1 },
+  { "setnp", 4, 1 },
+  { "setnp.m", 9, 1 },
+  { "setnp.x", 9, 1 },
+  { "setns", 4, 1 },
+  { "setns.m", 9, 1 },
+  { "setns.x", 9, 1 },
+  { "setnz", 4, 1 },
+  { "setnz.m", 9, 1 },
+  { "setnz.x", 9, 1 },
+  { "seto", 4, 1 },
+  { "seto.m", 9, 1 },
+  { "seto.x", 9, 1 },
+  { "setp", 4, 1 },
+  { "setp.m", 9, 1 },
+  { "setp.x", 9, 1 },
+  { "setpe", 4, 1 },
+  { "setpe.m", 9, 1 },
+  { "setpe.x", 9, 1 },
+  { "setpo", 4, 1 },
+  { "setpo.m", 9, 1 },
+  { "setpo.x", 9, 1 },
+  { "sets", 4, 1 },
+  { "sets.m", 9, 1 },
+  { "sets.x", 9, 1 },
+  { "setz", 4, 1 },
+  { "setz.m", 9, 1 },
+  { "setz.x", 9, 1 },
+  { "shlq.1", 3, 1 },
+  { "shlq.cl", 3, 1 },
+  { "shlq.i", 4, 1 },
+  { "shlq.m1", 8, 1 },
+  { "shlq.mcl", 8, 1 },
+  { "shlq.mi", 9, 1 },
+  { "shlq.x1", 8, 1 },
+  { "shlq.xcl", 8, 1 },
+  { "shlq.xi", 9, 1 },
+  { "shrq.1", 3, 1 },
+  { "shrq.cl", 3, 1 },
+  { "shrq.i", 4, 1 },
+  { "shrq.m1", 8, 1 },
+  { "shrq.mcl", 8, 1 },
+  { "shrq.mi", 9, 1 },
+  { "shrq.x1", 8, 1 },
+  { "shrq.xcl", 8, 1 },
+  { "shrq.xi", 9, 1 },
+  { "subq", 3, 1 },
+  { "subq.i", 7, 1 },
+  { "subq.i8", 4, 1 },
+  { "subq.m", 8, 1 },
+  { "subq.mi", 12, 1 },
+  { "subq.mi8", 9, 1 },
+  { "subq.mr", 8, 1 },
+  { "subq.x", 8, 1 },
+  { "subq.xi", 12, 1 },
+  { "subq.xi8", 9, 1 },
+  { "subq.xr", 8, 1 },
+  { "syscall", 2, 1 },
+  { "testq", 3, 1 },
+  { "testq.i", 7, 1 },
+  { "testq.mi", 12, 1 },
+  { "testq.mr", 8, 1 },
+  { "testq.xi", 12, 1 },
+  { "testq.xr", 8, 1 },
+  { "xchgq", 3, 1 },
+  { "xchgq.mr", 8, 1 },
+  { "xchgq.xr", 8, 1 },
+  { "xorl", 3, 1 },
+  { "xorl.i", 7, 1 },
+  { "xorl.i8", 4, 1 },
+  { "xorl.m", 8, 1 },
+  { "xorl.mi", 12, 1 },
+  { "xorl.mi8", 9, 1 },
+  { "xorl.mr", 8, 1 },
+  { "xorl.x", 8, 1 },
+  { "xorl.xi", 12, 1 },
+  { "xorl.xi8", 9, 1 },
+  { "xorl.xr", 8, 1 },
+  { "xorq", 3, 1 },
+  { "xorq.i", 7, 1 },
+  { "xorq.i8", 4, 1 },
+  { "xorq.m", 8, 1 },
+  { "xorq.mi", 12, 1 },
+  { "xorq.mi8", 9, 1 },
+  { "xorq.mr", 8, 1 },
+  { "xorq.x", 8, 1 },
+  { "xorq.xi", 12, 1 },
+  { "xorq.xi8", 9, 1 },
+  { "xorq.xr", 8, 1 },
+  { "word", 4, 1 },
+  { "dword", 8, 1 },
+  { "byte", 1, 1 },
+  { "half", 2, 1 },
+  { 0, 0, 0 } /* } sizetab */
+};
 static struct msz *size_cur = size_rv;
-static int szix[2048];
-static long long shash (char *s) { unsigned long long h = 0; while (*s) { h = h * 131 + (unsigned char) *s; s++; } return (long long) (h & 2047); }
+static int szix[4096];
+static long long shash (char *s) { unsigned long long h = 0; while (*s) { h = h * 131 + (unsigned char) *s; s++; } return (long long) (h & 4095); }
 static void sizetab_init (void)   /* the index of size_cur's names */
 {
   int i = 0;
   long long h;
-  while (i < 2048) szix[i++] = -1;
+  while (i < 4096) szix[i++] = -1;
   i = 0;
-  while (size_cur[i].name) { h = shash (size_cur[i].name); while (szix[h] >= 0) h = (h + 1) & 2047; szix[h] = i; i++; }
+  while (size_cur[i].name) { h = shash (size_cur[i].name); while (szix[h] >= 0) h = (h + 1) & 4095; szix[h] = i; i++; }
 }
 static void use_tables (int abi)   /* the target's barriers and sizes */
 {
-  gen_cur = abi == 2 ? gen_a64 : gen_rv; size_cur = abi == 2 ? size_a64 : size_rv; sizetab_init ();
+  gen_cur = abi == 2 ? gen_a64 : abi == 3 ? gen_x64 : gen_rv; size_cur = abi == 2 ? size_a64 : abi == 3 ? size_x64 : size_rv; sizetab_init ();
 }
-static long long msize (char *name, int rec)   /* a macro's most bytes; ffopt's own instruction's 4; MBIG what is not known */
+static long long msize (char *name, int rec)   /* a macro's most bytes; ffopt's own instruction's 4 (x86_64: the table's); MBIG what is not known */
 {
   long long h = shash (name);
-  while (szix[h] >= 0) { if (streq (size_cur[szix[h]].name, name)) return size_cur[szix[h]].size; h = (h + 1) & 2047; }
-  if (rec || (name[0] == 'c' && name[1] == 'c' && name[2] == '_')) return MBIG;
+  while (szix[h] >= 0) { if (streq (size_cur[szix[h]].name, name)) return size_cur[szix[h]].size; h = (h + 1) & 4095; }
+  if (rec || cur_abi == 3 || (name[0] == 'c' && name[1] == 'c' && name[2] == '_')) return MBIG;   /* (x86_64: every size in the table) */
   return 4;
 }
 static int mexact (char *name)   /* the macro's size is msize's whatever its operands */
 {
   long long h = shash (name);
-  while (szix[h] >= 0) { if (streq (size_cur[szix[h]].name, name)) return size_cur[szix[h]].exact; h = (h + 1) & 2047; }
+  while (szix[h] >= 0) { if (streq (size_cur[szix[h]].name, name)) return size_cur[szix[h]].exact; h = (h + 1) & 4095; }
   return 0;
 }
 static long long phash (char *s) { unsigned long long h = 0; while (*s) { h = h * 31 + (unsigned char) *s; s++; } return (long long) (h & 1023); }
@@ -1763,6 +3048,8 @@ struct ins {
   int cell, csz;        /* a cell's load (csz 100 + its bytes) or store (csz its bytes) made a variable's: the cell */
   int bi; long long bk;      /* O_BR (aarch64): a compared with the number bk (b -1) */
   int shk, sha;         /* O_BIN (aarch64): b shifted first (shk 1 lsl, 2 lsr, 3 asr; sha bits); O_LD with b: sha 1 b scaled */
+  int mem; long long md;     /* x86_64: O_BIN, O_BR: b is the base of a word at b + md (mem 8); O_BR with b zero: a the base of
+                           mem's bytes (+ 8 signed) at a + md */
 };
 static struct ins *code;
 static long long ncode, ccap;
@@ -1910,6 +3197,7 @@ static void jump_state (int l)
   save_slots (l);
 }
 static void drop_slots (void) { while (nss > 0 && sstk[nss - 1].off < -depth) nss--; }
+static int is_argreg (long long r) { int k = 0; while (k < nargreg) { if (argreg[k] == r) return 1; k++; } return 0; }
 static int vlx (char *s)
 {
   if (!s) return -1;
@@ -2204,7 +3492,7 @@ static int build (void)
       if (a2 == R_L) i_mov (VV, VL);
       else if (a2 == R_X) i_mov (VV, VX);
       else if (a2 == R_V) ;
-      else if (a2 >= 11 && a2 <= 17) i_mov (VV, (int) a2);
+      else if (is_argreg (a2)) i_mov (VV, (int) a2);
       else { bail ("cc_getreg of what"); break; }
       if (a2 == R_L) aV = aL; else if (a2 == R_X) aV = aX; else if (a2 != R_V) ab_none (&aV);
       break;
@@ -2392,7 +3680,7 @@ static int build (void)
       depth -= slot;
       i = i_pass (r, 1);
       i->sub = 1;   /* the system call alone: its number popped above */
-      i->uses = pend_args | (1LL << R_SYSNO); i->defs = 1LL << R_V; i->clob = 1LL << R_V;
+      i->uses = pend_args | (1LL << R_SYSNO); i->defs = 1LL << R_V; i->clob = (1LL << R_V) | SYSCLOB;
       pend_args = 0;
       i_mov (VV, R_V);
       ab_none (&aV);
@@ -2477,7 +3765,11 @@ static void uses_defs (struct ins *i)
   case O_MOV: case O_UN: case O_BINI: uu[nu++] = i->a; dd[nd++] = i->d; break;
   case O_LD: uu[nu++] = i->a; if (i->b >= 0) uu[nu++] = i->b; dd[nd++] = i->d; break;   /* (b: aarch64's index) */
   case O_LI: case O_FPA: case O_LDC: dd[nd++] = i->d; break;
-  case O_BIN: uu[nu++] = i->a; uu[nu++] = i->b; dd[nd++] = i->d; break;
+  case O_BIN:
+    uu[nu++] = i->a; uu[nu++] = i->b; dd[nd++] = i->d;
+    if (cur_abi == 3 && i->sub >= B_SHL && i->sub <= B_SAR) dd[nd++] = 1;   /* x86_64: the count in rcx */
+    if (cur_abi == 3 && i->sub >= B_DIV && i->sub <= B_REMU) { dd[nd++] = 0; dd[nd++] = 2; }   /* rdx:rax */
+    break;
   case O_ST: case O_BR: uu[nu++] = i->a; uu[nu++] = i->b; break;
   case O_STC: uu[nu++] = i->a; break;
   case O_EXIT: case O_END: if (!is_void) uu[nu++] = R_V; if (res2) uu[nu++] = R_RES2; break;
@@ -3098,8 +4390,8 @@ static void fuse_block (long long b)
         if (e->op == O_BIN && e->sub >= B_EQ && e->sub <= B_GEU) {
           c->sub = inv ? negc[e->sub] : e->sub; c->a = e->a; c->b = e->b;
           e->op = O_NOP;
-        } else if (cur_abi == 2 && e->op == O_BINI && (e->sub == B_LT || e->sub == B_LTU) && e->c >= 0 && e->c < 4096 && e->a != R_ZERO) {
-          c->sub = inv ? negc[e->sub] : e->sub; c->a = e->a; c->b = -1; c->bi = 1; c->bk = e->c;   /* (aarch64: subs's immediate) */
+        } else if ((cur_abi == 2 || cur_abi == 3) && e->op == O_BINI && (e->sub == B_LT || e->sub == B_LTU) && e->c >= 0 && e->c < 4096 && e->a != R_ZERO) {
+          c->sub = inv ? negc[e->sub] : e->sub; c->a = e->a; c->b = -1; c->bi = 1; c->bk = e->c;   /* (aarch64: subs's immediate; x86_64: cmp's) */
           e->op = O_NOP;
         } else if (e->op == O_UN && (e->sub == U_BOOL || e->sub == U_NOT)) {
           int t = e->sub == U_NOT;
@@ -3293,6 +4585,65 @@ static void a64_fuse (void)
             && e->a != R_ZERO && e->a != R_SP && e->a != R_FP && e->b != R_ZERO && e->b != R_SP && e->a != e->d && e->b != e->d) {
           c->a = e->a; c->b = e->b; c->sha = e->shk ? 1 : 0;
           e->op = O_NOP;
+        }
+      }
+      i++;
+    }
+    b++;
+  }
+}
+
+static int xswapc (int op)   /* the condition with its operands swapped */
+{
+  switch (op) {
+  case B_LT: return B_GT; case B_GT: return B_LT; case B_LE: return B_GE; case B_GE: return B_LE;
+  case B_LTU: return B_GTU; case B_GTU: return B_LTU; case B_LEU: return B_GEU; case B_GEU: return B_LEU;
+  }
+  return op;
+}
+/* ---- x86_64: a shift by 1..3 into an add (lea's index scaled), and the add into a load's address [a + b << s + c] */
+static void x86_fuse (void)
+{
+  long long b = 0;
+  count_uses ();
+  while (b < nblk) {
+    long long i = blks[b].from;
+    while (i < blks[b].to) {
+      struct ins *c = &code[i];
+      if (c->op == O_BIN && !c->shk && c->sub == B_ADD) {
+        long long k = prev_real (i, blks[b].from);
+        struct ins *e = k >= blks[b].from ? &code[k] : 0;
+        if (e && e->op == O_BINI && e->sub == B_SHL && e->c >= 1 && e->c <= 3 && e->d >= VBASE && e->d < nreg
+            && usecount[e->d] == 1 && defcount[e->d] == 1 && e->a != e->d && e->a >= VBASE) {
+          int t = e->d;
+          if (c->a == t && c->b != t) { c->a = c->b; c->b = t; }
+          if (c->b == t && c->a != t && c->a >= VBASE) { c->shk = 1; c->sha = (int) e->c; c->b = e->a; e->op = O_NOP; }
+        }
+      }
+      if (c->op == O_LD && c->b < 0 && c->a >= VBASE && c->a < nreg && usecount[c->a] == 1 && defcount[c->a] == 1) {
+        long long k = prev_real (i, blks[b].from);
+        struct ins *e = k >= blks[b].from ? &code[k] : 0;
+        if (e && e->op == O_BIN && e->sub == B_ADD && !e->mem && e->d == c->a && e->a >= VBASE && e->b >= VBASE && e->a != e->d && e->b != e->d) {
+          c->a = e->a; c->b = e->b; c->sha = e->shk ? e->sha : 0;   /* (x86_64: sha the index's scale, log 2) */
+          e->op = O_NOP;
+        }
+      }
+      /* a load just before its only use, an operation or a compare: its memory the operand */
+      if ((c->op == O_BIN && !c->shk && ((c->sub >= B_ADD && c->sub <= B_MUL) || (c->sub >= B_AND && c->sub <= B_XOR) || c->sub >= B_EQ))
+          || (c->op == O_BR && !c->bi)) {
+        long long k = prev_real (i, blks[b].from);
+        struct ins *e = k >= blks[b].from ? &code[k] : 0;
+        if (e && e->op == O_LD && e->b < 0 && e->d >= VBASE && e->d < nreg && usecount[e->d] == 1 && defcount[e->d] == 1
+            && e->a != e->d && e->a != R_ZERO && e->a != R_SP && (e->a == R_FP || e->a >= VBASE)) {
+          int t = e->d, com = c->op == O_BIN && (c->sub == B_ADD || c->sub == B_MUL || c->sub == B_AND || c->sub == B_OR || c->sub == B_XOR);
+          if (c->op == O_BR && c->b == R_ZERO && c->a == t && (e->sub == 8 || c->sub == B_EQ || c->sub == B_NE)) {
+            c->a = e->a; c->mem = e->sub; c->md = e->c; e->op = O_NOP;
+          } else if (e->sub == 8 && c->b == t && c->a != t && c->a != R_ZERO) {
+            c->b = e->a; c->mem = 8; c->md = e->c; e->op = O_NOP;
+          } else if (e->sub == 8 && c->b != R_ZERO && c->a == t && c->b != t && (com || c->op == O_BR || c->sub >= B_EQ)) {
+            if (!com) c->sub = xswapc (c->sub);
+            c->a = c->b; c->b = e->a; c->mem = 8; c->md = e->c; e->op = O_NOP;
+          }
         }
       }
       i++;
@@ -3821,7 +5172,8 @@ static void jumps (void)
           k = labat[x];
           while (k < ncode && (code[k].op == O_NOP || code[k].op == O_ROW || code[k].op == O_LABEL)) k++;
           if (k < ncode && code[k].op == O_BR && k != i && code[k].sub == c->sub && code[k].c >= 0 && code[k].c != c->c
-              && rg_of (code[k].a) == rg_of (c->a) && rg_of (code[k].b) == rg_of (c->b) && code[k].bi == c->bi && code[k].bk == c->bk) { c->c = code[k].c; changed = 1; }
+              && rg_of (code[k].a) == rg_of (c->a) && rg_of (code[k].b) == rg_of (c->b) && code[k].bi == c->bi && code[k].bk == c->bk
+              && code[k].mem == c->mem && code[k].md == c->md) { c->c = code[k].c; changed = 1; }
         }
       }
       if (c->op == O_BR) {
@@ -4340,6 +5692,278 @@ static void emit_a64 (void)
 }
 
 
+/* ---- x86_64 (targ_abi 3): the same IR, two operands (AT&T order, the destination last); registers by number (32: zero,
+   never a register); no scratch: a shift's count goes to rcx, a division's dividend to rax (both clobbered, uses_defs),
+   and what moves there first is the result's register, free until the end (it is not the operation's other operand) */
+static int fits32 (long long c) { return c >= -2147483647LL - 1 && c <= 2147483647LL; }
+static int xcc[NB];     /* the condition codes of a OP b after cmpq b a (a - b): o no b ae e ne be a s ns p np l ge le g */
+static char *xjn[16] = { "jo", "jno", "jb", "jae", "je", "jne", "jbe", "ja", "js", "jns", "jp", "jnp", "jl", "jge", "jle", "jg" };
+static char *xjn8[16] = { "jo.8", "jno.8", "jb.8", "jae.8", "je.8", "jne.8", "jbe.8", "ja.8", "js.8", "jns.8", "jp.8", "jnp.8", "jl.8", "jge.8", "jle.8", "jg.8" };
+static char *xset[16] = { "seto", "setno", "setb", "setae", "sete", "setne", "setbe", "seta", "sets", "setns", "setp", "setnp", "setl", "setge", "setle", "setg" };
+static int xswap[NB];   /* the condition with its operands swapped */
+static void ins1 (char *name, long long a) { iop[0] = a; itag[0] = 0; out_ins (name, 1); }
+static void ins5 (char *name, long long a, long long b, long long c, long long d, long long e) { iop[0] = a; iop[1] = b; iop[2] = c; iop[3] = d; iop[4] = e; itag[0] = itag[1] = itag[2] = itag[3] = itag[4] = 0; out_ins (name, 5); }
+/* x86_64's IR checked before the emitter: what it cannot make without a scratch register */
+static int x_ok (void)
+{
+  long long i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    if ((c->op == O_LD || c->op == O_ST || c->op == O_FPA || c->op == O_BINI) && !fits32 (c->c)) return 0;
+    if (c->op == O_LD && c->b >= 0 && (c->b == R_SP || c->b == R_ZERO || c->a == R_ZERO || c->sha > 3)) return 0;
+    if (c->op == O_BINI && !(c->sub == B_ADD || c->sub == B_AND || c->sub == B_OR || c->sub == B_XOR || c->sub == B_SHL || c->sub == B_SHR
+                             || c->sub == B_SAR || c->sub == B_LT || c->sub == B_LTU)) return 0;
+    if ((c->op == O_BIN || c->op == O_BINI || c->op == O_UN || c->op == O_LD) && c->a == R_ZERO) return 0;
+    if ((c->op == O_BIN || c->op == O_BINI || c->op == O_UN || c->op == O_MOV) && (c->a == R_SP || c->b == R_SP)) return 0;
+    if (c->op == O_BIN && c->b == R_ZERO && c->sub != B_EQ && c->sub != B_NE) return 0;
+    if (c->op == O_BR && c->bi && !fits32 (c->bk)) return 0;
+    if (c->op == O_BIN && c->shk && (c->sub != B_ADD || c->shk != 1 || c->sha > 3 || c->a == R_ZERO || c->b == R_ZERO)) return 0;
+    i++;
+  }
+  return 1;
+}
+static void x_mov (int dr, int ar) { if (ar == R_ZERO) ins2 ("xorl", dr, dr); else if (dr != ar) ins2 ("movq", ar, dr); }
+static void x_li (int dr, long long c, int form)
+{
+  if (form == 2) ins2 ("cc_li_big", c, dr);   /* (the C layer's forms: movabsq, movq.i) */
+  else if (form == 1) ins2 ("li32", c, dr);
+  else if (c == 0) ins2 ("xorl", dr, dr);
+  else if (c > 0 && c <= 4294967295LL) ins2 ("movl.i", c, dr);
+  else if (fits32 (c)) ins2 ("movq.i", c, dr);
+  else ins2 ("movabsq", c, dr);
+}
+/* a memory form: NAME.m (disp32 and a SIB) or the short ones: .m0 .m8 (no SIB), .s0 .s8 (base rsp or r12); suf: r, i or "" */
+static void x_mname (char *out, char *name, int base, long long off, char *suf)
+{
+  int i = 0, j = 0;
+  while (name[i]) out[j++] = name[i++];
+  out[j++] = '.';
+  if (off >= -128 && off <= 127) {
+    out[j++] = (base & 7) == 4 ? 's' : 'm';
+    out[j++] = off == 0 && (base & 7) != 5 ? '0' : '8';
+  } else out[j++] = 'm';
+  i = 0; while (suf[i]) out[j++] = suf[i++];
+  out[j] = 0;
+}
+static void x_mem3 (char *name, char *suf, long long a, long long off, int base, long long d)   /* name.m* a? off base d? */
+{
+  char nm[24];
+  x_mname (nm, name, base, off, suf);
+  if (d == -2) ins3 (nm, a, off, base);    /* a store: the value first */
+  else ins3 (nm, off, base, d);            /* a load or lea: the destination last */
+}
+static void x_lea (int dr, int base, long long off) { if (off == 0) x_mov (dr, base); else x_mem3 ("leaq", "", 0, off, base, dr); }
+static long long x_spnow, x_spbound;
+static void x_sp (long long p)   /* sp = FP - p */
+{
+  if (x_spnow == p) return;
+  x_spbound = p;
+  x_mem3 ("leaq", "", 0, -p, R_FP, R_SP);
+  x_spnow = p;
+}
+static char *x_ldn (int sz) { switch (sz) { case 1: return "movzbq"; case 2: return "movzwq"; case 4: return "movl"; case 9: return "movsbq"; case 10: return "movswq"; case 12: return "movslq"; } return "movq"; }
+static char *x_stn (int sz) { return sz == 1 ? "movb" : sz == 2 ? "movw" : sz == 4 ? "movl" : "movq"; }
+static void x_cmp (int ar, int br, int bi, long long bk)   /* the flags of a - b (b: a register, zero, or the number bk) */
+{
+  if (bi) { if (bk == 0) ins2 ("testq", ar, ar); else ins2 (bk >= -128 && bk <= 127 ? "cmpq.i8" : "cmpq.i", bk, ar); }
+  else if (br == R_ZERO) ins2 ("testq", ar, ar);
+  else ins2 ("cmpq", br, ar);
+}
+static void x_setcc (int cc, int dr) { ins1 (xset[cc], dr); ins2 ("movzbl", dr, dr); }
+/* dr = ar OP dr's own register; op commutes */
+static void x_comm (char *name, int dr, int ar, int br)
+{
+  if (dr == ar) ins2 (name, br, dr);
+  else if (dr == br) ins2 (name, ar, dr);
+  else { ins2 ("movq", ar, dr); ins2 (name, br, dr); }
+}
+static void x_bin (int op, int dr, int ar, int br)
+{
+  switch (op) {
+  case B_ADD:
+    if (dr == ar) ins2 ("addq", br, dr);
+    else if (dr == br) ins2 ("addq", ar, dr);
+    else if ((ar & 7) != 5) ins5 ("leaq.x0", 0, ar, br, 1, dr);   /* (base rbp, r13: disp8) */
+    else ins5 ("leaq.x8", 0, ar, br, 1, dr);
+    return;
+  case B_MUL: x_comm ("imulq", dr, ar, br); return;
+  case B_AND: x_comm ("andq", dr, ar, br); return;
+  case B_OR: x_comm ("orq", dr, ar, br); return;
+  case B_XOR: x_comm ("xorq", dr, ar, br); return;
+  case B_SUB:
+    if (dr == br && dr != ar) { ins1 ("negq", dr); ins2 ("addq", ar, dr); }
+    else { x_mov (dr, ar); ins2 ("subq", br, dr); }
+    return;
+  case B_SHL: case B_SHR: case B_SAR: {   /* dr is not rcx (clobbered); ar or br may be */
+    char *n = op == B_SHL ? "shlq.cl" : op == B_SHR ? "shrq.cl" : "sarq.cl";
+    if (br != 1) {
+      if (ar == 1 && dr == br) { ins2 ("xchgq", 1, dr); ar = dr; }    /* rcx = the count, dr = the value */
+      else if (ar == 1) { ins2 ("movq", ar, dr); ar = dr; ins2 ("movq", br, 1); }
+      else ins2 ("movq", br, 1);
+    }
+    x_mov (dr, ar);
+    ins1 (n, dr);
+    return;
+  }
+  case B_DIV: case B_DIVU: case B_REM: case B_REMU: {   /* dr is neither rax nor rdx (clobbered) */
+    if (br == 0 || br == 2) {
+      if (dr != ar) { ins2 ("movq", br, dr); br = dr; }
+      else if (br == 0) { ins2 ("xchgq", 0, dr); br = dr; ar = 0; }   /* rax = the dividend, dr = the divisor */
+      else { ins2 ("movq", ar, 0); ar = 0; ins2 ("movq", br, dr); br = dr; }
+    }
+    if (ar != 0) ins2 ("movq", ar, 0);
+    if (op == B_DIV || op == B_REM) { ins0 ("cqo"); ins1 ("idivq", br); }
+    else { ins2 ("xorl", 2, 2); ins1 ("divq", br); }
+    ins2 ("movq", op == B_DIV || op == B_DIVU ? 0 : 2, dr);
+    return;
+  }
+  default: x_cmp (ar, br, 0, 0); x_setcc (xcc[op], dr); return;
+  }
+}
+static void x_bini (int op, int dr, int ar, long long k)
+{
+  char *n = 0;
+  switch (op) {
+  case B_ADD:
+    if (dr == ar) { if (k >= -128 && k <= 127) ins2 ("addq.i8", k, dr); else ins2 ("addq.i", k, dr); }
+    else x_lea (dr, ar, k);
+    return;
+  case B_AND: n = "andq"; break;
+  case B_OR: n = "orq"; break;
+  case B_XOR: n = "xorq"; break;
+  case B_SHL: x_mov (dr, ar); ins2 ("shlq.i", k, dr); return;
+  case B_SHR: x_mov (dr, ar); ins2 ("shrq.i", k, dr); return;
+  case B_SAR: x_mov (dr, ar); ins2 ("sarq.i", k, dr); return;
+  default: x_cmp (ar, -1, 1, k); x_setcc (xcc[op], dr); return;
+  }
+  x_mov (dr, ar);
+  if (k >= -128 && k <= 127) { char nm[16]; int i = 0; while (n[i]) { nm[i] = n[i]; i++; } nm[i++] = '.'; nm[i++] = 'i'; nm[i++] = '8'; nm[i] = 0; ins2 (nm, k, dr); }
+  else { char nm[16]; int i = 0; while (n[i]) { nm[i] = n[i]; i++; } nm[i++] = '.'; nm[i++] = 'i'; nm[i] = 0; ins2 (nm, k, dr); }
+}
+static void x_un (int op, int dr, int ar)
+{
+  switch (op) {
+  case U_NEG: x_mov (dr, ar); ins1 ("negq", dr); break;
+  case U_INV: x_mov (dr, ar); ins1 ("notq", dr); break;
+  case U_BOOL: ins2 ("testq", ar, ar); x_setcc (5, dr); break;
+  case U_NOT: ins2 ("testq", ar, ar); x_setcc (4, dr); break;
+  case U_I8: ins2 ("movsbq", ar, dr); break;
+  case U_I16: ins2 ("movswq", ar, dr); break;
+  case U_I32: ins2 ("movslq", ar, dr); break;
+  case U_U8: ins2 ("movzbl", ar, dr); break;
+  case U_U16: ins2 ("movzwl", ar, dr); break;
+  case U_U32: ins2 ("movl", ar, dr); break;
+  }
+}
+static void x_restore (void) { long long k = 0; while (k < nsave) { x_mem3 ("movq", "", 0, -8 * (k + 1), R_FP, saved[k]); k++; } }
+/* a jump to a label of ffopt's own: its bytes (rel8 or rel32 from the jump's end), the instruction at ipos[i], start the bytes of it before */
+static void x_ownjump (long long i, int cc, long long lab, long long start, int sh)
+{
+  long long len = cc < 0 ? (sh ? 2 : 5) : (sh ? 2 : 6), rel = measuring ? 0 : mownpos[-1 - lab] - (ipos[i] + start + len);
+  if (cc < 0) ins1 ("byte", sh ? 0xeb : 0xe9);
+  else if (sh) ins1 ("byte", 0x70 + cc);
+  else { ins1 ("byte", 0x0f); ins1 ("byte", 0x80 + cc); }
+  if (sh) ins1 ("byte", rel & 255); else ins1 ("word", rel & 0xffffffffLL);
+}
+static void emit_x64 (void)
+{
+  long long i = 0;
+  xcc[B_EQ] = 4; xcc[B_NE] = 5; xcc[B_LT] = 12; xcc[B_GE] = 13; xcc[B_LE] = 14; xcc[B_GT] = 15;
+  xcc[B_LTU] = 2; xcc[B_GEU] = 3; xcc[B_LEU] = 6; xcc[B_GTU] = 7;
+  xswap[B_EQ] = B_EQ; xswap[B_NE] = B_NE; xswap[B_LT] = B_GT; xswap[B_GT] = B_LT; xswap[B_LE] = B_GE; xswap[B_GE] = B_LE;
+  xswap[B_LTU] = B_GTU; xswap[B_GTU] = B_LTU; xswap[B_LEU] = B_GEU; xswap[B_GEU] = B_LEU;
+  x_spnow = 0; x_spbound = 0;
+  if (measuring) { ipos = grow (ipos, &iposcap, ncode + 1, 8); iexact = grow (iexact, &iexcap, ncode + 1, 8); }
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    int dr = c->d >= 0 ? rg (c->d) : -1, ar = c->a >= 0 ? rg (c->a) : -1, br = c->b >= 0 ? rg (c->b) : -1;
+    long long o0;
+    if ((c->op == O_BR || c->op == O_JMP || (c->op == O_LABEL && !c->sub)) && x_spnow != maxdepth + E) x_sp (maxdepth + E);
+    if (measuring) { ipos[i] = mpos; iexact[i] = minexact; }
+    o0 = measuring ? mpos : opos;
+    switch (c->op) {
+    case O_ROW: out_rec (recs[c->rec]); break;
+    case O_LABEL: out_label (c->c); break;
+    case O_ENTRY: { long long k = 0; x_sp (maxdepth + E); while (k < nsave) { x_mem3 ("movq", "r", saved[k], -8 * (k + 1), R_FP, -2); k++; } break; }
+    case O_MOV: x_mov (dr, ar); break;
+    case O_LI: x_li (dr, c->c, c->sub); break;
+    case O_FPA: x_lea (dr, R_FP, fpoff (c->c)); break;
+    case O_BIN:
+      if (c->shk) ins5 ((ar & 7) != 5 ? "leaq.x0" : "leaq.x8", 0, ar, br, 1LL << c->sha, dr);   /* a + b << sha */
+      else if (c->mem) {   /* a OP the word at b + md */
+        long long o = br == R_FP ? fpoff (c->md) : c->md;
+        int op = c->sub;
+        char *n = op == B_ADD ? "addq.m" : op == B_SUB ? "subq.m" : op == B_MUL ? "imulq.m" : op == B_AND ? "andq.m" : op == B_OR ? "orq.m" : op == B_XOR ? "xorq.m" : "cmpq.m";
+        if (br == R_FP && o < -x_spbound) x_sp (maxdepth + E);
+        if (op >= B_EQ) { ins3 (n, o, br, ar); x_setcc (xcc[op], dr); }
+        else if (dr == ar) ins3 (n, o, br, dr);
+        else if (dr != br) { ins2 ("movq", ar, dr); ins3 (n, o, br, dr); }
+        else {   /* the result's register is the base: the word first */
+          x_mem3 ("movq", "", 0, o, br, dr);
+          if (op == B_SUB) { ins1 ("negq", dr); ins2 ("addq", ar, dr); }
+          else ins2 (op == B_ADD ? "addq" : op == B_MUL ? "imulq" : op == B_AND ? "andq" : op == B_OR ? "orq" : "xorq", ar, dr);
+        }
+      } else x_bin (c->sub, dr, ar, br);
+      break;
+    case O_BINI: x_bini (c->sub, dr, ar, c->c); break;
+    case O_UN: x_un (c->sub, dr, ar); break;
+    case O_LD: {
+      long long o = ar == R_FP ? fpoff (c->c) : c->c;
+      if (br >= 0) {   /* [a + b << sha + c] */
+        char nm[24]; char *s0 = x_ldn (c->sub); int q = 0;
+        while (s0[q]) { nm[q] = s0[q]; q++; }
+        nm[q++] = '.'; nm[q++] = 'x';
+        if (o == 0 && (ar & 7) != 5) nm[q++] = '0'; else if (o >= -128 && o <= 127) nm[q++] = '8';
+        nm[q] = 0;
+        ins5 (nm, o, ar, br, 1LL << c->sha, dr);
+        break;
+      }
+      if (ar == R_FP && o < -x_spbound) x_sp (maxdepth + E);
+      x_mem3 (x_ldn (c->sub), "", 0, o, ar, dr);
+      break;
+    }
+    case O_ST: {
+      long long o = br == R_FP ? fpoff (c->c) : c->c;
+      if (br == R_FP && o < -x_spbound) x_sp (maxdepth + E);
+      if (ar == R_ZERO) x_mem3 (x_stn (c->sub), "i", 0, o, br, -2);
+      else x_mem3 (x_stn (c->sub), "r", ar, o, br, -2);
+      break;
+    }
+    case O_BR: {
+      int sub = c->sub, sh = use_short && shortb[i];
+      if (c->mem) {   /* a with the word at b + md; or (b zero) the mem bytes at a + md with 0 */
+        int base = br == R_ZERO ? ar : br;
+        long long o = base == R_FP ? fpoff (c->md) : c->md;
+        if (base == R_FP && o < -x_spbound) x_sp (maxdepth + E);
+        if (br != R_ZERO) ins3 ("cmpq.m", o, br, ar);
+        else { int z = c->mem & 7; ins3 (z == 1 ? "cmpb.mi" : z == 2 ? "cmpw.mi8" : z == 4 ? "cmpl.mi8" : "cmpq.mi8", 0, o, ar); }
+      } else {
+        if (!c->bi && ar == R_ZERO) { ar = br; br = R_ZERO; sub = xswap[sub]; }
+        x_cmp (ar, br, c->bi, c->bk);
+      }
+      if (c->c < 0) { x_ownjump (i, xcc[sub], c->c, (measuring ? mpos : opos) - o0, sh); break; }
+      iop[0] = c->c; itag[0] = 1; out_ins (sh ? xjn8[xcc[sub]] : xjn[xcc[sub]], 1);
+      break;
+    }
+    case O_JMP: {
+      int sh = use_short && shortb[i];
+      if (c->c < 0) { x_ownjump (i, -1, c->c, 0, sh); break; }
+      iop[0] = c->c; itag[0] = 1; out_ins (sh ? "jmp.8" : "jmp", 1); break;
+    }
+    case O_EXIT: x_restore (); iop[0] = c->c; itag[0] = 1; out_ins ("jmp", 1); break;
+    case O_END: x_restore (); break;
+    case O_PASS: {
+      long long k = 0;
+      if (c->sp) x_sp (c->c + E);
+      if (c->sub == 1) ins0 ("syscall");
+      else while (k < c->nrec) { out_rec (recs[c->rec + k]); k++; }
+      break;
+    }
+    }
+    i++;
+  }
+}
+
 /* ---- a dump of the IR on stderr (ffopt-dump: its name ends in -dump) */
 static int dumping, stating, identity;
 static long long limit = -1, *lims, nlim, limcap;
@@ -4396,7 +6020,7 @@ static void note_cut (void)
 static long long nmsg, nopt, ntried;
 static int optimise (void)
 {
-  long long round;
+  long long round, W;
   long long flags;
   int tries = 0;
   fail = 0; why = 0; ntried = 0; nown = 0;
@@ -4434,6 +6058,7 @@ static int optimise (void)
   { int t = 0, m = 0; while (t < 4 && reassoc () > 0) { t++; m = 1; } if (m) { find_blocks (); liveness (); local_opts (); live_dce (); } }
   { int t = 0; while (t < 4 && licm () > 0) t++; }
   if (cur_abi == 2) { find_blocks (); a64_fuse (); }
+  if (cur_abi == 3) { find_blocks (); x86_fuse (); }
   if (dumping) {
     long long k = 0;
     dstr ("== cells\n");
@@ -4475,16 +6100,18 @@ static int optimise (void)
     E = (8 * (nsave + nspill) + 15) & ~15LL;
   }
   use_short = 0;
+  W = cur_abi == 3 ? 110 : 4000;   /* a short branch's reach, measured from its start */
   rotate ();
+  if (cur_abi == 3 && !x_ok ()) { bail ("x86_64: an operand without a form"); return 0; }
   /* the branches whose label is in reach (by a measure with every branch long) made short; then measured again,
      so that the numbers of the branches back to ffopt's own labels are the bytes as they will be */
   {
     long long x = 0;
     measure ();
     shortb = grow (shortb, &shortcap, ncode + 1, 1);
-    while (x < ncode) {
-      long long t = code[x].op == O_BR ? labpos (code[x].c) : -1, dist = t - ipos[x];
-      shortb[x] = t >= 0 && dist >= -4000 && dist <= 4000;
+    while (x < ncode) {   /* (x86_64: jmp too; rel8, from the jump's end: 110 bytes, a compare before it) */
+      long long t = code[x].op == O_BR || (cur_abi == 3 && code[x].op == O_JMP) ? labpos (code[x].c) : -1, dist = t - ipos[x];
+      shortb[x] = t >= 0 && dist >= -W && dist <= W;
       x++;
     }
     use_short = 1;
@@ -4494,12 +6121,12 @@ static int optimise (void)
       if ((code[x].op == O_BR || code[x].op == O_JMP) && code[x].c < 0) {
         long long k = -1 - code[x].c, off = k < 64 ? mownpos[k] - ipos[x] : 0;
         if (k >= 64 || mownpos[k] < 0 || mownex[k] != iexact[x] || off < -1000000 || off > 1000000
-            || (code[x].op == O_BR && shortb[x] && (off < -4000 || off > 4000))) { bail (OWN_NOT_EXACT); return 0; }
+            || ((code[x].op == O_BR || cur_abi == 3) && shortb[x] && (off < -W || off > W))) { bail (OWN_NOT_EXACT); return 0; }
       }
       x++;
     }
   }
-  if (cur_abi == 2) emit_a64 (); else emit_rv ();
+  if (cur_abi == 2) emit_a64 (); else if (cur_abi == 3) emit_x64 (); else emit_rv ();
   return 1;
 }
 static void measure (void)
@@ -4511,7 +6138,7 @@ static void measure (void)
   x = 0; while (x < 64) mownpos[x++] = -1;
   shortb = grow (shortb, &shortcap, ncode + 1, 1);
   measuring = 1; mpos = 0; minexact = 0;
-  if (cur_abi == 2) emit_a64 (); else emit_rv ();
+  if (cur_abi == 2) emit_a64 (); else if (cur_abi == 3) emit_x64 (); else emit_rv ();
   measuring = 0;
 }
 
