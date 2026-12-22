@@ -67,9 +67,6 @@ __getgrnam_r	-	clang refuses	in file nss_getgrnam_r, see it
 _get_ssp	-	clang refuses	in file libgcc_unwind-dw2, see it
 __gthread_active_p	-	clang refuses	in file libgcc_unwind-dw2, see it
 __gthread_cond_broadcast	-	clang refuses	in file libgcc_unwind-dw2, see it
-__gthread_cond_wait	-	clang refuses	in file libgcc_unwind-dw2, see it
-__gthread_mutex_lock	-	clang refuses	in file libgcc_unwind-dw2, see it
-__gthread_mutex_unlock	-	clang refuses	in file libgcc_unwind-dw2, see it
 __gthread_once	-	clang refuses	in file libgcc_unwind-dw2, see it
 __ieee754_asinf128	a695178a8292	false alarm	__builtin_types_compatible_p (__typeof (x), _Float128) of a float128 is 1 in csema, as in gcc; clang reads it 0 (math-barriers: then the =t branch): the branches differ only there
 __ieee754_atanhf128	1dfc1de5c83f	false alarm	__builtin_types_compatible_p (__typeof (x), _Float128) of a float128 is 1 in csema, as in gcc; clang reads it 0 (math-barriers: then the =t branch): the branches differ only there
