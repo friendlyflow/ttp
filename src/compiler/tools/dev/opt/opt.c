@@ -34,31 +34,33 @@
         cleanups the code past it calls (se_top: their locals' addresses
         taken there)
 
-   M1: a message that is a whole body (2 ... 4) on riscv64, made only of
-   the primitives below, is optimised: the stack machine's V, L and X, its
-   pushed slots and the locals become variables, the variables webs (the
-   C layer's && and || jumps threaded on to where they end), then copy and
-   constant propagation, folding, the same operation again as a copy (in
-   a block and the blocks it falls into), what is known of upper bits and
-   0/1 values (in a block, and of a whole web: what all its defs make), an
+   A message that is a whole body (2 ... 4) on riscv64 or aarch64 (on
+   x86_64 and arm: answered as it came), made only of the primitives
+   below, is optimised: the stack machine's V, L and X, its pushed slots
+   and the locals become variables, the variables webs (the C layer's &&
+   and || jumps threaded on to where they end), then copy and constant
+   propagation, folding, the same operation again as a copy (in a block
+   and the blocks it falls into), what is known of upper bits and 0/1
+   values (in a block, and of a whole web: what all its defs make), an
    extension to 64 bits whose upper bits nothing reads as a copy, sums and
    shifts reassociated (the constant last, into a load's offset), compare
    and branch, dead code, constants and addresses (FP's, a global's) of a
-   loop defined before it, and graph colouring
-   (Chaitin-Briggs with iterated coalescing, Appel's; constants and FP's
-   addresses rematerialised) onto the target's registers (the callee-saved
-   ones it takes kept on the frame's top, the C layer's frame moved below
-   them); then jumps (to jumps, over jumps, to the next, a jump to code
-   nothing else reaches replaced by that code), loops with their
+   loop defined before it, on aarch64 a shift into the operand of an add,
+   sub, and, orr or eor and a load at a base and an index, and graph
+   colouring (Chaitin-Briggs with iterated coalescing, Appel's; constants
+   and FP's addresses rematerialised) onto the target's registers (the
+   callee-saved ones it takes kept on the frame's top, the C layer's frame
+   moved below them); then jumps (to jumps, over jumps, to the next, a jump
+   to code nothing else reaches replaced by that code), loops with their
    test at the bottom too, and the target's own instructions, a branch
-   short where a measure of the code bounds its label within reach (its own
-   labels are never ttpc's: their branches are the bytes to them, a number,
-   where all between has a size known exactly). Anything else is answered
-   as it came (the code without
-   -O2). Run as ffopt-check (its name ends in -check), it verifies the IR
-   and the allocation of each function it optimises, and stops at a fault;
-   run as ffopt-id, it answers every message as it came (make check-O2:
-   the plain build's bytes, the recorder and the answers' replay proved). */
+   short where a measure of the code bounds its label within reach (its
+   own labels are never ttpc's: their branches are the bytes to them, a
+   number, where all between has a size known exactly). Anything else is
+   answered as it came (the code without -O2). Run as ffopt-check (its
+   name ends in -check), it verifies the IR and the allocation of each
+   function it optimises, and stops at a fault; run as ffopt-id, it
+   answers every message as it came (make check-O2: the plain build's
+   bytes, the recorder and the answers' replay proved). */
 
 /* the runtime: tools/rt.ff's alloc, tools/c.ff's cp_*, the page's own op_read (opt/shim.ff.txt; the dev build's shim.c) */
 void *alloc (long n);
@@ -214,7 +216,7 @@ static void ins2 (char *name, long a, long b) { iop[0] = a; iop[1] = b; itag[0] 
 static void ins3 (char *name, long a, long b, long c) { iop[0] = a; iop[1] = b; iop[2] = c; itag[0] = itag[1] = itag[2] = 0; out_ins (name, 3); }
 static void out_label (long n) { if (measuring) mlabel (n); else if (n >= 0) { oword (2); oword (n); } }
 
-/* ---- the target (riscv64 for now): registers by their numbers */
+/* ---- the target (riscv64, aarch64): registers by their numbers */
 #define NPH 64              /* register numbers below are the target's, from here on virtual */
 #define VBASE NPH
 static int R_V, R_L, R_X, R_FP, R_SP, R_ZERO, R_SCR, R_SYSNO, R_RES2;
@@ -3477,8 +3479,7 @@ static void combine (int u, int v)
     if (active_adj (t)) { add_edge (t, u); decrement (t); }
     k = pool[k + 1];
   }
-  /* names double: on arm ttpc gives a library page's function no room for a double reached only through a global double * (cost[u] += cost[v] stopped it) */
-  { double cv = cost[v]; cost[u] += cv; }
+  cost[u] += cost[v];
   if (nospill[v]) nospill[u] = 1;
   if (!precol (u) && degree[u] >= K && state[u] == N_FRZ) state[u] = N_SPL;
 }
