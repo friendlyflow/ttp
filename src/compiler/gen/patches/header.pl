@@ -34,11 +34,11 @@ edit(\$t, 'parse_node', asm(6, "
 "));
 
 # its texts, local labels of hdrdrop (ttpc.ff's layers 0: to 2: are full, 3: and 4: are the bss), then
-# align 4 for the code after them
+# align 4 for the code after them. hdrdrop goes first in the top layer 0:'s own layer 0: (its overflow, its
+# last child, s5rec.pl's: the top's 0: has 255 children), else before print_node
 my $data = "    msg_hstale:\n      ascii\n        $stale\n    msg_hmiss:\n      ascii\n        $miss\n"
     . "    str_auto:\n      ascii\n        \\x20with auto free\n    str_hnl:\n      ascii\n        \\n\n      align\n        4\n";
-my ($ff, $ft) = find(\$t, 'print_node');
-substr($t, $ff, 0) = cfn('hdrdrop', "the node a0, read with its children and content (parse_node): a first child header: (ffown's log of auto free) is dropped from its children, its of: checked against a0's hash\na list whose declaration takes a malloc with auto free and that has no header is named (gen/patches/header.pl)\nautodecl: 1 if the node a0 is a declaration (name:) of two children or more whose last ends in \" with auto free\", else 0 (a function's last is a statement, a header's from: has one child)\nhdrwarn: the message a1 (a2 bytes), the content of the node s4 and a newline on stderr", "
+my $hd = cfn('hdrdrop', "the node a0, read with its children and content (parse_node): a first child header: (ffown's log of auto free) is dropped from its children, its of: checked against a0's hash\na list whose declaration takes a malloc with auto free and that has no header is named (gen/patches/header.pl)\nautodecl: 1 if the node a0 is a declaration (name:) of two children or more whose last ends in \" with auto free\", else 0 (a function's last is a statement, a header's from: has one child)\nhdrwarn: the message a1 (a2 bytes), the content of the node s4 and a newline on stderr", "
     addi -48 sp sp
     sd 0 ra sp
     sd 8 a0 sp
@@ -206,6 +206,10 @@ hdrwarn:
     ret
 ", 2)
 . $data;
+my ($s0, $s1) = (index($t, "\n0:\n"), index($t, "\n1:\n"));
+my $l0 = $s0 < 0 ? -1 : index($t, "\n  0:\n", $s0);
+if ($l0 > $s0 && $l0 < $s1) { $hd =~ s/^/  /mg; substr($t, $l0 + 6, 0) = $hd }
+else { my ($ff, $ft) = find(\$t, 'print_node'); substr($t, $ff, 0) = $hd }
 
 once(\$t, "\n  str_license:\n    ascii\n      license\n",
     "\n  str_license:\n    ascii\n      license\\x00header\n", 'str_license');

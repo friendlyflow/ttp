@@ -10,16 +10,17 @@
 # src/libgcc's mki.pl in ff (the same); s2ff/ tools/s2ff.ff and s2ff-start.ff, gen/s2ff.pl in ff (the same); hd/ tools/headers.ff and headers-start.ff,
 # gen/headers.pl in ff (the same; hd/ takes s2ff/lib.c and header.c); f2c/ tools/ff2c.ff and ff2c-start.ff, gen/ff2c.pl in ff (the
 # same; f2c/ takes them too); rtr/ tools/roundtrip.ff and roundtrip-start.ff, src/glibc/roundtrip.pl in ff;
-# tst/ tools/tests.ff and tests-start.ff, src/glibc/tests.pl in ff (rtr/ and tst/ take s2ff/lib.c); own/ tools/ffown.ff and
-# ffown-start.ff, gen/ffown.pl in ff (the same; own/ takes s2ff/lib.c). Through clang + gen/c2ff.pl --page,
+# tst/ tools/tests.ff and tests-start.ff, src/glibc/tests.pl in ff (rtr/ and tst/ take s2ff/lib.c); opt/ tools/ffopt.ff and ffopt-start.ff,
+# the optimiser ttpc -O2 runs (gen/patches/s5rec.pl); own/ tools/ffown.ff and ffown-start.ff, gen/ffown.pl in ff (the same;
+# own/ takes s2ff/lib.c). Through clang + gen/c2ff.pl --page,
 # then each folder's mkpages.py, fftext and addlicense, all in build/dev.
 #
-#   sh src/compiler/tools/dev/mk.sh [-i] [-n] [c] [cs] [pp] [mki] [s2ff] [hd] [f2c] [rtr] [tst] [own]
+#   sh src/compiler/tools/dev/mk.sh [-i] [-n] [c] [cs] [pp] [mki] [s2ff] [hd] [f2c] [rtr] [tst] [opt] [own]
 #
 # Without -i: compares what it made with tools/, exit 1 if any differs (make
 # tools-dev-check; a change of gen/c2ff.pl can show here too). -i: installs it
 # in tools/, by a rename. -n: also a gcc build of each for fast work,
-# build/dev/c/cparse, build/dev/cs/csema, build/dev/pp/cpp, build/dev/mki/mki, build/dev/s2ff/s2ff, build/dev/hd/headers, build/dev/f2c/ff2c (its words of before Words.pm's, through perl), build/dev/rtr/roundtrip, build/dev/tst/tests, build/dev/own/ffown. The folder here is only read; every
+# build/dev/c/cparse, build/dev/cs/csema, build/dev/pp/cpp, build/dev/mki/mki, build/dev/s2ff/s2ff, build/dev/hd/headers, build/dev/f2c/ff2c (its words of before Words.pm's, through perl), build/dev/rtr/roundtrip, build/dev/tst/tests, build/dev/opt/ffopt, build/dev/own/ffown. The folder here is only read; every
 # output goes to build/dev. It stops on a source that is empty or under half
 # its committed size: an accident, get it back with git checkout.
 # Needs nix develop's clang (it enters nix develop if C2FF_CLANG is not set).
@@ -42,7 +43,7 @@ OUT=$R/build/dev
 case "$OUT/" in "$D"/*) echo "mk.sh: its output $OUT is in its source" >&2; exit 2 ;; esac
 
 # ---- sources as they should be
-for f in "$D"/c/* "$D"/cs/* "$D"/pp/* "$D"/mki/* "$D"/s2ff/* "$D"/hd/* "$D"/f2c/* "$D"/rtr/* "$D"/tst/* "$D"/own/*; do
+for f in "$D"/c/* "$D"/cs/* "$D"/pp/* "$D"/mki/* "$D"/s2ff/* "$D"/hd/* "$D"/f2c/* "$D"/rtr/* "$D"/tst/* "$D"/opt/* "$D"/own/*; do
     test -s "$f" || { echo "mk.sh: $f is empty: git checkout it" >&2; exit 2; }
     was=$(git -C "$D" cat-file -s "HEAD:./${f#"$D"/}" 2> /dev/null || echo 0)
     now=$(wc -c < "$f")
@@ -82,7 +83,7 @@ pages() { # the pages made, each made ff with its license: installed or compared
 }
 
 bad=0
-for w in ${*:-c cs pp mki s2ff hd f2c rtr tst own}; do
+for w in ${*:-c cs pp mki s2ff hd f2c rtr tst opt own}; do
     case $w in
     c)
         fresh c
@@ -173,6 +174,15 @@ for w in ${*:-c cs pp mki s2ff hd f2c rtr tst own}; do
         pages tests tests-start || bad=1
         if test -n "$native"; then gcc -O1 -w -o tests shim.c tests.c; fi
         ;;
+    opt)
+        fresh opt
+        cd "$OUT/opt"
+        units opt
+        perl "$C/gen/c2ff.pl" --page ffopt --target riscv64 opt.json=opt.i -- ffopt_main > all.ff.txt 2> c2ff.err
+        python3 mkpages.py
+        pages ffopt ffopt-start || bad=1
+        if test -n "$native"; then gcc -O1 -w -o ffopt shim.c opt.c; fi
+        ;;
     own)
         fresh own
         cp "$D/s2ff/lib.c" "$OUT/own"/
@@ -183,7 +193,7 @@ for w in ${*:-c cs pp mki s2ff hd f2c rtr tst own}; do
         pages ffown ffown-start || bad=1
         if test -n "$native"; then gcc -O1 -w -o ffown shim.c ffown.c; fi
         ;;
-    *) echo "usage: mk.sh [-i] [-n] [c] [cs] [pp] [mki] [s2ff] [hd] [f2c] [rtr] [tst] [own]" >&2; exit 2 ;;
+    *) echo "usage: mk.sh [-i] [-n] [c] [cs] [pp] [mki] [s2ff] [hd] [f2c] [rtr] [tst] [opt] [own]" >&2; exit 2 ;;
     esac
 done
 exit $bad

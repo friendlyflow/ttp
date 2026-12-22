@@ -46,6 +46,18 @@ code); without `-O` every byte stays as it was. The ff tools are built with
 it. It runs on riscv64 itself, under `qemu-riscv64` elsewhere;
 see [src/compiler/PLAN.md](src/compiler/PLAN.md).
 
+`ttpc -O2 --optimiser PATH ...` (lane S5, being built) sends each function's
+primitives to ffopt, a separate tool in ff (`tools/ffopt.ff`, from the C of
+`src/compiler/tools/dev/opt`; ttpc runs PATH as a child, over two pipes),
+and makes the code it answers: the stack machine's values and the locals as
+variables in registers by graph colouring, propagation, dead code, jumps
+threaded. It is meaningful on riscv64 for now; on the other targets ffopt
+answers what it got, and the bytes are those without `-O2`. `-O2` turns
+`-O` off (with both, in either order, it is `-O2` alone: the peephole's
+stages hold primitives across ffopt's windows); a workspace's `set optimise`
+does not turn it on again. If ffopt cannot start or stops, ttpc stops with
+"ttpc -O2: the optimiser failed: exit N" (or signal N).
+
 `ttpc -j N ...` (with `-g`, `-O` and `--target` in any order; `set jobs` / w / N
 in a build file) compiles the second pass on N processes: after the first
 pass, each of N shares of the library is compiled from the state the first

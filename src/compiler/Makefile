@@ -1104,7 +1104,7 @@ TOOLLIB := tools/rt.ff tools/sha256.ff tools/fftree.ff tools/words.ff tools/mk.f
 MKFFLIB := tools/isa.ff isa/riscv64.ff isa/x86_64.ff isa/aarch64.ff isa/arm.ff
 CLIB := tools/c.ff
 CSLIB := tools/csem.ff
-TOOLS := fftext sha256sum unlicense trim frozen mkhost mkwhole mkff decls licenses insize ffmerge cparse cprint csema cpp mki s2ff ffsplit headers ff2c roundtrip tests ffown
+TOOLS := fftext sha256sum unlicense trim frozen mkhost mkwhole mkff decls licenses insize ffmerge cparse cprint csema cpp mki s2ff ffsplit headers ff2c roundtrip tests ffown ffopt
 TL := $(BUILD)/tools
 RUN_riscv64 := $(QEMU)
 TOOLT := $(or $(filter x86_64 riscv64,$(ARCH)),$(if $(filter aarch64 arm64,$(ARCH)),aarch64),$(if $(filter armv7l armv8l,$(ARCH)),arm),riscv64)
@@ -1205,6 +1205,12 @@ $(TL)/$(1)/roundtrip: tools/roundtrip.ff tools/roundtrip-start.ff $(TOOLLIB) $(C
 $(TL)/$(1)/tests: tools/tests.ff tools/tests-start.ff $(TOOLLIB) $(CLIB) $(SHARED) $(BOOT)/stage2
 	@mkdir -p $$(dir $$@)
 	$(QEMU) $(BOOT)/stage2 $(J) --target $(1) $(TOOLFLAGS) $(SHARED) $(TOOLLIB) $(CLIB) tools/tests.ff tools/tests-start.ff $$@ > $$@.lst
+	chmod +x $$@
+
+# ffopt (tools/dev/opt): the optimiser ttpc -O2 --optimiser PATH runs as a child (gen/patches/s5rec.pl); a host's own build
+$(TL)/$(1)/ffopt: tools/ffopt.ff tools/ffopt-start.ff $(TOOLLIB) $(CLIB) $(SHARED) $(BOOT)/stage2
+	@mkdir -p $$(dir $$@)
+	$(QEMU) $(BOOT)/stage2 $(J) --target $(1) $(TOOLFLAGS) $(SHARED) $(TOOLLIB) $(CLIB) tools/ffopt.ff tools/ffopt-start.ff $$@ > $$@.lst
 	chmod +x $$@
 
 $(TL)/$(1)/csema: tools/csema-$(1).ff tools/csema.ff $(TOOLLIB) $(CLIB) $(CSLIB) $(SHARED) $(BOOT)/stage2
@@ -1420,6 +1426,44 @@ $(SHAV)/want:
 	head -n 5 $(SHAV)/want.tmp | cut -d' ' -f1 | cmp - $(SHAV)/nist.want
 	mv $(SHAV)/want.tmp $@
 
+# -O2 (gen/patches/s5rec.pl, s5win.pl, lane S5): ttpc records each C
+# function's body and makes the code ffopt answers (tools/dev/opt, this
+# machine's build: --optimiser). As ffopt-id (its name's end) it answers
+# what it gets, so every C program of check-O on riscv64 and each target,
+# with -j4, -j0 and -g, must give the plain build's status, messages,
+# bytes and listing. As ffopt-check (it verifies its IR and registers) it
+# optimises: every C program of ctest and ctest-<target>, built with -O2
+# and -j4, -j0, -j4 -g, against the .expect files. ttpc -O2 without
+# --optimiser, with one that cannot start, or one that stops (exit 3,
+# signal 9) must stop with its message. (Here, past TL and TOOLT: a
+# prerequisite is read where it is.)
+O2D := $(BUILD)/o2check
+check-O2: $(BOOT)/stage2 $(TL)/$(TOOLT)/ffopt $(SHARED)
+	@set -e; d=$(abspath $(O2D)); mkdir -p $$d; cp $(TL)/$(TOOLT)/ffopt $$d/ffopt-id; cp $(TL)/$(TOOLT)/ffopt $$d/ffopt-check; \
+	o=$$d/ffopt-id; n=0; \
+	one() { for f in -j4 -j0 "-j4 -g"; do \
+	    s1=0; $(QEMU) $(BOOT)/stage2 $$f --target $$1 $(SHARED) progs/$$2.ff $$d/a > $$d/a.lst 2> $$d/a.err || s1=$$?; \
+	    s2=0; $(QEMU) $(BOOT)/stage2 $$f --target $$1 -O2 --optimiser $$o $(SHARED) progs/$$2.ff $$d/b > $$d/b.lst 2> $$d/b.err || s2=$$?; \
+	    test $$s1 -eq $$s2 && cmp -s $$d/a.err $$d/b.err || { cat $$d/b.err; echo "check-O2: $$2 on $$1 ($$f): exit $$s2, the plain build's $$s1"; exit 1; }; \
+	    test $$s1 -ne 0 || { cmp -s $$d/a $$d/b && cmp -s $$d/a.lst $$d/b.lst; } || { echo "check-O2: $$2 on $$1 ($$f): not the plain build's bytes"; exit 1; }; \
+	    n=$$((n + 1)); done; }; \
+	for p in $(CPROGS); do one riscv64 $$p; done; \
+	$(foreach t,$(TARGETS),for p in $(filter-out $(CSKIP_$(t)),$(CPORTABLE)) $(CONLY_$(t)); do one $(t) $$p; done;) \
+	! $(QEMU) $(BOOT)/stage2 --target riscv64 -O2 $(SHARED) progs/chello.ff $$d/b > /dev/null 2> $$d/b.err; \
+	grep -q "ttpc -O2: no optimiser: --optimiser PATH" $$d/b.err || { cat $$d/b.err; echo "check-O2: -O2 without --optimiser: not its message"; exit 1; }; \
+	! $(QEMU) $(BOOT)/stage2 --target riscv64 -O2 --optimiser $$d/none $(SHARED) progs/chello.ff $$d/b > /dev/null 2> $$d/b.err; \
+	grep -q "ttpc -O2: the optimiser cannot be started" $$d/b.err || { cat $$d/b.err; echo "check-O2: an optimiser that is not there: not its message"; exit 1; }; \
+	printf '#!/bin/sh\nexit 3\n' > $$d/fail3; printf '#!/bin/sh\nkill -9 $$$$\n' > $$d/fail9; chmod +x $$d/fail3 $$d/fail9; \
+	! $(QEMU) $(BOOT)/stage2 --target riscv64 -O2 --optimiser $$d/fail3 $(SHARED) progs/chello.ff $$d/b > /dev/null 2> $$d/b.err; \
+	grep -q "ttpc -O2: the optimiser failed: exit 3" $$d/b.err || { cat $$d/b.err; echo "check-O2: an optimiser that exits 3: not its message"; exit 1; }; \
+	! $(QEMU) $(BOOT)/stage2 --target riscv64 -O2 --optimiser $$d/fail9 $(SHARED) progs/chello.ff $$d/b > /dev/null 2> $$d/b.err; \
+	grep -q "ttpc -O2: the optimiser failed: signal 9" $$d/b.err || { cat $$d/b.err; echo "check-O2: an optimiser killed by signal 9: not its message"; exit 1; }; \
+	echo "check-O2: every C program of check-O on riscv64 $(TARGETS), -j4 -j0 -g ($$n builds): with -O2 and ffopt-id the plain build's bytes and listing"; \
+	k=0; for f in -j4 -j0 "-j4 -g"; do k=$$((k + 1)); \
+	    $(MAKE) --no-print-directory P=$$d/p$$k J="$$f" TTPCFLAGS="-O2 --optimiser $$d/ffopt-check" ctest $(TARGETS:%=ctest-%) > $$d/p$$k.log 2>&1 || { tail -n 20 $$d/p$$k.log; echo "check-O2: -O2 ($$f): a C program failed"; exit 1; }; \
+	    echo "check-O2: -O2 ($$f) with ffopt-check: every C program of ctest $(TARGETS:%=ctest-%) as its .expect ($$(grep -c '^ctest' $$d/p$$k.log) runs)"; done
+.PHONY: check-O2
+
 tools: $(TOOLS:%=$(TL)/$(TOOLT)/%)
 # (where ports-check's cache is, TTP_PCCACHE, each through it: pccache.mk)
 tools-check: $(TOOLTARGETS:%=$(if $(TTP_PCCACHE),pc-)tools-check-%) tools-dev-check tools-dev-valgrind
@@ -1608,7 +1652,7 @@ endif
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test roundtrip decls check check-Ol rvv simd run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
+.PHONY: all test roundtrip decls check check-Ol check-O2 rvv simd run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
 
 # compiler-check's tools-check-<t> through ports-check's cache of results
 include pccache.mk
