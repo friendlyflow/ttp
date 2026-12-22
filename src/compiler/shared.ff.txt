@@ -526,7 +526,7 @@ compile:
   w
 comment
   char value: C, a byte, signed or unsigned as the target says (signed on x86_64, unsigned on riscv64, aarch64 and arm: its cc_char); called with a value, converts it.
-  Text is a leaf under char / * pointer (a declaration's item, or after a cast to it): its bytes and a NUL, the value their address.
+  Text is a leaf under char / * pointer, u8 / * pointer or i8 / * pointer (a declaration's item, or after a cast to one): its bytes and a NUL, the value their address.
 char:
   value
 comment
