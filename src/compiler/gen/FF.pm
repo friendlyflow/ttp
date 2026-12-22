@@ -6,7 +6,9 @@
 #   hash[32] · children_len u8 · children · content_len u8 · content
 #
 # with hash = sha256(child_0.hash ‖ … ‖ child_n.hash ‖ sha256(content)), as
-# in the sicompass editor (texteditor-plugin-sicompass/src/ff.rs).
+# in the sicompass editor (texteditor-plugin-sicompass/src/ff.rs). A first
+# child header: (ffown's log of auto free, gen/ffown.pl) is left out of its
+# list's hash: it has a hash of its own, and the list's is its code's alone.
 #
 # As text (.ff.txt) the same tree is one node per line, indented two spaces
 # per level, the way `ttpc file.ff` prints it. A file holds a list of nodes;
@@ -143,7 +145,9 @@ sub frozen {
 sub rehash {
     my ($n) = @_;
     my $d = Digest::SHA->new(256);
-    $d->add(rehash($_)) for @{ $n->{children} };
+    my @k = @{ $n->{children} };
+    rehash(shift @k) if @k && $k[0]{content} eq "header:";
+    $d->add(rehash($_)) for @k;
     $d->add(sha256($n->{content}));
     $n->{hash} = $d->digest;
 }

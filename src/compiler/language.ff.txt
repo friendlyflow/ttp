@@ -706,6 +706,7 @@ ff, the language ttpc compiles
       no variable, function or struct is named like a keyword, a type name (type), an operator or a register of the target
       nor like an instruction of the target (its instruction groups' forms on the shared page): C's names that are one csema writes name', and s2ff the asm's (setns', brk')
       nor like a word ttpc takes by its name alone: license (a comment), frame, program, origin, elf_header, ascii, align, reserve, bss, bits, rel, with, packed, cleanup, alloca: C's csema writes name' (gzip's license ())
+      nor header as a list's first child, where header: is the log of auto free (see auto free): C's csema writes header' for a local there
       the keywords: if, else, else if, while, for, do while, switch, case, default, goto, return, break, continue, comment, & address, * pointer, syscall, array, vector, struct, enum, function, sizeof, alignof, union
       and: ..., va_start, va_arg, va_end, va_copy, thread local, constructor, destructor, alias, ifunc, asm, compile time, emit, fail, number, target
   compile time
@@ -746,3 +747,100 @@ ff, the language ttpc compiles
     workspace makes one; set target w section, set output w path, set debug w (as -g), set optimise w (as -O), set jobs w n (as -j n), add file w path (the last is the program), compile w queues it
     a workspace is a long: w:, long, workspace
     paths are from the folder of the file whose code runs the word
+  auto free
+    malloc with auto free n gives a block that is freed for you; so do calloc, realloc, strdup, strndup and aligned_alloc with auto free, the C library's beside them on the library page
+    gen/ffown.pl (the editor runs it when it saves) puts free p after the last use of each such block, and writes what it found, the log, as header:, the first child of the list that declares it
+    the last use is the item that holds it: an if with its else ifs and else is one item, so the free is where they join; a block declared in a loop's body is freed in the body, each round
+    an exit before that (return, break, continue, a goto out of the list) gets a free of its own; a return whose value reads the block computes it first into returned value:, of the function's return type
+    its other names are uses of it: q: of a pointer type given p, a cast of p, the result of a known borrower that points into it; a function of the page it is passed to is followed in, and gets a header for its parameter
+    the shared page's known borrowers are the C library's functions that only borrow a pointer (puts, strlen, memcpy...): a use like any other
+    a function that returns such a block gives the caller one of auto free; stored into a field of another block of auto free, it is freed just before that one
+    stored anywhere else, or passed to a function ffown cannot see (asm, undefined, through a pointer), it is not freed, and ffown warns; a free written by hand of such a block is a warning too
+    given a block again (p, =, malloc with auto free n), the one before is freed first; realloc with auto free p n is p's next value, and frees p itself when realloc gives 0
+    header:
+      of: the hex of the list's sha256 when ffown wrote the header; a list's first child header: is left out of its Merkle hash, so of: is the hash of the code alone
+      uses: a node per pointer: from, uses, last, names, types, to, owner, free; given a block again, a value: per block with its from: and free:
+      a place is an index chain: the child's index from 0 in the list, the header not counted, then its child's, each a level down
+    ttpc drops a list's first child header: where it reads a tree (-g's lines stay the text's), and warns, and goes on, when its of: is not the list's hash (the code changed since ffown ran)
+      or when a list that declares a block of auto free has no header; header is a reserved word there only: C's csema writes header' for a local that would stand there
+    ffown on its own output changes nothing; ffown -u gives back the code as its author wrote it; ffown -c, for C from c2ff, which keeps plain malloc and free, only warns:
+      use after free, double free, a leak, and the leak of p, =, realloc p n when realloc gives 0 (make own-check, make own-glibc)
+    example, as written
+      greet:
+        long
+        name:
+          char
+          * pointer
+        b:
+          char
+          * pointer
+          malloc with auto free
+            64
+        strcpy
+          b
+          name
+        if
+          b
+            0
+          ==
+          0
+          return
+            0
+        puts
+          b
+        return
+          1
+    and as ffown leaves it: a free before the early return and one after the last use, puts b
+      greet:
+        header:
+          of:
+            670878a6a289e59a28ee68e6d0eae36ae8ff1f116fa37c985a6d84d3eb0002e3
+          uses:
+            b:
+              from:
+                malloc with auto free
+              uses:
+                3
+                  0
+                4
+                  0
+                5
+                  0
+              last:
+                5
+                  0
+              types:
+                :
+                  char
+                  * pointer
+              free:
+                4
+                  3
+                6
+        long
+        name:
+          char
+          * pointer
+        b:
+          char
+          * pointer
+          malloc with auto free
+            64
+        strcpy
+          b
+          name
+        if
+          b
+            0
+          ==
+          0
+          free
+            b
+          return
+            0
+        puts
+          b
+        free
+          b
+        return
+          1

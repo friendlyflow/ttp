@@ -1,0 +1,8 @@
+exit 0
+two 9
+nested 4
+global 5
+kept 5
+allocs 7
+frees 6
+bad 0

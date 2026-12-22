@@ -1,0 +1,11 @@
+exit 0
+basic1 15
+basic2 2
+basic3 5
+basic4 3
+basic5 109
+basic6 7
+basic7 12
+allocs 13
+frees 13
+bad 0

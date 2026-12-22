@@ -889,6 +889,14 @@ static char *cl_lname (char *n)
       || cl_val (&C->typedefs, n) || cl_tree_type (f)) return cl_cat (f, "'");
   return f;
 }
+/* a local's or a parameter's name as its declaration has it: header' for a local named header that is
+   its list's first child (a block's first statement, a for's first declaration), where header: is the
+   log of auto free (gen/ffown.pl), which ttpc and the hash leave out: the user's choice 13a */
+static char *cl_dlname (struct cs_decl *d, char *n)
+{
+  if (d && d->hdrq) return "header'";
+  return cl_lname (n);
+}
 static int cl_label_taken (char *nm)
 {
   return cl_has (&C->rec, cl_cat ("struct ", nm)) || cl_has (&C->rec, cl_cat ("union ", nm)) || cl_has (&C->enumd, cl_cat ("enum ", nm)) || cl_val (&C->typedefs, nm) || cl_has (&C->var, nm) || cl_has (&C->fn, nm);
@@ -2117,7 +2125,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     if (c->d->k == DK_VAR && c->d->global) sn = c->d->global;
     /* (a parameter's or a local's name as cl_lname writes it: tsearch's trecurse calls its parameter action,
        which another unit has as a type's name: the call was of action, the parameter action') */
-    if (!sn) sn = c->d->k == DK_PARAM || (c->d->k == DK_VAR && c->d->local) ? cl_lname (name) : cl_ffname (name);
+    if (!sn) sn = c->d->k == DK_PARAM || (c->d->k == DK_VAR && c->d->local) ? cl_dlname (c->d, name) : cl_ffname (name);
     if (c->d->k == DK_FUNC && cl_wref (cl_dn (c->d))) cl_push (o, cl_n1 ("weak", cl_call_node (sn, n)));
     else {
       struct node *rc = c->d->k == DK_FUNC ? cl_rc_call (sn, name, n) : 0;
@@ -2959,7 +2967,7 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
        also an array, apply_irel's __rela_iplt_start and __rela_iplt_end: ttpc's weak / name of an array is its address, where
        ttpc places it, else 0, fault 28) */
     if (d->k == DK_VAR && d->sc == SC_EXTERN && cl_wref (nm)) { cl_push (o, cl_n1 ("weak", cl_n (cl_ffname (nm)))); return; }
-    cl_push (o, cl_n (d->k == DK_PARAM || (d->k == DK_VAR && d->local) ? cl_lname (nm) : cl_ffname (nm)));
+    cl_push (o, cl_n (d->k == DK_PARAM || (d->k == DK_VAR && d->local) ? cl_dlname (d, nm) : cl_ffname (nm)));
     return;
   }
   if (k == E_OFFSETOF) { cl_offsetof (n, o); return; }
@@ -3450,7 +3458,7 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
   struct cs_ex *init = 0;
   char *j, *nm;
   struct cs_ty *vc = cs_canon (v->t);
-  if (name) nm = name; else nm = global ? cl_ffname (cl_dn (v)) : cl_lname (cl_dn (v));
+  if (name) nm = name; else nm = global ? cl_ffname (cl_dn (v)) : cl_dlname (v, cl_dn (v));
   long long vcv;
   if (!global && vc->k == TY_ARRAY && vc->n == -2 && vc->count && !cl_vla_const (vc, &vcv)) {
     struct cl_list *c = cl_l (), *x = cl_l ();
@@ -3836,12 +3844,16 @@ static void cl_decl_stmt (struct cs_st *n, struct cl_list *o)
     } else if (d->init && cl_agg_split (d)) {
       struct cs_ex *v = d->init;
       d->init = 0;
+      if (!o->n && cl_eq (cl_lname (cl_dn (d)), "header")) d->hdrq = 1;
       cl_push (o, cl_decl (d, 0, 0));
       d->init = v;
-      cl_push (o, cl_n (cl_lname (cl_dn (d))));
+      cl_push (o, cl_n (cl_dlname (d, cl_dn (d))));
       cl_push (o, cl_n ("="));
       cl_itemx (cl_p (v), o);
-    } else cl_push (o, cl_decl (d, 0, 0));
+    } else {
+      if (!o->n && cl_eq (cl_lname (cl_dn (d)), "header")) d->hdrq = 1;
+      cl_push (o, cl_decl (d, 0, 0));
+    }
     x = x->nxt;
   }
 }
