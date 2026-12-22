@@ -304,15 +304,16 @@ edit(\$t, 'vaddr', "        V1:\n          ld\n            VAR_type\n           
     call cxmvind
     ld VAR_type s4 a0
 "));
-edit(\$t, 'declare', "          sd\n            0\n            zero\n            t1\n          call\n            orbind\n" => asm(10, "
+# (-O2, where s5win.pl ran first: its call s5decl before orbind, which keeps every register, stays there)
+my $s5d = $t =~ /^ +s5decl:\n/m ? "          call\n            s5decl\n" : "";
+edit(\$t, 'declare', "          sd\n            0\n            zero\n            t1\n${s5d}          call\n            orbind\n" => asm(10, "
     sd 0 zero t1
     la wa_tab t0
     sub t0 t1 t2
     la cxm_ind t0
     add t0 t2 t2
     sd 0 zero t2
-    call orbind
-"));
+") . "${s5d}          call\n            orbind\n");
 # a result: in memory (a0 the type again after cxmnontriv: vecabi's a64resclass reads it, call vecsz)
 for my $f (['rvresclass', 'enter2', 'leave2'], ['x64resclass', 'enter1', 'leave1'], ['a64resclass', 'enter3', 'leave3']) {
     my ($n, $en, $lv) = @$f;

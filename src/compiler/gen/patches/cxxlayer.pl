@@ -10,7 +10,8 @@
 # before cc's label weakfnq (4:'s end is data; weakfnq is only called).
 # A name in cc's layers is cc's only (cc is a function): the page's
 # cxuslot (called outside cc) and cxmmeth go in a layer 5: of the page's
-# 0: instead, at 0:'s end (its own children 255 then). Nothing
+# 0: instead, at 0:'s end (its own children 255 then; where s5rec.pl's
+# layer 0: is 0:'s last child, at that layer's end). Nothing
 # is compiled otherwise: the program's code and data are the same, in
 # another order. Later cxx patches name these functions by path (find skips
 # layers) or by label, so they apply as before.
@@ -44,5 +45,8 @@ my $u = run(2, 'cxuslot', 'cxuslot');
 my $m = run(2, 'cxmmeth', 'cxmmeth');
 s/^/  /mg for $u, $m;
 $t =~ /^1:\n/m or die "cxxlayer: no layer 1:\n";
-substr($t, $-[0], 0) = "  5:\n$u$m";
+my $at = $-[0];
+# (-O2, where s5rec.pl ran first: 0:'s last child is already a layer 0: of its own, s5rec's; they go at its end instead)
+my ($lastkid) = substr($t, 0, $at) =~ /.*^(  \S[^\n]*)\n(?:    [^\n]*\n|\n)*\z/ms;
+substr($t, $at, 0) = (defined $lastkid && $lastkid eq '  0:' ? '' : "  5:\n") . "$u$m";
 save();

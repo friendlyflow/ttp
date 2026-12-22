@@ -161,12 +161,13 @@ edit(\$t, 'cc/cxmsfind', "        enter3\n        mv\n          a0\n          s4
     leave3
 SFV:
 "));
-# primary: a name of nothing else, before code_call stops on it
-edit(\$t, 'cc/primary', "          call\n            cfind\n          bnez\n            L16\n            a0\n          mv\n            s4\n            a0\n          li\n            0\n            a1\n          call\n            code_call\n" => "          call\n            cfind\n          bnez\n            L16\n            a0\n" . asm(10, "
+# primary: a name of nothing else, before code_call stops on it (s5cc, code_call after -O2's flush, where s5rec.pl ran)
+my $cc = $t =~ /^ +s5cc:\n/m ? 's5cc' : 'code_call';
+edit(\$t, 'cc/primary', "          call\n            cfind\n          bnez\n            L16\n            a0\n          mv\n            s4\n            a0\n          li\n            0\n            a1\n          call\n            $cc\n" => "          call\n            cfind\n          bnez\n            L16\n            a0\n" . asm(10, "
     mv s4 a0
     call cxmvlit
     bnez L9 a0
-") . "          mv\n            s4\n            a0\n          li\n            0\n            a1\n          call\n            code_call\n");
+") . "          mv\n            s4\n            a0\n          li\n            0\n            a1\n          call\n            $cc\n");
 # primary: a leaf that heads a class value (Fd int, then its arguments after it), before litk
 edit(\$t, 'cc/primary', "          call\n            kwof\n          li\n            KW_vapacklen\n            t0\n          beq\n            rel\n              L90\n            t0\n            a0\n" => "          call\n            kwof\n          li\n            KW_vapacklen\n            t0\n          beq\n            rel\n              L90\n            t0\n            a0\n" . asm(10, "
     mv s4 a0

@@ -731,4 +731,10 @@ at('stmt', "li 0 a0\ncall seemit", "call cxuvoid\n", 'before');
 at('declare', "call orbind", "addi -16 sp sp\nsd 0 a0 sp\nmv s4 a0\ncall cxkisl\nld 0 sp t0\nla cc_vars t1\nsub t1 t0 t1\nsrli 2 t1 t1\nla cxk_vf t2\nadd t2 t1 t1\nsd 0 a0 t1\nld 0 sp a0\naddi 16 sp sp\n", 'before');
 at('expr', "call next\nmv a0 s6\ncall xreg", "call next\nmv a0 s6\nmv s6 a0\ncall cxkwrite\nmv s6 a0\ncall xreg", 'replace');
 at('unary', "mv s4 a0\ncall addr", "mv s4 a0\ncall cxkwrite\n", 'before');
+# -O2 (s5rec.pl, when it ran first): cxutry reads cur_pc and out_end and takes its code back, as generic's x: a flush
+# first, and nothing recorded meanwhile (s5_v 16 - 16, as s5rec gives generic)
+if ($t =~ /^  s5_v:\n/m) {
+    at('cxutry', "mv a1 s5\ncall optflush", "addi -16 sp sp\nsd 0 ra sp\ncall s5fl\nld 0 sp ra\naddi 16 sp sp\nla s5_v t0\nld 16 t0 t1\naddi -16 t1 t1\nsd 16 t1 t0\n", 'after');
+    at('cxutry', "la in_bss t0\nsd 0 t1 t0\naddi 288 sp sp", "la s5_v t0\nld 16 t0 t1\naddi 16 t1 t1\nsd 16 t1 t0\naddi 288 sp sp", 'replace');
+}
 save();
