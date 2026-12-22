@@ -187,7 +187,7 @@ PC_GLIBC = $(MAKE) --no-print-directory -C src/glibc BUILD=$(GBUILD)$(if $(1),/$
 PC_A64 := $(shell sed -n 's/^LINKED_aarch64 := //p' src/glibc/Makefile)
 PC_X64 := $(shell sed -n 's/^LINKED_x86_64 := //p' src/glibc/Makefile)
 PC_ARM := $(shell sed -n 's/^LINKED_arm := //p' src/glibc/Makefile)
-PC_STEPS := bootstrap tools compiler-check check-Ol asm-riscv64 units-riscv64 $(foreach m,$(PC_MS),$(m)-check $(m)-roundtrip) generic-riscv64 libgcc-riscv64 cparse-riscv64 csema-riscv64 \
+PC_STEPS := bootstrap tools compiler-check check-Ol check-O2 asm-riscv64 units-riscv64 $(foreach m,$(PC_MS),$(m)-check $(m)-roundtrip) generic-riscv64 libgcc-riscv64 cparse-riscv64 csema-riscv64 \
 	asm-aarch64 units-aarch64 $(foreach m,$(PC_A64),$(m)-aarch64 $(m)-roundtrip-aarch64) generic-aarch64 libgcc-aarch64 csema-aarch64 \
 	units-x86_64 $(foreach m,$(PC_X64),$(m)-x86_64 $(m)-roundtrip-x86_64) generic-x86_64 asm-x86_64 libgcc-x86_64 csema-x86_64 \
 	units-arm $(foreach m,$(PC_ARM),$(m)-arm $(m)-roundtrip-arm) asm-arm libgcc-arm csema-arm \
@@ -247,6 +247,16 @@ pc-check-Ol: pc-compiler-check
 	@sh src/compiler/gen/pccache.sh check-Ol $(CHECKLOG) '$(PC_COMPILER) pckey-check-Ol' $(PC_SLOT_OL) $(PC_COMPILER) check-Ol
 pck-check-Ol:
 	@sh src/compiler/gen/pccache.sh -n check-Ol $(CHECKLOG)-keys '$(PC_COMPILER) pckey-check-Ol' true
+# -O2's check (src/compiler's check-O2, lane S5): ffopt as ffopt-id gives
+# the plain build's bytes for every C program of check-O on riscv64 and each
+# target with -j4, -j0 and -g, and as ffopt-check (its IR and registers
+# verified) every C program of ctest and ctest-<target> built with -O2 runs
+# as its .expect says, -j4, -j0 and -g; ttpc -O2's messages where the
+# optimiser is missing, cannot start or fails. It needs stage2 and the
+# host's ffopt (made by compiler-check's tools) and no glibc: one slot.
+PC_SLOT_O2 := sh src/compiler/gen/slot.sh -v 8000000 -t 21600
+pc-check-O2: pc-compiler-check
+	$(call pc_step,check-O2,$(PC_SLOT_O2) $(PC_COMPILER) check-O2)
 # the translator, csema -l (src/compiler/tools, this machine's build): every
 # page of glibc and libgcc is its, so it is made first, alone (compiler-check
 # makes it too, later); and the C preprocessor in ff, cpp, for the cpp steps,
