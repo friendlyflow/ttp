@@ -1,0 +1,3616 @@
+/* Copyright (C) 2026 Nico Verrijdt
+   This file is part of ttp. It is free software: you can redistribute it
+   and/or modify it under the terms of the GNU General Public License as
+   published by the Free Software Foundation, version 3 of the License.
+   It comes with no warranty. See the file LICENSE for the full text.  */
+
+/* opt.c: dev source of tools/ffopt.ff, the optimiser of ttpc -O2 (lane S5).
+   ttpc -O2 --optimiser PATH runs it as a child: ttpc records the code of a
+   function's body as its C layer makes it (gen/patches/s5rec.pl, s5win.pl),
+   sends the records on ffopt's stdin, and makes the code of the records
+   ffopt answers on its stdout, in their order.
+
+   A message: its length in bytes (a word), then its records; each record
+   is a multiple of 8 bytes, its words 8 bytes, the low byte first:
+
+     1  a primitive of the C layer: 1, its name (ttpc's pointer), its count,
+        its 3 numbers, its string (ttpc's pointer, 0 if none), the name's
+        length, the string's length + 1 (0 if none); then the name and the
+        string, each with a NUL and NULs to a multiple of 8
+     4  the same, its first number the number of a label (its address there)
+     2  a label: 2, its number
+     3  a row of -g's lines: 3, its node, its bit 0, the C place (2 words)
+     5  bytes of the code as they are: 5, their count, them, NULs to 8
+     6  bytes skipped: 6, their count
+     7  (answers only) an instruction or a macro of the target: 7, the name
+        (a hint, 0 here), its count of operands (up to 6), 6 operands, their
+        tags (byte i: 0 a number, 1 a label's number, 2 a string of that
+        length), the name's length; the name, then each string, each with a
+        NUL and NULs to 8
+     8  (requests only) facts: 8, then 4 words: 1 (2 where the body starts),
+        the C layer's depth below FP, the epilogue's label, targ_abi + 256
+        with -g + 512 where frames are recorded + 1024 for a void function;
+        3, a local's depth below FP, its size, 0; 4, the body's end, the
+        cleanups the code past it calls (se_top: their locals' addresses
+        taken there)
+
+   M1: a message that is a whole body (2 ... 4) on riscv64, made only of
+   the primitives below, is optimised: the stack machine's V, L and X, its
+   pushed slots and the locals become variables, the variables webs (the
+   C layer's && and || jumps threaded on to where they end), then copy and
+   constant propagation, folding, the same operation again as a copy (in
+   a block and the blocks it falls into), what is known of upper bits and
+   0/1 values (in a block, and of a whole web: what all its defs make), an
+   extension to 64 bits whose upper bits nothing reads as a copy, sums and
+   shifts reassociated (the constant last, into a load's offset), compare
+   and branch, dead code, constants and addresses (FP's, a global's) of a
+   loop defined before it, and graph colouring
+   (Chaitin-Briggs with iterated coalescing, Appel's; constants and FP's
+   addresses rematerialised) onto the target's registers (the callee-saved
+   ones it takes kept on the frame's top, the C layer's frame moved below
+   them); then jumps (to jumps, over jumps, to the next, a jump to code
+   nothing else reaches replaced by that code), loops with their
+   test at the bottom too, and the target's own instructions, a branch
+   short where a measure of the code bounds its label within reach (its own
+   labels are never ttpc's: their branches are the bytes to them, a number,
+   where all between has a size known exactly). Anything else is answered
+   as it came (the code without
+   -O2). Run as ffopt-check (its name ends in -check), it verifies the IR
+   and the allocation of each function it optimises, and stops at a fault;
+   run as ffopt-id, it answers every message as it came (make check-O2:
+   the plain build's bytes, the recorder and the answers' replay proved). */
+
+/* the runtime: tools/rt.ff's alloc, tools/c.ff's cp_*, the page's own op_read (opt/shim.ff.txt; the dev build's shim.c) */
+void *alloc (long n);
+long cp_write (int fd, unsigned char *p, long n);
+void cp_exit (int status);
+long op_read (long fd, unsigned char *buf, long n);
+
+static long slen (char *s) { long n = 0; while (s[n]) n++; return n; }
+static int streq (char *p, char *q) { while (*p && *p == *q) { p++; q++; } return *p == *q; }
+static void stop (char *m)
+{
+  cp_write (2, (unsigned char *) "ffopt: ", 7);
+  cp_write (2, (unsigned char *) m, slen (m));
+  cp_write (2, (unsigned char *) "\n", 1);
+  cp_exit (1);
+}
+
+/* ---- words, low byte first */
+static long rd_word (unsigned char *p)
+{
+  unsigned long w = 0;
+  long i = 7;
+  while (i >= 0) { w = (w << 8) | p[i]; i--; }
+  return (long) w;
+}
+static void put_word (unsigned char *p, long v)
+{
+  unsigned long w = (unsigned long) v;
+  long i = 0;
+  while (i < 8) { p[i] = (unsigned char) (w & 255); w = w >> 8; i++; }
+}
+static long pad8 (long n) { return (n + 7) & ~7L; }
+
+/* ---- room that grows (alloc has no free: the old room stays, the new one is twice the need) */
+static void *grow (void *p, long *cap, long want, long el)
+{
+  long n, i;
+  unsigned char *q, *o;
+  if (want <= *cap) return p;
+  n = 2 * want + 64;
+  q = alloc (n * el);
+  o = p;
+  i = 0;
+  while (i < *cap * el) { q[i] = o[i]; i++; }
+  *cap = n;
+  return q;
+}
+static void zero (void *p, long n) { unsigned char *q = p; long i = 0; while (i < n) { q[i] = 0; i++; } }
+
+/* ---- the records */
+struct rec {
+  long kind;
+  long w[8];             /* the words after the kind */
+  unsigned char *bytes;  /* the name and the string (1, 4), or the bytes (5), in the message read */
+  long nbytes;           /* their room there */
+};
+static struct rec **recs;
+static long nrec, rooms;
+static struct rec *add_rec (void)
+{
+  if (nrec == rooms) {
+    long n = rooms ? 2 * rooms : 1024, i = 0;
+    struct rec **r = alloc (n * (long) sizeof (struct rec *));
+    while (i < nrec) { r[i] = recs[i]; i++; }
+    while (i < n) { r[i] = alloc ((long) sizeof (struct rec)); i++; }
+    recs = r; rooms = n;
+  }
+  return recs[nrec++];
+}
+static long nwords (long kind)
+{
+  if (kind == 1 || kind == 4) return 8;
+  if (kind == 2 || kind == 6 || kind == 5) return 1;
+  if (kind == 3 || kind == 8) return 4;
+  return -1;
+}
+static long room_of (struct rec *r)
+{
+  if (r->kind == 1 || r->kind == 4) return pad8 (r->w[6] + 1) + (r->w[7] ? pad8 (r->w[7]) : 0);
+  if (r->kind == 5) return pad8 (r->w[0]);
+  return 0;
+}
+static void parse (unsigned char *m, long n)
+{
+  long at = 0;
+  nrec = 0;
+  while (at < n) {
+    struct rec *r = add_rec ();
+    long k, i = 0;
+    if (n - at < 8) stop ("a record cut short");
+    r->kind = rd_word (m + at);
+    k = nwords (r->kind);
+    if (k < 0) stop ("a record of an unknown kind");
+    at += 8;
+    if (n - at < 8 * k) stop ("a record cut short");
+    while (i < k) { r->w[i] = rd_word (m + at); at += 8; i++; }
+    if ((r->kind == 1 || r->kind == 4) && (r->w[6] < 0 || r->w[6] > 255 || r->w[7] < 0 || r->w[7] > 65536))
+      stop ("a primitive's name or string of a length out of range");
+    if (r->kind == 5 && (r->w[0] < 0 || r->w[0] > 1048576)) stop ("bytes of a count out of range");
+    r->nbytes = room_of (r);
+    if (n - at < r->nbytes) stop ("a record cut short");
+    r->bytes = m + at;
+    if ((r->kind == 1 || r->kind == 4) && (r->bytes[r->w[6]] != 0 || (r->w[7] && r->bytes[pad8 (r->w[6] + 1) + r->w[7] - 1] != 0)))
+      stop ("a primitive's name or string without its NUL");
+    at += r->nbytes;
+  }
+}
+static char *rname (struct rec *r) { return (char *) r->bytes; }
+static char *rstr (struct rec *r) { return r->w[7] ? (char *) r->bytes + pad8 (r->w[6] + 1) : 0; }
+
+/* ---- the answer */
+static unsigned char *ob;
+static long ocap, olen;
+static void oword (long v) { ob = grow (ob, &ocap, olen + 8, 1); put_word (ob + olen, v); olen += 8; }
+static void obytes (unsigned char *p, long n) { long i = 0; ob = grow (ob, &ocap, olen + n, 1); while (i < n) { ob[olen + i] = p[i]; i++; } olen += n; }
+/* measuring (emit_rv's first run): no answer, only the most bytes of each part (mpos) */
+static int measuring;
+static long mpos, minexact;
+#define MBIG (1L << 24)
+static long msize (char *name, int rec);
+static int mexact (char *name);
+static void mlabel (long n);
+static void out_rec (struct rec *r)
+{
+  long k = nwords (r->kind), j = 0;
+  if (r->kind == 8) return;
+  if (measuring) {
+    if (r->kind == 1 || r->kind == 4) mpos += msize (rname (r), 1);
+    else if (r->kind == 5 || r->kind == 6) mpos += r->w[0];
+    else if (r->kind == 2) mlabel (r->w[0]);
+    if (r->kind != 2 && r->kind != 3 && !((r->kind == 1 || r->kind == 4) && mexact (rname (r)))) minexact++;
+    return;
+  }
+  oword (r->kind);
+  while (j < k) { oword (r->w[j]); j++; }
+  obytes (r->bytes, r->nbytes);
+}
+/* kind 7: name, n operands, iop/itag (0 a number, 1 a label's number) */
+static long iop[6], itag[6];
+static void out_ins (char *name, long n)
+{
+  long l = slen (name), i = 0, tags = 0;
+  if (measuring) { mpos += msize (name, 0); if (streq (name, "cc_li_big")) minexact++; return; }
+  oword (7); oword (0); oword (n);
+  while (i < 6) { oword (i < n ? iop[i] : 0); if (i < n) tags |= itag[i] << (8 * i); i++; }
+  oword (tags); oword (l);
+  obytes ((unsigned char *) name, l + 1);
+  i = l + 1;
+  while (i & 7) { ob = grow (ob, &ocap, olen + 1, 1); ob[olen++] = 0; i++; }
+}
+static void ins0 (char *name) { out_ins (name, 0); }
+static void ins2 (char *name, long a, long b) { iop[0] = a; iop[1] = b; itag[0] = itag[1] = 0; out_ins (name, 2); }
+static void ins3 (char *name, long a, long b, long c) { iop[0] = a; iop[1] = b; iop[2] = c; itag[0] = itag[1] = itag[2] = 0; out_ins (name, 3); }
+static void out_label (long n) { if (measuring) mlabel (n); else if (n >= 0) { oword (2); oword (n); } }
+
+/* ---- the target (riscv64 for now): registers by their numbers */
+#define NPH 64              /* register numbers below are the target's, from here on virtual */
+#define VBASE NPH
+static int R_V, R_L, R_X, R_FP, R_SP, R_ZERO, R_SCR, R_SYSNO, R_RES2;
+static long CALLER, CALLEE, ALLOCM;   /* masks of registers */
+static int argreg[8], nargreg, sysreg[8];
+static int corder[40], ncorder;       /* the colours in the order tried */
+static int slot;                      /* bytes of a push */
+static int setup_target (int abi, int callee_ok)
+{
+  int i;
+  if (abi != 4) return 0;
+  R_V = 10; R_L = 5; R_X = 6; R_FP = 8; R_SP = 2; R_ZERO = 0; R_SCR = 31; slot = 8;
+  i = 0; while (i < 8) { argreg[i] = 10 + i; sysreg[i] = 10 + i; i++; }
+  nargreg = 8; R_SYSNO = 17; R_RES2 = 11;
+  /* caller-saved: ra t0-t2 a0-a7 t3-t6; callee-saved: s1 s2-s11 */
+  CALLER = (1L << 1) | (1L << 5) | (1L << 6) | (1L << 7) | (0xffL << 10) | (0xfL << 28);
+  CALLEE = (1L << 9) | (0x3ffL << 18);
+  ncorder = 0;
+  corder[ncorder++] = 7; corder[ncorder++] = 28; corder[ncorder++] = 29; corder[ncorder++] = 30;
+  corder[ncorder++] = 5; corder[ncorder++] = 6;
+  i = 17; while (i >= 10) corder[ncorder++] = i--;
+  if (callee_ok) { corder[ncorder++] = 9; i = 18; while (i <= 27) corder[ncorder++] = i++; }
+  ALLOCM = 0; i = 0; while (i < ncorder) { ALLOCM |= 1L << corder[i]; i++; }
+  return 1;
+}
+
+/* ---- the primitives taken */
+enum {
+  P_NONE, P_LI, P_SPFP, P_PUSH, P_POP, P_DROP, P_ADDFP, P_ADDFPL, P_LOAD, P_STORE, P_LDFP, P_STFP,
+  P_BIN, P_ADDX, P_MULX, P_MULXL, P_PTRDIFF, P_UN, P_UW, P_UWL, P_SWAP, P_JZ, P_JNZ, P_JMP,
+  P_PARAM, P_CALL, P_GLOBAL, P_TEXT, P_RVLD, P_ARG, P_SYSARG, P_SYSCALL, P_ZERO,
+  P_SAVEX, P_PUSHL, P_ROOM, P_SRET, P_LDW, P_GETREG, P_VH8, P_RST8
+};
+/* the operations of O_BIN, O_BINI and the branches' conditions */
+enum {
+  B_ADD, B_SUB, B_MUL, B_DIV, B_DIVU, B_REM, B_REMU, B_AND, B_OR, B_XOR, B_SHL, B_SHR, B_SAR,
+  B_EQ, B_NE, B_LT, B_LTU, B_GT, B_GTU, B_LE, B_LEU, B_GE, B_GEU, NB
+};
+enum { U_NEG, U_INV, U_BOOL, U_NOT, U_I8, U_I16, U_I32, U_U8, U_U16, U_U32 };
+/* loads and stores: their bytes, + 8 where the load is signed */
+struct pinfo { char *name; int code, sub; };
+static struct pinfo ptab[] = {
+  { "cc_li_pos", P_LI, 0 }, { "cc_li_neg", P_LI, 0 }, { "cc_li_big", P_LI, 2 }, { "cc_li_pos32", P_LI, 1 }, { "cc_li_neg32", P_LI, 1 },
+  { "cc_spfp", P_SPFP, 0 }, { "cc_push", P_PUSH, 0 }, { "cc_pop", P_POP, 0 }, { "cc_drop", P_DROP, 0 },
+  { "cc_addfp", P_ADDFP, 0 }, { "cc_addfp_l", P_ADDFPL, 0 },
+  { "cc_load_i8", P_LOAD, 9 }, { "cc_load_i16", P_LOAD, 10 }, { "cc_load_i32", P_LOAD, 12 }, { "cc_load_i64", P_LOAD, 8 },
+  { "cc_load_u8", P_LOAD, 1 }, { "cc_load_u16", P_LOAD, 2 }, { "cc_load_u32", P_LOAD, 4 }, { "cc_load_u64", P_LOAD, 8 },
+  { "cc_store_8", P_STORE, 1 }, { "cc_store_16", P_STORE, 2 }, { "cc_store_32", P_STORE, 4 }, { "cc_store_64", P_STORE, 8 },
+  { "cc_ldfp_i8", P_LDFP, 9 }, { "cc_ldfp_i16", P_LDFP, 10 }, { "cc_ldfp_i32", P_LDFP, 12 }, { "cc_ldfp_i64", P_LDFP, 8 },
+  { "cc_ldfp_u8", P_LDFP, 1 }, { "cc_ldfp_u16", P_LDFP, 2 }, { "cc_ldfp_u32", P_LDFP, 4 }, { "cc_ldfp_u64", P_LDFP, 8 },
+  { "cc_ldfx_i8", P_LDFP, 9 }, { "cc_ldfx_i16", P_LDFP, 10 }, { "cc_ldfx_i32", P_LDFP, 12 }, { "cc_ldfx_i64", P_LDFP, 8 },
+  { "cc_ldfx_u8", P_LDFP, 1 }, { "cc_ldfx_u16", P_LDFP, 2 }, { "cc_ldfx_u32", P_LDFP, 4 }, { "cc_ldfx_u64", P_LDFP, 8 },
+  { "cc_stfp_8", P_STFP, 1 }, { "cc_stfp_16", P_STFP, 2 }, { "cc_stfp_32", P_STFP, 4 }, { "cc_stfp_64", P_STFP, 8 },
+  { "cc_stfx_8", P_STFP, 1 }, { "cc_stfx_16", P_STFP, 2 }, { "cc_stfx_32", P_STFP, 4 }, { "cc_stfx_64", P_STFP, 8 },
+  { "cc_add", P_BIN, B_ADD }, { "cc_sub", P_BIN, B_SUB }, { "cc_mul", P_BIN, B_MUL }, { "cc_div", P_BIN, B_DIV },
+  { "cc_divu", P_BIN, B_DIVU }, { "cc_rem", P_BIN, B_REM }, { "cc_remu", P_BIN, B_REMU }, { "cc_and", P_BIN, B_AND },
+  { "cc_or", P_BIN, B_OR }, { "cc_xor", P_BIN, B_XOR }, { "cc_shl", P_BIN, B_SHL }, { "cc_shr", P_BIN, B_SHR },
+  { "cc_sar", P_BIN, B_SAR }, { "cc_eq", P_BIN, B_EQ }, { "cc_ne", P_BIN, B_NE }, { "cc_lt", P_BIN, B_LT },
+  { "cc_ltu", P_BIN, B_LTU }, { "cc_gt", P_BIN, B_GT }, { "cc_gtu", P_BIN, B_GTU }, { "cc_le", P_BIN, B_LE },
+  { "cc_leu", P_BIN, B_LEU }, { "cc_ge", P_BIN, B_GE }, { "cc_geu", P_BIN, B_GEU },
+  { "cc_addx", P_ADDX, 0 }, { "cc_mulx", P_MULX, 0 }, { "cc_mulx_l", P_MULXL, 0 }, { "cc_ptrdiff", P_PTRDIFF, 0 },
+  { "cc_neg", P_UN, U_NEG }, { "cc_inv", P_UN, U_INV }, { "cc_bool", P_UN, U_BOOL }, { "cc_not", P_UN, U_NOT },
+  { "cc_ext_i8", P_UN, U_I8 }, { "cc_ext_i16", P_UN, U_I16 }, { "cc_ext_i32", P_UN, U_I32 }, { "cc_rv_sext", P_UN, U_I32 },
+  { "cc_ext_u8", P_UN, U_U8 }, { "cc_ext_u16", P_UN, U_U16 }, { "cc_ext_u32", P_UN, U_U32 },
+  { "cc_uw", P_UW, 0 }, { "cc_uwl", P_UWL, 0 }, { "cc_swap", P_SWAP, 0 },
+  { "cc_jz", P_JZ, 0 }, { "cc_jnz", P_JNZ, 0 }, { "cc_jmp", P_JMP, 0 },
+  { "cc_param", P_PARAM, 0 }, { "cc_call", P_CALL, 0 }, { "cc_global", P_GLOBAL, 0 }, { "cc_text", P_TEXT, 0 },
+  { "cc_rv_ld8", P_RVLD, 8 }, { "cc_rv_ld4", P_RVLD, 12 }, { "cc_rv_ld2", P_RVLD, 10 }, { "cc_rv_ld2u", P_RVLD, 2 },
+  { "cc_rv_ld1", P_RVLD, 9 }, { "cc_rv_ld1u", P_RVLD, 1 },
+  { "cc_arg", P_ARG, 8 }, { "cc_sysarg", P_SYSARG, 8 }, { "cc_syscall", P_SYSCALL, 0 }, { "cc_zero", P_ZERO, 0 },
+  { "cc_rv_savex", P_SAVEX, 0 }, { "cc_rv_pushl", P_PUSHL, 0 }, { "cc_rv_pusha0", P_PUSH, 0 }, { "cc_rv_room", P_ROOM, 0 },
+  { "cc_rv_callp", P_CALL, 0 }, { "cc_rv_sret", P_SRET, 0 }, { "cc_rv_ldw", P_LDW, 0 },
+  { "cc_getreg", P_GETREG, 0 }, { "cc_rv_vh8", P_VH8, 0 }, { "cc_rv_rst8", P_RST8, 0 },
+  { 0, 0, 0 }
+};
+/* the primitives passed through as they are (barriers): their registers read and written; riscv64's from its macros */
+struct gen { char *name; long reads, writes; };
+static struct gen gen_rv[] = {
+/* gentab riscv64 { (tools/dev/opt/gentab.pl macros/riscv64 flattened, opt.c) */
+  { "cc_v", 0x0L, 0x400L },
+  { "cc_l", 0x0L, 0x400L },
+  { "cc_x", 0x0L, 0x400L },
+  { "cc_slot", 0x0L, 0x400L },
+  { "cc_word", 0x0L, 0x400L },
+  { "cc_argoff", 0x0L, 0x400L },
+  { "cc_entryoff", 0x0L, 0x400L },
+  { "cc_tls", 0x0L, 0x400L },
+  { "cc_tlsend", 0x0L, 0x400L },
+  { "cc_addtls", 0x400L, 0x400L },
+  { "cc_settls", 0x400L, 0x0L },
+  { "cc_irel", 0x0L, 0x400L },
+  { "cc_fixed", 0x0L, 0x400L },
+  { "cc_addx", 0x440L, 0x400L },
+  { "cc_mulx", 0x440L, 0x400L },
+  { "cc_mulx_l", 0x60L, 0x20L },
+  { "cc_ptrdiff", 0x460L, 0x400L },
+  { "cc_zero", 0x60L, 0x60L },
+  { "cc_bool", 0x400L, 0x400L },
+  { "cc_neg", 0x400L, 0x400L },
+  { "cc_not", 0x400L, 0x400L },
+  { "cc_inv", 0x400L, 0x400L },
+  { "cc_or", 0x420L, 0x400L },
+  { "cc_xor", 0x420L, 0x400L },
+  { "cc_andt", 0x60L, 0x20L },
+  { "cc_and", 0x420L, 0x400L },
+  { "cc_eq", 0x420L, 0x400L },
+  { "cc_ne", 0x420L, 0x400L },
+  { "cc_lt", 0x420L, 0x400L },
+  { "cc_ltu", 0x420L, 0x400L },
+  { "cc_gt", 0x420L, 0x400L },
+  { "cc_gtu", 0x420L, 0x400L },
+  { "cc_le", 0x420L, 0x400L },
+  { "cc_leu", 0x420L, 0x400L },
+  { "cc_ge", 0x420L, 0x400L },
+  { "cc_geu", 0x420L, 0x400L },
+  { "cc_shl", 0x420L, 0x400L },
+  { "cc_sar", 0x420L, 0x400L },
+  { "cc_shr", 0x420L, 0x400L },
+  { "cc_add", 0x420L, 0x400L },
+  { "cc_sub", 0x420L, 0x400L },
+  { "cc_mul", 0x420L, 0x400L },
+  { "cc_div", 0x420L, 0x400L },
+  { "cc_divu", 0x420L, 0x400L },
+  { "cc_rem", 0x420L, 0x400L },
+  { "cc_remu", 0x420L, 0x400L },
+  { "cc_fadd_s", 0x420L, 0x400L },
+  { "cc_fsub_s", 0x420L, 0x400L },
+  { "cc_fmul_s", 0x420L, 0x400L },
+  { "cc_fdiv_s", 0x420L, 0x400L },
+  { "cc_feq_s", 0x420L, 0x400L },
+  { "cc_fne_s", 0x420L, 0x400L },
+  { "cc_flt_s", 0x420L, 0x400L },
+  { "cc_fgt_s", 0x420L, 0x400L },
+  { "cc_fle_s", 0x420L, 0x400L },
+  { "cc_fge_s", 0x420L, 0x400L },
+  { "cc_fneg_s", 0x400L, 0x400L },
+  { "cc_cvt_s_l", 0x400L, 0x400L },
+  { "cc_cvt_l_s", 0x400L, 0x400L },
+  { "cc_cvt_s_lu", 0x400L, 0x400L },
+  { "cc_cvt_lu_s", 0x400L, 0x400L },
+  { "cc_fadd_d", 0x420L, 0x400L },
+  { "cc_fsub_d", 0x420L, 0x400L },
+  { "cc_fmul_d", 0x420L, 0x400L },
+  { "cc_fdiv_d", 0x420L, 0x400L },
+  { "cc_feq_d", 0x420L, 0x400L },
+  { "cc_fne_d", 0x420L, 0x400L },
+  { "cc_flt_d", 0x420L, 0x400L },
+  { "cc_fgt_d", 0x420L, 0x400L },
+  { "cc_fle_d", 0x420L, 0x400L },
+  { "cc_fge_d", 0x420L, 0x400L },
+  { "cc_fneg_d", 0x400L, 0x400L },
+  { "cc_cvt_d_l", 0x400L, 0x400L },
+  { "cc_cvt_l_d", 0x400L, 0x400L },
+  { "cc_cvt_d_lu", 0x400L, 0x400L },
+  { "cc_cvt_lu_d", 0x400L, 0x400L },
+  { "cc_cvt_d_s", 0x400L, 0x400L },
+  { "cc_cvt_s_d", 0x400L, 0x400L },
+  { "cc_swap", 0x420L, 0x460L },
+  { "cc_ext_i8", 0x400L, 0x400L },
+  { "cc_ext_i16", 0x400L, 0x400L },
+  { "cc_ext_i32", 0x400L, 0x400L },
+  { "cc_ext_u8", 0x400L, 0x400L },
+  { "cc_ext_u16", 0x400L, 0x400L },
+  { "cc_ext_u32", 0x400L, 0x400L },
+  { "cc_uw", 0x420L, 0x420L },
+  { "cc_load_i8", 0x400L, 0x400L },
+  { "cc_load_i16", 0x400L, 0x400L },
+  { "cc_load_i32", 0x400L, 0x400L },
+  { "cc_load_i64", 0x400L, 0x400L },
+  { "cc_load_u8", 0x400L, 0x400L },
+  { "cc_load_u16", 0x400L, 0x400L },
+  { "cc_load_u32", 0x400L, 0x400L },
+  { "cc_load_u64", 0x400L, 0x400L },
+  { "cc_store_8", 0x420L, 0x0L },
+  { "cc_store_16", 0x420L, 0x0L },
+  { "cc_store_32", 0x420L, 0x0L },
+  { "cc_store_64", 0x420L, 0x0L },
+  { "cc_ctreg", 0x0L, 0x400L },
+  { "cc_abi", 0x0L, 0x400L },
+  { "cc_rv_resf", 0x0L, 0x400L },
+  { "cc_rv_resd", 0x0L, 0x400L },
+  { "cc_rv_resv", 0x80L, 0x400L },
+  { "cc_rv_pf", 0x0L, 0x400L },
+  { "cc_rv_pd", 0x0L, 0x400L },
+  { "cc_rv_retf", 0x400L, 0x0L },
+  { "cc_rv_retd", 0x400L, 0x0L },
+  { "cc_rv_retw1", 0x400L, 0x400L },
+  { "cc_rv_retw2", 0x400L, 0xc00L },
+  { "cc_rv_sext", 0x400L, 0x400L },
+  { "cc_rv_va8", 0x400L, 0x4c0L },
+  { "cc_uwl", 0x20L, 0x20L },
+  { "cc_ptrd1", 0x420L, 0x400L },
+  { "cc_load_p", 0x400L, 0xc00L },
+  { "cc_store_p", 0xc20L, 0x0L },
+  { "cc_ext_p", 0x400L, 0x800L },
+  { "cc_ext_pu", 0x0L, 0x800L },
+  { "cc_ext_lp", 0x20L, 0x80L },
+  { "cc_ext_lpu", 0x0L, 0x80L },
+  { "cc_bool_p", 0xc00L, 0x400L },
+  { "cc_not_p", 0xc00L, 0x400L },
+  { "cc_neg_p", 0xc00L, 0x10000c00L },
+  { "cc_inv_p", 0xc00L, 0xc00L },
+  { "cc_addx_p", 0xc40L, 0x30000c00L },
+  { "cc_or_p", 0xca0L, 0xc00L },
+  { "cc_xor_p", 0xca0L, 0xc00L },
+  { "cc_and_p", 0xca0L, 0xc00L },
+  { "cc_add_p", 0xca0L, 0x10000c00L },
+  { "cc_sub_p", 0xca0L, 0x10000c00L },
+  { "cc_eq_p", 0xca0L, 0xc00L },
+  { "cc_ne_p", 0xca0L, 0xc00L },
+  { "cc_lt_p", 0xca0L, 0x60000400L },
+  { "cc_ltu_p", 0xca0L, 0x60000400L },
+  { "cc_ge_p", 0xca0L, 0x60000400L },
+  { "cc_geu_p", 0xca0L, 0x60000400L },
+  { "cc_gt_p", 0xca0L, 0x60000400L },
+  { "cc_gtu_p", 0xca0L, 0x60000400L },
+  { "cc_le_p", 0xca0L, 0x60000400L },
+  { "cc_leu_p", 0xca0L, 0x60000400L },
+  { "cc_mul_p", 0xca0L, 0x10000c80L },
+  { "cc_shl_p", 0x70000ca0L, 0x70000c00L },
+  { "cc_shr_p", 0x70000ca0L, 0x70000c00L },
+  { "cc_sar_p", 0x70000ca0L, 0x70000c00L },
+  { "cc_args2_p", 0xca0L, 0x3c00L },
+  { "cc_rv_box16", 0x400L, 0x10000400L },
+  { 0, 0, 0 } /* } gentab */
+};
+/* the macros' most bytes (the distance to a label bounded: a branch in reach is made short, cc_jXX_b) */
+struct msz { char *name; long size; int exact; };
+static struct msz size_rv[] = {
+/* sizetab riscv64 { (tools/dev/opt/gentab.pl) */
+  { "__tls_al0", 4, 1 },
+  { "__tls_al1", 4, 1 },
+  { "__tls_end", 4, 1 },
+  { "__tls_start", 4, 1 },
+  { "beqz", 4, 1 },
+  { "bgez", 4, 1 },
+  { "bgt", 4, 1 },
+  { "bgtu", 4, 1 },
+  { "bgtz", 4, 1 },
+  { "ble", 4, 1 },
+  { "bleu", 4, 1 },
+  { "blez", 4, 1 },
+  { "bltz", 4, 1 },
+  { "bnez", 4, 1 },
+  { "call", 8, 1 },
+  { "cc_abi", 4, 1 },
+  { "cc_add", 4, 1 },
+  { "cc_add_p", 16, 1 },
+  { "cc_addfp", 4, 1 },
+  { "cc_addfp_l", 4, 1 },
+  { "cc_addpi", 4, 1 },
+  { "cc_addreg", 4, 1 },
+  { "cc_addsl", 8, 1 },
+  { "cc_addtls", 4, 1 },
+  { "cc_addx", 4, 1 },
+  { "cc_addx_p", 20, 1 },
+  { "cc_addxd", 4, 1 },
+  { "cc_alfl", 16, 1 },
+  { "cc_alloca", 76, 1 },
+  { "cc_alpush", 24, 1 },
+  { "cc_alsync", 24, 1 },
+  { "cc_and", 4, 1 },
+  { "cc_and_p", 8, 1 },
+  { "cc_andni", 4, 1 },
+  { "cc_andpi", 4, 1 },
+  { "cc_andt", 4, 1 },
+  { "cc_arg", 4, 1 },
+  { "cc_argoff", 4, 1 },
+  { "cc_argreg", 4, 1 },
+  { "cc_args2_p", 16, 1 },
+  { "cc_bool", 4, 1 },
+  { "cc_bool_p", 8, 1 },
+  { "cc_call", 8, 1 },
+  { "cc_call_l", 4, 1 },
+  { "cc_calll", 4, 1 },
+  { "cc_ctargs", 4, 1 },
+  { "cc_ctreg", 4, 1 },
+  { "cc_cvt_d_l", 8, 1 },
+  { "cc_cvt_d_lu", 8, 1 },
+  { "cc_cvt_d_s", 12, 1 },
+  { "cc_cvt_l_d", 8, 1 },
+  { "cc_cvt_l_s", 8, 1 },
+  { "cc_cvt_lu_d", 8, 1 },
+  { "cc_cvt_lu_s", 8, 1 },
+  { "cc_cvt_s_d", 12, 1 },
+  { "cc_cvt_s_l", 8, 1 },
+  { "cc_cvt_s_lu", 8, 1 },
+  { "cc_div", 4, 1 },
+  { "cc_divu", 4, 1 },
+  { "cc_drop", 4, 1 },
+  { "cc_enter", 16, 1 },
+  { "cc_enter_va", 48, 1 },
+  { "cc_entryoff", 4, 1 },
+  { "cc_eq", 8, 1 },
+  { "cc_eq_p", 16, 1 },
+  { "cc_ext_i16", 8, 1 },
+  { "cc_ext_i32", 4, 1 },
+  { "cc_ext_i8", 8, 1 },
+  { "cc_ext_lp", 4, 1 },
+  { "cc_ext_lpu", 4, 1 },
+  { "cc_ext_p", 4, 1 },
+  { "cc_ext_pu", 4, 1 },
+  { "cc_ext_u16", 8, 1 },
+  { "cc_ext_u32", 8, 1 },
+  { "cc_ext_u8", 4, 1 },
+  { "cc_fadd_d", 16, 1 },
+  { "cc_fadd_s", 16, 1 },
+  { "cc_fdiv_d", 16, 1 },
+  { "cc_fdiv_s", 16, 1 },
+  { "cc_feq_d", 12, 1 },
+  { "cc_feq_s", 12, 1 },
+  { "cc_fge_d", 12, 1 },
+  { "cc_fge_s", 12, 1 },
+  { "cc_fgt_d", 12, 1 },
+  { "cc_fgt_s", 12, 1 },
+  { "cc_fixed", 4, 1 },
+  { "cc_fle_d", 12, 1 },
+  { "cc_fle_s", 12, 1 },
+  { "cc_flt_d", 12, 1 },
+  { "cc_flt_s", 12, 1 },
+  { "cc_fmul_d", 16, 1 },
+  { "cc_fmul_s", 16, 1 },
+  { "cc_fne_d", 16, 1 },
+  { "cc_fne_s", 16, 1 },
+  { "cc_fneg_d", 12, 1 },
+  { "cc_fneg_q", 36, 1 },
+  { "cc_fneg_s", 12, 1 },
+  { "cc_fpa", 4, 1 },
+  { "cc_fromsc", 4, 1 },
+  { "cc_fsub_d", 16, 1 },
+  { "cc_fsub_s", 16, 1 },
+  { "cc_ge", 8, 1 },
+  { "cc_ge_p", 28, 1 },
+  { "cc_getreg", 4, 1 },
+  { "cc_geu", 8, 1 },
+  { "cc_geu_p", 28, 1 },
+  { "cc_global", 8, 1 },
+  { "cc_gt", 4, 1 },
+  { "cc_gt_p", 24, 1 },
+  { "cc_gtu", 4, 1 },
+  { "cc_gtu_p", 24, 1 },
+  { "cc_inv", 4, 1 },
+  { "cc_inv_p", 8, 1 },
+  { "cc_irel", 4, 1 },
+  { "cc_jeq", 8, 1 },
+  { "cc_jeq_b", 4, 1 },
+  { "cc_jeqni", 12, 1 },
+  { "cc_jeqni_b", 8, 1 },
+  { "cc_jeqpi", 12, 1 },
+  { "cc_jeqpi_b", 8, 1 },
+  { "cc_jeqr", 8, 1 },
+  { "cc_jeqr_b", 4, 1 },
+  { "cc_jeqrr", 8, 1 },
+  { "cc_jeqrr_b", 4, 1 },
+  { "cc_jge", 8, 1 },
+  { "cc_jge_b", 4, 1 },
+  { "cc_jgeni", 12, 1 },
+  { "cc_jgeni_b", 8, 1 },
+  { "cc_jgepi", 12, 1 },
+  { "cc_jgepi_b", 8, 1 },
+  { "cc_jger", 8, 1 },
+  { "cc_jger_b", 4, 1 },
+  { "cc_jgerr", 8, 1 },
+  { "cc_jgerr_b", 4, 1 },
+  { "cc_jgeu", 8, 1 },
+  { "cc_jgeu_b", 4, 1 },
+  { "cc_jgeuni", 12, 1 },
+  { "cc_jgeuni_b", 8, 1 },
+  { "cc_jgeupi", 12, 1 },
+  { "cc_jgeupi_b", 8, 1 },
+  { "cc_jgeur", 8, 1 },
+  { "cc_jgeur_b", 4, 1 },
+  { "cc_jgeurr", 8, 1 },
+  { "cc_jgeurr_b", 4, 1 },
+  { "cc_jgt", 8, 1 },
+  { "cc_jgt_b", 4, 1 },
+  { "cc_jgtni", 12, 1 },
+  { "cc_jgtni_b", 8, 1 },
+  { "cc_jgtpi", 12, 1 },
+  { "cc_jgtpi_b", 8, 1 },
+  { "cc_jgtr", 8, 1 },
+  { "cc_jgtr_b", 4, 1 },
+  { "cc_jgtrr", 8, 1 },
+  { "cc_jgtrr_b", 4, 1 },
+  { "cc_jgtu", 8, 1 },
+  { "cc_jgtu_b", 4, 1 },
+  { "cc_jgtuni", 12, 1 },
+  { "cc_jgtuni_b", 8, 1 },
+  { "cc_jgtupi", 12, 1 },
+  { "cc_jgtupi_b", 8, 1 },
+  { "cc_jgtur", 8, 1 },
+  { "cc_jgtur_b", 4, 1 },
+  { "cc_jgturr", 8, 1 },
+  { "cc_jgturr_b", 4, 1 },
+  { "cc_jle", 8, 1 },
+  { "cc_jle_b", 4, 1 },
+  { "cc_jleni", 12, 1 },
+  { "cc_jleni_b", 8, 1 },
+  { "cc_jlepi", 12, 1 },
+  { "cc_jlepi_b", 8, 1 },
+  { "cc_jler", 8, 1 },
+  { "cc_jler_b", 4, 1 },
+  { "cc_jlerr", 8, 1 },
+  { "cc_jlerr_b", 4, 1 },
+  { "cc_jleu", 8, 1 },
+  { "cc_jleu_b", 4, 1 },
+  { "cc_jleuni", 12, 1 },
+  { "cc_jleuni_b", 8, 1 },
+  { "cc_jleupi", 12, 1 },
+  { "cc_jleupi_b", 8, 1 },
+  { "cc_jleur", 8, 1 },
+  { "cc_jleur_b", 4, 1 },
+  { "cc_jleurr", 8, 1 },
+  { "cc_jleurr_b", 4, 1 },
+  { "cc_jlt", 8, 1 },
+  { "cc_jlt_b", 4, 1 },
+  { "cc_jltni", 12, 1 },
+  { "cc_jltni_b", 8, 1 },
+  { "cc_jltpi", 12, 1 },
+  { "cc_jltpi_b", 8, 1 },
+  { "cc_jltr", 8, 1 },
+  { "cc_jltr_b", 4, 1 },
+  { "cc_jltrr", 8, 1 },
+  { "cc_jltrr_b", 4, 1 },
+  { "cc_jltu", 8, 1 },
+  { "cc_jltu_b", 4, 1 },
+  { "cc_jltuni", 12, 1 },
+  { "cc_jltuni_b", 8, 1 },
+  { "cc_jltupi", 12, 1 },
+  { "cc_jltupi_b", 8, 1 },
+  { "cc_jltur", 8, 1 },
+  { "cc_jltur_b", 4, 1 },
+  { "cc_jlturr", 8, 1 },
+  { "cc_jlturr_b", 4, 1 },
+  { "cc_jmp", 4, 1 },
+  { "cc_jne", 8, 1 },
+  { "cc_jne_b", 4, 1 },
+  { "cc_jneni", 12, 1 },
+  { "cc_jneni_b", 8, 1 },
+  { "cc_jnepi", 12, 1 },
+  { "cc_jnepi_b", 8, 1 },
+  { "cc_jner", 8, 1 },
+  { "cc_jner_b", 4, 1 },
+  { "cc_jnerr", 8, 1 },
+  { "cc_jnerr_b", 4, 1 },
+  { "cc_jnz", 8, 1 },
+  { "cc_jnz_b", 4, 1 },
+  { "cc_jnz_p", 12, 1 },
+  { "cc_jnz_p_b", 8, 1 },
+  { "cc_jv", 4, 1 },
+  { "cc_jz", 8, 1 },
+  { "cc_jz_b", 4, 1 },
+  { "cc_jz_p", 12, 1 },
+  { "cc_jz_p_b", 8, 1 },
+  { "cc_l", 4, 1 },
+  { "cc_lddx_i16", 4, 1 },
+  { "cc_lddx_i32", 4, 1 },
+  { "cc_lddx_i64", 4, 1 },
+  { "cc_lddx_i8", 4, 1 },
+  { "cc_lddx_u16", 4, 1 },
+  { "cc_lddx_u32", 4, 1 },
+  { "cc_lddx_u64", 4, 1 },
+  { "cc_lddx_u8", 4, 1 },
+  { "cc_ldfp_i16", 4, 1 },
+  { "cc_ldfp_i32", 4, 1 },
+  { "cc_ldfp_i64", 4, 1 },
+  { "cc_ldfp_i8", 4, 1 },
+  { "cc_ldfp_u16", 4, 1 },
+  { "cc_ldfp_u32", 4, 1 },
+  { "cc_ldfp_u64", 4, 1 },
+  { "cc_ldfp_u8", 4, 1 },
+  { "cc_ldfx_i16", 12, 1 },
+  { "cc_ldfx_i32", 12, 1 },
+  { "cc_ldfx_i64", 12, 1 },
+  { "cc_ldfx_i8", 12, 1 },
+  { "cc_ldfx_u16", 12, 1 },
+  { "cc_ldfx_u32", 12, 1 },
+  { "cc_ldfx_u64", 12, 1 },
+  { "cc_ldfx_u8", 12, 1 },
+  { "cc_ldg_i16", 8, 1 },
+  { "cc_ldg_i32", 8, 1 },
+  { "cc_ldg_i64", 8, 1 },
+  { "cc_ldg_i8", 8, 1 },
+  { "cc_ldg_u16", 8, 1 },
+  { "cc_ldg_u32", 8, 1 },
+  { "cc_ldg_u64", 8, 1 },
+  { "cc_ldg_u8", 8, 1 },
+  { "cc_ldr_i16", 8, 1 },
+  { "cc_ldr_i32", 4, 1 },
+  { "cc_ldr_i64", 4, 1 },
+  { "cc_ldr_i8", 8, 1 },
+  { "cc_ldr_u16", 8, 1 },
+  { "cc_ldr_u32", 8, 1 },
+  { "cc_ldr_u64", 4, 1 },
+  { "cc_ldr_u8", 4, 1 },
+  { "cc_ldrd_i16", 4, 1 },
+  { "cc_ldrd_i32", 4, 1 },
+  { "cc_ldrd_i64", 4, 1 },
+  { "cc_ldrd_i8", 4, 1 },
+  { "cc_ldrd_u16", 4, 1 },
+  { "cc_ldrd_u32", 4, 1 },
+  { "cc_ldrd_u64", 4, 1 },
+  { "cc_ldrd_u8", 4, 1 },
+  { "cc_ldrl_i16", 8, 1 },
+  { "cc_ldrl_i32", 4, 1 },
+  { "cc_ldrl_i64", 4, 1 },
+  { "cc_ldrl_i8", 8, 1 },
+  { "cc_ldrl_u16", 8, 1 },
+  { "cc_ldrl_u32", 8, 1 },
+  { "cc_ldrl_u64", 4, 1 },
+  { "cc_ldrl_u8", 4, 1 },
+  { "cc_ldrm_i16", 4, 1 },
+  { "cc_ldrm_i32", 4, 1 },
+  { "cc_ldrm_i64", 4, 1 },
+  { "cc_ldrm_i8", 4, 1 },
+  { "cc_ldrm_u16", 4, 1 },
+  { "cc_ldrm_u32", 4, 1 },
+  { "cc_ldrm_u64", 4, 1 },
+  { "cc_ldrm_u8", 4, 1 },
+  { "cc_ldrz_u32", 4, 1 },
+  { "cc_le", 8, 1 },
+  { "cc_le_p", 28, 1 },
+  { "cc_leave", 20, 1 },
+  { "cc_leave_va", 20, 1 },
+  { "cc_leu", 8, 1 },
+  { "cc_leu_p", 28, 1 },
+  { "cc_li_big", 20, 1 },
+  { "cc_li_neg", 4, 1 },
+  { "cc_li_neg32", 8, 1 },
+  { "cc_li_pos", 4, 1 },
+  { "cc_li_pos32", 8, 1 },
+  { "cc_load_i16", 4, 1 },
+  { "cc_load_i32", 4, 1 },
+  { "cc_load_i64", 4, 1 },
+  { "cc_load_i8", 4, 1 },
+  { "cc_load_p", 8, 1 },
+  { "cc_load_u16", 4, 1 },
+  { "cc_load_u32", 4, 1 },
+  { "cc_load_u64", 4, 1 },
+  { "cc_load_u8", 4, 1 },
+  { "cc_lt", 4, 1 },
+  { "cc_lt_p", 24, 1 },
+  { "cc_ltu", 4, 1 },
+  { "cc_ltu_p", 24, 1 },
+  { "cc_mul", 4, 1 },
+  { "cc_mul_p", 24, 1 },
+  { "cc_mulx", 4, 1 },
+  { "cc_mulx_l", 4, 1 },
+  { "cc_ne", 8, 1 },
+  { "cc_ne_p", 16, 1 },
+  { "cc_neg", 4, 1 },
+  { "cc_neg_p", 16, 1 },
+  { "cc_not", 4, 1 },
+  { "cc_not_p", 8, 1 },
+  { "cc_or", 4, 1 },
+  { "cc_or_p", 8, 1 },
+  { "cc_orni", 4, 1 },
+  { "cc_orpi", 4, 1 },
+  { "cc_param", 4, 1 },
+  { "cc_pop", 8, 1 },
+  { "cc_pop_p", 12, 1 },
+  { "cc_ptrd1", 4, 1 },
+  { "cc_ptrdiff", 8, 1 },
+  { "cc_ptrdp", 20, 1 },
+  { "cc_push", 8, 1 },
+  { "cc_push_p", 12, 1 },
+  { "cc_raddpi", 4, 1 },
+  { "cc_raddrr", 4, 1 },
+  { "cc_raddxd", 4, 1 },
+  { "cc_rem", 4, 1 },
+  { "cc_remu", 4, 1 },
+  { "cc_rincpi", 4, 1 },
+  { "cc_rrest", 4, 1 },
+  { "cc_rsave", 4, 1 },
+  { "cc_rshliu", 8, 1 },
+  { "cc_rushri", 8, 1 },
+  { "cc_rv_adr", 4, 1 },
+  { "cc_rv_adrg", 4, 1 },
+  { "cc_rv_base", 12, 1 },
+  { "cc_rv_base5", 12, 1 },
+  { "cc_rv_box16", 8, 1 },
+  { "cc_rv_callp", 8, 1 },
+  { "cc_rv_callpf", 8, 1 },
+  { "cc_rv_fwn", 12, 1 },
+  { "cc_rv_fwx", 8, 1 },
+  { "cc_rv_ld1", 4, 1 },
+  { "cc_rv_ld1f", 4, 1 },
+  { "cc_rv_ld1u", 4, 1 },
+  { "cc_rv_ld1uf", 4, 1 },
+  { "cc_rv_ld2", 4, 1 },
+  { "cc_rv_ld2f", 4, 1 },
+  { "cc_rv_ld2u", 4, 1 },
+  { "cc_rv_ld2uf", 4, 1 },
+  { "cc_rv_ld4", 4, 1 },
+  { "cc_rv_ld4f", 4, 1 },
+  { "cc_rv_ld8", 4, 1 },
+  { "cc_rv_ld8f", 4, 1 },
+  { "cc_rv_ldb", 8, 1 },
+  { "cc_rv_ldbf", 8, 1 },
+  { "cc_rv_ldbu", 8, 1 },
+  { "cc_rv_ldbuf", 8, 1 },
+  { "cc_rv_ldd", 4, 1 },
+  { "cc_rv_lddf", 4, 1 },
+  { "cc_rv_ldfd", 8, 1 },
+  { "cc_rv_ldfdf", 8, 1 },
+  { "cc_rv_ldfh", 20, 1 },
+  { "cc_rv_ldfhf", 20, 1 },
+  { "cc_rv_ldfs", 8, 1 },
+  { "cc_rv_ldfsf", 8, 1 },
+  { "cc_rv_ldh", 8, 1 },
+  { "cc_rv_ldhf", 8, 1 },
+  { "cc_rv_ldhu", 8, 1 },
+  { "cc_rv_ldhuf", 8, 1 },
+  { "cc_rv_ldl", 8, 1 },
+  { "cc_rv_ldlf", 8, 1 },
+  { "cc_rv_lds", 4, 1 },
+  { "cc_rv_ldsf", 4, 1 },
+  { "cc_rv_ldw", 8, 1 },
+  { "cc_rv_ldwf", 8, 1 },
+  { "cc_rv_pd", 4, 1 },
+  { "cc_rv_pf", 4, 1 },
+  { "cc_rv_pusha0", 8, 1 },
+  { "cc_rv_pushl", 8, 1 },
+  { "cc_rv_resd", 4, 1 },
+  { "cc_rv_resf", 4, 1 },
+  { "cc_rv_resv", 4, 1 },
+  { "cc_rv_retd", 4, 1 },
+  { "cc_rv_retf", 4, 1 },
+  { "cc_rv_retw1", 4, 1 },
+  { "cc_rv_retw2", 8, 1 },
+  { "cc_rv_room", 4, 1 },
+  { "cc_rv_rst1", 4, 1 },
+  { "cc_rv_rst2", 4, 1 },
+  { "cc_rv_rst4", 4, 1 },
+  { "cc_rv_rst8", 4, 1 },
+  { "cc_rv_rstd", 4, 1 },
+  { "cc_rv_rsth", 8, 1 },
+  { "cc_rv_rsts", 4, 1 },
+  { "cc_rv_rtfd", 4, 1 },
+  { "cc_rv_rtfh", 16, 1 },
+  { "cc_rv_rtfs", 4, 1 },
+  { "cc_rv_rtx1", 4, 1 },
+  { "cc_rv_rtx1u", 4, 1 },
+  { "cc_rv_rtx2", 4, 1 },
+  { "cc_rv_rtx2u", 4, 1 },
+  { "cc_rv_rtx4", 4, 1 },
+  { "cc_rv_rtx8", 4, 1 },
+  { "cc_rv_savex", 36, 1 },
+  { "cc_rv_sext", 4, 1 },
+  { "cc_rv_sret", 4, 1 },
+  { "cc_rv_st", 4, 1 },
+  { "cc_rv_stadr", 8, 1 },
+  { "cc_rv_stadrg", 8, 1 },
+  { "cc_rv_stg", 4, 1 },
+  { "cc_rv_stkw", 12, 1 },
+  { "cc_rv_stkwf", 12, 1 },
+  { "cc_rv_stkwg", 12, 1 },
+  { "cc_rv_va16", 24, 1 },
+  { "cc_rv_va8", 16, 1 },
+  { "cc_rv_vfd", 4, 1 },
+  { "cc_rv_vfh", 8, 1 },
+  { "cc_rv_vfs", 4, 1 },
+  { "cc_rv_vh1", 12, 1 },
+  { "cc_rv_vh2", 12, 1 },
+  { "cc_rv_vh4", 12, 1 },
+  { "cc_rv_vh8", 12, 1 },
+  { "cc_rzshri", 4, 1 },
+  { "cc_sar", 4, 1 },
+  { "cc_sar_p", 48, 1 },
+  { "cc_sari", 4, 1 },
+  { "cc_setreg", 4, 1 },
+  { "cc_settls", 4, 1 },
+  { "cc_shl", 4, 1 },
+  { "cc_shl_p", 48, 1 },
+  { "cc_shli", 4, 1 },
+  { "cc_shliu", 8, 1 },
+  { "cc_shr", 4, 1 },
+  { "cc_shr_p", 48, 1 },
+  { "cc_shri", 4, 1 },
+  { "cc_slot", 4, 1 },
+  { "cc_spfp", 4, 1 },
+  { "cc_spfpi", 4, 1 },
+  { "cc_stfp_16", 4, 1 },
+  { "cc_stfp_32", 4, 1 },
+  { "cc_stfp_64", 4, 1 },
+  { "cc_stfp_8", 4, 1 },
+  { "cc_stfx_16", 12, 1 },
+  { "cc_stfx_32", 12, 1 },
+  { "cc_stfx_64", 12, 1 },
+  { "cc_stfx_8", 12, 1 },
+  { "cc_store_16", 4, 1 },
+  { "cc_store_32", 4, 1 },
+  { "cc_store_64", 4, 1 },
+  { "cc_store_8", 4, 1 },
+  { "cc_store_p", 8, 1 },
+  { "cc_str_16", 8, 1 },
+  { "cc_str_32", 8, 1 },
+  { "cc_str_64", 4, 1 },
+  { "cc_str_8", 4, 1 },
+  { "cc_sub", 4, 1 },
+  { "cc_sub_p", 16, 1 },
+  { "cc_subpi", 4, 1 },
+  { "cc_subreg", 4, 1 },
+  { "cc_swap", 12, 1 },
+  { "cc_sysarg", 4, 1 },
+  { "cc_syscall", 12, 1 },
+  { "cc_text", 12, 1 },
+  { "cc_tls", 4, 1 },
+  { "cc_tlsend", 4, 1 },
+  { "cc_toarg", 4, 1 },
+  { "cc_tosc", 4, 1 },
+  { "cc_uw", 16, 1 },
+  { "cc_uwl", 8, 1 },
+  { "cc_v", 4, 1 },
+  { "cc_word", 4, 1 },
+  { "cc_x", 4, 1 },
+  { "cc_xor", 4, 1 },
+  { "cc_xor_p", 8, 1 },
+  { "cc_xorni", 4, 1 },
+  { "cc_xorpi", 4, 1 },
+  { "cc_zero", 16, 1 },
+  { "csrr", 4, 1 },
+  { "elf_base", 4, 1 },
+  { "elf_header", 120, 1 },
+  { "elf_header_tls", 120, 1 },
+  { "from_base", 4, 1 },
+  { "hi", 4, 1 },
+  { "host_name_len", 4, 1 },
+  { "j", 4, 1 },
+  { "jitcall", 4, 1 },
+  { "jr", 4, 1 },
+  { "la", 8, 1 },
+  { "ldword", 4, 1 },
+  { "li", 4, 1 },
+  { "li32", 8, 1 },
+  { "lo", 8, 1 },
+  { "load_align", 4, 1 },
+  { "load_bytes", 4, 1 },
+  { "load_count", 20, 1 },
+  { "load_header", 56, 1 },
+  { "loads", 56, 1 },
+  { "mv", 4, 1 },
+  { "neg", 4, 1 },
+  { "nop", 4, 1 },
+  { "pcrel_hi", 8, 1 },
+  { "pcrel_lo", 16, 1 },
+  { "program_headers", 56, 1 },
+  { "ret", 4, 1 },
+  { "seqz", 4, 1 },
+  { "tail", 8, 1 },
+  { "tls_align", 8, 1 },
+  { "tls_header", 56, 1 },
+  { "tls_size", 4, 1 },
+  { "tprel", 4, 1 },
+  { 0, 0, 0 } /* } sizetab */
+};
+static int szix[2048];
+static long shash (char *s) { unsigned long h = 0; while (*s) { h = h * 131 + (unsigned char) *s; s++; } return (long) (h & 2047); }
+static void sizetab_init (void)
+{
+  int i = 0;
+  long h;
+  while (i < 2048) szix[i++] = -1;
+  i = 0;
+  while (size_rv[i].name) { h = shash (size_rv[i].name); while (szix[h] >= 0) h = (h + 1) & 2047; szix[h] = i; i++; }
+}
+static long msize (char *name, int rec)   /* a macro's most bytes; ffopt's own instruction's 4; MBIG what is not known */
+{
+  long h = shash (name);
+  while (szix[h] >= 0) { if (streq (size_rv[szix[h]].name, name)) return size_rv[szix[h]].size; h = (h + 1) & 2047; }
+  if (rec || (name[0] == 'c' && name[1] == 'c' && name[2] == '_')) return MBIG;
+  return 4;
+}
+static int mexact (char *name)   /* the macro's size is msize's whatever its operands */
+{
+  long h = shash (name);
+  while (szix[h] >= 0) { if (streq (size_rv[szix[h]].name, name)) return size_rv[szix[h]].exact; h = (h + 1) & 2047; }
+  return 0;
+}
+static long phash (char *s) { unsigned long h = 0; while (*s) { h = h * 31 + (unsigned char) *s; s++; } return (long) (h & 1023); }
+static int ptix[1024];
+static void ptab_init (void)
+{
+  int i = 0;
+  while (i < 1024) ptix[i++] = -1;
+  i = 0;
+  while (ptab[i].name) {
+    long h = phash (ptab[i].name);
+    while (ptix[h] >= 0) h = (h + 1) & 1023;
+    ptix[h] = i;
+    i++;
+  }
+}
+static struct pinfo *plook (char *s)
+{
+  long h = phash (s);
+  while (ptix[h] >= 0) { if (streq (ptab[ptix[h]].name, s)) return &ptab[ptix[h]]; h = (h + 1) & 1023; }
+  return 0;
+}
+
+/* ---- the IR */
+enum {
+  O_NOP, O_ROW, O_LABEL, O_JMP, O_BR, O_EXIT, O_END, O_ENTRY, O_MOV, O_LI, O_FPA, O_BIN, O_BINI, O_UN,
+  O_LD, O_ST, O_LDC, O_STC, O_SYNC, O_PASS
+};
+struct ins {
+  int op, sub;          /* O_LI's sub: 0 a short constant, 1 li32's, 2 a word of its own (cc_li_big) */
+  int d, a, b;          /* registers (-1 none); O_ST: a the value, b the base; O_BR: a b compared */
+  long c;               /* the number, offset, label or cell */
+  int rec, nrec;        /* O_PASS, O_ROW: its records; O_PASS's c: its depth (sp) */
+  long uses, defs, clob;  /* O_PASS: registers (masks) */
+  int sp;               /* O_PASS: 1 where sp must be the code's (FP - c) */
+  int cell, csz;        /* a cell's load (csz 100 + its bytes) or store (csz its bytes) made a variable's: the cell */
+};
+static struct ins *code;
+static long ncode, ccap;
+static struct ins *emit_ins (int op)
+{
+  struct ins *i;
+  code = grow (code, &ccap, ncode + 1, (long) sizeof (struct ins));
+  i = &code[ncode++];
+  zero (i, (long) sizeof (struct ins));
+  i->op = op; i->d = i->a = i->b = -1; i->rec = -1; i->cell = -1;
+  return i;
+}
+static int nvreg;          /* virtual registers: VBASE .. VBASE + nvreg - 1 */
+static int newv (void) { return VBASE + nvreg++; }
+static int VV, VL, VX;     /* the stack machine's V, L, X as variables */
+
+/* ---- cells of the frame, by offset from FP */
+struct cell { long off; int size; int bad; int var; int esc; };
+static struct cell *cells;
+static long ncell, cellcap;
+static int *chash;
+static long chcap;
+static long hix (long key, long cap) { return (long) (((unsigned long) key * 2654435761UL) & (unsigned long) (cap - 1)); }
+static int cell_of (long off)
+{
+  long h;
+  if (chcap == 0 || ncell * 2 >= chcap) {
+    long i, n = chcap ? chcap * 2 : 1024;
+    chash = alloc (n * (long) sizeof (int));
+    chcap = n;
+    i = 0; while (i < n) chash[i++] = -1;
+    i = 0;
+    while (i < ncell) { h = hix (cells[i].off, chcap); while (chash[h] >= 0) h = (h + 1) & (chcap - 1); chash[h] = (int) i; i++; }
+  }
+  h = hix (off, chcap);
+  while (chash[h] >= 0) { if (cells[chash[h]].off == off) return chash[h]; h = (h + 1) & (chcap - 1); }
+  cells = grow (cells, &cellcap, ncell + 1, (long) sizeof (struct cell));
+  cells[ncell].off = off; cells[ncell].size = 0; cells[ncell].bad = 0; cells[ncell].var = -1; cells[ncell].esc = 0;
+  chash[h] = (int) ncell;
+  return (int) ncell++;
+}
+/* a cell's size: the most bytes an access of it takes (accesses of other sizes are checked per web, sizes_ok) */
+static long *forced;         /* offsets of cells a try found read wider than written: in memory in the next try */
+static long nforced, forcedcap;
+static void cell_access (int c, int size)
+{
+  long k = 0;
+  if (cells[c].size < size) cells[c].size = size;
+  while (k < nforced) { if (forced[k] == cells[c].off) cells[c].bad = 1; k++; }
+}
+static void clear_cells (void) { long i = 0; while (i < chcap) chash[i++] = -1; ncell = 0; }
+
+/* the locals declared (kind 8, 3): FP + lo .. FP + hi */
+struct obj { long lo, hi; };
+static struct obj *objs;
+static long nobj, objcap;
+
+/* ---- the labels of the message */
+struct lab { long num; int placed; long depth, mindepth; int known; long sstart, slen; int blk; int conflict, done, resets; long rec; };
+static struct lab *labs;
+static long nlab, labcap;
+static int *lhash;
+static long lhcap;
+static int lab_of (long num)
+{
+  long h;
+  if (lhcap == 0 || nlab * 2 >= lhcap) {
+    long i, n = lhcap ? lhcap * 2 : 1024;
+    lhash = alloc (n * (long) sizeof (int));
+    lhcap = n;
+    i = 0; while (i < n) lhash[i++] = -1;
+    i = 0;
+    while (i < nlab) { h = hix (labs[i].num, lhcap); while (lhash[h] >= 0) h = (h + 1) & (lhcap - 1); lhash[h] = (int) i; i++; }
+  }
+  h = hix (num, lhcap);
+  while (lhash[h] >= 0) { if (labs[lhash[h]].num == num) return lhash[h]; h = (h + 1) & (lhcap - 1); }
+  labs = grow (labs, &labcap, nlab + 1, (long) sizeof (struct lab));
+  zero (&labs[nlab], (long) sizeof (struct lab));
+  labs[nlab].num = num; labs[nlab].blk = -1; labs[nlab].rec = -1;
+  lhash[h] = (int) nlab;
+  return (int) nlab++;
+}
+static void clear_labs (void) { long i = 0; while (i < lhcap) lhash[i++] = -1; nlab = 0; }
+
+/* ---- the builder's state: the depth, the pushed slots (their offsets and what is known of their values) */
+#define K_NONE 0
+#define K_CONST 1
+#define K_FA 2
+struct ab { int k; long c; };
+static struct ab aV, aL, aX;
+static long depth, maxdepth;
+struct pslot { long off; struct ab v; };
+static struct pslot *sstk;      /* the pushed slots now */
+static long nss, sscap;
+static struct pslot *ssave;     /* the slots at labels */
+static long nssave, ssavecap;
+static long epi;             /* the epilogue's label */
+static int is_void, frames;
+static int cleanups;          /* cleanups past the body: their locals' addresses taken after it */
+static long pend_args;       /* argument registers set since the last call */
+static int fail;
+static char *why;
+static long cur_rec, bail_rec;   /* the record build was at, and where it failed (dumps) */
+static void bail (char *m) { if (!fail) { fail = 1; why = m; bail_rec = cur_rec; } }
+static void ab_none (struct ab *a) { a->k = K_NONE; a->c = 0; }
+static void save_slots (int l)
+{
+  long i = 0;
+  ssave = grow (ssave, &ssavecap, nssave + nss + 1, (long) sizeof (struct pslot));
+  labs[l].sstart = nssave; labs[l].slen = nss;
+  while (i < nss) { ssave[nssave + i] = sstk[i]; ssave[nssave + i].v.k = K_NONE; i++; }
+  nssave += nss;
+}
+static int same_slots (int l)
+{
+  long i = 0;
+  if (labs[l].slen != nss) return 0;
+  while (i < nss) { if (ssave[labs[l].sstart + i].off != sstk[i].off) return 0; i++; }
+  return 1;
+}
+/* a way into label l from here. The ways may differ in depth (a scope's locals left by a jump): past the label the
+   depth is the C layer's own count, the one the code before the label left (a cc_spfp past a jump sets it, its code
+   not run), the pushed slots those every way has (at the same offsets); a way that comes back to a label placed
+   before must have its slots */
+static int depth_unknown;    /* (no longer set: kept for the label's facts) */
+static void jump_state (int l)
+{
+  if (labs[l].known) {
+    if (labs[l].done) {
+      long i = 0;
+      while (i < labs[l].slen && i < nss && ssave[labs[l].sstart + i].off == sstk[i].off) i++;
+      if (i < labs[l].slen) bail ("a label reached again without its slots");
+      return;
+    }
+    if (labs[l].depth != depth || !same_slots (l)) {
+      long i = 0;
+      labs[l].conflict = 1;
+      if (depth < labs[l].mindepth) labs[l].mindepth = depth;
+      while (i < labs[l].slen && i < nss && ssave[labs[l].sstart + i].off == sstk[i].off) i++;
+      labs[l].slen = i;
+    }
+    return;
+  }
+  labs[l].known = 1; labs[l].depth = depth; labs[l].mindepth = depth;
+  save_slots (l);
+}
+static void drop_slots (void) { while (nss > 0 && sstk[nss - 1].off < -depth) nss--; }
+static int vlx (char *s)
+{
+  if (!s) return -1;
+  if (streq (s, "cc_v")) return VV;
+  if (streq (s, "cc_l")) return VL;
+  if (streq (s, "cc_x")) return VX;
+  return -1;
+}
+static struct ab *abof (int v) { return v == VV ? &aV : v == VL ? &aL : &aX; }
+static void i_mov (int dv, int av) { struct ins *i = emit_ins (O_MOV); i->d = dv; i->a = av; }
+static void i_bin (int op, int dv, int av, int bv) { struct ins *i = emit_ins (O_BIN); i->sub = op; i->d = dv; i->a = av; i->b = bv; }
+static void i_un (int op, int dv, int av) { struct ins *i = emit_ins (O_UN); i->sub = op; i->d = dv; i->a = av; }
+/* a cell's value into dv (size: bytes, + 8 signed); acc: the bytes of the cell this reads */
+static void i_ldc (int size, int dv, long off, int acc)
+{
+  struct ins *i = emit_ins (O_LDC);
+  int c = cell_of (off);
+  i->sub = size; i->d = dv; i->c = c;
+  cell_access (c, acc);
+}
+static void i_stc (int size, long off, int av)
+{
+  struct ins *i = emit_ins (O_STC);
+  int c = cell_of (off);
+  i->sub = size; i->a = av; i->c = c;
+  cell_access (c, size);
+}
+static struct ins *i_pass (long r, int n) { struct ins *i = emit_ins (O_PASS); i->rec = (int) r; i->nrec = n; return i; }
+/* before a call: the pushed slots stored, where the callee may read them */
+static void sync_slots (void)
+{
+  long i = 0;
+  while (i < nss) { struct ins *s = emit_ins (O_SYNC); s->c = cell_of (sstk[i].off); i++; }
+}
+
+/* a primitive passed through: V, L and X in their registers where it reads them, back where it writes them; the other
+   registers it reads or writes the target's own (live in them from the primitive that set them) */
+static int res2;             /* a primitive past the body may return a second word (R_RES2 used at the exits) */
+static struct gen *glook (char *s)
+{
+  struct gen *g = gen_rv;
+  while (g->name) { if (streq (g->name, s)) return g; g++; }
+  return 0;
+}
+static void gen_pass (struct gen *g, long r)
+{
+  struct ins *i;
+  if (g->reads & (1L << R_V)) i_mov (R_V, VV);
+  if (g->reads & (1L << R_L)) i_mov (R_L, VL);
+  if (g->reads & (1L << R_X)) i_mov (R_X, VX);
+  i = i_pass (r, 1);
+  i->uses = g->reads; i->defs = g->writes; i->clob = g->writes;
+  if (g->writes & (1L << R_RES2)) res2 = 1;
+  if (g->writes & (1L << R_V)) { i_mov (VV, R_V); ab_none (&aV); }
+  if (g->writes & (1L << R_L)) { i_mov (VL, R_L); ab_none (&aL); }
+  if (g->writes & (1L << R_X)) { i_mov (VX, R_X); ab_none (&aX); }
+}
+
+/* ---- the C layer's && and ||: a jz or jnz of a value just made 0 or 1 to a label whose code is only cc_bool and
+   another jz or jnz goes on where that one goes (the value is the same there), or where it falls through: a label
+   of ffopt's own (-1 - k, placed before the record that follows; its branches are numbers, the bytes to it) where
+   all between is of a size known exactly */
+static long lab_find (long num);
+static long nown;            /* ffopt's own labels in this message */
+static long *ownat, ownatcap;   /* the own label placed before each record, 0 none */
+static int exact_rec (struct rec *x)
+{
+  struct pinfo *p;
+  if (x->kind == 2 || x->kind == 3) return 1;
+  if (x->kind != 1 && x->kind != 4) return 0;
+  p = plook (rname (x));
+  if (!p) return 0;
+  switch (p->code) {
+  case P_LI: return !streq (rname (x), "cc_li_big");
+  case P_SPFP: case P_PUSH: case P_POP: case P_DROP: case P_ADDFP: case P_ADDFPL: case P_LOAD: case P_STORE: case P_LDFP:
+  case P_STFP: case P_BIN: case P_ADDX: case P_MULX: case P_MULXL: case P_PTRDIFF: case P_UN: case P_UW: case P_UWL:
+  case P_SWAP: case P_JZ: case P_JNZ: case P_JMP: case P_PARAM: return 1;
+  }
+  return 0;
+}
+static int is_boolrec (struct rec *x)
+{
+  char *n;
+  if (x->kind != 1) return 0;
+  n = rname (x);
+  return streq (n, "cc_bool") || streq (n, "cc_not") || streq (n, "cc_eq") || streq (n, "cc_ne") || streq (n, "cc_lt")
+    || streq (n, "cc_ltu") || streq (n, "cc_gt") || streq (n, "cc_gtu") || streq (n, "cc_le") || streq (n, "cc_leu")
+    || streq (n, "cc_ge") || streq (n, "cc_geu");
+}
+/* own labels past records of a size not known exactly: tried first, and where a branch to one then is not exact
+   (the final measure), the function again with strict_own (none past such records) */
+static int strict_own;
+static char OWN_NOT_EXACT[] = "a branch to a label of ffopt's own not exact";
+static int thr_lset;          /* thread_jump went past an li into L: its value */
+static long thr_l;
+static int is_lspfp (long j)   /* record j an li into L, or cc_spfp */
+{
+  struct pinfo *p;
+  char *t;
+  if (recs[j]->kind != 1 || !(p = plook (rname (recs[j])))) return 0;
+  if (p->code == P_SPFP) return 1;
+  t = rstr (recs[j]);
+  return p->code == P_LI && p->sub == 0 && t && vlx (t) == VL;
+}
+static long thread_jump (long r, long target, int nonzero)   /* the label (number) the jump at record r goes to */
+{
+  long q, j, k, steps = 0, lo, hi;
+  struct pinfo *p;
+  k = r - 1; while (k > 0 && recs[k]->kind == 3) k--;
+  if (k <= 0 || !is_boolrec (recs[k])) return target;
+  while (steps++ < 16) {
+    long l = lab_find (target);
+    if (l < 0 || labs[l].rec < 0) return target;
+    q = labs[l].rec;
+    j = q + 1;
+    /* (rows, labels, and sp set as the label's code starts: an li into L and cc_spfp, V as it was; L the li's value
+       on the jump too, thr_l: where L is read next, as a call's count, it is one value, as before) */
+    while (j < nrec && (recs[j]->kind == 3 || recs[j]->kind == 2 || is_lspfp (j))) {
+      if (recs[j]->kind == 1 && plook (rname (recs[j]))->code == P_LI) { thr_lset = 1; thr_l = recs[j]->w[2]; }
+      j++;
+    }
+    if (j < nrec && recs[j]->kind == 1 && streq (rname (recs[j]), "cc_bool")) j++;
+    while (j < nrec && (recs[j]->kind == 3 || recs[j]->kind == 2)) j++;
+    if (j >= nrec || recs[j]->kind != 4 || !(p = plook (rname (recs[j]))) || (p->code != P_JZ && p->code != P_JNZ)) return target;
+    if ((p->code == P_JNZ) == nonzero) {
+      long l2 = lab_find (recs[j]->w[2]);
+      if (l2 < 0 || labs[l2].rec < 0) return target;
+      target = recs[j]->w[2];
+      continue;
+    }
+    /* falls through past record j: to the label there if there is one, else there if all between is exact */
+    { long nx = j + 1; while (nx < nrec && recs[nx]->kind == 3) nx++; if (nx < nrec && recs[nx]->kind == 2) { target = recs[nx]->w[0]; continue; } }
+    lo = r < j ? r : j; hi = r < j ? j : r;
+    k = lo; while (strict_own && k <= hi && exact_rec (recs[k])) k++;
+    if ((strict_own && k <= hi) || j + 1 >= nrec) return target;
+    if (!ownat[j + 1]) {
+      long own;
+      if (nown >= 60) return target;
+      own = -1 - nown++;
+      ownat[j + 1] = own;
+      labs[lab_of (own)].placed = 1;
+    }
+    return ownat[j + 1];
+  }
+  return target;
+}
+
+/* the globals' addresses made since the last label (cc_global's record, its variable): the same record again
+   (its number 2 the global's node where number 3 is 5614165, gaddr's: s5win.pl; the address itself is 0 in pass 1) */
+static struct { long rec; int v; } gcse[32];
+static int ngcse;
+static int rec_same (struct rec *x, struct rec *y)
+{
+  long j = 0;
+  if (x->kind != y->kind || x->nbytes != y->nbytes) return 0;
+  while (j < 8) { if (x->w[j] != y->w[j] && j != 2) return 0; j++; }
+  j = 0; while (j < x->nbytes) { if (x->bytes[j] != y->bytes[j]) return 0; j++; }
+  return 1;
+}
+/* a label placed: the depth and the slots the ways in have */
+static void place_label (long num)
+{
+  int l = lab_of (num);
+  struct ins *i;
+  /* reached only by jumps still to come (a loop's head past the jump to its test): the depth and the slots before the last jump, checked at those jumps */
+  jump_state (l);
+  ngcse = 0;
+  depth_unknown = 0;   /* depth: as the code before left it */
+  labs[l].done = 1;
+  nss = labs[l].slen;
+  sstk = grow (sstk, &sscap, nss + 1, (long) sizeof (struct pslot));
+  { long k = 0; while (k < nss) { sstk[k] = ssave[labs[l].sstart + k]; k++; } }
+  ab_none (&aV); ab_none (&aL); ab_none (&aX);
+  i = emit_ins (O_LABEL); i->c = num;
+  i->uses = labs[l].mindepth;   /* sp is at least this far below FP on every way in */
+}
+/* the records of a whole body as IR; 0 where it cannot be (fail, why) */
+static int build (void)
+{
+  long r = 0;
+  int reach = 1;
+  ncode = 0; nvreg = 0; nss = 0; nssave = 0; nobj = 0; pend_args = 0; cleanups = 0; res2 = 0; depth_unknown = 0; ngcse = 0; nown = 0;
+  clear_cells (); clear_labs ();
+  VV = newv (); VL = newv (); VX = newv ();
+  ab_none (&aV); ab_none (&aL); ab_none (&aX);
+  while (r < nrec) {
+    if (recs[r]->kind == 2) {
+      int l = lab_of (recs[r]->w[0]);
+      long j = r + 1;
+      labs[l].placed = 1;
+      labs[l].rec = r;
+      /* the label's code sets sp first (constants, then cc_spfp): the depths the ways in have do not matter */
+      while (j < nrec && (recs[j]->kind == 3 || (recs[j]->kind == 8 && recs[j]->w[0] == 3)
+                          || (recs[j]->kind == 1 && rname (recs[j])[0] == 'c' && rname (recs[j])[1] == 'c' && rname (recs[j])[2] == '_'
+                              && rname (recs[j])[3] == 'l' && rname (recs[j])[4] == 'i' && rname (recs[j])[5] == '_'))) j++;
+      if (j < nrec && recs[j]->kind == 1 && streq (rname (recs[j]), "cc_spfp")) labs[l].resets = 1;
+    }
+    r++;
+  }
+  ownat = grow (ownat, &ownatcap, nrec + 1, 8);
+  { long k = 0; while (k <= nrec) ownat[k++] = 0; }
+  /* sp where the body starts: at FP (riscv64's prologue ends with mv sp s0); the C layer's depth (the frame it counts) is the least frame */
+  depth = 0; maxdepth = recs[0]->w[1];
+  epi = recs[0]->w[2];
+  emit_ins (O_ENTRY);
+  i_mov (VV, R_V); i_mov (VL, R_L); i_mov (VX, R_X);   /* as the caller left them (L: a variadic call's count) */
+  r = 1;
+  while (r < nrec && !fail) {
+    struct rec *rc = recs[r];
+    struct pinfo *p;
+    long a2, a3;
+    int dv;
+    cur_rec = r;
+    if (ownat[r] && !labs[lab_of (ownat[r])].done) { place_label (ownat[r]); reach = 1; }
+    if (rc->kind == 8) {
+      if (rc->w[0] == 3) {
+        objs = grow (objs, &objcap, nobj + 1, (long) sizeof (struct obj));
+        objs[nobj].lo = -rc->w[1]; objs[nobj].hi = -rc->w[1] + rc->w[2]; nobj++;
+      } else if (rc->w[0] == 4) {
+        if (r != nrec - 1) bail ("the body's end before its last record");
+        cleanups = rc->w[1] != 0;
+        if (reach) { if (!is_void) i_mov (R_V, VV); emit_ins (O_END); }
+        else emit_ins (O_NOP);
+      } else bail ("facts of an unknown kind");
+      r++; continue;
+    }
+    if (rc->kind == 3) { struct ins *i = emit_ins (O_ROW); i->rec = (int) r; r++; continue; }
+    if (rc->kind == 2) { place_label (rc->w[0]); reach = 1; r++; continue; }
+    if (rc->kind != 1 && rc->kind != 4) { bail ("bytes outside cc_text"); break; }
+    p = plook (rname (rc));
+    if (!p) {
+      struct gen *g = glook (rname (rc));
+      if (!g || rc->kind != 1) { bail (rname (rc)); break; }
+      if (!reach) { r++; continue; }
+      gen_pass (g, r);
+      r++; continue;
+    }
+    if (!reach) {   /* past a jump, before a label: it never runs (its bytes too); the C layer's count of the depth goes on */
+      if (p->code == P_TEXT) r += 2;
+      else if (p->code == P_LI) { int x = vlx (rstr (rc)); if (x >= 0) { abof (x)->k = K_CONST; abof (x)->c = rc->w[2]; } }
+      else if (p->code == P_SPFP && aL.k == K_CONST && -aL.c >= 0) depth = -aL.c;
+      else if (p->code == P_PUSH || p->code == P_PUSHL) depth += slot;
+      else if (p->code == P_POP) depth -= slot;
+      else if (p->code == P_DROP) depth -= rc->w[2];
+      else { ab_none (&aV); ab_none (&aL); ab_none (&aX); }
+      r++; continue;
+    }
+    a2 = rc->w[2]; a3 = rc->w[3];
+    if (depth_unknown && (p->code == P_PUSH || p->code == P_PUSHL || p->code == P_POP || p->code == P_DROP || p->code == P_SAVEX
+                          || p->code == P_RVLD || p->code == P_ARG || p->code == P_SYSARG || p->code == P_SYSCALL || p->code == P_LDW
+                          || p->code == P_CALL)) { bail ("a depth not known"); break; }
+    switch (p->code) {
+    case P_LI: {
+      struct ins *i;
+      dv = vlx (rstr (rc));
+      if (dv < 0 || rc->w[1] != 2) { bail ("li into what"); break; }
+      i = emit_ins (O_LI); i->d = dv; i->c = a2; i->sub = p->sub;
+      abof (dv)->k = K_CONST; abof (dv)->c = a2;
+      break;
+    }
+    case P_SPFP:
+      if (aL.k != K_CONST) { bail ("cc_spfp of what"); break; }
+      depth = -aL.c;
+      depth_unknown = 0;
+      if (depth < 0) { bail ("cc_spfp above FP"); break; }
+      if (depth > maxdepth) maxdepth = depth;
+      drop_slots ();
+      break;
+    case P_PUSH: case P_PUSHL:
+      depth += slot;
+      if (depth > maxdepth) maxdepth = depth;
+      i_stc (8, -depth, p->code == P_PUSH ? VV : VL);
+      sstk = grow (sstk, &sscap, nss + 1, (long) sizeof (struct pslot));
+      sstk[nss].off = -depth; sstk[nss].v = p->code == P_PUSH ? aV : aL; nss++;
+      break;
+    case P_SAVEX: {   /* the argument registers stored below sp (a variadic function's own): cells of their own, not slots */
+      int k = 0;
+      depth += 64;
+      if (depth > maxdepth) maxdepth = depth;
+      while (k < 8) { i_stc (8, -depth + 8 * k, argreg[k]); k++; }
+      break;
+    }
+    case P_ROOM: case P_SRET: {   /* t2 = FP + X (a returned struct's room); V = FP + L */
+      struct ab *x = p->code == P_ROOM ? &aX : &aL;
+      struct ins *i;
+      if (x->k != K_CONST) { bail ("a room's offset not known"); break; }
+      i = emit_ins (O_FPA); i->d = p->code == P_ROOM ? 7 : VV; i->c = x->c;
+      if (p->code == P_SRET) { aV.k = K_FA; aV.c = x->c; }
+      break;
+    }
+    case P_GETREG:   /* V = register a2: L, X, or an argument register */
+      if (a2 == R_L) i_mov (VV, VL);
+      else if (a2 == R_X) i_mov (VV, VX);
+      else if (a2 == R_V) ;
+      else if (a2 >= 11 && a2 <= 17) i_mov (VV, (int) a2);
+      else { bail ("cc_getreg of what"); break; }
+      if (a2 == R_L) aV = aL; else if (a2 == R_X) aV = aX; else if (a2 != R_V) ab_none (&aV);
+      break;
+    case P_VH8: {     /* [V + a2] = X = the word at FP + L */
+      int t = newv ();
+      struct ins *i;
+      if (aL.k != K_CONST || a2 < -2048 || a2 > 2047) { bail ("cc_rv_vh8 of what"); break; }
+      i_ldc (8, t, aL.c, 8);
+      i = emit_ins (O_ST); i->sub = 8; i->a = t; i->b = VV; i->c = a2;
+      i_mov (VX, t); ab_none (&aX);
+      break;
+    }
+    case P_RST8: {    /* [t2 + a3] = register a2 (a returned struct's words into its room) */
+      struct ins *i;
+      if (a2 < 10 || a2 > 17 || a3 < -2048 || a3 > 2047) { bail ("cc_rv_rst8 of what"); break; }
+      i = emit_ins (O_ST); i->sub = 8; i->a = (int) a2; i->b = 7; i->c = a3;
+      break;
+    }
+    case P_LDW: {     /* argument register r = [[sp + s] + k] */
+      int t = newv ();
+      struct ins *i;
+      if (a2 < 10 || a2 > 17 || a3 < 0 || (a3 & 7) || -depth + a3 >= 0 || rc->w[4] < -2048 || rc->w[4] > 2047) { bail ("cc_rv_ldw of what"); break; }
+      i_ldc (8, t, -depth + a3, 8);
+      i = emit_ins (O_LD); i->sub = 8; i->d = (int) a2; i->a = t; i->c = rc->w[4];
+      pend_args |= 1L << a2;
+      break;
+    }
+    case P_POP:
+      if (nss == 0 || sstk[nss - 1].off != -depth) { bail ("cc_pop of no push"); break; }
+      i_ldc (8, VL, -depth, 8);
+      aL = sstk[nss - 1].v;
+      nss--;
+      depth -= slot;
+      break;
+    case P_DROP:   /* a negative one makes room (an odd count of pushed arguments kept 16-aligned) */
+      depth -= a2;
+      if (depth > maxdepth) maxdepth = depth;
+      if (depth < 0) { bail ("cc_drop above FP"); break; }
+      drop_slots ();
+      break;
+    case P_ADDFP: case P_ADDFPL:
+      dv = p->code == P_ADDFP ? VV : VL;
+      if (abof (dv)->k == K_CONST) {
+        struct ins *i = emit_ins (O_FPA);
+        i->d = dv; i->c = abof (dv)->c;
+        abof (dv)->k = K_FA;
+      } else bail ("cc_addfp of an offset not known");
+      break;
+    case P_LOAD:
+      if (aV.k == K_FA) i_ldc (p->sub, VV, aV.c, p->sub & 7 ? p->sub & 7 : 8);
+      else { struct ins *i = emit_ins (O_LD); i->sub = p->sub; i->d = VV; i->a = VV; i->c = 0; }
+      ab_none (&aV);
+      break;
+    case P_STORE:
+      if (aL.k == K_FA) i_stc (p->sub, aL.c, VV);
+      else { struct ins *i = emit_ins (O_ST); i->sub = p->sub; i->a = VV; i->b = VL; i->c = 0; }
+      break;
+    case P_LDFP:
+      i_ldc (p->sub, VV, a2, p->sub & 7 ? p->sub & 7 : 8);
+      ab_none (&aV);
+      break;
+    case P_STFP:
+      i_stc (p->sub, a2, VV);
+      break;
+    case P_BIN:
+      i_bin (p->sub, VV, VL, VV);
+      if (p->sub == B_ADD && aL.k == K_FA && aV.k == K_CONST) { aV.k = K_FA; aV.c += aL.c; }
+      else if (p->sub == B_ADD && aV.k == K_FA && aL.k == K_CONST) aV.c += aL.c;
+      else if (p->sub == B_SUB && aL.k == K_FA && aV.k == K_CONST) { aV.k = K_FA; aV.c = aL.c - aV.c; }
+      else ab_none (&aV);
+      break;
+    case P_ADDX:
+      i_bin (B_ADD, VV, VV, VX);
+      if (aV.k == K_FA && aX.k == K_CONST) aV.c += aX.c; else ab_none (&aV);
+      break;
+    case P_MULX: i_bin (B_MUL, VV, VV, VX); ab_none (&aV); break;
+    case P_MULXL: i_bin (B_MUL, VL, VL, VX); ab_none (&aL); break;
+    case P_PTRDIFF: i_bin (B_SUB, VV, VL, VV); i_bin (B_DIV, VV, VV, VX); ab_none (&aV); break;
+    case P_UN: i_un (p->sub, VV, VV); ab_none (&aV); break;
+    case P_UW: i_un (U_U32, VV, VV); i_un (U_U32, VL, VL); ab_none (&aV); ab_none (&aL); break;
+    case P_UWL: i_un (U_U32, VL, VL); ab_none (&aL); break;
+    case P_SWAP: {
+      int t = newv ();
+      struct ab x = aV;
+      i_mov (t, VV); i_mov (VV, VL); i_mov (VL, t); i_mov (VX, t);
+      aV = aL; aL = x; aX = x;
+      break;
+    }
+    case P_JZ: case P_JNZ: case P_JMP: {
+      int l;
+      struct ins *i;
+      if (rc->kind != 4) { bail ("a jump without its label"); break; }
+      l = lab_of (a2);
+      if (!labs[l].placed) {
+        if (a2 != epi || p->code != P_JMP) { bail ("a jump out of the body"); break; }
+        if (!is_void) i_mov (R_V, VV);
+        i = emit_ins (O_EXIT); i->c = a2;
+        reach = 0;
+        break;
+      }
+      thr_lset = 0;
+      if (p->code != P_JMP) { long t0 = a2; a2 = thread_jump (r, a2, p->code == P_JNZ); l = lab_of (a2); if (a2 == t0) thr_lset = 0; }
+      if (thr_lset) { struct ins *li = emit_ins (O_LI); li->d = VL; li->c = thr_l; ab_none (&aL); }
+      jump_state (l);
+      if (p->code == P_JMP) { i = emit_ins (O_JMP); i->c = a2; reach = 0; }
+      else {
+        long q = r + 1;
+        i = emit_ins (O_BR); i->sub = p->code == P_JZ ? B_EQ : B_NE; i->a = VV; i->b = R_ZERO; i->c = a2;
+        /* where it falls through to the code of && or || (a label, cc_bool, a jz or jnz), the value known: on, as the
+           jump goes on */
+        while (q < nrec && recs[q]->kind == 3) q++;
+        if (q < nrec && recs[q]->kind == 2) {
+          long ft;
+          thr_lset = 0;
+          ft = thread_jump (r, recs[q]->w[0], p->code == P_JZ);
+          if (ft != recs[q]->w[0]) {
+            if (thr_lset) { i = emit_ins (O_LI); i->d = VL; i->c = thr_l; ab_none (&aL); }
+            jump_state (lab_of (ft)); i = emit_ins (O_JMP); i->c = ft; reach = 0;
+          }
+        }
+      }
+      break;
+    }
+    case P_PARAM:
+      if (a2 < 0 || a2 >= nargreg) { bail ("cc_param of what"); break; }
+      i_mov (VV, argreg[a2]);
+      ab_none (&aV);
+      break;
+    case P_CALL: {   /* L passed too: a variadic callee's count of extra arguments (va_arg_pack_len) */
+      struct ins *i;
+      sync_slots ();
+      i_mov (R_L, VL);
+      /* V too where no argument was put in its register: a struct's room for the result (cc_rv_sret) */
+      if (!(pend_args & (1L << R_V))) i_mov (R_V, VV);
+      i = i_pass (r, 1);
+      i->uses = pend_args | (1L << R_L) | (1L << R_V); i->defs = (1L << R_V) | (1L << R_RES2); i->clob = CALLER; i->sp = 1; i->c = depth;
+      pend_args = 0;
+      i_mov (VV, R_V);
+      ab_none (&aV); ab_none (&aL); ab_none (&aX);
+      break;
+    }
+    case P_GLOBAL: {   /* an address: the same cc_global again since the last label is a copy of the first's */
+      struct ins *i;
+      long g = 0;
+      while (g < ngcse && !(rc->w[4] == 5614165 && rec_same (recs[gcse[g].rec], rc))) g++;
+      if (g < ngcse) { i_mov (VV, gcse[g].v); ab_none (&aV); break; }
+      i = i_pass (r, 1);
+      i->defs = 1L << R_V; i->clob = 1L << R_V;
+      if (ngcse < 32) {
+        gcse[ngcse].rec = r; gcse[ngcse].v = newv ();
+        i_mov (gcse[ngcse].v, R_V); i_mov (VV, gcse[ngcse].v); ngcse++;
+      } else i_mov (VV, R_V);
+      ab_none (&aV);
+      break;
+    }
+    case P_TEXT: {
+      struct ins *i;
+      if (r + 2 >= nrec || recs[r + 1]->kind != 5 || recs[r + 2]->kind != 6) { bail ("cc_text without its bytes"); break; }
+      i = i_pass (r, 3);
+      i->defs = 1L << R_V; i->clob = 1L << R_V;
+      i_mov (VV, R_V);
+      ab_none (&aV);
+      r += 2;
+      break;
+    }
+    case P_RVLD: case P_ARG: case P_SYSARG: {
+      int reg;
+      if (p->code == P_RVLD) {
+        if (a2 < 10 || a2 > 17) { bail ("cc_rv_ld of what"); break; }
+        reg = (int) a2;
+      } else {
+        if (a2 < 0 || a2 >= nargreg) { bail ("cc_arg of what"); break; }
+        reg = p->code == P_ARG ? argreg[a2] : sysreg[a2];
+      }
+      if (a3 < 0 || (a3 & 7) || -depth + a3 >= 0) { bail ("an argument read at an odd place"); break; }
+      i_ldc (p->sub, reg, -depth + a3, 8);
+      pend_args |= 1L << reg;
+      break;
+    }
+    case P_SYSCALL: {
+      struct ins *i;
+      if (nss == 0 || sstk[nss - 1].off != -depth) { bail ("cc_syscall of no push"); break; }
+      i_ldc (8, R_SYSNO, -depth, 8);
+      nss--;
+      depth -= slot;
+      i = i_pass (r, 1);
+      i->sub = 1;   /* the system call alone: its number popped above */
+      i->uses = pend_args | (1L << R_SYSNO); i->defs = 1L << R_V; i->clob = 1L << R_V;
+      pend_args = 0;
+      i_mov (VV, R_V);
+      ab_none (&aV);
+      break;
+    }
+    case P_ZERO: {
+      struct ins *i;
+      i_mov (R_L, VL); i_mov (R_X, VX);
+      i = i_pass (r, 1);
+      i->uses = (1L << R_L) | (1L << R_X); i->defs = (1L << R_L) | (1L << R_X); i->clob = i->defs;
+      i_mov (VL, R_L); i_mov (VX, R_X);
+      ab_none (&aL); ab_none (&aX);
+      break;
+    }
+    default:
+      bail ("a primitive not taken");
+    }
+    r++;
+  }
+  if (fail) return 0;
+  if (ncode == 0 || (code[ncode - 1].op != O_END && code[ncode - 1].op != O_NOP)) { bail ("no body's end"); return 0; }
+  return 1;
+}
+
+/* ---- blocks */
+struct blk { long from, to; int succ[2]; int nsucc; int loop; };
+static struct blk *blks;
+static long nblk, blkcap;
+static int ends_block (int op) { return op == O_JMP || op == O_BR || op == O_EXIT || op == O_END; }
+/* labels no jump goes to (the C layer's && and || threaded past them): placed, but not where a block starts */
+static long *refs, refcap;
+static void dead_labels (void)
+{
+  long i = 0, l;
+  refs = grow (refs, &refcap, nlab + 1, 8);
+  l = 0; while (l < nlab) refs[l++] = 0;
+  while (i < ncode) { if (code[i].op == O_BR || code[i].op == O_JMP) refs[lab_of (code[i].c)]++; i++; }
+  i = 0;
+  while (i < ncode) { if (code[i].op == O_LABEL) code[i].sub = refs[lab_of (code[i].c)] == 0; i++; }
+}
+static void find_blocks (void)
+{
+  long i = 0;
+  nblk = 0;
+  while (i < ncode) {
+    long s = i;
+    blks = grow (blks, &blkcap, nblk + 1, (long) sizeof (struct blk));
+    if (code[i].op == O_LABEL) { int l = lab_of (code[i].c); labs[l].blk = (int) nblk; }
+    i++;
+    while (i < ncode && !(code[i].op == O_LABEL && code[i].sub == 0) && !ends_block (code[i - 1].op)) i++;
+    blks[nblk].from = s; blks[nblk].to = i; blks[nblk].nsucc = 0; blks[nblk].loop = 0;
+    nblk++;
+  }
+  i = 0;
+  while (i < nblk) {
+    struct ins *last = &code[blks[i].to - 1];
+    if (last->op == O_JMP || last->op == O_BR) { int l = lab_of (last->c); blks[i].succ[blks[i].nsucc++] = labs[l].blk; }
+    if (last->op != O_JMP && last->op != O_EXIT && last->op != O_END && i + 1 < nblk) blks[i].succ[blks[i].nsucc++] = (int) i + 1;
+    i++;
+  }
+  /* loops: a jump back to block h from block j: blocks h .. j are in it */
+  i = 0;
+  while (i < nblk) {
+    int k = 0;
+    while (k < blks[i].nsucc) {
+      int h = blks[i].succ[k];
+      if (h <= i) { long j = h; while (j <= i) { if (blks[j].loop < 4) blks[j].loop++; j++; } }
+      k++;
+    }
+    i++;
+  }
+}
+
+/* ---- what an instruction uses and defines (uu, dd: registers) */
+static int nu, nd;
+static int uu[72], dd[72];
+static void add_mask (int *arr, int *n, long m) { int k = 0; while (k < NPH) { if (m & (1L << k)) arr[(*n)++] = k; k++; } }
+static void uses_defs (struct ins *i)
+{
+  nu = nd = 0;
+  switch (i->op) {
+  case O_MOV: case O_UN: case O_BINI: case O_LD: uu[nu++] = i->a; dd[nd++] = i->d; break;
+  case O_LI: case O_FPA: case O_LDC: dd[nd++] = i->d; break;
+  case O_BIN: uu[nu++] = i->a; uu[nu++] = i->b; dd[nd++] = i->d; break;
+  case O_ST: case O_BR: uu[nu++] = i->a; uu[nu++] = i->b; break;
+  case O_STC: uu[nu++] = i->a; break;
+  case O_EXIT: case O_END: if (!is_void) uu[nu++] = R_V; if (res2) uu[nu++] = R_RES2; break;
+  case O_ENTRY: { int k = 0; while (k < nargreg) dd[nd++] = argreg[k++]; dd[nd++] = R_L; dd[nd++] = R_X; break; }
+  case O_PASS: add_mask (uu, &nu, i->uses); add_mask (dd, &nd, i->defs | i->clob); break;
+  }
+  /* FP, SP and zero are no one's */
+  { int k = 0, n = 0; while (k < nu) { if (uu[k] != R_FP && uu[k] != R_SP && uu[k] != R_ZERO && uu[k] >= 0) uu[n++] = uu[k]; k++; } nu = n; }
+}
+static int has_effect (struct ins *i)
+{
+  return !(i->op == O_MOV || i->op == O_LI || i->op == O_FPA || i->op == O_BIN || i->op == O_BINI || i->op == O_UN
+           || i->op == O_LD || i->op == O_LDC);
+}
+
+/* ---- liveness: a set of registers per block (in, out) */
+static int nreg;            /* VBASE + nvreg when it was made */
+static long words;
+static unsigned long *lin, *lout, *ltmp;
+static long lcap1, lcap2, lcap3;
+#define BIT(s, r) ((s)[(r) >> 6] & (1UL << ((r) & 63)))
+#define SET(s, r) ((s)[(r) >> 6] |= (1UL << ((r) & 63)))
+#define CLR(s, r) ((s)[(r) >> 6] &= ~(1UL << ((r) & 63)))
+static void liveness (void)
+{
+  long b, w;
+  int changed = 1;
+  nreg = VBASE + nvreg;
+  words = (nreg + 63) >> 6;
+  lin = grow (lin, &lcap1, nblk * words + 1, 8);
+  lout = grow (lout, &lcap2, nblk * words + 1, 8);
+  ltmp = grow (ltmp, &lcap3, words + 1, 8);
+  zero (lin, nblk * words * 8); zero (lout, nblk * words * 8);
+  while (changed) {
+    changed = 0;
+    b = nblk - 1;
+    while (b >= 0) {
+      unsigned long *o = lout + b * words, *in = lin + b * words;
+      long i;
+      int k = 0;
+      while (k < blks[b].nsucc) { unsigned long *s = lin + (long) blks[b].succ[k] * words; w = 0; while (w < words) { o[w] |= s[w]; w++; } k++; }
+      w = 0; while (w < words) { ltmp[w] = o[w]; w++; }
+      i = blks[b].to - 1;
+      while (i >= blks[b].from) {
+        int j = 0;
+        uses_defs (&code[i]);
+        while (j < nd) { CLR (ltmp, dd[j]); j++; }
+        j = 0; while (j < nu) { SET (ltmp, uu[j]); j++; }
+        i--;
+      }
+      w = 0; while (w < words) { if (ltmp[w] != in[w]) { in[w] = ltmp[w]; changed = 1; } w++; }
+      b--;
+    }
+  }
+}
+/* dead code: an instruction without effect whose results are dead; how many went */
+static long dce (void)
+{
+  long b = 0, gone = 0;
+  while (b < nblk) {
+    long i = blks[b].to - 1, w;
+    w = 0; while (w < words) { ltmp[w] = lout[b * words + w]; w++; }
+    while (i >= blks[b].from) {
+      struct ins *c = &code[i];
+      int j = 0, live = 0;
+      uses_defs (c);
+      if (!has_effect (c)) {
+        while (j < nd) { if (BIT (ltmp, dd[j])) live = 1; j++; }
+        if (c->op == O_MOV && c->d == c->a) live = 0;
+        if (!live) { c->op = O_NOP; gone++; i--; continue; }
+      }
+      j = 0; while (j < nd) { CLR (ltmp, dd[j]); j++; }
+      j = 0; while (j < nu) { SET (ltmp, uu[j]); j++; }
+      i--;
+    }
+    b++;
+  }
+  return gone;
+}
+static void live_dce (void) { liveness (); while (dce () > 0) liveness (); }
+
+/* ---- cells: which become variables */
+/* the cells an address of FP at a reaches (escapes): its object; outside every object, every cell outside them; 1 where one was new */
+static int escape (long a)
+{
+  long k = 0, lo = 0, hi = 0;
+  int inobj = 0, nw = 0;
+  while (k < nobj) { if (objs[k].lo <= a && a < objs[k].hi) { lo = objs[k].lo; hi = objs[k].hi; inobj = 1; } k++; }
+  k = 0;
+  while (k < ncell) {
+    long co = cells[k].off;
+    int hit;
+    if (inobj) hit = co + cells[k].size > lo && co < hi;
+    else {
+      long m = 0; int in = 0;
+      while (m < nobj) { if (objs[m].lo <= co && co + cells[k].size <= objs[m].hi) in = 1; m++; }
+      hit = !in;
+    }
+    if (hit && !cells[k].esc) { cells[k].esc = 1; nw = 1; }
+    k++;
+  }
+  return nw;
+}
+static struct ins *code0;
+static long code0cap;
+/* the cells that become variables: optimistic, then again without those an address that is still used after dead
+   code reaches (an address only a cell's load or store used goes with them) */
+static void promote (void)
+{
+  long i, k, n0 = ncode;
+  int nv0 = nvreg, again = 1;
+  k = 0;
+  while (k < ncell) {
+    long m;
+    cells[k].esc = 0;
+    /* cleanups the code past the body calls: every declared local stays in memory */
+    if (cleanups) { m = 0; while (m < nobj) { if (cells[k].off + cells[k].size > objs[m].lo && cells[k].off < objs[m].hi) cells[k].bad = 1; m++; } }
+    /* cells that overlap another */
+    m = k + 1;
+    while (m < ncell) {
+      long a = cells[k].off, b = cells[m].off;
+      if (a < b + cells[m].size && b < a + cells[k].size) { cells[k].bad = 1; cells[m].bad = 1; }
+      m++;
+    }
+    k++;
+  }
+  code0 = grow (code0, &code0cap, n0 + 1, (long) sizeof (struct ins));
+  i = 0; while (i < n0) { code0[i] = code[i]; i++; }
+  while (again) {
+    again = 0;
+    ncode = n0; nvreg = nv0;
+    i = 0; while (i < n0) { code[i] = code0[i]; i++; }
+    k = 0;
+    while (k < ncell) { cells[k].var = cells[k].bad || cells[k].esc ? -1 : newv (); k++; }
+    i = 0;
+    while (i < ncode) {
+      struct ins *c = &code[i];
+      if (c->op == O_LDC) {
+        struct cell *e = &cells[c->c];
+        if (e->var >= 0) {
+          int sz = c->sub;
+          c->cell = (int) c->c; c->csz = 100 + (sz & 7 ? sz & 7 : 8);
+          if (sz == 8) { c->op = O_MOV; c->a = e->var; }
+          else { c->op = O_UN; c->a = e->var; c->sub = sz == 1 ? U_U8 : sz == 2 ? U_U16 : sz == 4 ? U_U32 : sz == 9 ? U_I8 : sz == 10 ? U_I16 : U_I32; }
+        } else { c->op = O_LD; c->a = R_FP; c->c = e->off; }
+      } else if (c->op == O_STC) {
+        struct cell *e = &cells[c->c];
+        if (e->var >= 0) { c->cell = (int) c->c; c->csz = c->sub; c->op = O_MOV; c->d = e->var; }
+        else { c->op = O_ST; c->b = R_FP; c->c = e->off; }
+      } else if (c->op == O_SYNC) {
+        struct cell *e = &cells[c->c];
+        if (e->var >= 0) { c->op = O_ST; c->sub = 8; c->a = e->var; c->b = R_FP; c->c = e->off; }
+        else c->op = O_NOP;
+      }
+      i++;
+    }
+    live_dce ();
+    i = 0;
+    while (i < ncode) { if (code[i].op == O_FPA && escape (code[i].c)) again = 1; i++; }
+  }
+}
+
+/* the promoted cells whose values come from before the body (incoming arguments on the stack, locals read before set): loaded after the entry */
+static void entry_loads (void)
+{
+  long k, n = 0, i;
+  liveness ();
+  k = 0;
+  while (k < ncell) { if (cells[k].var >= 0 && BIT (lin, cells[k].var)) n++; k++; }
+  if (n == 0) return;
+  code = grow (code, &ccap, ncode + n + 1, (long) sizeof (struct ins));
+  i = ncode - 1;
+  while (i >= 1) { code[i + n] = code[i]; i--; }
+  ncode += n;
+  i = 1;
+  k = 0;
+  while (k < ncell) {
+    if (cells[k].var >= 0 && BIT (lin, cells[k].var)) {
+      struct ins *c = &code[i++];
+      zero (c, (long) sizeof (struct ins));
+      c->op = O_LD; c->sub = 8; c->d = cells[k].var; c->a = R_FP; c->b = -1; c->c = cells[k].off; c->rec = -1;
+    }
+    k++;
+  }
+  find_blocks ();
+}
+
+/* ---- webs: within a block, a definition whose value does not leave it gets a register of its own */
+static int *cur;            /* the name of each variable now */
+static long curcap;
+static int *later;          /* per instruction: its definition is not the block's last of its variable */
+static long latcap;
+static int *seen;
+static long seencap;
+static int defreg (struct ins *c)   /* the register c defines that webs may rename, else -1 */
+{
+  if (c->op == O_MOV || c->op == O_UN || c->op == O_BINI || c->op == O_LD || c->op == O_LI || c->op == O_FPA || c->op == O_BIN)
+    return c->d >= VBASE ? c->d : -1;
+  return -1;
+}
+static void webs (void)
+{
+  long b;
+  cur = grow (cur, &curcap, nreg + 1, (long) sizeof (int));
+  later = grow (later, &latcap, ncode + 1, (long) sizeof (int));
+  seen = grow (seen, &seencap, nreg + 1, (long) sizeof (int));
+  { long v = 0; while (v < nreg) { seen[v] = -1; cur[v] = 0; v++; } }
+  b = 0;
+  while (b < nblk) {
+    long i;
+    unsigned long *o = lout + b * words;
+    i = blks[b].to - 1;
+    while (i >= blks[b].from) {
+      int dv = defreg (&code[i]);
+      later[i] = 0;
+      if (dv >= 0 && dv < nreg) { later[i] = seen[dv] == b; seen[dv] = (int) b; }
+      i--;
+    }
+    i = blks[b].from;
+    while (i < blks[b].to) {
+      struct ins *c = &code[i];
+      int dv;
+      if (c->a >= VBASE && c->a < nreg) c->a = cur[c->a] ? cur[c->a] - 1 : c->a;
+      if (c->b >= VBASE && c->b < nreg) c->b = cur[c->b] ? cur[c->b] - 1 : c->b;
+      dv = defreg (c);
+      if (dv >= 0 && dv < nreg) {
+        if (later[i] || !BIT (o, dv)) { int nv = newv (); cur[dv] = nv + 1; c->d = nv; }
+        else cur[dv] = 0;
+      }
+      i++;
+    }
+    { long v = VBASE; while (v < nreg) { cur[v] = 0; v++; } }
+    b++;
+  }
+}
+
+/* each web of a cell read no wider than every store of it wrote (a 4-byte local and an 8-byte push at one offset at
+   other times): else its cell goes to memory in the next try (0) */
+static int *minst, *maxld;
+static long minstcap, maxldcap;
+static int sizes_ok (void)
+{
+  long i;
+  int ok = 1, n = VBASE + nvreg;
+  minst = grow (minst, &minstcap, n + 1, (long) sizeof (int));
+  maxld = grow (maxld, &maxldcap, n + 1, (long) sizeof (int));
+  i = 0; while (i < n) { minst[i] = 8; maxld[i] = 0; i++; }
+  i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    if (c->op != O_NOP && c->cell >= 0) {
+      if (c->csz >= 100) { if (c->a >= 0 && c->a < n && c->csz - 100 > maxld[c->a]) maxld[c->a] = c->csz - 100; }
+      else if (c->d >= 0 && c->d < n && c->csz < minst[c->d]) minst[c->d] = c->csz;
+    }
+    i++;
+  }
+  i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    int v = c->op == O_NOP || c->cell < 0 ? -1 : c->csz >= 100 ? c->a : c->d;
+    if (v >= 0 && v < n && maxld[v] > minst[v]) {
+      forced = grow (forced, &forcedcap, nforced + 1, 8);
+      forced[nforced++] = cells[c->cell].off;
+      ok = 0;
+    }
+    i++;
+  }
+  return ok;
+}
+
+/* ---- local opts within each block: copies, constants into immediates, addresses into offsets, compare and branch */
+static long *kval;
+static unsigned char *kis;
+static int *csrc, *cver, *cmyver, *ver;
+static long kcap, kicap, c1cap, c2cap, c3cap, c4cap;
+static int *usecount, *defcount;
+static long uccap, dccap;
+static int fits12 (long c) { return c >= -2048 && c < 2048; }
+static void count_uses (void)
+{
+  long i = 0;
+  usecount = grow (usecount, &uccap, nreg + 1, (long) sizeof (int));
+  defcount = grow (defcount, &dccap, nreg + 1, (long) sizeof (int));
+  zero (usecount, (long) (nreg + 1) * (long) sizeof (int));
+  zero (defcount, (long) (nreg + 1) * (long) sizeof (int));
+  while (i < ncode) {
+    int j = 0;
+    uses_defs (&code[i]);
+    while (j < nu) { if (uu[j] < nreg) usecount[uu[j]]++; j++; }
+    j = 0; while (j < nd) { if (dd[j] < nreg) defcount[dd[j]]++; j++; }
+    i++;
+  }
+}
+static int copy_of (int x)
+{
+  int s;
+  if (x < VBASE || x >= nreg) return x;
+  s = csrc[x];
+  if (s >= 0 && cmyver[x] == ver[x] && cver[x] == ver[s]) return s;
+  return x;
+}
+/* x's value folded (op on constants a, b): 0 where it cannot be (a division by 0) */
+static int fold_bin (int op, long a, long b, long *r)
+{
+  unsigned long ua = (unsigned long) a, ub = (unsigned long) b;
+  switch (op) {
+  case B_ADD: *r = (long) (ua + ub); return 1;
+  case B_SUB: *r = (long) (ua - ub); return 1;
+  case B_MUL: *r = (long) (ua * ub); return 1;
+  case B_DIV: if (b == 0 || (b == -1 && a == (-9223372036854775807L - 1))) return 0; *r = a / b; return 1;
+  case B_DIVU: if (b == 0) return 0; *r = (long) (ua / ub); return 1;
+  case B_REM: if (b == 0 || b == -1) return 0; *r = a % b; return 1;
+  case B_REMU: if (b == 0) return 0; *r = (long) (ua % ub); return 1;
+  case B_AND: *r = a & b; return 1;
+  case B_OR: *r = a | b; return 1;
+  case B_XOR: *r = a ^ b; return 1;
+  case B_SHL: *r = (long) (ua << (b & 63)); return 1;
+  case B_SHR: *r = (long) (ua >> (b & 63)); return 1;
+  case B_SAR: *r = a >> (b & 63); return 1;
+  case B_EQ: *r = a == b; return 1;
+  case B_NE: *r = a != b; return 1;
+  case B_LT: *r = a < b; return 1;
+  case B_LTU: *r = ua < ub; return 1;
+  case B_GT: *r = a > b; return 1;
+  case B_GTU: *r = ua > ub; return 1;
+  case B_LE: *r = a <= b; return 1;
+  case B_LEU: *r = ua <= ub; return 1;
+  case B_GE: *r = a >= b; return 1;
+  case B_GEU: *r = ua >= ub; return 1;
+  }
+  return 0;
+}
+static long fold_un (int op, long a)
+{
+  switch (op) {
+  case U_NEG: return (long) (0UL - (unsigned long) a);
+  case U_INV: return ~a;
+  case U_BOOL: return a != 0;
+  case U_NOT: return a == 0;
+  case U_I8: return (long) (signed char) a;
+  case U_I16: return (long) (short) a;
+  case U_I32: return (long) (int) a;
+  case U_U8: return a & 255;
+  case U_U16: return a & 65535;
+  }
+  return a & 4294967295L;
+}
+static int log2of (long k) { int n = 0; if (k <= 0 || (k & (k - 1))) return -1; while (k > 1) { k >>= 1; n++; } return n; }
+/* what is known of a value's upper bits: 1 its upper 32 bits zero, 2 it is the sign extension of its low 32; 4 it is 0 or 1 */
+static unsigned char *ext;
+static long extcap;
+static int ext_of_const (long k) { return (k >= 0 && k <= 4294967295L ? 1 : 0) | (k == (long) (int) k ? 2 : 0); }
+static void to_li (struct ins *c, long k) { c->op = O_LI; c->sub = 0; c->c = k; c->a = c->b = -1; }
+static void to_mov (struct ins *c, int a) { c->op = O_MOV; c->sub = 0; c->a = a; c->b = -1; c->c = 0; }
+/* what the result of c is known to be (ext's bits), its operands' known as x says */
+static int ext_res (struct ins *c, unsigned char *x)
+{
+  int e = 0;
+  switch (c->op) {
+  case O_LI: e = ext_of_const (c->c) | (c->sub == 0 && (c->c == 0 || c->c == 1) ? 4 : 0); break;
+  case O_MOV: e = c->a >= VBASE && c->a < nreg ? x[c->a] : 0; break;
+  case O_LD: e = c->sub == 1 || c->sub == 2 ? 3 : c->sub == 4 ? 1 : c->sub == 9 || c->sub == 10 || c->sub == 12 ? 2 : 0; break;
+  case O_UN:
+    if (c->sub == U_U32) e = 1;
+    else if (c->sub == U_BOOL || c->sub == U_NOT) e = 7;
+    else if (c->sub == U_U8 || c->sub == U_U16) e = 3;
+    else if (c->sub == U_I32 || c->sub == U_I8 || c->sub == U_I16) e = 2;
+    break;
+  case O_BIN: {
+    int xa = c->a >= VBASE && c->a < nreg ? x[c->a] : 0, xb = c->b >= VBASE && c->b < nreg ? x[c->b] : c->b == R_ZERO ? 3 : 0;
+    if (c->sub >= B_EQ) e = 7;
+    else if (c->sub == B_OR || c->sub == B_XOR) e = xa & xb;
+    else if (c->sub == B_AND) e = ((xa | xb) & 1) | (xa & xb & 2) | ((xa | xb) & 4 ? 7 : 0);
+    else if (c->sub == B_SHR && (xa & 1)) e = 1;
+    break;
+  }
+  case O_BINI: {
+    int xa = c->a >= VBASE && c->a < nreg ? x[c->a] : 0;
+    if (c->sub == B_AND && (c->c == 0 || c->c == 1)) e = 7;
+    else if (c->sub == B_AND && c->c >= 0) e = 3 | (xa & 4);
+    else if (c->sub == B_AND) e = xa;
+    else if ((c->sub == B_OR || c->sub == B_XOR) && c->c >= 0) e = (c->c == 0 || c->c == 1) ? xa : xa & 3;
+    else if (c->sub == B_SHR && (xa & 1)) e = 1;
+    else if (c->sub == B_SHR && c->c >= 32) e = c->c > 32 ? 3 : 1;
+    else if (c->sub == B_LT || c->sub == B_LTU) e = 7;
+    break;
+  }
+  }
+  return e;
+}
+/* facts of a whole web (global): where no path from the entry reaches a use without a def (the web is not live there),
+   each use reads a value one of its defs made; what all its defs make is known everywhere: gext (ext's bits, the
+   meet of its defs' results, from 7 down to a fixed point) and gk (one constant, the same LI at every def) */
+static unsigned char *gext, *gk;
+static long *gkv;
+static long gecap, gkcap, gkvcap;
+static void gfacts (void)
+{
+  long i, v;
+  int changed = 1;
+  gext = grow (gext, &gecap, nreg + 1, 1);
+  gk = grow (gk, &gkcap, nreg + 1, 1);
+  gkv = grow (gkv, &gkvcap, nreg + 1, 8);
+  v = 0;
+  while (v < nreg) { int in = v >= VBASE && !BIT (lin, v); gext[v] = in ? 7 : 0; gk[v] = in ? 2 : 0; gkv[v] = 0; v++; }
+  /* constants: 2 no def seen yet, 1 one constant, 0 not one */
+  i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    int j = 0;
+    uses_defs (c);
+    while (j < nd) {
+      int dv = dd[j];
+      if (dv >= VBASE && dv < nreg && gk[dv]) {
+        if (c->op == O_LI && c->sub == 0 && dv == c->d && (gk[dv] == 2 || gkv[dv] == c->c)) { gk[dv] = 1; gkv[dv] = c->c; }
+        else gk[dv] = 0;
+      }
+      j++;
+    }
+    i++;
+  }
+  v = 0; while (v < nreg) { if (gk[v] == 2) gk[v] = 0; v++; }
+  while (changed) {
+    changed = 0;
+    i = 0;
+    while (i < ncode) {
+      struct ins *c = &code[i];
+      int j = 0;
+      uses_defs (c);
+      while (j < nd) {
+        int dv = dd[j];
+        if (dv >= VBASE && dv < nreg && gext[dv]) {
+          int r = dv == c->d && c->op != O_PASS && c->op != O_ENTRY ? ext_res (c, gext) : 0;
+          if ((gext[dv] & r) != gext[dv]) { gext[dv] = (unsigned char) (gext[dv] & r); changed = 1; }
+        }
+        j++;
+      }
+      i++;
+    }
+  }
+}
+/* the low 32 bits only: need[v] 0 none of v's bits is read, 1 its low 32 only, 2 more; an extension to 64 bits (U32, I32)
+   whose result is read low 32 bits only is a copy */
+static unsigned char *need;
+static long needcap;
+static int need_of (struct ins *c, int r)   /* the bits of register r instruction c reads */
+{
+  int nd0 = c->d >= VBASE && c->d < nreg ? need[c->d] : 2;
+  switch (c->op) {
+  case O_MOV: return nd0;
+  case O_BIN:
+    if (c->sub == B_ADD || c->sub == B_SUB || c->sub == B_MUL || c->sub == B_AND || c->sub == B_OR || c->sub == B_XOR) return nd0;
+    if (c->sub == B_SHL) return r == c->a ? (nd0 ? nd0 : 0) : (nd0 ? 1 : 0);   /* the amount: its low 6 bits */
+    if ((c->sub == B_SHR || c->sub == B_SAR) && r != c->a) return nd0 ? 1 : 0;
+    return 2;
+  case O_BINI:
+    if (c->sub == B_ADD || c->sub == B_AND || c->sub == B_OR || c->sub == B_XOR || c->sub == B_SHL) return nd0;
+    return 2;
+  case O_UN:
+    if (c->sub == U_NEG || c->sub == U_INV) return nd0;
+    if (c->sub == U_U32 || c->sub == U_I32 || c->sub == U_U8 || c->sub == U_U16 || c->sub == U_I8 || c->sub == U_I16) return nd0 ? 1 : 0;
+    return 2;
+  case O_ST: return r == c->a && r != c->b && c->sub <= 4 ? 1 : 2;
+  case O_STC: return c->sub <= 4 ? 1 : 2;
+  }
+  return 2;
+}
+static long narrow (void)
+{
+  long i, n = 0;
+  int changed = 1;
+  need = grow (need, &needcap, nreg + 1, 1);
+  zero (need, nreg + 1);
+  while (changed) {
+    changed = 0;
+    i = ncode - 1;
+    while (i >= 0) {
+      struct ins *c = &code[i];
+      int j = 0;
+      uses_defs (c);
+      while (j < nu) {
+        int r = uu[j];
+        if (r >= VBASE && r < nreg && need[r] < 2) {
+          int k = need_of (c, r);
+          if (k > need[r]) { need[r] = (unsigned char) k; changed = 1; }
+        }
+        j++;
+      }
+      i--;
+    }
+  }
+  i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    if (c->op == O_UN && (c->sub == U_U32 || c->sub == U_I32) && c->d >= VBASE && c->d < nreg && need[c->d] <= 1) { to_mov (c, c->a); n++; }
+    i++;
+  }
+  return n;
+}
+struct lvn { int op, sub, a, b, va, vb, d, vd; long c; };
+static struct lvn lvn[256];
+static int nlvn, memver;
+static void prop_block (long b)
+{
+  long i = blks[b].from;
+  while (i < blks[b].to) {
+    struct ins *c = &code[i];
+    int j, e = 0;
+    if (c->op == O_NOP || c->op == O_ROW || c->op == O_LABEL) { i++; continue; }
+    if (c->op != O_PASS && c->op != O_ENTRY) { c->a = copy_of (c->a); c->b = copy_of (c->b); }
+    if (c->op == O_BIN) {
+      int ka = c->a >= VBASE && kis[c->a], kb = c->b >= VBASE && kis[c->b];
+      int op = c->sub;
+      long r;
+      if (ka && kb && fold_bin (op, kval[c->a], kval[c->b], &r)) to_li (c, r);
+      else {
+        /* a constant on the left of what commutes goes right */
+        if (ka && !kb && (op == B_ADD || op == B_MUL || op == B_AND || op == B_OR || op == B_XOR || op == B_EQ || op == B_NE)) {
+          int t = c->a; c->a = c->b; c->b = t; ka = 0; kb = 1;
+        }
+        if (kb) {
+          long k = kval[c->b];
+          int l2 = log2of (k);
+          if (k == 0 && (op == B_ADD || op == B_SUB || op == B_OR || op == B_XOR || op == B_SHL || op == B_SHR || op == B_SAR)) to_mov (c, c->a);
+          else if (k == 0 && (op == B_MUL || op == B_AND)) to_li (c, 0);
+          else if (k == 1 && (op == B_MUL || op == B_DIV || op == B_DIVU)) to_mov (c, c->a);
+          else if (k == -1 && op == B_AND) to_mov (c, c->a);
+          else if (l2 > 0 && op == B_MUL) { c->op = O_BINI; c->sub = B_SHL; c->c = l2; c->b = -1; }
+          else if (l2 > 0 && op == B_DIVU) { c->op = O_BINI; c->sub = B_SHR; c->c = l2; c->b = -1; }
+          else if (l2 > 0 && op == B_REMU && fits12 (k - 1)) { c->op = O_BINI; c->sub = B_AND; c->c = k - 1; c->b = -1; }
+          else if ((op == B_ADD || op == B_AND || op == B_OR || op == B_XOR || op == B_LT || op == B_LTU) && fits12 (k)) { c->op = O_BINI; c->c = k; c->b = -1; }
+          else if (op == B_SUB && fits12 (-k)) { c->op = O_BINI; c->sub = B_ADD; c->c = -k; c->b = -1; }
+          else if ((op == B_SHL || op == B_SHR || op == B_SAR) && k >= 0 && k < 64) { c->op = O_BINI; c->c = k; c->b = -1; }
+          else if ((op == B_EQ || op == B_NE) && k == 0) c->b = R_ZERO;
+        } else if (ka && kval[c->a] == 0 && op == B_SUB) { c->op = O_UN; c->sub = U_NEG; c->a = c->b; c->b = -1; }
+      }
+    }
+    if (c->op == O_BINI && c->a >= VBASE && kis[c->a]) { long r; if (fold_bin (c->sub, kval[c->a], c->c, &r)) to_li (c, r); }
+    if (c->op == O_BINI && c->c == 0 && (c->sub == B_ADD || c->sub == B_OR || c->sub == B_XOR || c->sub == B_SHL || c->sub == B_SHR || c->sub == B_SAR)) to_mov (c, c->a);
+    if (c->op == O_UN && c->a >= VBASE && kis[c->a]) to_li (c, fold_un (c->sub, kval[c->a]));
+    /* an extension of a value that has it already */
+    if (c->op == O_UN && c->a >= VBASE && c->a < nreg) {
+      int x = ext[c->a];
+      if ((c->sub == U_U32 && (x & 1)) || (c->sub == U_I32 && (x & 2)) || (c->sub == U_BOOL && (x & 4))) to_mov (c, c->a);
+      else if ((x & 4) && (c->sub == U_U8 || c->sub == U_U16 || c->sub == U_I8 || c->sub == U_I16)) to_mov (c, c->a);
+    }
+    if (c->op == O_BIN && c->sub == B_NE && c->b == R_ZERO && c->a >= VBASE && c->a < nreg && (ext[c->a] & 4)) to_mov (c, c->a);
+    if (c->op == O_BR && c->b >= VBASE && kis[c->b] && kval[c->b] == 0) c->b = R_ZERO;
+    if ((c->op == O_ST || c->op == O_STC) && c->a >= VBASE && c->a < nreg && kis[c->a] && kval[c->a] == 0 && c->a != c->b) c->a = R_ZERO;
+    /* the same operation of the same values again in the block: a copy of the first's result */
+    if (c->op == O_ST || c->op == O_PASS) memver++;   /* (a load again: the same only while no store or call came between) */
+    if ((c->op == O_BIN || c->op == O_BINI || c->op == O_UN || c->op == O_FPA || c->op == O_LD) && c->d >= VBASE && c->d < nreg
+        && (c->a < 0 || (c->a >= VBASE && c->a < nreg) || c->a == R_ZERO || c->a == R_FP)
+        && (c->b < 0 || (c->b >= VBASE && c->b < nreg) || c->b == R_ZERO || c->b == R_FP) && c->d != c->a && c->d != c->b) {
+      long h, n = 0;
+      if (c->op == O_BIN && c->b >= VBASE && c->a > c->b && (c->sub == B_ADD || c->sub == B_MUL || c->sub == B_AND || c->sub == B_OR || c->sub == B_XOR || c->sub == B_EQ || c->sub == B_NE)) {
+        int t = c->a; c->a = c->b; c->b = t;   /* what commutes in one order, so that b + a is a + b again */
+      }
+      h = (((long) c->op * 31 + c->sub) * 131 + c->a * 7 + c->b * 13 + c->c * 17) & 255;
+      int va = c->a >= 0 ? ver[c->a] : 0, vb = c->op == O_LD ? memver : c->b >= 0 ? ver[c->b] : 0, hit = -1;
+      while (n < 256 && lvn[h].d >= 0) {
+        struct lvn *x = &lvn[h];
+        if (x->op == c->op && x->sub == c->sub && x->a == c->a && x->b == c->b && x->c == c->c && x->va == va && x->vb == vb && ver[x->d] == x->vd) { hit = x->d; break; }
+        h = (h + 1) & 255; n++;
+      }
+      if (hit >= 0) to_mov (c, hit);
+      else if (n < 256 && nlvn < 192) {
+        lvn[h].op = c->op; lvn[h].sub = c->sub; lvn[h].a = c->a; lvn[h].b = c->b; lvn[h].c = c->c; lvn[h].va = va; lvn[h].vb = vb;
+        lvn[h].d = c->d; lvn[h].vd = ver[c->d] + 1; nlvn++;   /* its version once defined here */
+      }
+    }
+    /* what the result is known to be */
+    e = ext_res (c, ext);
+    uses_defs (c);
+    j = 0;
+    while (j < nd) { int dv = dd[j]; if (dv >= VBASE && dv < nreg) { kis[dv] = 0; ver[dv]++; csrc[dv] = -1; ext[dv] = 0; } j++; }
+    if (c->d >= VBASE && c->d < nreg && c->op != O_PASS && c->op != O_ENTRY) ext[c->d] = (unsigned char) e;
+    if (c->op == O_LI && c->d >= VBASE && c->d < nreg && c->sub == 0) { kis[c->d] = 1; kval[c->d] = c->c; }
+    if (c->op == O_MOV && c->d >= VBASE && c->d < nreg && c->a >= VBASE && c->a < nreg && c->d != c->a) {
+      csrc[c->d] = c->a; cver[c->d] = ver[c->a]; cmyver[c->d] = ver[c->d];
+      if (kis[c->a]) { kis[c->d] = 1; kval[c->d] = kval[c->a]; }
+    }
+    i++;
+  }
+}
+static long prev_real (long i, long from)
+{
+  long k = i - 1;
+  while (k >= from && (code[k].op == O_NOP || code[k].op == O_ROW || (code[k].op == O_LABEL && code[k].sub))) k--;   /* (a label no one jumps to too) */
+  return k;
+}
+static int negc[NB];
+static void fuse_block (long b)
+{
+  long i = blks[b].from;
+  while (i < blks[b].to) {
+    struct ins *c = &code[i];
+    if (c->op == O_LD || c->op == O_ST) {
+      int base = c->op == O_LD ? c->a : c->b;
+      long k = prev_real (i, blks[b].from);
+      if (k >= blks[b].from && base >= VBASE && base < nreg && code[k].op == O_BINI && code[k].sub == B_ADD && code[k].d == base
+          && usecount[base] == 1 && defcount[base] == 1 && fits12 (code[k].c + c->c) && code[k].a != base
+          && (c->op == O_LD || c->a != base)) {
+        int nb = code[k].a;
+        if (c->op == O_LD) c->a = nb; else c->b = nb;
+        c->c += code[k].c;
+        code[k].op = O_NOP;
+        usecount[base]--; if (nb < nreg) usecount[nb]++;
+      }
+    }
+    /* a branch on a value made just before it, dead past the branch (its only use; the web may have other defs, as
+       the value of && or ||): the compare in the branch */
+    if (c->op == O_BR && c->b == R_ZERO && c->a >= VBASE && c->a < nreg && i == blks[b].to - 1 && !BIT (lout + b * words, c->a)) {
+      long k = prev_real (i, blks[b].from);
+      if (k >= blks[b].from && code[k].d == c->a && code[k].op != O_ST && code[k].op != O_BR) {
+        struct ins *e = &code[k];
+        int inv = c->sub == B_EQ;   /* jz: the branch where the value is 0 */
+        if (e->op == O_BIN && e->sub >= B_EQ && e->sub <= B_GEU) {
+          c->sub = inv ? negc[e->sub] : e->sub; c->a = e->a; c->b = e->b;
+          e->op = O_NOP;
+        } else if (e->op == O_UN && (e->sub == U_BOOL || e->sub == U_NOT)) {
+          int t = e->sub == U_NOT;
+          c->sub = (inv ^ t) ? B_EQ : B_NE; c->a = e->a; c->b = R_ZERO;
+          e->op = O_NOP;
+        }
+      }
+    }
+    i++;
+  }
+}
+static void local_opts (void)
+{
+  long b;
+  nreg = VBASE + nvreg;
+  kval = grow (kval, &kcap, nreg + 1, 8);
+  kis = grow (kis, &kicap, nreg + 1, 1);
+  csrc = grow (csrc, &c1cap, nreg + 1, (long) sizeof (int));
+  cver = grow (cver, &c2cap, nreg + 1, (long) sizeof (int));
+  cmyver = grow (cmyver, &c3cap, nreg + 1, (long) sizeof (int));
+  ver = grow (ver, &c4cap, nreg + 1, (long) sizeof (int));
+  negc[B_EQ] = B_NE; negc[B_NE] = B_EQ; negc[B_LT] = B_GE; negc[B_GE] = B_LT; negc[B_LTU] = B_GEU; negc[B_GEU] = B_LTU;
+  negc[B_GT] = B_LE; negc[B_LE] = B_GT; negc[B_GTU] = B_LEU; negc[B_LEU] = B_GTU;
+  ext = grow (ext, &extcap, nreg + 1, 1);
+  gfacts ();
+  b = 0;
+  while (b < nblk) {
+    /* a block only the one before falls into (no label: past a branch) keeps what was known */
+    if (b == 0 || code[blks[b].from].op == O_LABEL) {
+      { long v = 0; while (v < nreg) { kis[v] = gk[v]; kval[v] = gkv[v]; ext[v] = gext[v]; v++; } }
+      { int h = 0; while (h < 256) lvn[h++].d = -1; nlvn = 0; }
+      { long v = 0; while (v < nreg) { csrc[v] = -1; ver[v] = 0; v++; } }
+    }
+    prop_block (b);
+    b++;
+  }
+  live_dce ();   /* (copies made dead go first: a compare just before its branch) */
+  count_uses ();
+  b = 0; while (b < nblk) { fuse_block (b); b++; }
+}
+
+/* ---- sums and shifts again: of two instructions one after the other, the first's result read only by the second,
+   t = x + k; u = t << s  as  t = x << s; u = t + (k << s);   t = y + k; w = b + t  as  t = b + y; w = t + k;
+   t = x + k; w = t + j  as  w = x + (k + j): the constants go last, where a load or store takes them, and the same
+   x << s or b + y again is a copy (local_opts once more) */
+static long next_real0 (long i) { while (i < ncode && (code[i].op == O_NOP || code[i].op == O_ROW || (code[i].op == O_LABEL && code[i].sub))) i++; return i; }
+static long reassoc (void)
+{
+  long i, n = 0;
+  count_uses ();
+  i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i], *u;
+    long k;
+    int t = c->d;
+    if (c->op != O_BINI || c->sub != B_ADD || t < VBASE || t >= nreg || defcount[t] != 1 || usecount[t] != 1 || c->a == t) { i++; continue; }
+    k = next_real0 (i + 1);
+    if (k >= ncode) break;
+    u = &code[k];
+    if (u->op == O_BINI && u->sub == B_SHL && u->a == t && u->c >= 0 && u->c < 64 && fits12 ((long) ((unsigned long) c->c << u->c))) {
+      long kk = (long) ((unsigned long) c->c << u->c);
+      c->sub = B_SHL; c->c = u->c;
+      u->sub = B_ADD; u->c = kk;
+      n++;
+    } else if (u->op == O_BIN && u->sub == B_ADD && (u->a == t) != (u->b == t) && u->d >= VBASE) {
+      int base = u->a == t ? u->b : u->a;
+      if (base >= 0 && base != t) {
+        long kk = c->c;
+        c->op = O_BIN; c->sub = B_ADD; c->b = base; c->c = 0;   /* t = y + b */
+        u->op = O_BINI; u->sub = B_ADD; u->a = t; u->b = -1; u->c = kk;
+        if (base < nreg) usecount[base]++;
+        n++;
+      }
+    } else if (u->op == O_BINI && u->sub == B_ADD && u->a == t && fits12 (c->c + u->c)) {
+      u->a = c->a; u->c += c->c;
+      c->op = O_NOP;
+      n++;
+    }
+    i++;
+  }
+  return n;
+}
+/* ---- loop-invariant constants: in a loop (blocks h .. e, e's jump back to h the last) entered only where the block
+   before h falls into it, a variable defined once, by a constant (LI), an address on the frame (FPA) or a global's
+   address (cc_global's record and its copy out of V), is defined before h's label instead */
+static struct ins *code2;
+static long code2cap;
+static long *moveto, mtcap;     /* per instruction: the header block it goes before, -1 none */
+static int *npred, *predmin, *predmax;
+static long npcap, pmncap, pmxcap;
+static int is_global_pass (struct ins *c)
+{
+  struct pinfo *p;
+  if (c->op != O_PASS || c->nrec != 1 || c->rec < 0) return 0;
+  p = plook (rname (recs[c->rec]));
+  return p && p->code == P_GLOBAL;
+}
+static long licm (void)
+{
+  long b, i, n = 0;
+  find_blocks ();
+  liveness ();
+  count_uses ();
+  moveto = grow (moveto, &mtcap, ncode + 1, 8);
+  i = 0; while (i < ncode) moveto[i++] = -1;
+  npred = grow (npred, &npcap, nblk + 1, (long) sizeof (int));
+  predmin = grow (predmin, &pmncap, nblk + 1, (long) sizeof (int));
+  predmax = grow (predmax, &pmxcap, nblk + 1, (long) sizeof (int));
+  b = 0; while (b < nblk) { npred[b] = 0; predmin[b] = (int) nblk; predmax[b] = -1; b++; }
+  b = 0;
+  while (b < nblk) {
+    int k = 0;
+    while (k < blks[b].nsucc) {
+      int t = blks[b].succ[k];
+      npred[t]++; if (b < predmin[t]) predmin[t] = (int) b; if (b > predmax[t]) predmax[t] = (int) b;
+      k++;
+    }
+    b++;
+  }
+  /* the innermost first: a header's loop ends where its last jump back is */
+  b = nblk - 1;
+  while (b >= 1) {
+    long h = b, e = predmax[b], x;
+    int ok;
+    b--;
+    if (e < h || code[blks[h].from].op != O_LABEL) continue;
+    /* entered by falling in from h - 1 only: no jump into h .. e from outside */
+    ok = blks[h - 1].nsucc > 0 && code[blks[h - 1].to - 1].op != O_JMP;
+    { int k = 0, f = 0; while (k < blks[h - 1].nsucc) { if (blks[h - 1].succ[k] == h) f = 1; k++; } if (!f) ok = 0; }
+    if (predmin[h] < h - 1) ok = 0;
+    x = h + 1;
+    while (ok && x <= e) { if (predmin[x] < h || predmax[x] > e) ok = 0; x++; }
+    if (!ok) continue;
+    x = blks[h].from;
+    while (x < blks[e].to) {
+      struct ins *c = &code[x];
+      if (moveto[x] < 0 && (((c->op == O_LI && c->sub <= 1) || c->op == O_FPA) && c->d >= VBASE && c->d < nreg && defcount[c->d] == 1)) { moveto[x] = h; n++; }
+      else if (moveto[x] < 0 && is_global_pass (c) && x + 1 < blks[e].to && code[x + 1].op == O_MOV && code[x + 1].a == R_V
+               && code[x + 1].d >= VBASE && code[x + 1].d < nreg && defcount[code[x + 1].d] == 1 && !BIT (lin + h * words, R_V)) {
+        moveto[x] = h; moveto[x + 1] = h; n++; x++;
+      }
+      x++;
+    }
+  }
+  if (n == 0) return 0;
+  /* the code again: what moves, before its header's label, in its order */
+  code2 = grow (code2, &code2cap, ncode + 1, (long) sizeof (struct ins));
+  {
+    long o = 0;
+    b = 0;
+    while (b < nblk) {
+      long y = blks[b].from;
+      i = 0;
+      while (i < ncode) { if (moveto[i] == b) code2[o++] = code[i]; i++; }
+      while (y < blks[b].to) { if (moveto[y] < 0) code2[o++] = code[y]; y++; }
+      b++;
+    }
+    { struct ins *t = code; long tc = ccap; code = code2; ccap = code2cap; code2 = t; code2cap = tc; ncode = o; }
+  }
+  return n;
+}
+/* ---- register allocation: Appel's iterated register coalescing */
+static int nn;                       /* nodes: the registers 0 .. nn-1 */
+static unsigned char *adjm;          /* the interference matrix, nn x nn bits */
+static long adjcap;
+/* lists in a pool used again each round: an entry is its value and the next one's index */
+static int *pool;
+static long npool, poolcap;
+static int *adjh, *adjn, *mlh, *mln;
+static long c_adjh, c_adjn, c_mlh, c_mln;
+static int *degree, *alias, *color, *state, *nospill;
+static long degcap, alcap, colcap, stcap, nscap;
+static double *cost;
+static long costcap;
+struct mv { int x, y; int st; };
+static struct mv *mvs;
+static long nmv, mvcap;
+enum { N_PRE, N_INIT, N_SIMP, N_FRZ, N_SPL, N_SPILLED, N_COAL, N_COLORED, N_STACK };
+enum { M_WL, M_ACTIVE, M_COAL, M_CONSTR, M_FROZEN };
+static int *selstk;
+static long nsel, selcap;
+static int K;
+static int adj (int u, int v) { long b = (long) u * nn + v; return (adjm[b >> 3] >> (b & 7)) & 1; }
+static void setadj (int u, int v) { long b = (long) u * nn + v; adjm[b >> 3] |= (unsigned char) (1 << (b & 7)); }
+static void lpush (int *head, int *cnt, int u, int v)
+{
+  pool = grow (pool, &poolcap, npool + 2, (long) sizeof (int));
+  pool[npool] = v; pool[npool + 1] = head[u];
+  head[u] = (int) npool; cnt[u]++;
+  npool += 2;
+}
+static int precol (int u) { return u < NPH; }
+static void add_edge (int u, int v)
+{
+  if (u == v || adj (u, v)) return;
+  setadj (u, v); setadj (v, u);
+  if (!precol (u)) { lpush (adjh, adjn, u, v); degree[u]++; }
+  if (!precol (v)) { lpush (adjh, adjn, v, u); degree[v]++; }
+}
+static void ra_alloc (void)
+{
+  long n = nn + 1, m = ((long) nn * nn + 7) / 8;
+  adjm = grow (adjm, &adjcap, m + 1, 1); zero (adjm, m + 1);
+  adjh = grow (adjh, &c_adjh, n, (long) sizeof (int));
+  adjn = grow (adjn, &c_adjn, n, (long) sizeof (int));
+  mlh = grow (mlh, &c_mlh, n, (long) sizeof (int));
+  mln = grow (mln, &c_mln, n, (long) sizeof (int));
+  degree = grow (degree, &degcap, n, (long) sizeof (int));
+  alias = grow (alias, &alcap, n, (long) sizeof (int));
+  color = grow (color, &colcap, n, (long) sizeof (int));
+  state = grow (state, &stcap, n, (long) sizeof (int));
+  cost = grow (cost, &costcap, n, (long) sizeof (double));
+  selstk = grow (selstk, &selcap, n, (long) sizeof (int));
+  npool = 0; nmv = 0; nsel = 0;
+  { int u = 0;
+    while (u < nn) {
+      adjh[u] = -1; adjn[u] = 0; mlh[u] = -1; mln[u] = 0; cost[u] = 0;
+      alias[u] = u; color[u] = precol (u) ? u : -1; state[u] = precol (u) ? N_PRE : N_INIT;
+      degree[u] = precol (u) ? 1 << 28 : 0;
+      u++;
+    } }
+}
+static void build_graph (void)
+{
+  long b = 0;
+  while (b < nblk) {
+    long i = blks[b].to - 1, x;
+    int lp = blks[b].loop, q = 0;
+    double w = 1;
+    while (q < lp) { w = w * 10; q++; }
+    x = 0; while (x < words) { ltmp[x] = lout[b * words + x]; x++; }
+    while (i >= blks[b].from) {
+      struct ins *c = &code[i];
+      int j;
+      uses_defs (c);
+      if (c->op == O_MOV && c->a >= 0 && c->d >= 0 && c->a != R_FP && c->a != R_ZERO) {
+        CLR (ltmp, c->a);
+        mvs = grow (mvs, &mvcap, nmv + 1, (long) sizeof (struct mv));
+        mvs[nmv].x = c->d; mvs[nmv].y = c->a; mvs[nmv].st = M_WL;
+        lpush (mlh, mln, c->d, (int) nmv);
+        lpush (mlh, mln, c->a, (int) nmv);
+        nmv++;
+      }
+      j = 0;
+      while (j < nd) {
+        long v = 0;
+        int dv = dd[j];
+        SET (ltmp, dv);
+        while (v < words) {
+          unsigned long bits = ltmp[v];
+          while (bits) {
+            int t = 0;
+            unsigned long bb = bits & (~bits + 1);
+            while (bb > 1) { bb >>= 1; t++; }
+            add_edge (dv, (int) (v * 64 + t));
+            bits &= bits - 1;
+          }
+          v++;
+        }
+        j++;
+      }
+      j = 0; while (j < nd) { CLR (ltmp, dd[j]); cost[dd[j]] += w; j++; }
+      j = 0; while (j < nu) { SET (ltmp, uu[j]); cost[uu[j]] += w; j++; }
+      i--;
+    }
+    b++;
+  }
+}
+/* a node defined once, by an address of FP or a short constant, is cheap to spill (rematerialised) */
+static int *nd2;
+static unsigned char *ok;
+static long nd2cap, okcap;
+static void remat_costs (void)
+{
+  long i = 0;
+  int u;
+  nd2 = grow (nd2, &nd2cap, nn + 1, (long) sizeof (int));
+  ok = grow (ok, &okcap, nn + 1, 1);
+  zero (nd2, (long) (nn + 1) * (long) sizeof (int));
+  zero (ok, nn + 1);
+  while (i < ncode) {
+    int d = defreg (&code[i]);
+    if (d >= VBASE && d < nn) { nd2[d]++; ok[d] = code[i].op == O_FPA || (code[i].op == O_LI && code[i].sub == 0); }
+    i++;
+  }
+  u = VBASE; while (u < nn) { if (nd2[u] == 1 && ok[u]) cost[u] = cost[u] * 0.25; u++; }
+}
+static int getalias (int u) { while (state[u] == N_COAL) u = alias[u]; return u; }
+static int move_related (int u)
+{
+  int k = mlh[u];
+  while (k >= 0) { int m = pool[k]; if (mvs[m].st == M_WL || mvs[m].st == M_ACTIVE) return 1; k = pool[k + 1]; }
+  return 0;
+}
+static int active_adj (int u) { return state[u] != N_STACK && state[u] != N_COAL; }
+static void enable_moves (int u)
+{
+  int k = mlh[u];
+  while (k >= 0) { int m = pool[k]; if (mvs[m].st == M_ACTIVE) mvs[m].st = M_WL; k = pool[k + 1]; }
+}
+static void decrement (int u)
+{
+  int d;
+  if (precol (u)) return;
+  d = degree[u];
+  degree[u] = d - 1;
+  if (d == K) {
+    int k = adjh[u];
+    enable_moves (u);
+    while (k >= 0) { int v = pool[k]; if (active_adj (v)) enable_moves (v); k = pool[k + 1]; }
+    if (state[u] == N_SPL) state[u] = move_related (u) ? N_FRZ : N_SIMP;
+  }
+}
+static int ok_george (int t, int r) { return degree[t] < K || precol (t) || adj (t, r); }
+static int conservative (int u, int v)
+{
+  int k = adjh[u], n = 0;
+  while (k >= 0) { int t = pool[k]; if (active_adj (t) && degree[t] >= K) n++; k = pool[k + 1]; }
+  k = adjh[v];
+  while (k >= 0) { int t = pool[k]; if (active_adj (t) && degree[t] >= K && !adj (t, u)) n++; k = pool[k + 1]; }
+  return n < K;
+}
+static void add_worklist (int u)
+{
+  if (!precol (u) && state[u] == N_FRZ && !move_related (u) && degree[u] < K) state[u] = N_SIMP;
+}
+static void combine (int u, int v)
+{
+  int k;
+  state[v] = N_COAL;
+  alias[v] = u;
+  k = mlh[v];
+  while (k >= 0) { lpush (mlh, mln, u, pool[k]); k = pool[k + 1]; }
+  enable_moves (v);
+  k = adjh[v];
+  while (k >= 0) {
+    int t = pool[k];
+    if (active_adj (t)) { add_edge (t, u); decrement (t); }
+    k = pool[k + 1];
+  }
+  /* names double: on arm ttpc gives a library page's function no room for a double reached only through a global double * (cost[u] += cost[v] stopped it) */
+  { double cv = cost[v]; cost[u] += cv; }
+  if (nospill[v]) nospill[u] = 1;
+  if (!precol (u) && degree[u] >= K && state[u] == N_FRZ) state[u] = N_SPL;
+}
+static void freeze_moves (int u)
+{
+  int k = mlh[u];
+  while (k >= 0) {
+    int m = pool[k];
+    if (mvs[m].st == M_WL || mvs[m].st == M_ACTIVE) {
+      int x = getalias (mvs[m].x), y = getalias (mvs[m].y), v;
+      v = (y == getalias (u)) ? x : y;
+      mvs[m].st = M_FROZEN;
+      if (!precol (v) && state[v] == N_FRZ && !move_related (v) && degree[v] < K) state[v] = N_SIMP;
+    }
+    k = pool[k + 1];
+  }
+}
+/* colours the graph: the number of nodes spilled (N_SPILLED) */
+static int colour_graph (void)
+{
+  int u, spills = 0;
+  u = VBASE;
+  while (u < nn) {
+    if (degree[u] >= K) state[u] = N_SPL;
+    else if (move_related (u)) state[u] = N_FRZ;
+    else state[u] = N_SIMP;
+    u++;
+  }
+  while (1) {
+    int done = 1;
+    long m;
+    u = VBASE;
+    while (u < nn) {
+      if (state[u] == N_SIMP) {
+        int k = adjh[u];
+        state[u] = N_STACK;
+        selstk[nsel++] = u;
+        while (k >= 0) { int t = pool[k]; if (active_adj (t)) decrement (t); k = pool[k + 1]; }
+        done = 0;
+      }
+      u++;
+    }
+    if (!done) continue;
+    m = 0;
+    while (m < nmv) {
+      if (mvs[m].st == M_WL) {
+        int x = getalias (mvs[m].x), y = getalias (mvs[m].y), a, bb;
+        if (precol (y)) { a = y; bb = x; } else { a = x; bb = y; }
+        done = 0;
+        if (a == bb) { mvs[m].st = M_COAL; add_worklist (a); }
+        else if (precol (bb) || adj (a, bb)) { mvs[m].st = M_CONSTR; add_worklist (a); add_worklist (bb); }
+        else {
+          int ok;
+          if (precol (a)) {
+            int k = adjh[bb];
+            ok = (ALLOCM & (1L << a)) != 0;
+            while (k >= 0 && ok) { int t = pool[k]; if (active_adj (t) && !ok_george (t, a)) ok = 0; k = pool[k + 1]; }
+          } else ok = conservative (a, bb);
+          if (ok) { mvs[m].st = M_COAL; combine (a, bb); add_worklist (a); }
+          else mvs[m].st = M_ACTIVE;
+        }
+        break;
+      }
+      m++;
+    }
+    if (!done) continue;
+    u = VBASE;
+    while (u < nn) { if (state[u] == N_FRZ) { state[u] = N_SIMP; freeze_moves (u); done = 0; break; } u++; }
+    if (!done) continue;
+    {
+      int best = -1;
+      double bc = 0;
+      u = VBASE;
+      while (u < nn) {
+        if (state[u] == N_SPL) {
+          double c = nospill[u] ? 1e30 : cost[u] / (degree[u] + 1);
+          if (best < 0 || c < bc) { best = u; bc = c; }
+        }
+        u++;
+      }
+      if (best >= 0) { state[best] = N_SIMP; freeze_moves (best); continue; }
+    }
+    break;
+  }
+  while (nsel > 0) {
+    int v = selstk[--nsel], k = adjh[v], ci;
+    long okc = ALLOCM;
+    while (k >= 0) {
+      int w = getalias (pool[k]);
+      if (state[w] == N_COLORED || precol (w)) okc &= ~(1L << color[w]);
+      k = pool[k + 1];
+    }
+    ci = 0;
+    while (ci < ncorder && !(okc & (1L << corder[ci]))) ci++;
+    if (ci == ncorder) { state[v] = N_SPILLED; spills++; }
+    else { state[v] = N_COLORED; color[v] = corder[ci]; }
+  }
+  u = VBASE;
+  while (u < nn) { if (state[u] == N_COAL) color[u] = color[getalias (u)]; u++; }
+  return spills;
+}
+
+/* ---- spills: a cell's variable goes back to its cell, another to a slot of the frame's top (1000000 + its number) */
+static long *spslot;
+static long spcap, nspill;
+static struct ins *old;
+static long oldcap;
+static void nospill_mark (int t)
+{
+  nospill = grow (nospill, &nscap, VBASE + nvreg + 1, (long) sizeof (int));
+  nospill[t] = 1;
+}
+static int spilled (int r) { return r >= VBASE && r < nn && state[r] == N_SPILLED; }
+static int *rdefs;
+static long rdefscap, *rmi, rmicap;
+static int reload (int r)
+{
+  int t = newv ();
+  long m = rmi[getalias (r)];
+  struct ins *l;
+  if (m >= 0) { l = emit_ins (O_NOP); *l = old[m]; l->d = t; }
+  else { l = emit_ins (O_LD); l->sub = 8; l->d = t; l->a = R_FP; l->c = spslot[r]; }
+  nospill_mark (t);
+  return t;
+}
+static void rewrite_spills (void)
+{
+  long i, n0 = ncode, k;
+  int u;
+  spslot = grow (spslot, &spcap, nn + 1, 8);
+  u = VBASE;
+  while (u < nn) {
+    spslot[u] = 0;
+    if (state[u] == N_COAL && state[getalias (u)] == N_SPILLED) state[u] = N_SPILLED;
+    u++;
+  }
+  /* rematerialised, not stored: a class whose one definition is an address of FP or a short constant */
+  rdefs = grow (rdefs, &rdefscap, nn + 1, (long) sizeof (int));
+  rmi = grow (rmi, &rmicap, nn + 1, 8);
+  u = 0; while (u < nn) { rdefs[u] = 0; rmi[u] = -1; u++; }
+  i = 0;
+  while (i < n0) {
+    int d = defreg (&code[i]);
+    if (d >= 0 && spilled (d)) {
+      int a = getalias (d);
+      rdefs[a]++;
+      if (code[i].op == O_FPA || (code[i].op == O_LI && code[i].sub == 0)) rmi[a] = i; else rmi[a] = -2;
+    }
+    i++;
+  }
+  u = 0; while (u < nn) { if (rdefs[u] != 1 || rmi[u] < 0) rmi[u] = -1; u++; }
+  u = VBASE;
+  while (u < nn) {
+    if (state[u] == N_SPILLED && spslot[getalias (u)] == 0 && rmi[getalias (u)] < 0) {
+      int a = getalias (u);
+      long c = 0;
+      while (c < ncell) { if (cells[c].var == a && cells[c].size == 8) { spslot[a] = cells[c].off; break; } c++; }
+      if (spslot[a] == 0) { nspill++; spslot[a] = 1000000 + nspill; }
+    }
+    u++;
+  }
+  u = VBASE; while (u < nn) { if (state[u] == N_SPILLED) spslot[u] = spslot[getalias (u)]; u++; }
+  old = grow (old, &oldcap, n0 + 1, (long) sizeof (struct ins));
+  i = 0; while (i < n0) { old[i] = code[i]; i++; }
+  ncode = 0;
+  i = 0;
+  while (i < n0) {
+    struct ins c = old[i];
+    struct ins *e;
+    if (spilled (c.a)) { int t = reload (c.a); if (c.b == c.a) c.b = t; c.a = t; }
+    if (spilled (c.b)) c.b = reload (c.b);
+    if (defreg (&c) >= 0 && spilled (c.d) && rmi[getalias (c.d)] >= 0) { i++; continue; }
+    if (defreg (&c) >= 0 && spilled (c.d)) {
+      int t = newv (), dv = c.d;
+      c.d = t;
+      nospill_mark (t);
+      e = emit_ins (O_NOP); *e = c;
+      e = emit_ins (O_ST);
+      e->sub = 8; e->a = t; e->b = R_FP; e->c = spslot[dv];
+    } else { e = emit_ins (O_NOP); *e = c; }
+    i++;
+  }
+  k = 0;
+  while (k < ncell) { if (cells[k].var >= 0 && cells[k].var < nn && state[cells[k].var] == N_SPILLED) cells[k].var = -1; k++; }
+}
+
+/* ---- jumps, once registers are given (the ways between blocks stay the same):
+   a jump to a jump goes to the second's label; a branch over a jump is the other branch to the
+   jump's label; a jump to the label that follows, and code after a jump that no label reaches, go */
+static long *labat, labatcap;
+static long next_real (long i)   /* the first instruction from i on that is not a NOP or a row */
+{
+  while (i < ncode && (code[i].op == O_NOP || code[i].op == O_ROW)) i++;
+  return i;
+}
+static int falls_to (long i, long lab)   /* from i on, only NOPs, rows and labels up to label lab */
+{
+  while (i < ncode && (code[i].op == O_NOP || code[i].op == O_ROW || code[i].op == O_LABEL)) {
+    if (code[i].op == O_LABEL && code[i].c == lab) return 1;
+    i++;
+  }
+  return 0;
+}
+static long lab_find (long num)   /* the label's index, -1 if none */
+{
+  long h;
+  if (lhcap == 0) return -1;
+  h = hix (num, lhcap);
+  while (lhash[h] >= 0) { if (labs[lhash[h]].num == num) return lhash[h]; h = (h + 1) & (lhcap - 1); }
+  return -1;
+}
+static int rg_of (int r) { return r >= VBASE ? color[r] : r; }
+static long final_label (long lab)
+{
+  int n = 0;
+  long x;
+  while (n < 8 && (x = lab_find (lab)) >= 0 && labat[x] >= 0) {
+    long k = labat[x];
+    while (k < ncode && (code[k].op == O_NOP || code[k].op == O_ROW || code[k].op == O_LABEL)) k++;
+    if (k >= ncode || code[k].op != O_JMP || code[k].c == lab) break;
+    lab = code[k].c; n++;
+  }
+  return lab;
+}
+/* a loop's test also at its bottom: "L: test; branch out; body; jump L; out:" becomes
+   "L: test; branch out; M: body; test; branch to M if not out; out:", M a label of ffopt's own (-1 - k)
+   that ttpc never sees: the branch back is a number, the bytes back to M (made only where the body and the
+   test have no part of a size not exact, nothing of ttpc's, and the branch reaches). The test: up to 12
+   instructions of registers and loads, and rows. ipos/iexact: from a measuring run of the code as it is. */
+static long *ipos, iposcap, *iexact, iexcap;
+static int rotate_at (long i)   /* the loop whose head is the label at i; 1 if made */
+{
+  long k = i + 1, nt = 0, b = -1, j, x, n0 = ncode, out = 0;
+  if (nown >= 60) return 0;
+  while (k < n0) {   /* the test: up to its last branch out (each of its branches goes out) */
+    int op = code[k].op;
+    if (op == O_NOP || op == O_ROW || (op == O_LABEL && code[k].sub)) { k++; continue; }
+    if (op == O_MOV || op == O_LI || op == O_FPA || op == O_BIN || op == O_BINI || op == O_UN || op == O_LD) { nt++; k++; if (nt > 16) return 0; continue; }
+    if (op == O_BR && code[k].c >= 0 && (b < 0 || code[k].c == out)) { out = code[k].c; b = k; nt++; k++; if (nt > 16) return 0; continue; }
+    break;
+  }
+  if (b < 0) return 0;
+  j = b + 1;
+  while (j < n0 && !(code[j].op == O_JMP && code[j].c == code[i].c && falls_to (j + 1, code[b].c))) {
+    if (code[j].op == O_LABEL && code[j].c == code[i].c) return 0;
+    j++;
+  }
+  if (j >= n0) return 0;
+  if (iexact[b] != iexact[i + 1] || iexact[j] != iexact[b + 1]) return 0;
+  if ((ipos[j] - ipos[b + 1]) + (ipos[b] - ipos[i + 1]) + 64 > 3800) return 0;
+  {
+    long lb = -1 - nown++;
+    struct ins *e;
+    old = grow (old, &oldcap, n0 + 1, (long) sizeof (struct ins));
+    x = 0; while (x < n0) { old[x] = code[x]; x++; }
+    ncode = 0;
+    x = 0; while (x <= b) { e = emit_ins (O_NOP); *e = old[x]; x++; }
+    e = emit_ins (O_LABEL); e->c = lb; e->uses = old[i].uses;
+    while (x < j) { e = emit_ins (O_NOP); *e = old[x]; x++; }
+    x = i + 1; while (x < b) { e = emit_ins (O_NOP); *e = old[x]; if (e->op == O_LABEL) e->op = O_NOP; x++; }
+    e = emit_ins (O_NOP); *e = old[b]; e->sub = negc[old[b].sub]; e->c = lb;
+    x = j + 1; while (x < n0) { e = emit_ins (O_NOP); *e = old[x]; x++; }
+  }
+  return 1;
+}
+static void measure (void);
+static void rotate (void)
+{
+  long i, n = 0, *heads = 0, hcap = 0, h;
+  measure ();
+  /* the heads, by their labels' numbers: indices move as loops are made */
+  i = 0;
+  while (i < ncode) { if (code[i].op == O_LABEL && code[i].c >= 0) { heads = grow (heads, &hcap, n + 1, 8); heads[n++] = code[i].c; } i++; }
+  h = 0;
+  while (h < n) {
+    i = 0; while (i < ncode && !(code[i].op == O_LABEL && code[i].c == heads[h])) i++;
+    if (i < ncode && rotate_at (i)) measure ();
+    h++;
+  }
+}
+/* a jump forward to a label nothing falls into and nothing else jumps to, its code up to a jump or exit of its own:
+   that code where the jump was (a loop's body after its test, not after its increment) */
+static int move_chain (long i)
+{
+  long L = code[i].c, li = -1, k, e, n = 0, n0 = ncode, x;
+  struct ins *t;
+  if (code[i].op != O_JMP || L < 0) return 0;
+  k = 0;
+  while (k < n0) {
+    if ((code[k].op == O_JMP || code[k].op == O_BR) && code[k].c == L) n++;
+    if (code[k].op == O_LABEL && code[k].c == L) li = k;
+    k++;
+  }
+  if (n != 1 || li <= i) return 0;
+  k = li - 1;
+  while (k > i && (code[k].op == O_NOP || code[k].op == O_ROW)) k--;
+  if (k <= i || (code[k].op != O_JMP && code[k].op != O_EXIT)) return 0;
+  e = li + 1;
+  while (e < n0 && code[e].op != O_JMP && code[e].op != O_EXIT && code[e].op != O_END) e++;
+  if (e >= n0 || code[e].op == O_END || e - li > 400) return 0;
+  old = grow (old, &oldcap, n0 + 1, (long) sizeof (struct ins));
+  x = 0; while (x < n0) { old[x] = code[x]; x++; }
+  ncode = 0;
+  x = 0; while (x < i) { t = emit_ins (O_NOP); *t = old[x]; x++; }
+  x = li; while (x <= e) { t = emit_ins (O_NOP); *t = old[x]; x++; }
+  x = i + 1; while (x < li) { t = emit_ins (O_NOP); *t = old[x]; x++; }
+  x = e + 1; while (x < n0) { t = emit_ins (O_NOP); *t = old[x]; x++; }
+  return 1;
+}
+static void jumps (void)
+{
+  long i, l;
+  int changed = 1, rounds = 0, moves = 0;
+  labat = grow (labat, &labatcap, nlab + 1, 8);
+  while (changed && rounds++ < 24) {
+    changed = 0;
+    l = 0; while (l < nlab) { labat[l] = -1; l++; }
+    i = 0; while (i < ncode) { if (code[i].op == O_LABEL) { long x = lab_find (code[i].c); if (x >= 0) labat[x] = i; } i++; }
+    i = 0;
+    while (i < ncode) {
+      struct ins *c = &code[i];
+      if (c->op == O_JMP || c->op == O_BR) {
+        long t = final_label (c->c);
+        if (t != c->c) { c->c = t; changed = 1; }
+      }
+      if (c->op == O_BR && c->c >= 0) {   /* to a branch of the same test of the same registers: on where that one goes */
+        long x = lab_find (c->c), k;
+        if (x >= 0 && labat[x] >= 0) {
+          k = labat[x];
+          while (k < ncode && (code[k].op == O_NOP || code[k].op == O_ROW || code[k].op == O_LABEL)) k++;
+          if (k < ncode && code[k].op == O_BR && k != i && code[k].sub == c->sub && code[k].c >= 0 && code[k].c != c->c
+              && rg_of (code[k].a) == rg_of (c->a) && rg_of (code[k].b) == rg_of (c->b)) { c->c = code[k].c; changed = 1; }
+        }
+      }
+      if (c->op == O_BR) {
+        long j = next_real (i + 1);
+        if (j < ncode && code[j].op == O_JMP && falls_to (j + 1, c->c)) {
+          c->sub = negc[c->sub]; c->c = code[j].c; code[j].op = O_NOP; changed = 1;
+        }
+      }
+      if (c->op == O_JMP && falls_to (i + 1, c->c)) { c->op = O_NOP; changed = 1; }
+      if (c->op == O_JMP && moves < 16 && move_chain (i)) { moves++; changed = 1; break; }
+      if (c->op == O_JMP || c->op == O_EXIT) {
+        long j = i + 1;
+        while (j < ncode && code[j].op != O_LABEL && code[j].op != O_END) {
+          if (code[j].op != O_NOP && code[j].op != O_ROW) { code[j].op = O_NOP; changed = 1; }
+          j++;
+        }
+      }
+      i++;
+    }
+  }
+}
+
+/* ---- the frame: the callee-saved registers taken and the spill slots on its top, the C layer's frame below them */
+static long E;               /* the top's bytes */
+static long nsave;
+static int saved[16];
+static long fpoff (long off)
+{
+  if (off >= 1000000) return -8 * (nsave + (off - 1000000));
+  if (off < 0) return off - E;
+  return off;
+}
+
+/* ---- the verifiers (ffopt-check) */
+static int checking;
+static void vfail (char *m, long i)
+{
+  char buf[200];
+  long n = 0, k = 0;
+  char *p = "verify: ";
+  while (p[k]) buf[n++] = p[k++];
+  k = 0; while (m[k] && n < 150) buf[n++] = m[k++];
+  buf[n++] = ' ';
+  { char t[24]; int l = 0; long v = i; if (v < 0) v = -v; do { t[l++] = (char) ('0' + v % 10); v /= 10; } while (v); while (l) buf[n++] = t[--l]; }
+  buf[n] = 0;
+  stop (buf);
+}
+/* the IR: every register used is defined on every way to the use (the target's registers: always) */
+static void verify_ir (void)
+{
+  long b, w;
+  int changed = 1;
+  unsigned long *din = alloc ((nblk * words + 1) * 8), *cur2 = alloc ((words + 1) * 8);
+  b = 0;
+  while (b < nblk) { w = 0; while (w < words) { din[b * words + w] = b == 0 ? 0 : ~0UL; w++; } b++; }
+  while (changed) {
+    changed = 0;
+    b = 0;
+    while (b < nblk) {
+      long i;
+      int k;
+      w = 0; while (w < words) { cur2[w] = din[b * words + w]; w++; }
+      i = blks[b].from;
+      while (i < blks[b].to) { int j = 0; uses_defs (&code[i]); while (j < nd) { SET (cur2, dd[j]); j++; } i++; }
+      k = 0;
+      while (k < blks[b].nsucc) {
+        unsigned long *s = din + (long) blks[b].succ[k] * words;
+        w = 0; while (w < words) { unsigned long nv = s[w] & cur2[w]; if (nv != s[w]) { s[w] = nv; changed = 1; } w++; }
+        k++;
+      }
+      b++;
+    }
+  }
+  b = 0;
+  while (b < nblk) {
+    long i;
+    w = 0; while (w < words) { cur2[w] = din[b * words + w]; w++; }
+    i = blks[b].from;
+    while (i < blks[b].to) {
+      int j = 0;
+      uses_defs (&code[i]);
+      while (j < nu) { if (uu[j] >= VBASE && !BIT (cur2, uu[j])) vfail ("a register used where it may not be defined: instruction", i); j++; }
+      j = 0; while (j < nd) { SET (cur2, dd[j]); j++; }
+      i++;
+    }
+    b++;
+  }
+}
+/* the allocation: from the final code's own liveness, no two values live at once share a register, none lives across what clobbers its register */
+static int rg (int r) { return r >= VBASE ? color[r] : r; }
+static void verify_alloc (void)
+{
+  long b = 0, x;
+  liveness ();
+  while (b < nblk) {
+    long i = blks[b].to - 1;
+    x = 0; while (x < words) { ltmp[x] = lout[b * words + x]; x++; }
+    while (i >= blks[b].from) {
+      struct ins *c = &code[i];
+      int j;
+      uses_defs (c);
+      j = 0;
+      while (j < nd) {
+        int dv = dd[j], cd = rg (dv);
+        long v;
+        if (dv >= VBASE && (cd < 0 || !(ALLOCM & (1L << cd)))) vfail ("a register without a colour: instruction", i);
+        v = 0;
+        while (v < nreg) {
+          if (BIT (ltmp, v) && v != dv && !(c->op == O_MOV && v == c->a) && rg ((int) v) == cd) {
+            /* defined by this same instruction (a pass's several) is no conflict */
+            int q = 0, same = 0;
+            while (q < nd) { if (dd[q] == v) same = 1; q++; }
+            if (!same) vfail ("two values live at once in one register: instruction", i);
+          }
+          v++;
+        }
+        j++;
+      }
+      if (c->op == O_PASS) {
+        long v = VBASE;
+        while (v < nreg) {
+          if (BIT (ltmp, v) && (c->clob & (1L << rg ((int) v)))) {
+            int q = 0, same = 0;
+            while (q < nd) { if (dd[q] == v) same = 1; q++; }
+            if (!same) vfail ("a value lives across what clobbers its register: instruction", i);
+          }
+          v++;
+        }
+      }
+      j = 0; while (j < nd) { CLR (ltmp, dd[j]); j++; }
+      j = 0; while (j < nu) { SET (ltmp, uu[j]); j++; }
+      i--;
+    }
+    b++;
+  }
+}
+
+/* ---- emission (riscv64): instructions in ttpc's order, the destination last */
+static char *ldname (int sz)
+{
+  switch (sz) { case 1: return "lbu"; case 2: return "lhu"; case 4: return "lwu"; case 9: return "lb"; case 10: return "lh"; case 12: return "lw"; }
+  return "ld";
+}
+static char *stname (int sz) { return sz == 1 ? "sb" : sz == 2 ? "sh" : sz == 4 ? "sw" : "sd"; }
+/* a constant in the C layer's own form (its value may be the pass's, an address: its form, so its bytes, never chosen here) */
+static void rv_li (int dr, long c, int form)
+{
+  if (form == 2) ins2 ("cc_li_big", c, dr);
+  else if (form == 1) ins2 ("li32", c, dr);
+  else if (fits12 (c)) ins3 ("addi", c, R_ZERO, dr);
+  else if (c >= -2147483647L - 1 && c <= 2147481599L) ins2 ("li32", c, dr);
+  else ins2 ("cc_li_big", c, dr);
+}
+static int rv_addr (int base, long *off)
+{
+  if (fits12 (*off)) return base;
+  rv_li (R_SCR, *off, 0);
+  ins3 ("add", base, R_SCR, R_SCR);
+  *off = 0;
+  return R_SCR;
+}
+static long spnow;           /* bytes below FP where sp is now, -1 where not known */
+static long spbound;         /* sp is at least this many bytes below FP */
+static void rv_sp (long p)
+{
+  if (spnow == p) return;
+  spbound = p;
+  if (fits12 (-p)) ins3 ("addi", -p, R_FP, R_SP);
+  else { rv_li (R_SCR, -p, 0); ins3 ("add", R_SCR, R_FP, R_SP); }
+  spnow = p;
+}
+static void rv_restore (void)
+{
+  long k = 0;
+  while (k < nsave) { ins3 ("ld", -8 * (k + 1), R_FP, saved[k]); k++; }
+}
+static void rv_bin (int op, int dr, int ar, int br)
+{
+  switch (op) {
+  case B_ADD: ins3 ("add", br, ar, dr); break;
+  case B_SUB: ins3 ("sub", br, ar, dr); break;
+  case B_MUL: ins3 ("mul", br, ar, dr); break;
+  case B_DIV: ins3 ("div", br, ar, dr); break;
+  case B_DIVU: ins3 ("divu", br, ar, dr); break;
+  case B_REM: ins3 ("rem", br, ar, dr); break;
+  case B_REMU: ins3 ("remu", br, ar, dr); break;
+  case B_AND: ins3 ("and", br, ar, dr); break;
+  case B_OR: ins3 ("or", br, ar, dr); break;
+  case B_XOR: ins3 ("xor", br, ar, dr); break;
+  case B_SHL: ins3 ("sll", br, ar, dr); break;
+  case B_SHR: ins3 ("srl", br, ar, dr); break;
+  case B_SAR: ins3 ("sra", br, ar, dr); break;
+  case B_EQ: ins3 ("sub", br, ar, dr); ins3 ("sltiu", 1, dr, dr); break;
+  case B_NE: ins3 ("sub", br, ar, dr); ins3 ("sltu", dr, R_ZERO, dr); break;
+  case B_LT: ins3 ("slt", br, ar, dr); break;
+  case B_LTU: ins3 ("sltu", br, ar, dr); break;
+  case B_GT: ins3 ("slt", ar, br, dr); break;
+  case B_GTU: ins3 ("sltu", ar, br, dr); break;
+  case B_LE: ins3 ("slt", ar, br, dr); ins3 ("xori", 1, dr, dr); break;
+  case B_LEU: ins3 ("sltu", ar, br, dr); ins3 ("xori", 1, dr, dr); break;
+  case B_GE: ins3 ("slt", br, ar, dr); ins3 ("xori", 1, dr, dr); break;
+  case B_GEU: ins3 ("sltu", br, ar, dr); ins3 ("xori", 1, dr, dr); break;
+  }
+}
+static void rv_bini (int op, int dr, int ar, long k)
+{
+  switch (op) {
+  case B_ADD: ins3 ("addi", k, ar, dr); break;
+  case B_AND: ins3 ("andi", k, ar, dr); break;
+  case B_OR: ins3 ("ori", k, ar, dr); break;
+  case B_XOR: ins3 ("xori", k, ar, dr); break;
+  case B_SHL: ins3 ("slli", k, ar, dr); break;
+  case B_SHR: ins3 ("srli", k, ar, dr); break;
+  case B_SAR: ins3 ("srai", k, ar, dr); break;
+  case B_LT: ins3 ("slti", k, ar, dr); break;
+  case B_LTU: ins3 ("sltiu", k, ar, dr); break;
+  }
+}
+static void rv_un (int op, int dr, int ar)
+{
+  switch (op) {
+  case U_NEG: ins3 ("sub", ar, R_ZERO, dr); break;
+  case U_INV: ins3 ("xori", -1, ar, dr); break;
+  case U_BOOL: ins3 ("sltu", ar, R_ZERO, dr); break;
+  case U_NOT: ins3 ("sltiu", 1, ar, dr); break;
+  case U_I8: ins3 ("slli", 56, ar, dr); ins3 ("srai", 56, dr, dr); break;
+  case U_I16: ins3 ("slli", 48, ar, dr); ins3 ("srai", 48, dr, dr); break;
+  case U_I32: ins3 ("addiw", 0, ar, dr); break;
+  case U_U8: ins3 ("andi", 255, ar, dr); break;
+  case U_U16: ins3 ("slli", 48, ar, dr); ins3 ("srli", 48, dr, dr); break;
+  case U_U32: ins3 ("slli", 32, ar, dr); ins3 ("srli", 32, dr, dr); break;
+  }
+}
+static char *brname[NB];
+/* the most bytes up to each instruction (ipos) and label (mlabpos; ffopt's own: mownpos), from the measuring run;
+   the parts of a size not exact before each (iexact, mownex) */
+static long *mlabpos, mlabcap, mlabn, mownpos[64], mownex[64];
+static char *shortb;          /* the branches made short (the label in reach by the first measure), where use_short */
+static long shortcap;
+static int use_short;
+static void mlabel (long n)
+{
+  long x;
+  if (n < 0) { if (-1 - n < 64) { mownpos[-1 - n] = mpos; mownex[-1 - n] = minexact; } return; }
+  x = lab_find (n);
+  if (x >= 0 && x < mlabn) mlabpos[x] = mpos;
+}
+static long labpos (long n)
+{
+  long x;
+  if (n < 0) return -1 - n < 64 ? mownpos[-1 - n] : -1;
+  x = lab_find (n);
+  return x >= 0 && x < mlabn ? mlabpos[x] : -1;
+}
+static char *brname_b[NB], *rawbr[NB];
+static void emit_rv (void)
+{
+  long i = 0;
+  brname[B_EQ] = "cc_jeqrr"; brname[B_NE] = "cc_jnerr"; brname[B_LT] = "cc_jltrr"; brname[B_LTU] = "cc_jlturr";
+  brname[B_GT] = "cc_jgtrr"; brname[B_GTU] = "cc_jgturr"; brname[B_LE] = "cc_jlerr"; brname[B_LEU] = "cc_jleurr";
+  brname[B_GE] = "cc_jgerr"; brname[B_GEU] = "cc_jgeurr";
+  brname_b[B_EQ] = "cc_jeqrr_b"; brname_b[B_NE] = "cc_jnerr_b"; brname_b[B_LT] = "cc_jltrr_b"; brname_b[B_LTU] = "cc_jlturr_b";
+  brname_b[B_GT] = "cc_jgtrr_b"; brname_b[B_GTU] = "cc_jgturr_b"; brname_b[B_LE] = "cc_jlerr_b"; brname_b[B_LEU] = "cc_jleurr_b";
+  brname_b[B_GE] = "cc_jgerr_b"; brname_b[B_GEU] = "cc_jgeurr_b";
+  rawbr[B_EQ] = "beq"; rawbr[B_NE] = "bne"; rawbr[B_LT] = "blt"; rawbr[B_LTU] = "bltu"; rawbr[B_GE] = "bge"; rawbr[B_GEU] = "bgeu";
+  spnow = 0; spbound = 0;
+  if (measuring) { ipos = grow (ipos, &iposcap, ncode + 1, 8); iexact = grow (iexact, &iexcap, ncode + 1, 8); }
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    int dr = c->d >= 0 ? rg (c->d) : -1, ar = c->a >= 0 ? rg (c->a) : -1, br = c->b >= 0 ? rg (c->b) : -1;
+    /* sp is home (FP - maxdepth - E) at every label: set back before a jump and a label after a call moved it */
+    if ((c->op == O_BR || c->op == O_JMP || (c->op == O_LABEL && !c->sub)) && spnow != maxdepth + E) rv_sp (maxdepth + E);
+    if (measuring) { ipos[i] = mpos; iexact[i] = minexact; }
+    switch (c->op) {
+    case O_ROW: out_rec (recs[c->rec]); break;
+    case O_LABEL: out_label (c->c); break;   /* sp home on every way in */
+    case O_ENTRY: {
+      long k = 0;
+      rv_sp (maxdepth + E);
+      while (k < nsave) { ins3 ("sd", -8 * (k + 1), saved[k], R_FP); k++; }
+      break;
+    }
+    case O_MOV: if (dr != ar) ins3 ("addi", 0, ar, dr); break;
+    case O_LI: rv_li (dr, c->c, c->sub); break;
+    case O_FPA: {
+      long o = fpoff (c->c);
+      if (fits12 (o)) ins3 ("addi", o, R_FP, dr);
+      else { rv_li (dr, o, 0); ins3 ("add", R_FP, dr, dr); }
+      break;
+    }
+    case O_BIN: rv_bin (c->sub, dr, ar, br); break;
+    case O_BINI: rv_bini (c->sub, dr, ar, c->c); break;
+    case O_UN: rv_un (c->sub, dr, ar); break;
+    case O_LD: {
+      long o = ar == R_FP ? fpoff (c->c) : c->c;
+      int base;
+      if (ar == R_FP && o < -spbound) rv_sp (maxdepth + E);
+      base = rv_addr (ar, &o);
+      ins3 (ldname (c->sub), o, base, dr);
+      break;
+    }
+    case O_ST: {
+      long o = br == R_FP ? fpoff (c->c) : c->c;
+      int base;
+      if (br == R_FP && o < -spbound) rv_sp (maxdepth + E);
+      base = rv_addr (br, &o);
+      ins3 (stname (c->sub), o, ar, base);
+      break;
+    }
+    case O_BR:
+      if (c->c < 0) {   /* to a label of ffopt's own: the bytes to it as a number (short, or the other branch over a jal) */
+        long off = measuring ? 0 : mownpos[-1 - c->c] - ipos[i];
+        int x = ar, y = br, sub = c->sub;
+        if (!(use_short && shortb[i])) sub = negc[sub];
+        if (sub == B_GT || sub == B_GTU || sub == B_LE || sub == B_LEU) { x = br; y = ar; sub = sub == B_GT ? B_LT : sub == B_GTU ? B_LTU : sub == B_LE ? B_GE : B_GEU; }
+        if (use_short && shortb[i]) ins3 (rawbr[sub], off, y, x);
+        else { ins3 (rawbr[sub], 8, y, x); ins2 ("jal", off - 4, R_ZERO); }
+        break;
+      }
+      iop[0] = ar; itag[0] = 0; iop[1] = c->c; itag[1] = 1; iop[2] = br; itag[2] = 0;
+      out_ins (use_short && shortb[i] ? brname_b[c->sub] : brname[c->sub], 3);
+      break;
+    case O_JMP:
+      if (c->c < 0) { ins2 ("jal", measuring ? 0 : mownpos[-1 - c->c] - ipos[i], R_ZERO); break; }
+      iop[0] = c->c; itag[0] = 1; out_ins ("cc_jmp", 1); break;
+    case O_EXIT: rv_restore (); iop[0] = c->c; itag[0] = 1; out_ins ("cc_jmp", 1); break;
+    case O_END: rv_restore (); break;
+    case O_PASS: {
+      long k = 0;
+      if (c->sp) rv_sp (c->c + E);
+      if (c->sub == 1) ins0 ("ecall");
+      else while (k < c->nrec) { out_rec (recs[c->rec + k]); k++; }
+      break;
+    }
+    }
+    i++;
+  }
+}
+
+
+/* ---- a dump of the IR on stderr (ffopt-dump: its name ends in -dump) */
+static int dumping, stating, identity;
+static long limit = -1, *lims, nlim, limcap;
+static void dstr (char *t) { cp_write (2, (unsigned char *) t, slen (t)); }
+static void dnum (long v)
+{
+  char t[24]; int l = 0; unsigned long u = v < 0 ? -(unsigned long) v : (unsigned long) v;
+  if (v < 0) dstr ("-");
+  do { t[l++] = (char) ('0' + u % 10); u /= 10; } while (u);
+  while (l) { char q[2]; q[0] = t[--l]; q[1] = 0; dstr (q); }
+}
+static char *opn[] = { "nop", "row", "label", "jmp", "br", "exit", "end", "entry", "mov", "li", "fpa", "bin", "bini", "un", "ld", "st", "ldc", "stc", "sync", "pass" };
+static void dreg (int r) { if (r < 0) { dstr (" -"); return; } dstr (r >= VBASE ? " v" : " r"); dnum (r >= VBASE ? r - VBASE : r); }
+static void dump_ir (char *title, int colours)
+{
+  long i = 0;
+  dstr ("== "); dstr (title); dstr ("\n");
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    if (c->op != O_NOP) {
+      dnum (i); dstr (": "); dstr (opn[c->op]); dstr ("."); dnum (c->sub);
+      dreg (c->d); dreg (c->a); dreg (c->b); dstr (" c="); dnum (c->c);
+      if (c->op == O_PASS) { dstr (" "); dstr (rname (recs[c->rec])); }
+      if (colours) { dstr (" |"); if (c->d >= VBASE) { dstr (" d:"); dnum (color[c->d]); } if (c->a >= VBASE) { dstr (" a:"); dnum (color[c->a]); } if (c->b >= VBASE) { dstr (" b:"); dnum (color[c->b]); } }
+      dstr ("\n");
+    }
+    i++;
+  }
+}
+
+/* ---- functions once cut into regions (a flush inside the body, as in pass 1 only): never optimised, so that both passes make the same bytes */
+static long *cut;
+static long ncut, cutcap;
+static int was_cut (long epi_)
+{
+  long i = 0;
+  while (i < ncut) { if (cut[i] == epi_) return 1; i++; }
+  return 0;
+}
+static void note_cut (void)
+{
+  long e;
+  if (nrec < 1 || recs[0]->kind != 8) return;
+  if (recs[0]->w[0] == 2 && recs[nrec - 1]->kind == 8 && recs[nrec - 1]->w[0] == 4) return;
+  e = recs[0]->w[2];
+  if (was_cut (e)) return;
+  cut = grow (cut, &cutcap, ncut + 1, 8);
+  cut[ncut++] = e;
+}
+
+/* ---- one message */
+static long nmsg, nopt, ntried;
+static int optimise (void)
+{
+  long round;
+  long flags;
+  int tries = 0;
+  fail = 0; why = 0; ntried = 0; nown = 0;
+  note_cut ();
+  if (nrec < 2 || recs[0]->kind != 8 || recs[0]->w[0] != 2 || recs[nrec - 1]->kind != 8 || recs[nrec - 1]->w[0] != 4) return 0;
+  if (was_cut (recs[0]->w[2])) { why = "cut into regions before"; return 0; }
+  if (limit >= 0) {   /* a dev build named ...-limN...: the first N functions only (bisecting a fault) */
+    long i = 0, e = recs[0]->w[2];
+    while (i < nlim && lims[i] != e) i++;
+    if (i == nlim) { if (nlim >= limit) { why = "past the limit"; return 0; } lims = grow (lims, &limcap, nlim + 1, 8); lims[nlim++] = e; }
+  }
+  flags = recs[0]->w[3];
+  frames = (flags & 768) != 0;
+  is_void = (flags & 1024) != 0;
+  /* the code past the body reads cleanups' locals where the C layer put them: no frame top there (callee-saved colours, spills) */
+  if (!setup_target ((int) (flags & 255), !frames && recs[nrec - 1]->w[1] == 0)) return 0;
+  ntried = 1;
+  nforced = 0;
+  while (1) {
+    if (!build ()) return 0;
+    dead_labels ();
+    find_blocks ();
+    live_dce ();
+    promote ();
+    entry_loads ();
+    live_dce ();
+    webs ();
+    if (sizes_ok ()) break;
+    if (++tries > 4) { bail ("cells of mixed sizes"); return 0; }
+  }
+  liveness ();
+  local_opts ();
+  narrow ();
+  live_dce ();
+  { int t = 0, m = 0; while (t < 4 && reassoc () > 0) { t++; m = 1; } if (m) { find_blocks (); liveness (); local_opts (); live_dce (); } }
+  { int t = 0; while (t < 4 && licm () > 0) t++; }
+  if (dumping) {
+    long k = 0;
+    dstr ("== cells\n");
+    while (k < ncell) { dnum (cells[k].off); dstr (":"); dnum (cells[k].size); if (cells[k].bad) dstr (" bad"); if (cells[k].esc) dstr (" esc"); if (cells[k].var >= 0) { dstr (" v"); dnum (cells[k].var - VBASE); } dstr ("\n"); k++; }
+    dump_ir ("before the allocation", 0);
+  }
+  if (checking) verify_ir ();
+  nspill = 0;
+  nospill = grow (nospill, &nscap, VBASE + nvreg + 1, (long) sizeof (int));
+  zero (nospill, (VBASE + nvreg + 1) * (long) sizeof (int));
+  K = ncorder;
+  round = 0;
+  while (1) {
+    int sp;
+    find_blocks ();
+    liveness ();
+    nn = VBASE + nvreg;
+    if (nn > 6000) { bail ("too many registers"); return 0; }
+    nospill = grow (nospill, &nscap, nn + 1, (long) sizeof (int));
+    ra_alloc ();
+    build_graph ();
+    remat_costs ();
+    sp = colour_graph ();
+    if (sp == 0) break;
+    if (++round > 6) { bail ("spills do not end"); return 0; }
+    if (cleanups) { bail ("spills where cleanups follow the body"); return 0; }
+    rewrite_spills ();
+  }
+  if (dumping) dump_ir ("allocated", 1);
+  if (checking) { verify_ir (); verify_alloc (); }
+  jumps ();
+  if (dumping) dump_ir ("jumps", 1);
+  {
+    int r = 0, u;
+    long used = 0;
+    u = VBASE; while (u < nn) { if (color[u] >= 0) used |= 1L << color[u]; u++; }
+    nsave = 0;
+    while (r < NPH) { if ((used & CALLEE) & (1L << r)) saved[nsave++] = r; r++; }
+    E = (8 * (nsave + nspill) + 15) & ~15L;
+  }
+  use_short = 0;
+  rotate ();
+  /* the branches whose label is in reach (by a measure with every branch long) made short; then measured again,
+     so that the numbers of the branches back to ffopt's own labels are the bytes as they will be */
+  {
+    long x = 0;
+    measure ();
+    shortb = grow (shortb, &shortcap, ncode + 1, 1);
+    while (x < ncode) {
+      long t = code[x].op == O_BR ? labpos (code[x].c) : -1, dist = t - ipos[x];
+      shortb[x] = t >= 0 && dist >= -4000 && dist <= 4000;
+      x++;
+    }
+    use_short = 1;
+    measure ();
+    x = 0;
+    while (x < ncode) {
+      if ((code[x].op == O_BR || code[x].op == O_JMP) && code[x].c < 0) {
+        long k = -1 - code[x].c, off = k < 64 ? mownpos[k] - ipos[x] : 0;
+        if (k >= 64 || mownpos[k] < 0 || mownex[k] != iexact[x] || off < -1000000 || off > 1000000
+            || (code[x].op == O_BR && shortb[x] && (off < -4000 || off > 4000))) { bail (OWN_NOT_EXACT); return 0; }
+      }
+      x++;
+    }
+  }
+  emit_rv ();
+  return 1;
+}
+static void measure (void)
+{
+  long x = 0;
+  mlabpos = grow (mlabpos, &mlabcap, nlab + 1, 8);
+  mlabn = nlab;
+  while (x < nlab) mlabpos[x++] = -1;
+  x = 0; while (x < 64) mownpos[x++] = -1;
+  shortb = grow (shortb, &shortcap, ncode + 1, 1);
+  measuring = 1; mpos = 0; minexact = 0;
+  emit_rv ();
+  measuring = 0;
+}
+
+/* ---- the pipes */
+static long get (unsigned char *p, long n)
+{
+  long got = 0;
+  while (got < n) {
+    long r = op_read (0, p + got, n - got);
+    if (r < 0) stop ("its input cannot be read");
+    if (r == 0) break;
+    got += r;
+  }
+  return got;
+}
+static void put (unsigned char *p, long n)
+{
+  long done = 0;
+  while (done < n) {
+    long r = cp_write (1, p + done, n - done);
+    if (r <= 0) stop ("its output cannot be written");
+    done += r;
+  }
+}
+
+int ffopt_main (int argc, char **argv)
+{
+  unsigned char head[8];
+  unsigned char *in = 0;
+  long incap = 0;
+  if (argc != 1) stop ("no arguments: ttpc -O2 runs it, the records on its stdin, its answer on its stdout (tools/dev/opt/opt.c)");
+  { char *a = argv[0]; long l = slen (a); checking = l >= 6 && streq (a + l - 6, "-check"); dumping = l >= 5 && streq (a + l - 5, "-dump"); if (dumping) checking = 1;
+    stating = l >= 5 && streq (a + l - 5, "-stat"); if (stating) checking = 1;
+    identity = l >= 3 && streq (a + l - 3, "-id");
+    { long i = 0; while (i + 4 <= l) { if (a[i] == '-' && a[i + 1] == 'l' && a[i + 2] == 'i' && a[i + 3] == 'm') { long j = i + 4; limit = 0; while (a[j] >= '0' && a[j] <= '9') { limit = limit * 10 + a[j] - '0'; j++; } } i++; } } }
+  ptab_init ();
+  sizetab_init ();
+  while (1) {
+    long n, got = get (head, 8);
+    if (got == 0) return 0;
+    if (got < 8) stop ("a message cut short");
+    n = rd_word (head);
+    if (n < 0 || n > 1073741824 || (n & 7)) stop ("a message of a length out of range");
+    in = grow (in, &incap, n + 8, 1);
+    if (get (in, n) < n) stop ("a message cut short");
+    parse (in, n);
+    nmsg++;
+    olen = 0;
+    oword (0);
+    strict_own = 0;
+    if (!identity && (optimise () || (why && streq (why, OWN_NOT_EXACT) && (strict_own = 1, olen = 0, oword (0), optimise ())))) {
+      nopt++; if (stating) dstr ("ffopt-stat: opt\n");
+    }
+    else {
+      if (stating) { dstr ("ffopt-stat: id "); dstr (why ? why : ntried ? "-" : "region"); dstr ("\n"); }
+      if (dumping && why) {   /* the records up to where it failed */
+        long k = bail_rec - 40;
+        dstr ("== id: "); dstr (why); dstr (" at record "); dnum (bail_rec); dstr ("\n");
+        if (k < 0) k = 0;
+        while (k <= bail_rec + 3 && k < nrec) {
+          dnum (k); dstr (" kind "); dnum (recs[k]->kind);
+          if (recs[k]->kind == 1 || recs[k]->kind == 4) { dstr (" "); dstr (rname (recs[k])); dstr (" "); dnum (recs[k]->w[2]); dstr (" "); dnum (recs[k]->w[3]); if (rstr (recs[k])) { dstr (" "); dstr (rstr (recs[k])); } }
+          else if (recs[k]->kind == 2) { dstr (" label "); dnum (recs[k]->w[0]); }
+          dstr ("\n"); k++;
+        }
+      } olen = 8; { long i = 0; while (i < nrec) { out_rec (recs[i]); i++; } } }
+    put_word (ob, olen - 8);
+    put (ob, olen);
+  }
+}

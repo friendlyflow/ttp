@@ -1,0 +1,19 @@
+# Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+# software under the GNU General Public License, version 3; no warranty.
+comment
+  ffopt's own runtime (its dev source declares it), beside tools/c.ff's cp_* on tools/rt.ff: a raw syscall, its result the kernel's, a negative errno when it fails
+op_read:
+  long
+  fd:
+    long
+  buf:
+    u8
+    * pointer
+  n:
+    long
+  return
+    syscall
+      SYS_read
+      fd
+      buf
+      n
