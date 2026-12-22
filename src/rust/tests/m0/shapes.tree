@@ -77,9 +77,9 @@ main loc 1:
       * pointer
     tests/m0/shapes.rs
     18
-  33
+  36
   17
-shapes::mini::print_u64 loc 2:
+shapes::mini::print_u64 loc 1:
   shapes::mini::Location
   :
     cast
@@ -89,7 +89,7 @@ shapes::mini::print_u64 loc 2:
     24
   124
   9
-shapes::mini::print_u64 loc 3:
+shapes::mini::print_u64 loc 2:
   shapes::mini::Location
   :
     cast
@@ -348,7 +348,7 @@ shapes::mini::print_u64:
         i
         20
         :
-          shapes::mini::print_u64 loc 2
+          shapes::mini::print_u64 loc 1
           & address
     buf
       i
@@ -399,7 +399,7 @@ shapes::mini::print_u64:
           i
           20
           :
-            shapes::mini::print_u64 loc 3
+            shapes::mini::print_u64 loc 2
             & address
       write
         1

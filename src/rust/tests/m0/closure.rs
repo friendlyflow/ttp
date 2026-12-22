@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+// software under the GNU General Public License, version 3; no warranty.
+//
 // M0: closures: one that borrows, one that takes a copy, called through
 // a generic Fn bound.
 #![feature(no_core, lang_items, rustc_attrs, intrinsics, unboxed_closures, decl_macro, auto_traits)]

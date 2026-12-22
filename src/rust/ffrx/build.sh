@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+# software under the GNU General Public License, version 3; no warranty.
+#
 # builds ffrx against the flake's pinned rustc (RUST_FFRX, rustc-dev in it):
 #   sh build.sh OUT
 # run in nix develop, in a slot (gen/slot.sh -v 6000000): rustc_private links

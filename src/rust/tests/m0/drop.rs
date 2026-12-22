@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+// software under the GNU General Public License, version 3; no warranty.
+//
 // M0: drops: at the end of a scope, in reverse order, a moved value only
 // where it went (a live flag), a struct's fields after its own drop.
 #![feature(no_core, lang_items, rustc_attrs, intrinsics, unboxed_closures, decl_macro, auto_traits)]

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+// software under the GNU General Public License, version 3; no warranty.
+//
 // M0: a bounds check that fails: the panic names the caller's place
 // (a Location, #[track_caller]).
 #![feature(no_core, lang_items, rustc_attrs, intrinsics, unboxed_closures, decl_macro, auto_traits)]

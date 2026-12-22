@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+// software under the GNU General Public License, version 3; no warranty.
+//
 // M0: a struct, an enum with a tag and a match on it, methods, a loop.
 #![feature(no_core, lang_items, rustc_attrs, intrinsics, unboxed_closures, decl_macro, auto_traits)]
 #![allow(internal_features, unused_features, dead_code)]

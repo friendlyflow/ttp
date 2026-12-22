@@ -121,6 +121,7 @@ pub struct Prog<'tcx> {
     vtables: HashMap<(Ty<'tcx>, Ty<'tcx>), String>,
     vtstructs: HashSet<String>,
     locs: HashMap<(String, u32, u32), String>,
+    loc_n: HashMap<String, usize>,
 }
 
 impl<'tcx> Prog<'tcx> {
@@ -136,6 +137,7 @@ impl<'tcx> Prog<'tcx> {
             vtables: HashMap::new(),
             vtstructs: HashSet::new(),
             locs: HashMap::new(),
+            loc_n: HashMap::new(),
         }
     }
 
@@ -325,7 +327,10 @@ impl<'tcx> Prog<'tcx> {
                 items.push(leaf(ints.next().ok_or("a Location of more than 2 numbers")?.to_string()));
             }
         }
-        let n = fit_name(&format!("{} loc {}", owner, self.locs.len() + 1));
+        // numbered in each function, in the order of its code
+        let k = self.loc_n.entry(owner.to_string()).or_insert(0);
+        *k += 1;
+        let n = fit_name(&format!("{} loc {}", owner, k));
         self.locs.insert(key, n.clone());
         self.globals.push(node(format!("{}:", n), items));
         Ok(n)
@@ -454,6 +459,7 @@ struct Drop1<'tcx> {
     name: String,
     ty: Ty<'tcx>,
     flag: Option<String>,
+    gone: bool, // moved on the way here: nothing to drop
 }
 
 struct Scope<'tcx> {
@@ -473,6 +479,8 @@ struct FnCx<'a, 'p, 'tcx> {
     used: HashSet<String>,
     moved: HashSet<LocalVarId>,
     will_move: HashSet<LocalVarId>,
+    depth: usize,                          // how deep in branches and loops the code is
+    decl_depth: HashMap<LocalVarId, usize>, // a droppable local's depth at its declaration
     env: Option<String>,        // a closure's self
     caller: Option<String>,     // a #[track_caller] function's location parameter
     loop_label: Option<rustc_middle::middle::region::Scope>,
@@ -525,6 +533,8 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             used,
             moved: HashSet::new(),
             will_move,
+            depth: 0,
+            decl_depth: HashMap::new(),
             env: None,
             caller: None,
             loop_label: None,
@@ -679,12 +689,20 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         } else {
             None
         };
-        self.scopes.last_mut().unwrap().drops.push(Drop1 { name, ty: t, flag });
+        self.decl_depth.insert(var, self.depth);
+        self.scopes.last_mut().unwrap().drops.push(Drop1 { name, ty: t, flag, gone: false });
+    }
+
+    fn drop_entry(&mut self, name: &str) -> Option<&mut Drop1<'tcx>> {
+        self.scopes.iter_mut().rev().flat_map(|s| s.drops.iter_mut()).find(|d| d.name == name)
     }
 
     fn drop_stmts(&mut self, d: &[Drop1<'tcx>]) -> Res<Vec<Node>> {
         let mut out = Vec::new();
         for x in d.iter().rev() {
+            if x.gone {
+                continue;
+            }
             let g = self.p.glue(x.ty)?;
             let call = node(g, vec![leaf(x.name.clone()), leaf("& address")]);
             match &x.flag {
@@ -700,7 +718,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         let all: Vec<Drop1<'tcx>> = self
             .scopes
             .iter()
-            .flat_map(|s| s.drops.iter().map(|d| Drop1 { name: d.name.clone(), ty: d.ty, flag: d.flag.clone() }))
+            .flat_map(|s| s.drops.iter().map(|d| Drop1 { name: d.name.clone(), ty: d.ty, flag: d.flag.clone(), gone: d.gone }))
             .collect();
         let drops = self.drop_stmts(&all)?;
         match v {
@@ -741,7 +759,9 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
     // statements lowered into their own list (a branch, a loop's body)
     fn nested<F: FnOnce(&mut Self) -> Res<()>>(&mut self, f: F) -> Res<Vec<Node>> {
         self.stmts.push(vec![]);
+        self.depth += 1;
         let r = f(self);
+        self.depth -= 1;
         let v = self.stmts.pop().unwrap();
         r.map(|_| v)
     }
@@ -797,6 +817,20 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     let item = match initializer {
                         Some(i) if matches!(self.thir[strip_scope(self.thir, *i)].kind, ExprKind::Array { .. } | ExprKind::Repeat { .. }) => {
                             Some(self.array_items(strip_scope(self.thir, *i))?)
+                        }
+                        Some(i) if mode.0 == rustc_ast::ByRef::No && matches!(t.kind(), ty::Array(..)) => {
+                            // a C array copies by memcpy, not by a declaration
+                            let pl = self.place(*i)?;
+                            let src = self.addr(pl);
+                            let n = self.fresh(&name.to_string());
+                            let mut k = self.p.ty.run(t)?;
+                            k.push(node(":", vec![]));
+                            self.emit(node(format!("{}:", n), k));
+                            let size = self.p.ty.size_align(t)?.0;
+                            self.emit(node("memcpy", vec![node(":", vec![leaf(n.clone()), leaf("& address")]), wrap(src), leaf(size.to_string())]));
+                            self.locals.insert(*var, n.clone());
+                            self.own(*var, n, t);
+                            return Ok(());
                         }
                         Some(i) if mode.0 == rustc_ast::ByRef::No && matches!(self.thir[strip_scope(self.thir, *i)].kind, ExprKind::Adt(..) | ExprKind::Tuple { .. } | ExprKind::Closure(..)) => {
                             match self.struct_items(strip_scope(self.thir, *i))? {
@@ -1282,12 +1316,24 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 // a move of a local that needs a drop clears its live flag
                 if let ExprKind::VarRef { id } = &ex.kind {
                     if self.p.ty.needs_drop(t) && !tcx.type_is_copy_modulo_regions(self.p.ty.env, t) {
-                        self.moved.insert(*id);
+                        // a move in a branch or a loop deeper than the local's
+                        // declaration needs a live flag (q3 a); one on the
+                        // straight way leaves nothing to drop after it
+                        let straight = self.decl_depth.get(id).map(|d| *d == self.depth).unwrap_or(false);
+                        if !straight {
+                            self.moved.insert(*id);
+                        }
                         if let Some(f) = self.flags.get(id).cloned() {
                             let n = self.locals[id].clone();
                             let tn = self.decl_temp(t, Some(vec![leaf(n)]))?;
                             self.emit_all(vec![leaf(f), leaf("="), leaf("0")]);
                             return Ok(Some(vec![leaf(tn)]));
+                        }
+                        if straight {
+                            let n = self.locals[id].clone();
+                            if let Some(d) = self.drop_entry(&n) {
+                                d.gone = true;
+                            }
                         }
                     }
                 }
@@ -1427,6 +1473,15 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     let pl = self.place(*lhs)?;
                     let g = self.p.glue(lt)?;
                     let call = node(g, self.addr(pl.clone()));
+                    let gone = id.and_then(|i| self.locals.get(&i).cloned()).and_then(|n| self.drop_entry(&n).map(|d| d.gone)).unwrap_or(false);
+                    if gone {
+                        let mut a = self.pval(pl);
+                        a.extend([leaf("="), leaf(tn)]);
+                        self.emit_all(a);
+                        let n = self.locals[&id.unwrap()].clone();
+                        self.drop_entry(&n).unwrap().gone = false;
+                        return Ok(None);
+                    }
                     match id.and_then(|i| self.flags.get(&i).cloned()) {
                         Some(f) => {
                             self.emit(node("if", vec![leaf(f.clone()), call]));
@@ -1445,6 +1500,17 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     return Ok(None);
                 }
                 let pl = self.place(*lhs)?;
+                if matches!(lt.kind(), ty::Array(..)) {
+                    // a C array copies by memcpy
+                    let src = match r.as_slice() {
+                        [x] if self.is_path(x) => vec![x.clone(), leaf("& address")],
+                        _ => return Err("not yet: an array assigned from a value".into()),
+                    };
+                    let size = self.p.ty.size_align(lt)?.0;
+                    let dst = self.addr(pl);
+                    self.emit(node("memcpy", vec![wrap(dst), wrap(src), leaf(size.to_string())]));
+                    return Ok(None);
+                }
                 let mut a = self.pval(pl);
                 a.push(leaf("="));
                 a.extend(one(r));
@@ -2053,7 +2119,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
     fn drops_above(&mut self, depth: usize) -> Res<Vec<Node>> {
         let ds: Vec<Drop1<'tcx>> = self.scopes[depth..]
             .iter()
-            .flat_map(|s| s.drops.iter().map(|d| Drop1 { name: d.name.clone(), ty: d.ty, flag: d.flag.clone() }))
+            .flat_map(|s| s.drops.iter().map(|d| Drop1 { name: d.name.clone(), ty: d.ty, flag: d.flag.clone(), gone: d.gone }))
             .collect();
         self.drop_stmts(&ds)
     }

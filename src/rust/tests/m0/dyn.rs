@@ -1,4 +1,7 @@
-// M0: &dyn Trait calls through a vtable, a slice and its bounds.
+// Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+// software under the GNU General Public License, version 3; no warranty.
+//
+// M0: &dyn Trait calls through a vtable, a slice and its bounds, arrays copied.
 #![feature(no_core, lang_items, rustc_attrs, intrinsics, unboxed_closures, decl_macro, auto_traits)]
 #![allow(internal_features, unused_features, dead_code)]
 #![no_core]
@@ -35,7 +38,10 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
     let b = Tri { b: 4, h: 6 };
     let x = show(&a) + show(&b);
     let arr = [1, 2, 3, 4];
-    let y = total(&arr);
+    let mut copy = [0, 0, 0, 0];
+    copy = arr;
+    let again = copy;
+    let y = total(&again);
     print("total "); print_u64(y as u64); print("\n");
     (x + y) as i32
 }

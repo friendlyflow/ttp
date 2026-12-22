@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+// software under the GNU General Public License, version 3; no warranty.
+//
 // M0: a generic function, a trait's method, glibc's write; main's result
 // is the exit status.
 #![feature(no_core, lang_items, rustc_attrs, intrinsics, unboxed_closures, decl_macro, auto_traits)]

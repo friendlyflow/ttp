@@ -33,9 +33,9 @@ main loc 1:
       * pointer
     tests/m0/panic.rs
     17
-  17
+  20
   15
-panic::at loc 2:
+panic::at loc 1:
   panic::mini::Location
   :
     cast
@@ -43,9 +43,9 @@ panic::at loc 2:
       * pointer
     tests/m0/panic.rs
     17
-  10
+  13
   41
-panic::mini::print_u64 loc 3:
+panic::mini::print_u64 loc 1:
   panic::mini::Location
   :
     cast
@@ -55,7 +55,7 @@ panic::mini::print_u64 loc 3:
     24
   124
   9
-panic::mini::print_u64 loc 4:
+panic::mini::print_u64 loc 2:
   panic::mini::Location
   :
     cast
@@ -163,7 +163,7 @@ panic::at:
       i
       4
       :
-        panic::at loc 2
+        panic::at loc 1
         & address
   return
     :
@@ -193,7 +193,7 @@ panic::mini::print_u64:
         i
         20
         :
-          panic::mini::print_u64 loc 3
+          panic::mini::print_u64 loc 1
           & address
     buf
       i
@@ -244,7 +244,7 @@ panic::mini::print_u64:
           i
           20
           :
-            panic::mini::print_u64 loc 4
+            panic::mini::print_u64 loc 2
             & address
       write
         1

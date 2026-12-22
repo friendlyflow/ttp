@@ -94,9 +94,6 @@ main:
   b':
     drop::Noisy
     2
-  b' live:
-    u8
-    1
   r:
     u32
     0
@@ -140,17 +137,11 @@ main:
     drop::Two
     t 3
     t 4
-  t 5:
-    drop::Noisy
-    b'
-  b' live
-  =
-  0
   r
   +=
   drop::take
-    t 5
-  t 6:
+    b'
+  t 5:
     &str
     cast
       u8
@@ -158,8 +149,8 @@ main:
     end\n
     4
   drop::mini::print
-    t 6
-  t 7:
+    t 5
+  t 6:
     i32
     cast
       i32
@@ -168,17 +159,12 @@ main:
     _t
     & address
   if
-    b' live
-    drop::mini::ptr::drop_in_place::<drop::Noisy>
-      b'
-      & address
-  if
     a live
     drop::mini::ptr::drop_in_place::<drop::Noisy>
       a
       & address
   return
-    t 7
+    t 6
 drop::mini::print:
   void
   s:

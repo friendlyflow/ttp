@@ -114,9 +114,9 @@ dyn::total loc 1:
       * pointer
     tests/m0/dyn.rs
     15
-  23
+  26
   36
-dyn::mini::print_u64 loc 2:
+dyn::mini::print_u64 loc 1:
   dyn::mini::Location
   :
     cast
@@ -126,7 +126,7 @@ dyn::mini::print_u64 loc 2:
     24
   124
   9
-dyn::mini::print_u64 loc 3:
+dyn::mini::print_u64 loc 2:
   dyn::mini::Location
   :
     cast
@@ -188,13 +188,42 @@ main:
     2
     3
     4
+  copy:
+    array
+      u32
+      4
+    0
+    0
+    0
+    0
+  memcpy
+    :
+      copy
+      & address
+    :
+      arr
+      & address
+    16
+  again:
+    array
+      u32
+      4
+    :
+  memcpy
+    :
+      again
+      & address
+    :
+      copy
+      & address
+    16
   t 3:
     &[u32]
     :
       cast
         u32
         * pointer
-      arr
+      again
       & address
     4
   y:
@@ -408,7 +437,7 @@ dyn::mini::print_u64:
         i
         20
         :
-          dyn::mini::print_u64 loc 2
+          dyn::mini::print_u64 loc 1
           & address
     buf
       i
@@ -459,7 +488,7 @@ dyn::mini::print_u64:
           i
           20
           :
-            dyn::mini::print_u64 loc 3
+            dyn::mini::print_u64 loc 2
             & address
       write
         1
