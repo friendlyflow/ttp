@@ -1,0 +1,382 @@
+license
+  GPL-3.0-or-later
+  ffrx's tree of the crate closure
+include
+  glibc
+closure::main::{closure#0}:
+  struct
+  base:
+    u32
+    * pointer
+closure::main::{closure#1}:
+  struct
+  k:
+    u32
+&str:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+closure::mini::Location:
+  struct
+  file:
+    &str
+  line':
+    u32
+  col:
+    u32
+closure::mini::Raw:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+closure::mini::print_u64 loc 1:
+  closure::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/../mini/core.rs
+    24
+  124
+  9
+closure::mini::print_u64 loc 2:
+  closure::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/../mini/core.rs
+    24
+  131
+  28
+main:
+  i32
+  _argc:
+    i32
+  _argv:
+    u8
+    * pointer
+    * pointer
+  base:
+    u32
+    10
+  add':
+    closure::main::{closure#0}
+    base
+    & address
+  k:
+    u32
+    3
+  mul':
+    closure::main::{closure#1}
+    k
+  a:
+    u32
+    closure::apply::<closure::main::{closure#0}>
+      add'
+      1
+  b':
+    u32
+    closure::twice::<closure::main::{closure#1}>
+      :
+        mul'
+        & address
+      2
+  closure::mini::print_u64
+    :
+      cast
+        u64
+      a
+  t 1:
+    &str
+    cast
+      u8
+      * pointer
+    \x20
+    1
+  closure::mini::print
+    t 1
+  closure::mini::print_u64
+    :
+      cast
+        u64
+      b'
+  t 2:
+    &str
+    cast
+      u8
+      * pointer
+    \n
+    1
+  closure::mini::print
+    t 2
+  return
+    cast
+      i32
+    :
+      a
+      +
+      b'
+closure::apply::<closure::main::{closure#0}>:
+  u32
+  f:
+    closure::main::{closure#0}
+  x:
+    u32
+  return
+    closure::main::{closure#0} body
+      :
+        f
+        & address
+      x
+closure::twice::<closure::main::{closure#1}>:
+  u32
+  f:
+    closure::main::{closure#1}
+    * pointer
+  x:
+    u32
+  return
+    closure::main::{closure#1} body
+      f
+      closure::main::{closure#1} body
+        f
+        x
+closure::mini::print_u64:
+  void
+  n':
+    u64
+  buf:
+    array
+      u8
+      20
+    :
+  i:
+    u64
+    0
+  while
+    1
+    if
+      i
+      >=
+      20
+      closure::mini::panic_bounds_check
+        i
+        20
+        :
+          closure::mini::print_u64 loc 1
+          & address
+    buf
+      i
+    =
+    :
+      cast
+        u8
+      :
+        48
+        +
+        :
+          cast
+            u8
+          :
+            n'
+            %
+            10
+    i
+    +=
+    1
+    n'
+    =
+    :
+      n'
+      /
+      10
+    if
+      :
+        n'
+        ==
+        0
+      break
+  while
+    1
+    if
+      :
+        i
+        >
+        0
+      i
+      -=
+      1
+      if
+        i
+        >=
+        20
+        closure::mini::panic_bounds_check
+          i
+          20
+          :
+            closure::mini::print_u64 loc 2
+            & address
+      write
+        1
+        :
+          buf
+            i
+          & address
+        1
+    else
+      break
+  return
+closure::mini::print:
+  void
+  s:
+    &str
+  write
+    1
+    :
+      cast
+        u8
+        * pointer
+      s
+        ptr
+    closure::mini::len
+      s
+  return
+closure::main::{closure#0} body:
+  u32
+  self:
+    closure::main::{closure#0}
+    * pointer
+  n':
+    u32
+  return
+    n'
+    +
+    self
+      base
+    * pointer
+closure::main::{closure#1} body:
+  u32
+  self:
+    closure::main::{closure#1}
+    * pointer
+  n':
+    u32
+  return
+    n'
+    *
+    self
+      k
+closure::mini::panic_bounds_check:
+  void
+  index:
+    u64
+  len:
+    u64
+  caller location:
+    closure::mini::Location
+    * pointer
+  l:
+    closure::mini::Location
+    * pointer
+    caller location
+  t 1:
+    &str
+    cast
+      u8
+      * pointer
+    panicked at\x20
+    12
+  closure::mini::print
+    t 1
+  closure::mini::print
+    l
+      file
+  t 2:
+    &str
+    cast
+      u8
+      * pointer
+    :
+    1
+  closure::mini::print
+    t 2
+  closure::mini::print_u64
+    :
+      cast
+        u64
+      l
+        line'
+  t 3:
+    &str
+    cast
+      u8
+      * pointer
+    :
+    1
+  closure::mini::print
+    t 3
+  closure::mini::print_u64
+    :
+      cast
+        u64
+      l
+        col
+  t 4:
+    &str
+    cast
+      u8
+      * pointer
+    :\nindex out of bounds: the len is\x20
+    34
+  closure::mini::print
+    t 4
+  closure::mini::print_u64
+    :
+      cast
+        u64
+      len
+  t 5:
+    &str
+    cast
+      u8
+      * pointer
+    \x20but the index is\x20
+    18
+  closure::mini::print
+    t 5
+  closure::mini::print_u64
+    :
+      cast
+        u64
+      index
+  t 6:
+    &str
+    cast
+      u8
+      * pointer
+    \n
+    1
+  closure::mini::print
+    t 6
+  exit
+    101
+closure::mini::len:
+  u64
+  s:
+    &str
+  return
+    :
+      :
+        cast
+          closure::mini::Raw
+          * pointer
+        s
+        & address
+      .
+      len

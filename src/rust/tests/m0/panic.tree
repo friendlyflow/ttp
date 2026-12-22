@@ -1,0 +1,443 @@
+license
+  GPL-3.0-or-later
+  ffrx's tree of the crate panic
+include
+  glibc
+&str:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+panic::mini::Location:
+  struct
+  file:
+    &str
+  line':
+    u32
+  col:
+    u32
+panic::mini::Raw:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+main loc 1:
+  panic::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/panic.rs
+    17
+  17
+  15
+panic::at loc 2:
+  panic::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/panic.rs
+    17
+  10
+  41
+panic::mini::print_u64 loc 3:
+  panic::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/../mini/core.rs
+    24
+  124
+  9
+panic::mini::print_u64 loc 4:
+  panic::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/../mini/core.rs
+    24
+  131
+  28
+main:
+  i32
+  argc:
+    i32
+  _argv:
+    u8
+    * pointer
+    * pointer
+  xs:
+    array
+      u32
+      4
+    5
+    6
+    7
+    8
+  panic::mini::print_u64
+    :
+      cast
+        u64
+      panic::at
+        :
+          xs
+          & address
+        2
+  t 1:
+    &str
+    cast
+      u8
+      * pointer
+    \n
+    1
+  panic::mini::print
+    t 1
+  d:
+    u32
+    3
+    +
+    :
+      cast
+        u32
+      argc
+  if
+    d
+    ==
+    0
+    panic::mini::panic_const_div_by_zero
+      :
+        main loc 1
+        & address
+  panic::mini::print_u64
+    :
+      cast
+        u64
+      :
+        100
+        /
+        d
+  t 2:
+    &str
+    cast
+      u8
+      * pointer
+    \n
+    1
+  panic::mini::print
+    t 2
+  return
+    cast
+      i32
+    panic::at
+      :
+        xs
+        & address
+      :
+        :
+          cast
+            u64
+          argc
+        +
+        3
+panic::at:
+  u32
+  xs:
+    array
+      u32
+      4
+    * pointer
+  i:
+    u64
+  if
+    i
+    >=
+    4
+    panic::mini::panic_bounds_check
+      i
+      4
+      :
+        panic::at loc 2
+        & address
+  return
+    :
+      xs
+      * pointer
+      .
+      i
+panic::mini::print_u64:
+  void
+  n':
+    u64
+  buf:
+    array
+      u8
+      20
+    :
+  i:
+    u64
+    0
+  while
+    1
+    if
+      i
+      >=
+      20
+      panic::mini::panic_bounds_check
+        i
+        20
+        :
+          panic::mini::print_u64 loc 3
+          & address
+    buf
+      i
+    =
+    :
+      cast
+        u8
+      :
+        48
+        +
+        :
+          cast
+            u8
+          :
+            n'
+            %
+            10
+    i
+    +=
+    1
+    n'
+    =
+    :
+      n'
+      /
+      10
+    if
+      :
+        n'
+        ==
+        0
+      break
+  while
+    1
+    if
+      :
+        i
+        >
+        0
+      i
+      -=
+      1
+      if
+        i
+        >=
+        20
+        panic::mini::panic_bounds_check
+          i
+          20
+          :
+            panic::mini::print_u64 loc 4
+            & address
+      write
+        1
+        :
+          buf
+            i
+          & address
+        1
+    else
+      break
+  return
+panic::mini::print:
+  void
+  s:
+    &str
+  write
+    1
+    :
+      cast
+        u8
+        * pointer
+      s
+        ptr
+    panic::mini::len
+      s
+  return
+panic::mini::panic_const_div_by_zero:
+  void
+  caller location:
+    panic::mini::Location
+    * pointer
+  l:
+    panic::mini::Location
+    * pointer
+    caller location
+  t 1:
+    &str
+    cast
+      u8
+      * pointer
+    panicked at\x20
+    12
+  panic::mini::print
+    t 1
+  panic::mini::print
+    l
+      file
+  t 2:
+    &str
+    cast
+      u8
+      * pointer
+    :
+    1
+  panic::mini::print
+    t 2
+  panic::mini::print_u64
+    :
+      cast
+        u64
+      l
+        line'
+  t 3:
+    &str
+    cast
+      u8
+      * pointer
+    :
+    1
+  panic::mini::print
+    t 3
+  panic::mini::print_u64
+    :
+      cast
+        u64
+      l
+        col
+  t 4:
+    &str
+    cast
+      u8
+      * pointer
+    :\nattempt to divide by zero\n
+    28
+  panic::mini::print
+    t 4
+  exit
+    101
+panic::mini::panic_bounds_check:
+  void
+  index:
+    u64
+  len:
+    u64
+  caller location:
+    panic::mini::Location
+    * pointer
+  l:
+    panic::mini::Location
+    * pointer
+    caller location
+  t 1:
+    &str
+    cast
+      u8
+      * pointer
+    panicked at\x20
+    12
+  panic::mini::print
+    t 1
+  panic::mini::print
+    l
+      file
+  t 2:
+    &str
+    cast
+      u8
+      * pointer
+    :
+    1
+  panic::mini::print
+    t 2
+  panic::mini::print_u64
+    :
+      cast
+        u64
+      l
+        line'
+  t 3:
+    &str
+    cast
+      u8
+      * pointer
+    :
+    1
+  panic::mini::print
+    t 3
+  panic::mini::print_u64
+    :
+      cast
+        u64
+      l
+        col
+  t 4:
+    &str
+    cast
+      u8
+      * pointer
+    :\nindex out of bounds: the len is\x20
+    34
+  panic::mini::print
+    t 4
+  panic::mini::print_u64
+    :
+      cast
+        u64
+      len
+  t 5:
+    &str
+    cast
+      u8
+      * pointer
+    \x20but the index is\x20
+    18
+  panic::mini::print
+    t 5
+  panic::mini::print_u64
+    :
+      cast
+        u64
+      index
+  t 6:
+    &str
+    cast
+      u8
+      * pointer
+    \n
+    1
+  panic::mini::print
+    t 6
+  exit
+    101
+panic::mini::len:
+  u64
+  s:
+    &str
+  return
+    :
+      :
+        cast
+          panic::mini::Raw
+          * pointer
+        s
+        & address
+      .
+      len

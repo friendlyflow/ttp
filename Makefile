@@ -41,6 +41,12 @@
 #   ports-diffutils, ports-gzip, ports-tar, ports-xz, ports-make, ports-bash
 #                   the same for each of those (src/ports/<name>; gzip, tar
 #                   and xz also their round trip, <name>-<target>.roundtrip)
+#   make rust-m0    Rust in ff, M0 (src/rust, lane A-rust): ffrx, a driver of the
+#                   flake's rustc 1.99.1 (RUST_FFRX), writes the THIR of each
+#                   #![no_core] test of src/rust/tests/m0 as the C layer; ttpc
+#                   with glibc in ff (GLIBC_FROM's) builds it, qemu runs it, as
+#                   rustc's own program (RUST_TARGETS); and tree-check, the
+#                   forms the user chose (tests/m0/*.tree)
 #   make clean      remove ./build
 
 BUILD := $(CURDIR)/build
@@ -93,7 +99,7 @@ bootstrap:
 # a gc root, ~/.cache/ttp/gcroots/<name>, which `make gcroots` points at
 # what the flake names now.
 GCROOTS := $(HOME)/.cache/ttp/gcroots
-GCROOT_VARS := GLIBC_SRC GLIBC_CC GLIBC_CC_aarch64 GLIBC_CC_x86_64 GLIBC_HEADERS GLIBC_HEADERS_aarch64 GLIBC_HEADERS_x86_64 GLIBC_CC_arm GLIBC_HEADERS_arm C2FF_CLANG LIBGCC_HEADERS LIBGCC_HEADERS_aarch64 LIBGCC_HEADERS_x86_64 LIBGCC_HEADERS_arm SED_SRC GREP_SRC BC_SRC GAWK_SRC FINDUTILS_SRC COREUTILS_SRC DIFFUTILS_SRC GZIP_SRC TAR_SRC XZ_SRC MAKE_SRC ZLIB_SRC OPENSSL_SRC NIST_SHAVS GMP_SRC LIBTASN1_SRC NETTLE_SRC GNUTLS_SRC CURL_SRC
+GCROOT_VARS := GLIBC_SRC GLIBC_CC GLIBC_CC_aarch64 GLIBC_CC_x86_64 GLIBC_HEADERS GLIBC_HEADERS_aarch64 GLIBC_HEADERS_x86_64 GLIBC_CC_arm GLIBC_HEADERS_arm C2FF_CLANG LIBGCC_HEADERS LIBGCC_HEADERS_aarch64 LIBGCC_HEADERS_x86_64 LIBGCC_HEADERS_arm SED_SRC GREP_SRC BC_SRC GAWK_SRC FINDUTILS_SRC COREUTILS_SRC DIFFUTILS_SRC GZIP_SRC TAR_SRC XZ_SRC MAKE_SRC ZLIB_SRC OPENSSL_SRC NIST_SHAVS GMP_SRC LIBTASN1_SRC NETTLE_SRC GNUTLS_SRC CURL_SRC RUST_FFRX
 gcroots:
 	@mkdir -p $(GCROOTS)
 	@for v in $(GCROOT_VARS); do \
@@ -497,6 +503,11 @@ $(PORTS:%=ports-%): ports-%:
 	            cp $$r $(CHECKLOG)/$*-$$t.roundtrip; echo "$* $$t: $$(head -1 $$r)"; grep -q "differ 0, missing 0" $$r || ok=; fi; \
 	    else echo "FAIL $* $$t, log $(CHECKLOG)/$*-$$t.log"; ok=; fi; \
 	done; test -n "$$ok"
+RUST_TARGETS ?= riscv64 x86_64 aarch64 arm
+.PHONY: rust-m0
+rust-m0:
+	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust GTARGET=$$t M=m0 ref-check ff-check || exit 1; done
+	@$(MAKE) --no-print-directory -C src/rust tree-check
 clean:
 	$(MAKE) -C src/os BUILD=$(BUILD)/os clean
 	$(MAKE) -C src/compiler BUILD=$(BUILD)/compiler clean

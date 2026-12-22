@@ -1,0 +1,599 @@
+license
+  GPL-3.0-or-later
+  ffrx's tree of the crate shapes
+include
+  glibc
+shapes::Pair:
+  struct
+  b':
+    u32
+  c':
+    u16
+  a:
+    u8
+&str:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+shapes::Shape Circle:
+  struct
+  tag:
+    u32
+  _0:
+    u32
+  pad 0:
+    array
+      u8
+      4
+shapes::Shape Rect:
+  struct
+  tag:
+    u32
+  w:
+    u32
+  h:
+    u32
+shapes::Shape Empty:
+  struct
+  tag:
+    u32
+  pad 0:
+    array
+      u8
+      8
+shapes::Shape:
+  union
+  tag:
+    u32
+  Circle:
+    shapes::Shape Circle
+  Rect:
+    shapes::Shape Rect
+  Empty:
+    shapes::Shape Empty
+shapes::mini::Location:
+  struct
+  file:
+    &str
+  line':
+    u32
+  col:
+    u32
+shapes::mini::Raw:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+main loc 1:
+  shapes::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/shapes.rs
+    18
+  33
+  17
+shapes::mini::print_u64 loc 2:
+  shapes::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/../mini/core.rs
+    24
+  124
+  9
+shapes::mini::print_u64 loc 3:
+  shapes::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/../mini/core.rs
+    24
+  131
+  28
+shapes::Shape variant:
+  u64
+  e:
+    shapes::Shape
+    * pointer
+  return
+    cast
+      u64
+    e
+      tag
+main:
+  i32
+  _argc:
+    i32
+  _argv:
+    u8
+    * pointer
+    * pointer
+  p':
+    shapes::Pair
+    20
+    300
+    1
+  t 1:
+    &str
+    cast
+      u8
+      * pointer
+    sum\x20
+    4
+  shapes::mini::print
+    t 1
+  shapes::mini::print_u64
+    :
+      cast
+        u64
+      shapes::sum
+        :
+          p'
+          & address
+  t 2:
+    &str
+    cast
+      u8
+      * pointer
+    \n
+    1
+  shapes::mini::print
+    t 2
+  t 3:
+    shapes::Shape
+    :
+  t 3
+    Circle
+    tag
+  =
+  0
+  t 3
+    Circle
+    _0
+  =
+  2
+  t 4:
+    shapes::Shape
+    :
+  t 4
+    Rect
+    tag
+  =
+  1
+  t 4
+    Rect
+    w
+  =
+  3
+  t 4
+    Rect
+    h
+  =
+  4
+  t 5:
+    shapes::Shape
+    :
+  t 5
+    Empty
+    tag
+  =
+  2
+  shapes:
+    array
+      shapes::Shape
+      3
+    t 3
+    t 4
+    t 5
+  total:
+    u32
+    0
+  i:
+    u64
+    0
+  while
+    1
+    if
+      :
+        i
+        <
+        3
+      if
+        i
+        >=
+        3
+        shapes::mini::panic_bounds_check
+          i
+          3
+          :
+            main loc 1
+            & address
+      a:
+        u32
+        shapes::Shape::area
+          :
+            shapes
+              i
+            & address
+      t 6:
+        &str
+        cast
+          u8
+          * pointer
+        area\x20
+        5
+      shapes::mini::print
+        t 6
+      shapes::mini::print_u64
+        :
+          cast
+            u64
+          a
+      t 7:
+        &str
+        cast
+          u8
+          * pointer
+        \n
+        1
+      shapes::mini::print
+        t 7
+      total
+      +=
+      a
+      i
+      +=
+      1
+    else
+      break
+  small:
+    u8
+    250
+  wrapped:
+    u8
+    <u8 as shapes::WrapAdd>::wrapping_add_m0
+      small
+      10
+  t 8:
+    &str
+    cast
+      u8
+      * pointer
+    wrapped\x20
+    8
+  shapes::mini::print
+    t 8
+  shapes::mini::print_u64
+    :
+      cast
+        u64
+      wrapped
+  t 9:
+    &str
+    cast
+      u8
+      * pointer
+    \n
+    1
+  shapes::mini::print
+    t 9
+  return
+    cast
+      i32
+    total
+shapes::mini::print:
+  void
+  s:
+    &str
+  write
+    1
+    :
+      cast
+        u8
+        * pointer
+      s
+        ptr
+    shapes::mini::len
+      s
+  return
+shapes::sum:
+  u32
+  p':
+    shapes::Pair
+    * pointer
+  return
+    :
+      :
+        cast
+          u32
+        p'
+          a
+      +
+      p'
+        b'
+    +
+    :
+      cast
+        u32
+      p'
+        c'
+shapes::mini::print_u64:
+  void
+  n':
+    u64
+  buf:
+    array
+      u8
+      20
+    :
+  i:
+    u64
+    0
+  while
+    1
+    if
+      i
+      >=
+      20
+      shapes::mini::panic_bounds_check
+        i
+        20
+        :
+          shapes::mini::print_u64 loc 2
+          & address
+    buf
+      i
+    =
+    :
+      cast
+        u8
+      :
+        48
+        +
+        :
+          cast
+            u8
+          :
+            n'
+            %
+            10
+    i
+    +=
+    1
+    n'
+    =
+    :
+      n'
+      /
+      10
+    if
+      :
+        n'
+        ==
+        0
+      break
+  while
+    1
+    if
+      :
+        i
+        >
+        0
+      i
+      -=
+      1
+      if
+        i
+        >=
+        20
+        shapes::mini::panic_bounds_check
+          i
+          20
+          :
+            shapes::mini::print_u64 loc 3
+            & address
+      write
+        1
+        :
+          buf
+            i
+          & address
+        1
+    else
+      break
+  return
+shapes::mini::panic_bounds_check:
+  void
+  index:
+    u64
+  len:
+    u64
+  caller location:
+    shapes::mini::Location
+    * pointer
+  l:
+    shapes::mini::Location
+    * pointer
+    caller location
+  t 1:
+    &str
+    cast
+      u8
+      * pointer
+    panicked at\x20
+    12
+  shapes::mini::print
+    t 1
+  shapes::mini::print
+    l
+      file
+  t 2:
+    &str
+    cast
+      u8
+      * pointer
+    :
+    1
+  shapes::mini::print
+    t 2
+  shapes::mini::print_u64
+    :
+      cast
+        u64
+      l
+        line'
+  t 3:
+    &str
+    cast
+      u8
+      * pointer
+    :
+    1
+  shapes::mini::print
+    t 3
+  shapes::mini::print_u64
+    :
+      cast
+        u64
+      l
+        col
+  t 4:
+    &str
+    cast
+      u8
+      * pointer
+    :\nindex out of bounds: the len is\x20
+    34
+  shapes::mini::print
+    t 4
+  shapes::mini::print_u64
+    :
+      cast
+        u64
+      len
+  t 5:
+    &str
+    cast
+      u8
+      * pointer
+    \x20but the index is\x20
+    18
+  shapes::mini::print
+    t 5
+  shapes::mini::print_u64
+    :
+      cast
+        u64
+      index
+  t 6:
+    &str
+    cast
+      u8
+      * pointer
+    \n
+    1
+  shapes::mini::print
+    t 6
+  exit
+    101
+shapes::Shape::area:
+  u32
+  self:
+    shapes::Shape
+    * pointer
+  t 1:
+    u32
+    0
+  switch
+    shapes::Shape variant
+      self
+    case
+      0
+      r:
+        u32
+        * pointer
+        self
+          Circle
+          _0
+        & address
+      t 1
+      =
+      :
+        :
+          3
+          *
+          r
+          * pointer
+        *
+        r
+        * pointer
+      break
+    case
+      1
+      w:
+        u32
+        * pointer
+        self
+          Rect
+          w
+        & address
+      h:
+        u32
+        * pointer
+        self
+          Rect
+          h
+        & address
+      t 1
+      =
+      :
+        w
+        * pointer
+        *
+        h
+        * pointer
+      break
+    case
+      2
+      t 1
+      =
+      0
+      break
+  return
+    t 1
+<u8 as shapes::WrapAdd>::wrapping_add_m0:
+  u8
+  self:
+    u8
+  o:
+    u8
+  return
+    cast
+      u8
+    :
+      self
+      +
+      o
+shapes::mini::len:
+  u64
+  s:
+    &str
+  return
+    :
+      :
+        cast
+          shapes::mini::Raw
+          * pointer
+        s
+        & address
+      .
+      len

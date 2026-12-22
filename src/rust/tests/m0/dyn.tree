@@ -1,0 +1,595 @@
+license
+  GPL-3.0-or-later
+  ffrx's tree of the crate dyn
+include
+  glibc
+dyn::Sq:
+  struct
+  _0:
+    u32
+dyn::Tri:
+  struct
+  b':
+    u32
+  h:
+    u32
+&dyn dyn::Shape:
+  struct
+  data:
+    void
+    * pointer
+  vtable:
+    dyn::Shape vtable
+    * pointer
+<dyn::Shape>::area fn:
+  function
+  u32
+  self:
+    void
+    * pointer
+&str:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+<dyn::Shape>::name fn:
+  function
+  &str
+  self:
+    void
+    * pointer
+dyn::Shape vtable:
+  struct
+  drop:
+    void
+    * pointer
+  size:
+    u64
+  align':
+    u64
+  area:
+    <dyn::Shape>::area fn
+    * pointer
+  name:
+    <dyn::Shape>::name fn
+    * pointer
+&[u32]:
+  struct
+  ptr:
+    u32
+    * pointer
+  len:
+    u64
+dyn::mini::Location:
+  struct
+  file:
+    &str
+  line':
+    u32
+  col:
+    u32
+dyn::slice_len::Raw:
+  struct
+  p':
+    u32
+    * pointer
+  n':
+    u64
+dyn::mini::Raw:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+<dyn::Sq as dyn::Shape> vtable:
+  dyn::Shape vtable
+  0
+  4
+  4
+  :
+    <dyn::Sq as dyn::Shape>::area
+    & address
+  :
+    <dyn::Sq as dyn::Shape>::name
+    & address
+<dyn::Tri as dyn::Shape> vtable:
+  dyn::Shape vtable
+  0
+  8
+  4
+  :
+    <dyn::Tri as dyn::Shape>::area
+    & address
+  :
+    <dyn::Tri as dyn::Shape>::name
+    & address
+dyn::total loc 1:
+  dyn::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/dyn.rs
+    15
+  23
+  36
+dyn::mini::print_u64 loc 2:
+  dyn::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/../mini/core.rs
+    24
+  124
+  9
+dyn::mini::print_u64 loc 3:
+  dyn::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/../mini/core.rs
+    24
+  131
+  28
+main:
+  i32
+  _argc:
+    i32
+  _argv:
+    u8
+    * pointer
+    * pointer
+  a:
+    dyn::Sq
+    5
+  b':
+    dyn::Tri
+    4
+    6
+  t 1:
+    &dyn dyn::Shape
+    :
+      cast
+        void
+        * pointer
+      a
+      & address
+    :
+      <dyn::Sq as dyn::Shape> vtable
+      & address
+  t 2:
+    &dyn dyn::Shape
+    :
+      cast
+        void
+        * pointer
+      b'
+      & address
+    :
+      <dyn::Tri as dyn::Shape> vtable
+      & address
+  x:
+    u32
+    dyn::show
+      t 1
+    +
+    dyn::show
+      t 2
+  arr:
+    array
+      u32
+      4
+    1
+    2
+    3
+    4
+  t 3:
+    &[u32]
+    :
+      cast
+        u32
+        * pointer
+      arr
+      & address
+    4
+  y:
+    u32
+    dyn::total
+      t 3
+  t 4:
+    &str
+    cast
+      u8
+      * pointer
+    total\x20
+    6
+  dyn::mini::print
+    t 4
+  dyn::mini::print_u64
+    :
+      cast
+        u64
+      y
+  t 5:
+    &str
+    cast
+      u8
+      * pointer
+    \n
+    1
+  dyn::mini::print
+    t 5
+  return
+    cast
+      i32
+    :
+      x
+      +
+      y
+<dyn::Sq as dyn::Shape>::area:
+  u32
+  self:
+    dyn::Sq
+    * pointer
+  return
+    self
+      _0
+    *
+    self
+      _0
+<dyn::Sq as dyn::Shape>::name:
+  &str
+  self:
+    dyn::Sq
+    * pointer
+  t 1:
+    &str
+    cast
+      u8
+      * pointer
+    square
+    6
+  return
+    t 1
+dyn::show:
+  u32
+  s:
+    &dyn dyn::Shape
+  t 1:
+    &str
+    s
+      vtable
+      name
+      s
+        data
+  dyn::mini::print
+    t 1
+  t 2:
+    &str
+    cast
+      u8
+      * pointer
+    \x20
+    1
+  dyn::mini::print
+    t 2
+  a:
+    u32
+    s
+      vtable
+      area
+      s
+        data
+  dyn::mini::print_u64
+    :
+      cast
+        u64
+      a
+  t 3:
+    &str
+    cast
+      u8
+      * pointer
+    \n
+    1
+  dyn::mini::print
+    t 3
+  return
+    a
+<dyn::Tri as dyn::Shape>::area:
+  u32
+  self:
+    dyn::Tri
+    * pointer
+  return
+    :
+      self
+        b'
+      *
+      self
+        h
+    /
+    2
+<dyn::Tri as dyn::Shape>::name:
+  &str
+  self:
+    dyn::Tri
+    * pointer
+  t 1:
+    &str
+    cast
+      u8
+      * pointer
+    triangle
+    8
+  return
+    t 1
+dyn::total:
+  u32
+  xs:
+    &[u32]
+  t:
+    u32
+    0
+  i:
+    u64
+    0
+  while
+    1
+    if
+      :
+        i
+        <
+        dyn::slice_len
+          xs
+      if
+        i
+        >=
+        xs
+          len
+        dyn::mini::panic_bounds_check
+          i
+          xs
+            len
+          :
+            dyn::total loc 1
+            & address
+      t
+      +=
+      xs
+        ptr
+        i
+      i
+      +=
+      1
+    else
+      break
+  return
+    t
+dyn::mini::print:
+  void
+  s:
+    &str
+  write
+    1
+    :
+      cast
+        u8
+        * pointer
+      s
+        ptr
+    dyn::mini::len
+      s
+  return
+dyn::mini::print_u64:
+  void
+  n':
+    u64
+  buf:
+    array
+      u8
+      20
+    :
+  i:
+    u64
+    0
+  while
+    1
+    if
+      i
+      >=
+      20
+      dyn::mini::panic_bounds_check
+        i
+        20
+        :
+          dyn::mini::print_u64 loc 2
+          & address
+    buf
+      i
+    =
+    :
+      cast
+        u8
+      :
+        48
+        +
+        :
+          cast
+            u8
+          :
+            n'
+            %
+            10
+    i
+    +=
+    1
+    n'
+    =
+    :
+      n'
+      /
+      10
+    if
+      :
+        n'
+        ==
+        0
+      break
+  while
+    1
+    if
+      :
+        i
+        >
+        0
+      i
+      -=
+      1
+      if
+        i
+        >=
+        20
+        dyn::mini::panic_bounds_check
+          i
+          20
+          :
+            dyn::mini::print_u64 loc 3
+            & address
+      write
+        1
+        :
+          buf
+            i
+          & address
+        1
+    else
+      break
+  return
+dyn::slice_len:
+  u64
+  xs:
+    &[u32]
+  return
+    :
+      :
+        cast
+          dyn::slice_len::Raw
+          * pointer
+        xs
+        & address
+      .
+      n'
+dyn::mini::panic_bounds_check:
+  void
+  index:
+    u64
+  len:
+    u64
+  caller location:
+    dyn::mini::Location
+    * pointer
+  l:
+    dyn::mini::Location
+    * pointer
+    caller location
+  t 1:
+    &str
+    cast
+      u8
+      * pointer
+    panicked at\x20
+    12
+  dyn::mini::print
+    t 1
+  dyn::mini::print
+    l
+      file
+  t 2:
+    &str
+    cast
+      u8
+      * pointer
+    :
+    1
+  dyn::mini::print
+    t 2
+  dyn::mini::print_u64
+    :
+      cast
+        u64
+      l
+        line'
+  t 3:
+    &str
+    cast
+      u8
+      * pointer
+    :
+    1
+  dyn::mini::print
+    t 3
+  dyn::mini::print_u64
+    :
+      cast
+        u64
+      l
+        col
+  t 4:
+    &str
+    cast
+      u8
+      * pointer
+    :\nindex out of bounds: the len is\x20
+    34
+  dyn::mini::print
+    t 4
+  dyn::mini::print_u64
+    :
+      cast
+        u64
+      len
+  t 5:
+    &str
+    cast
+      u8
+      * pointer
+    \x20but the index is\x20
+    18
+  dyn::mini::print
+    t 5
+  dyn::mini::print_u64
+    :
+      cast
+        u64
+      index
+  t 6:
+    &str
+    cast
+      u8
+      * pointer
+    \n
+    1
+  dyn::mini::print
+    t 6
+  exit
+    101
+dyn::mini::len:
+  u64
+  s:
+    &str
+  return
+    :
+      :
+        cast
+          dyn::mini::Raw
+          * pointer
+        s
+        & address
+      .
+      len

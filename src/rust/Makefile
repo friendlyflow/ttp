@@ -1,0 +1,135 @@
+# Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+# software under the GNU General Public License, version 3; no warranty.
+#
+# src/rust: Rust in ff (lane A-rust, the user's choices of 2026-12-22: THIR
+# from a pinned rustc, lowered to the C layer). ffrx (ffrx/) is a rustc
+# driver of rustc 1.99.1, the flake's RUST_FFRX (nix develop): it keeps each
+# body's THIR and writes the program's instances as an ff tree. rustc itself
+# is the outside reference: each test (tests/mN/NAME.rs, #![no_core] in M0,
+# with tests/mini/core.rs for the language items) is built by rustc into an
+# object, linked statically against the target's glibc as a program sees it
+# (a ports sysroot: GLIBC_FROM, only read), and run under qemu; what it
+# prints and its exit status are tests/mN/NAME.expect (the first line exit
+# N), or NAME.<target>.expect where the target's differs. For GTARGET
+# (riscv64 x86_64 aarch64 arm):
+#
+#   make ffrx          builds ffrx (in a slot: rustc_private links LLVM)
+#   make ref-check     every test's rustc program against its expect
+#   make expect T=mN/NAME   writes the test's expect from its rustc program
+#   make ff-check      every test through ff: ffrx's tree, ttpc (glibc in ff,
+#                      GLIBC_FROM's), qemu: as its expect
+#   make tree-check    ffrx's tree of each test that has tests/mN/NAME.tree
+#                      (riscv64): the forms the user chose, as ffrx writes them
+#   make all-ref-check, all-ff-check   on the four targets
+#
+# The top Makefile's rust-m0 is ref-check, tree-check and ff-check of M0.
+# Heavy steps (rustc, ffrx, ttpc, qemu) run through ../compiler/gen/slot.sh
+# with -v and -t.
+
+GTARGET ?= riscv64
+TARGETS := riscv64 x86_64 aarch64 arm
+TOP := $(abspath ../..)
+WT := $(notdir $(TOP))
+BUILD ?= $(HOME)/.cache/ttp/build/$(WT)/rust
+B := $(BUILD)/$(GTARGET)
+GLIBC_FROM ?= $(HOME)/.cache/ttp/build/progs/glibc
+GBF := $(GLIBC_FROM)$(if $(filter-out riscv64,$(GTARGET)),/$(GTARGET))
+SYSROOT := $(GBF)/sysroot
+GFF = $(GBF)/ff
+SYSLIB = $(patsubst %/,%,$(dir $(firstword $(wildcard $(SYSROOT)/usr/lib*/libc.a $(SYSROOT)/usr/lib*/*/libc.a))))
+
+ROOTS := $(HOME)/.cache/ttp/gcroots
+SFX := $(if $(filter-out riscv64,$(GTARGET)),_$(GTARGET))
+TRIPLE_arm := armv7l-unknown-linux-gnueabihf
+TRIPLE := $(or $(TRIPLE_$(GTARGET)),$(GTARGET)-unknown-linux-gnu)
+GCC = $(or $(GLIBC_CC$(SFX)),$(realpath $(ROOTS)/GLIBC_CC$(SFX))/bin/$(TRIPLE)-gcc)
+# rustc's names of the targets
+RTRIPLE_riscv64 := riscv64gc-unknown-linux-gnu
+RTRIPLE_arm := armv7-unknown-linux-gnueabihf
+RTRIPLE := $(or $(RTRIPLE_$(GTARGET)),$(GTARGET)-unknown-linux-gnu)
+RUSTC = $(RUST_FFRX)/bin/rustc
+# panic=abort, no overflow checks: rg's release profile (q6); the checks
+# ffrx writes are bounds and division
+RFLAGS := --edition 2024 --crate-type bin -Cpanic=abort -Coverflow-checks=off
+REFFLAGS := $(RFLAGS) -Copt-level=2 -Crelocation-model=static
+
+SLOT := sh $(TOP)/src/compiler/gen/slot.sh
+CAPKB_arm := 8000000
+CAPKB := $(or $(CAPKB_$(GTARGET)),4000000)
+RUN := $(SLOT) -v $(CAPKB)
+
+FFRX ?= $(BUILD)/ffrx/ffrx
+# ttpc: boot's stage2 (riscv64's, under qemu on another machine)
+TTPC ?= $(TOP)/build/compiler/boot/stage2
+TTPCJ ?= 4
+TTPC_RUN = $(if $(filter riscv64,$(shell uname -m)),,qemu-riscv64) $(TTPC) -j$(TTPCJ) --target $(GTARGET)
+SHARED := $(TOP)/src/compiler/shared.ff $(if $(filter x86_64,$(GTARGET)),$(TOP)/src/compiler/x86_64gnu.ff)
+
+TESTS := $(filter-out mini/%,$(patsubst tests/%.rs,%,$(sort $(wildcard tests/*/*.rs))))
+M := m0
+MTESTS = $(filter $(M)/%,$(TESTS))
+
+all: ref-check
+.NOTINTERMEDIATE: $(B)/%.ref $(B)/%.ref.o $(B)/%.ref.out $(B)/%.ff $(B)/%.prog $(B)/%.prog.out
+.PHONY: all ffrx ref-check all-ref-check expect ff-check all-ff-check tree-check
+
+ffrx: $(FFRX)
+$(FFRX): ffrx/main.rs ffrx/lower.rs ffrx/types.rs ffrx/tree.rs ffrx/build.sh
+	@test -n "$(RUST_FFRX)" || { echo "ffrx: RUST_FFRX is not set: run it in nix develop"; exit 1; }
+	@mkdir -p $(dir $@)
+	$(SLOT) -v 6000000 -t 900 sh ffrx/build.sh $@
+
+# rustc's program: an object, linked as a C program is (glibc's start calls main)
+$(B)/%.ref.o: tests/%.rs tests/mini/core.rs
+	@test -n "$(RUST_FFRX)" || { echo "ref-check: RUST_FFRX is not set: run it in nix develop"; exit 1; }
+	@mkdir -p $(dir $@)
+	RUSTC_BOOTSTRAP=1 $(RUN) -t 300 $(RUSTC) --target $(RTRIPLE) $(REFFLAGS) --emit=obj $< -o $@
+$(B)/%.ref: $(B)/%.ref.o
+	$(RUN) -t 300 $(GCC) -static -B$(SYSLIB)/ -L$(SYSLIB) $< -o $@
+$(B)/%.ref.out: $(B)/%.ref
+	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
+ref-check: $(MTESTS:%=$(B)/%.ref.out)
+	@bad=0; for t in $(MTESTS); do \
+	    e=$$(ls tests/$$t.$(GTARGET).expect 2> /dev/null || echo tests/$$t.expect); \
+	    { tail -n 1 $(B)/$$t.ref.out; sed '$$d' $(B)/$$t.ref.out; } > $(B)/$$t.ref.got; \
+	    if ! test -f $$e; then echo "ref-check: $$t: no $$e (make expect T=$$t)"; bad=1; \
+	    elif cmp -s $(B)/$$t.ref.got $$e; then echo "ref-check: $$t ($(GTARGET)): rustc as $$e"; \
+	    else echo "ref-check: $$t ($(GTARGET)): rustc is not $$e"; diff $(B)/$$t.ref.got $$e | head; bad=1; fi; \
+	done; exit $$bad
+expect: $(B)/$(T).ref.out
+	@{ tail -n 1 $<; sed '$$d' $<; } > tests/$(T).expect; echo "expect: tests/$(T).expect"; cat tests/$(T).expect
+all-ref-check:
+	@for t in $(TARGETS); do $(MAKE) --no-print-directory GTARGET=$$t ref-check || exit 1; done
+
+# the route: ffrx's tree (glibc in ff, GLIBC_FROM's, only read: its folder
+# linked as glibc beside the tree), ttpc, qemu: as its expect
+$(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX)
+	@test -n "$(RUST_FFRX)" || { echo "ff-check: RUST_FFRX is not set: run it in nix develop"; exit 1; }
+	@mkdir -p $(dir $@)
+	ln -sfn $(GFF)/glibc $(dir $@)glibc
+	RUSTC_BOOTSTRAP=1 FFRX_OUT=$@.txt FFRX_SHARED=$(B)/shared.ff.txt FFRX_INCLUDE=glibc \
+	    $(RUN) -t 300 sh -c 'perl $(TOP)/src/compiler/gen/fftext.pl txt $(TOP)/src/compiler/shared.ff > $(B)/shared.ff.txt && \
+	    exec $(FFRX) --target $(RTRIPLE) $(RFLAGS) -Copt-level=0 $< -o /dev/null' 2> $@.err || { tail -5 $@.err; exit 1; }
+	perl $(TOP)/src/compiler/gen/fftext.pl ff $@.txt > $@
+$(B)/%.prog: $(B)/%.ff
+	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
+$(B)/%.prog.out: $(B)/%.prog
+	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
+ff-check: $(MTESTS:%=$(B)/%.prog.out)
+	@bad=0; for t in $(MTESTS); do \
+	    e=$$(ls tests/$$t.$(GTARGET).expect 2> /dev/null || echo tests/$$t.expect); \
+	    { tail -n 1 $(B)/$$t.prog.out; sed '$$d' $(B)/$$t.prog.out; } > $(B)/$$t.prog.got; \
+	    if cmp -s $(B)/$$t.prog.got $$e; then echo "ff-check: $$t ($(GTARGET)): ttpc's program as rustc's, $$e"; \
+	    else echo "ff-check: $$t ($(GTARGET)): ttpc's program is not $$e"; diff $(B)/$$t.prog.got $$e | head; bad=1; fi; \
+	done; exit $$bad
+all-ff-check:
+	@for t in $(TARGETS); do $(MAKE) --no-print-directory GTARGET=$$t ff-check || exit 1; done
+
+# ffrx's tree of a test (tests/mN/NAME.tree, riscv64's): the forms the user chose
+TREES := $(patsubst tests/%.tree,%,$(sort $(wildcard tests/*/*.tree)))
+tree-check:
+	@$(MAKE) --no-print-directory GTARGET=riscv64 $(TREES:%=$(BUILD)/riscv64/%.ff)
+	@bad=0; for t in $(TREES); do \
+	    if cmp -s $(BUILD)/riscv64/$$t.ff.txt tests/$$t.tree; then echo "tree-check: $$t: ffrx's tree as tests/$$t.tree"; \
+	    else echo "tree-check: $$t: ffrx's tree is not tests/$$t.tree"; diff $(BUILD)/riscv64/$$t.ff.txt tests/$$t.tree | head; bad=1; fi; \
+	done; exit $$bad
