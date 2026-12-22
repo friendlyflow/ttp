@@ -154,7 +154,7 @@ if ($x86) {   # x86_64: every form has one size (isa/x86_64.pl), a macro the sum
     if ($enc) { return $xs{$n} = -1 if $b % 8; $s += $b / 8 }
     $xs{$n} = $s };
   my $emits = qr/^(cc_[a-z0-9_]+|(mov[bwlq]|movabsq|movz[bw][lq]|movs[bw]q|movslq|leaq|addq|subq|andq|orq|xorq|xorl|cmp[bwlq]|testq|imulq|idivq|divq|negq|notq|shlq|shrq|sarq|xchgq|set[a-z]+|j[a-z]+)(\.[a-z0-9]+)?|li|li32|la|mv|cqo|syscall|byte|half|word|dword)$/;
-  for my $n (sort(keys %def), keys %data) { next unless $n =~ $emits; my $k = $xsz->($n, 0); $sout .= sprintf "  { \"%s\", %d, 1 },\n", $n, $k if $k >= 0 }
+  for my $n (sort(keys %def), sort(keys %data)) { next unless $n =~ $emits; my $k = $xsz->($n, 0); $sout .= sprintf "  { \"%s\", %d, 1 },\n", $n, $k if $k >= 0 }
 } else {
 for my $n (sort keys %body) { my $k = $sz->($n, 0); $sout .= sprintf "  { \"%s\", %d, %d },\n", $n, $k, $ex->($n, 0) if $k >= 0 && $n =~ /^[a-z0-9_.]+$/ }
 }

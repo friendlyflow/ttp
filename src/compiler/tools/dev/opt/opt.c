@@ -2979,10 +2979,10 @@ static struct msz size_x64[] = {
   { "xorq.xi", 12, 1 },
   { "xorq.xi8", 9, 1 },
   { "xorq.xr", 8, 1 },
-  { "word", 4, 1 },
-  { "dword", 8, 1 },
   { "byte", 1, 1 },
+  { "dword", 8, 1 },
   { "half", 2, 1 },
+  { "word", 4, 1 },
   { 0, 0, 0 } /* } sizetab */
 };
 static struct msz *size_cur = size_rv;
