@@ -1,0 +1,7 @@
+ffown: progs/cownleak.ff: after: p: use after free
+ffown: progs/cownleak.ff: twice: p: double free
+ffown: progs/cownleak.ff: lost: p: leak (at a return)
+ffown: progs/cownleak.ff: regrow: p: possible leak: realloc's 0 loses the block
+ffown: progs/cownleak.ff: maybe: p: possible use after free
+ffown: progs/cownleak.ff: maybe: p: possible double free
+ffown: progs/cownleak.ff: 7 functions, 7 blocks of malloc, 6 warnings; double free 1; leak (at a return) 1; possible double free 1; possible leak: realloc's 0 loses the block 1; possible use after free 1; use after free 1

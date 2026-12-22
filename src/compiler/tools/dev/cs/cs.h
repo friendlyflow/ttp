@@ -76,6 +76,7 @@ struct cs_decl {
   struct cs_rec **tags; long ntags, roomtags;   /* the records and enums its body defines */
   struct cl_unit *unit;    /* the unit it is reached from */
   unsigned char *dtext; long dlen;   /* its definition's text, as clang's range (c2ff's def_text): from its specifiers to its last token */
+  int hdrq;             /* a local header, its list's first child: header' (header: there is the log of auto free) */
 };
 struct cs_ex {
   int k;                /* E_ */

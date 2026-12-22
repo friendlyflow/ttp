@@ -1,0 +1,7 @@
+exit 0
+into8 4
+into8000 99
+inplace 16384
+allocs 8
+frees 8
+bad 0

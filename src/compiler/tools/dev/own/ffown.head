@@ -1,0 +1,5 @@
+# Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+# software under the GNU General Public License, version 3; no warranty.
+ffown [-c | -u] [-s shared.ff.txt] [-I tree]... tree [out]: the log of auto free (the user's own design, an alternative to the borrow checker: logging over the tree), its frees and the header: of each list that declares a block of malloc with auto free;
+-c checks C from c2ff (use after free, double free, leak: warnings only), -u gives back the tree without what it put in; the shared page shared.ff.txt in the folder it runs in unless -s names one;
+gen/ffown.pl in ff, the same tree, messages and status (tools-check compares them on progs/cown*, own-glibc-tool on glibc's pages; dev source: tools/dev/own, on tools/dev/s2ff's lib.c)

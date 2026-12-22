@@ -1,0 +1,137 @@
+# Copyright (C) 2026 Nico Verrijdt. This file is part of ttp. It is free
+# software under the GNU General Public License, version 3; no warranty.
+comment
+  ffown's own runtime (its dev source declares it), beside tools/c.ff's cp_* on tools/rt.ff: s2ff's raw syscalls for its lib.c, each result the kernel's, a negative errno when it fails; and the tree, fftree.ff's reader, hash and writer
+s2_open:
+  long
+  path:
+    char
+    * pointer
+  here:
+    long
+    0
+    -
+    100
+  return
+    syscall
+      SYS_openat
+      here
+      path
+      0
+      0
+s2_exists:
+  long
+  path:
+    char
+    * pointer
+  here:
+    long
+    0
+    -
+    100
+  comment
+    an O_PATH descriptor of path (0x200000 on the four targets), as -e and Cwd::abs_path see it: the file there, links followed
+  return
+    syscall
+      SYS_openat
+      here
+      path
+      2097152
+      0
+s2_read:
+  long
+  fd:
+    long
+  buf:
+    u8
+    * pointer
+  n:
+    long
+  return
+    syscall
+      SYS_read
+      fd
+      buf
+      n
+s2_close:
+  long
+  fd:
+    long
+  return
+    syscall
+      SYS_close
+      fd
+ow_read_txt:
+  node
+  * pointer
+  p:
+    u8
+    * pointer
+  n:
+    long
+  name:
+    char
+    * pointer
+  comment
+    the tree of the text p, n (FF.pm's read_txt, its messages): its top nodes under the root
+  return
+    read txt
+      p
+      n
+      name
+ow_read_ff:
+  node
+  * pointer
+  p:
+    u8
+    * pointer
+  n:
+    long
+  return
+    read ff
+      p
+      n
+ow_hash:
+  void
+  n:
+    node
+    * pointer
+  comment
+    the hashes of the tree under n (FF.pm's rehash: a first child header: is left out of its parent's)
+  hash node
+    n
+ow_write:
+  void
+  root:
+    node
+    * pointer
+  path:
+    char
+    * pointer
+  txt:
+    long
+  i:
+    long
+    0
+  comment
+    the tree into path: its text (the top nodes, as FF.pm's write_txt), else its .ff (write_ff)
+  out file
+    path
+  if
+    txt
+    while
+      i
+      <
+      root
+        count
+      write txt
+        root
+          kids
+          i
+        0
+      i
+      ++
+  else
+    write ff
+      root
+  out close

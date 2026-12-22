@@ -72,6 +72,16 @@ recorded at each place a share could start. The Makefiles compile with
 compile of stdlib-prog peaks at 135 MiB (154 MiB under qemu), against
 101 MiB on one.
 
+Auto free, the user's alternative to a borrow checker: `malloc with auto
+free` (and calloc, realloc, strdup, strndup, aligned_alloc with auto free)
+gives a block that `perl src/compiler/gen/ffown.pl tree` frees after its
+last use. ffown logs what it found as the first child `header:` of the
+list that declares the block. That header is left out of the list's
+Merkle hash, and ttpc drops it when it reads the tree. ttpc warns when a
+header is stale or missing. `ffown -c` checks C from c2ff (use after free,
+double free, leaks), with warnings only. See language.ff.txt's section auto
+free, and `make own-check` and `make own-glibc` in src/compiler.
+
 The root [Makefile](Makefile) calls the per-component Makefiles in
 [src/os](src/os/Makefile) and [src/compiler](src/compiler/Makefile),
 collecting their artifacts under `build/`.
