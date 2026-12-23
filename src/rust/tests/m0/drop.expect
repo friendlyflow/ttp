@@ -1,0 +1,10 @@
+exit 2
+inner
+drop 3
+take
+drop 2
+end
+drop two
+drop 4
+drop 5
+drop 1

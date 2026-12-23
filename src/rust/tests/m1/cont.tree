@@ -1,0 +1,499 @@
+license
+  GPL-3.0-or-later
+  ffrx's tree of the crate cont
+include
+  glibc
+&[u32]:
+  struct
+  ptr:
+    u32
+    * pointer
+  len:
+    u64
+&str:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+cont::Noisy:
+  struct
+  _0:
+    u32
+cont::mini::Location:
+  struct
+  file:
+    &str
+  line':
+    u32
+  col:
+    u32
+cont::mini::Raw:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+cont::rows loc 1:
+  cont::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/cont.rs
+    16
+  27
+  21
+cont::mini::print_u64 loc 1:
+  cont::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/../mini/core.rs
+    24
+  128
+  9
+cont::mini::print_u64 loc 2:
+  cont::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/../mini/core.rs
+    24
+  135
+  28
+main:
+  i32
+  _argc:
+    i32
+  _argv:
+    u8
+    * pointer
+    * pointer
+  g:
+    array
+      u32
+      16
+    1
+    5
+    2
+    3
+    4
+    0
+    9
+    1
+    9
+    0
+    0
+    0
+    5
+    5
+    5
+    0
+  t 1:
+    &[u32]
+    :
+      cast
+        u32
+        * pointer
+      g
+      & address
+    16
+  n':
+    u32
+    cont::rows
+      t 1
+      4
+      4
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      good\x20
+    5
+  cont::mini::print
+    t 2
+  cont::mini::print_u64
+    :
+      cast
+        u64
+      n'
+  t 3:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  cont::mini::print
+    t 3
+  return
+    cast
+      i32
+    n'
+cont::mini::ptr::drop_in_place::<cont::Noisy>:
+  void
+  p:
+    cont::Noisy
+    * pointer
+  <cont::Noisy as cont::mini::Drop>::drop
+    p
+cont::rows:
+  u32
+  g:
+    &[u32]
+  w:
+    u32
+  h:
+    u32
+  good:
+    u32
+    0
+  r:
+    u32
+    0
+  while
+    1
+    if
+      :
+        r
+        <
+        h
+      _n:
+        cont::Noisy
+        r
+      r
+      +=
+      1
+      c':
+        u32
+        0
+      while
+        1
+        if
+          :
+            c'
+            <
+            w
+          t 1:
+            u64
+            cast
+              u64
+            :
+              :
+                :
+                  r
+                  -
+                  1
+                *
+                w
+              +
+              c'
+          if
+            t 1
+            >=
+            g
+              len
+            cont::mini::panic_bounds_check
+              t 1
+              g
+                len
+              :
+                cont::rows loc 1
+                & address
+          v:
+            u32
+            g
+              ptr
+              t 1
+          c'
+          +=
+          1
+          if
+            :
+              v
+              ==
+              5
+            continue
+          if
+            :
+              v
+              ==
+              0
+            cont::mini::ptr::drop_in_place::<cont::Noisy>
+              _n
+              & address
+            goto
+              next
+          if
+            :
+              v
+              ==
+              9
+            break
+        else
+          break
+      good
+      +=
+      1
+      cont::mini::ptr::drop_in_place::<cont::Noisy>
+        _n
+        & address
+    else
+      break
+    next:
+  return
+    good
+cont::mini::print:
+  void
+  s:
+    &str
+  write
+    1
+    :
+      cast
+        u8
+        * pointer
+      s
+        ptr
+    cont::mini::len
+      s
+  return
+cont::mini::print_u64:
+  void
+  n':
+    u64
+  buf:
+    array
+      u8
+      20
+    :
+  i:
+    u64
+    0
+  while
+    1
+    if
+      i
+      >=
+      20
+      cont::mini::panic_bounds_check
+        i
+        20
+        :
+          cont::mini::print_u64 loc 1
+          & address
+    buf
+      i
+    =
+    :
+      cast
+        u8
+      :
+        48
+        +
+        :
+          cast
+            u8
+          :
+            n'
+            %
+            10
+    i
+    +=
+    1
+    n'
+    =
+    :
+      n'
+      /
+      10
+    if
+      :
+        n'
+        ==
+        0
+      break
+  while
+    1
+    if
+      :
+        i
+        >
+        0
+      i
+      -=
+      1
+      if
+        i
+        >=
+        20
+        cont::mini::panic_bounds_check
+          i
+          20
+          :
+            cont::mini::print_u64 loc 2
+            & address
+      write
+        1
+        :
+          buf
+            i
+          & address
+        1
+    else
+      break
+  return
+cont::mini::panic_bounds_check:
+  void
+  index:
+    u64
+  len:
+    u64
+  caller location:
+    cont::mini::Location
+    * pointer
+  l:
+    cont::mini::Location
+    * pointer
+    caller location
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      panicked at\x20
+    12
+  cont::mini::print
+    t 1
+  cont::mini::print
+    l
+      file
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+    1
+  cont::mini::print
+    t 2
+  cont::mini::print_u64
+    :
+      cast
+        u64
+      l
+        line'
+  t 3:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+    1
+  cont::mini::print
+    t 3
+  cont::mini::print_u64
+    :
+      cast
+        u64
+      l
+        col
+  t 4:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :\nindex out of bounds: the len is\x20
+    34
+  cont::mini::print
+    t 4
+  cont::mini::print_u64
+    :
+      cast
+        u64
+      len
+  t 5:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20but the index is\x20
+    18
+  cont::mini::print
+    t 5
+  cont::mini::print_u64
+    :
+      cast
+        u64
+      index
+  t 6:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  cont::mini::print
+    t 6
+  exit
+    101
+<cont::Noisy as cont::mini::Drop>::drop:
+  void
+  self:
+    cont::Noisy
+    * pointer
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      drop\x20
+    5
+  cont::mini::print
+    t 1
+  cont::mini::print_u64
+    :
+      cast
+        u64
+      self
+        _0
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  cont::mini::print
+    t 2
+  return
+cont::mini::len:
+  u64
+  s:
+    &str
+  return
+    :
+      :
+        cast
+          cont::mini::Raw
+          * pointer
+        s
+        & address
+      .
+      len

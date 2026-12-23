@@ -1,0 +1,5 @@
+exit 101
+7
+25
+panicked at tests/m0/panic.rs:13:41:
+index out of bounds: the len is 4 but the index is 4
