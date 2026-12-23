@@ -841,6 +841,30 @@ static void cl_def_text (struct cs_top *t)
   else { d->dtext = (unsigned char *) ""; d->dlen = 0; }
 }
 static char *cl_td_key (struct cs_ty *t);
+/* whether a type reaches, through its typedefs, pointers, arrays and a function's types, a record or enum this unit and unit v
+   have otherwise: one has it of its own (ty_otherwise) */
+static int cl_ty_otherwise (struct cs_ty *t, struct cl_unit *v, int depth)
+{
+  while (t && depth < 32) {
+    if (t->k == TY_STRUCT || t->k == TY_UNION || t->k == TY_ENUM) {
+      struct cs_rec *r = t->rec;
+      char *k = 0, *a, *c;
+      if (r && r->tag) k = cl_cat3 (cl_rec_kind (r), " ", cl_copy (r->tag, r->tlen));
+      else if (r && r->td) k = cl_cat3 (cl_rec_kind (r), " ", cl_copy (r->td, r->tdlen));
+      if (!k) return 0;
+      a = cl_get (&C->ownrec, k);
+      c = cl_get (&v->ownrec, k);
+      return !cl_eq (a ? a : "", c ? c : "");
+    }
+    if (t->k == TY_FUNC) {
+      long i = 0;
+      while (i < t->np) { if (cl_ty_otherwise (t->ps[i], v, depth + 1)) return 1; i++; }
+    }
+    t = t->to;
+    depth++;
+  }
+  return 0;
+}
 /* whether a definition's text names, in this unit, what it does not in unit v: a record either has of its own, or a typedef (names_otherwise),
    or a name one of them has as its own (a static named with its unit: coreutils' test.c and lbracket.c, which includes it, each
    with its static argv, test.c's named argv UNIT; their three_arguments, one text, was shared, lbracket's, which reads lbracket's
@@ -879,6 +903,29 @@ static int cl_names_otherwise (unsigned char *p, long n, struct cl_unit *v)
       char *a = cl_get (&C->own, w), *c = cl_get (&v->own, w);
       if ((a || c) && !cl_eq (a ? a : "", c ? c : "")) return 1;
     }
+  }
+  return 0;
+}
+/* whether a static function's text names a typedef both units share whose record or enum one of them has of its own
+   (typedefs_otherwise): gnulib's gl_list_t, struct gl_list_impl *, each list unit's struct of its own; GnuTLS's
+   gl_linked_list.c and gl_linkedhash_list.c had one text of the static gl_linked_iterator, shared: the linked list's
+   iterator took the hash list's root, gnutls-serv SIGSEGV. (A record's text is not looked at so: a record shared by
+   every unit but the first, which has one of its typedefs' records of its own, would be each unit's own) */
+static int cl_typedefs_otherwise (unsigned char *p, long n, struct cl_unit *v)
+{
+  long i = 0;
+  if (!C->ownrec.count && !v->ownrec.count) return 0;
+  while (i < n) {
+    long b = i;
+    char *w;
+    struct cs_ty *t;
+    if (!cl_alpha (p[i]) && !cl_digit (p[i])) { i++; continue; }
+    while (i < n && (cl_alpha (p[i]) || cl_digit (p[i]))) i++;
+    if (cl_digit (p[b])) continue;
+    w = cl_copy (p + b, i - b);
+    if (cl_get (&C->owntd, w) || cl_get (&v->owntd, w)) continue;
+    t = cl_get (&C->typedef_t, w);
+    if (t && cl_ty_otherwise (t, v, 0)) return 1;
   }
   return 0;
 }
@@ -959,7 +1006,8 @@ static char *cl_own_name (struct cl_map *map, char *name, struct cs_decl *d)
   }
   /* (one definition for the units whose static has the same text: a function's or read-only data's
      alone; a writable static object is each unit's own, as C has it: glibc's units' static locks) */
-  if ((map == &C->fn || (cs_quals (d->t) & Q_CONST)) && cl_same_text (d->dtext, d->dlen, old->dtext, old->dlen) && !cl_names_otherwise (d->dtext, d->dlen, old->unit)) {
+  if ((map == &C->fn || (cs_quals (d->t) & Q_CONST)) && cl_same_text (d->dtext, d->dlen, old->dtext, old->dlen) && !cl_names_otherwise (d->dtext, d->dlen, old->unit)
+      && !(map == &C->fn && cl_typedefs_otherwise (d->dtext, d->dlen, old->unit))) {
     struct cl_shared *s = alloc (sizeof (struct cl_shared));
     s->key = (char *) C->cu;
     s->nxt = cl_get (&C->plainstatic, name);
