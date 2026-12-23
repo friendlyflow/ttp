@@ -47,6 +47,22 @@ fn escape(s: &[u8]) -> Vec<u8> {
     o
 }
 
+// a node holds at most 255 children: past that, numbered layers 0: 1: ...
+// (language.ff.txt: transparent, their children count as the parent's in
+// every scope), layers of layers past 255 of them
+fn layered(v: &[Node]) -> Vec<Node> {
+    layered_in(v, 255)
+}
+
+// the same into a parent with room for cap of them
+fn layered_in(v: &[Node], cap: usize) -> Vec<Node> {
+    if v.len() <= cap {
+        return v.to_vec();
+    }
+    let ls: Vec<Node> = v.chunks(255).enumerate().map(|(i, c)| node(format!("{}:", i), c.to_vec())).collect();
+    layered_in(&ls, cap)
+}
+
 pub fn write_txt(nodes: &[Node], out: &mut Vec<u8>) {
     fn walk(n: &Node, depth: usize, out: &mut Vec<u8>) {
         for _ in 0..depth {
@@ -54,11 +70,14 @@ pub fn write_txt(nodes: &[Node], out: &mut Vec<u8>) {
         }
         out.extend_from_slice(&escape(&n.content));
         out.push(b'\n');
-        for k in &n.kids {
+        for k in &layered(&n.kids) {
             walk(k, depth + 1, out);
         }
     }
-    for n in nodes {
+    // the root: its license and include first, outside the layers
+    let k = nodes.iter().take_while(|n| n.is("license") || n.is("include")).count();
+    let rest = if nodes.len() <= 255 { nodes[k..].to_vec() } else { layered_in(&nodes[k..], 255 - k) };
+    for n in nodes[..k].iter().chain(rest.iter()) {
         walk(n, 0, out);
     }
 }

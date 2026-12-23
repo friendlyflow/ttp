@@ -65,7 +65,25 @@ TTPCJ ?= 4
 TTPC_RUN = $(if $(filter riscv64,$(shell uname -m)),,qemu-riscv64) $(TTPC) -j$(TTPCJ) --target $(GTARGET)
 SHARED := $(TOP)/src/compiler/shared.ff $(if $(filter x86_64,$(GTARGET)),$(TOP)/src/compiler/x86_64gnu.ff)
 
-TESTS := $(filter-out mini/%,$(patsubst tests/%.rs,%,$(sort $(wildcard tests/*/*.rs))))
+# libraries (tests/lib/NAME.rs, a test takes one as `extern crate NAME;`):
+# each compiled by ffrx as rustc compiles it, into an rlib that rustc's
+# programs link, and its THIR store beside it, read by ffrx's programs
+# core from the pinned toolchain's source (the rustc-1.99.1-src tarball of
+# the flake's rustc, unpacked, only read) and an empty compiler_builtins
+# (tests/corelib) come first, for the #![no_std] tests
+RUST_LIBSRC ?= $(HOME)/.cache/ttp/build/rust/rustsrc/rustc-1.99.1-src/library
+LIBS := $(patsubst tests/lib/%.rs,%,$(sort $(wildcard tests/lib/*.rs)))
+LIBDIR = $(B)/lib
+CORELIBS = $(LIBDIR)/libcore.rlib $(LIBDIR)/libcompiler_builtins.rlib
+# M1c's tests (tests/m1c) take core; the others the libs of tests/lib
+RLIBS = $(if $(filter m1c,$(M)),$(CORELIBS),$(LIBS:%=$(LIBDIR)/lib%.rlib))
+# and only those: the flake's rustc has x86_64's own core in its sysroot,
+# a second candidate beside LIBDIR's (E0464): an empty sysroot for them
+NOSYSROOT := $(BUILD)/nosysroot
+SYSFLAGS = $(if $(filter m1c,$(M)),--sysroot $(NOSYSROOT))
+LIBFLAGS := --edition 2024 --crate-type rlib -Cpanic=abort -Coverflow-checks=off -Copt-level=2 -Crelocation-model=static
+
+TESTS := $(filter-out mini/% lib/%,$(patsubst tests/%.rs,%,$(sort $(wildcard tests/*/*.rs))))
 M := m0
 MTESTS = $(filter $(M)/%,$(TESTS))
 
@@ -74,18 +92,35 @@ all: ref-check
 .PHONY: all ffrx ref-check all-ref-check expect ff-check all-ff-check tree-check
 
 ffrx: $(FFRX)
-$(FFRX): ffrx/main.rs ffrx/lower.rs ffrx/types.rs ffrx/tree.rs ffrx/build.sh
+$(FFRX): ffrx/main.rs ffrx/lower.rs ffrx/types.rs ffrx/tree.rs ffrx/store.rs ffrx/build.sh
 	@test -n "$(RUST_FFRX)" || { echo "ffrx: RUST_FFRX is not set: run it in nix develop"; exit 1; }
 	@mkdir -p $(dir $@)
 	$(SLOT) -v 6000000 -t 900 sh ffrx/build.sh $@
 
-# rustc's program: an object, linked as a C program is (glibc's start calls main)
-$(B)/%.ref.o: tests/%.rs tests/mini/core.rs
+$(LIBDIR)/libcore.rlib: $(FFRX)
+	@test -n "$(RUST_FFRX)" || { echo "libs: RUST_FFRX is not set: run it in nix develop"; exit 1; }
+	@mkdir -p $(dir $@)
+	RUSTC_BOOTSTRAP=1 FFRX_STORE_DIR=$(LIBDIR) $(SLOT) -v 8000000 -t 1800 $(FFRX) --target $(RTRIPLE) $(LIBFLAGS) \
+	    --crate-name core $(RUST_LIBSRC)/core/src/lib.rs -o $@ 2> $@.err || { tail -5 $@.err; exit 1; }
+$(LIBDIR)/libcompiler_builtins.rlib: tests/corelib/compiler_builtins.rs $(FFRX)
+	@mkdir -p $(dir $@)
+	RUSTC_BOOTSTRAP=1 FFRX_STORE_DIR=$(LIBDIR) $(RUN) -t 300 $(FFRX) --target $(RTRIPLE) $(LIBFLAGS) \
+	    --crate-name compiler_builtins $< -o $@ 2> $@.err || { tail -5 $@.err; exit 1; }
+$(LIBDIR)/lib%.rlib: tests/lib/%.rs tests/mini/core.rs $(FFRX)
+	@test -n "$(RUST_FFRX)" || { echo "libs: RUST_FFRX is not set: run it in nix develop"; exit 1; }
+	@mkdir -p $(dir $@)
+	RUSTC_BOOTSTRAP=1 FFRX_STORE_DIR=$(LIBDIR) $(RUN) -t 900 $(FFRX) --target $(RTRIPLE) $(LIBFLAGS) \
+	    --crate-name $* -L $(LIBDIR) $< -o $@ 2> $@.err || { tail -5 $@.err; exit 1; }
+
+# rustc's program: an object, linked as a C program is (glibc's start calls
+# main), with the libraries' rlibs
+$(B)/%.ref.o: tests/%.rs tests/mini/core.rs $(RLIBS)
 	@test -n "$(RUST_FFRX)" || { echo "ref-check: RUST_FFRX is not set: run it in nix develop"; exit 1; }
 	@mkdir -p $(dir $@)
-	RUSTC_BOOTSTRAP=1 $(RUN) -t 300 $(RUSTC) --target $(RTRIPLE) $(REFFLAGS) --emit=obj $< -o $@
+	@mkdir -p $(NOSYSROOT)
+	RUSTC_BOOTSTRAP=1 $(RUN) -t 300 $(RUSTC) --target $(RTRIPLE) $(REFFLAGS) $(SYSFLAGS) -L $(LIBDIR) --emit=obj $< -o $@
 $(B)/%.ref: $(B)/%.ref.o
-	$(RUN) -t 300 $(GCC) -static -B$(SYSLIB)/ -L$(SYSLIB) $< -o $@
+	$(RUN) -t 300 $(GCC) -static -B$(SYSLIB)/ -L$(SYSLIB) $< $(RLIBS) -o $@
 $(B)/%.ref.out: $(B)/%.ref
 	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
 ref-check: $(MTESTS:%=$(B)/%.ref.out)
@@ -103,13 +138,13 @@ all-ref-check:
 
 # the route: ffrx's tree (glibc in ff, GLIBC_FROM's, only read: its folder
 # linked as glibc beside the tree), ttpc, qemu: as its expect
-$(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX)
+$(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX) $(RLIBS)
 	@test -n "$(RUST_FFRX)" || { echo "ff-check: RUST_FFRX is not set: run it in nix develop"; exit 1; }
-	@mkdir -p $(dir $@)
+	@mkdir -p $(dir $@) $(NOSYSROOT)
 	ln -sfn $(GFF)/glibc $(dir $@)glibc
-	RUSTC_BOOTSTRAP=1 FFRX_OUT=$@.txt FFRX_SHARED=$(B)/shared.ff.txt FFRX_INCLUDE=glibc \
+	RUSTC_BOOTSTRAP=1 FFRX_OUT=$@.txt FFRX_SHARED=$(B)/shared.ff.txt FFRX_INCLUDE=glibc FFRX_STORES=$(LIBDIR) \
 	    $(RUN) -t 300 sh -c 'perl $(TOP)/src/compiler/gen/fftext.pl txt $(TOP)/src/compiler/shared.ff > $(B)/shared.ff.txt && \
-	    exec $(FFRX) --target $(RTRIPLE) $(RFLAGS) -Copt-level=0 $< -o /dev/null' 2> $@.err || { tail -5 $@.err; exit 1; }
+	    exec $(FFRX) --target $(RTRIPLE) $(RFLAGS) $(SYSFLAGS) -Copt-level=0 -L $(LIBDIR) $< -o /dev/null' 2> $@.err || { tail -5 $@.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $@.txt > $@
 $(B)/%.prog: $(B)/%.ff
 	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst

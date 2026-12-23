@@ -18,7 +18,8 @@
 // shared page's text, whose names (instructions, registers, words) a local
 // or field must not take; FFRX_INCLUDE: the library the tree includes
 // (glibc); FFRX_MONO=1 prints rustc's own instances beside ffrx's (the check).
-// M0: one crate, #![no_core] programs.
+// FFRX_STORE_DIR: for a library, where its THIR store goes; FFRX_STORES:
+// the folders (':' between) where a program's session finds its crates'.
 #![feature(rustc_private)]
 #![allow(rustc::usage_of_ty_tykind)]
 
@@ -30,10 +31,13 @@ extern crate rustc_hir;
 extern crate rustc_index;
 extern crate rustc_interface;
 extern crate rustc_middle;
+extern crate rustc_serialize;
 extern crate rustc_session;
 extern crate rustc_span;
+extern crate rustc_type_ir;
 
 mod lower;
+mod store;
 mod tree;
 mod types;
 
@@ -93,6 +97,22 @@ impl rustc_driver::Callbacks for Cb {
         _c: &rustc_interface::interface::Compiler,
         tcx: TyCtxt<'tcx>,
     ) -> rustc_driver::Compilation {
+        // a library: compiled as rustc compiles it, and its THIR stored
+        // for the crates after it (store.rs)
+        if !tcx.crate_types().contains(&rustc_session::config::CrateType::Executable) {
+            let Ok(dir) = std::env::var("FFRX_STORE_DIR") else {
+                eprintln!("ffrx: a library needs FFRX_STORE_DIR, the folder of its THIR store");
+                std::process::exit(1);
+            };
+            match store::write_crate(tcx, std::path::Path::new(&dir)) {
+                Ok(p) => eprintln!("ffrx: stored {}", p.display()),
+                Err(msg) => {
+                    eprintln!("ffrx: {}", msg);
+                    std::process::exit(1);
+                }
+            }
+            return rustc_driver::Compilation::Continue;
+        }
         let out = std::env::var("FFRX_OUT").unwrap_or_else(|_| "out.ff.txt".into());
         let shared = std::env::var("FFRX_SHARED").ok();
         let include = std::env::var("FFRX_INCLUDE").ok();

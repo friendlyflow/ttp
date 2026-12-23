@@ -40,6 +40,11 @@ pub fn path_args_str<'tcx>(tcx: TyCtxt<'tcx>, def: DefId, args: ty::GenericArgsR
 // closure's type is its path, {closure@main::{closure#0}} main::{closure#0}
 fn unlife(s: String) -> String {
     let s = s.replace("<'_>", "").replace("'_, ", "").replace(", '_", "").replace("&'_ ", "&").replace("<'static>", "");
+    // a path's lifetime arguments gone: no :: left alone (as_ref::<'_>)
+    let mut s = s.replace("::::", "::");
+    while s.ends_with("::") {
+        s.truncate(s.len() - 2);
+    }
     let mut out = String::new();
     let mut rest = s.as_str();
     while let Some(i) = rest.find("{closure@") {
@@ -94,6 +99,16 @@ pub struct Types<'tcx> {
     enums: HashMap<Ty<'tcx>, EnumRepr>,
     pub reserved: HashSet<String>,
     pub word: u64, // the pointer size in bytes
+    pub store: crate::store::Stores<'tcx>, // the other crates' THIR
+}
+
+// a pattern type (core's `*const T is !null`, `u32 is 1..`) is its base
+// type: the pattern only tells rustc of a niche, which the layout has
+pub fn unpat<'tcx>(t: Ty<'tcx>) -> Ty<'tcx> {
+    match t.kind() {
+        ty::Pat(b, _) => unpat(*b),
+        _ => t,
+    }
 }
 
 pub fn int_word(bits: u64, signed: bool) -> &'static str {
@@ -124,6 +139,7 @@ impl<'tcx> Types<'tcx> {
             enums: HashMap::new(),
             reserved,
             word,
+            store: crate::store::Stores::new(tcx),
         }
     }
 
@@ -168,8 +184,26 @@ impl<'tcx> Types<'tcx> {
     }
 
     // the type run of a type that is not zero-sized
+    // a closure's captures: rustc's for one of this crate, the store's else
+    pub fn captures(&mut self, def: DefId) -> Res<Vec<crate::store::Cap>> {
+        let tcx = self.tcx;
+        match def.as_local() {
+            Some(l) => Ok(tcx
+                .closure_captures(l)
+                .iter()
+                .map(|c| crate::store::Cap {
+                    var: c.get_root_variable(),
+                    whole: c.place.projections.is_empty(),
+                    by_ref: c.is_by_ref(),
+                    name: c.to_string(tcx),
+                })
+                .collect()),
+            None => self.store.captures(def),
+        }
+    }
+
     pub fn run(&mut self, t: Ty<'tcx>) -> Res<Vec<Node>> {
-        let t = self.tcx.erase_and_anonymize_regions(t);
+        let t = unpat(self.tcx.erase_and_anonymize_regions(t));
         Ok(match t.kind() {
             ty::Bool => vec![leaf("u8")],
             ty::Char => vec![leaf("u32")],
@@ -332,14 +366,13 @@ impl<'tcx> Types<'tcx> {
             ty::Tuple(l) => ((0..l.len()).map(|i| i.to_string()).collect(), l.iter().collect()),
             ty::Closure(def, args) => {
                 let tys: Vec<Ty<'tcx>> = args.as_closure().upvar_tys().iter().collect();
-                let caps = self.tcx.closure_captures(def.expect_local());
-                let names = caps.iter().map(|c| c.to_string(self.tcx)).collect();
+                let names = self.captures(*def)?.into_iter().map(|c| c.name).collect();
                 (names, tys)
             }
             _ => return Err(format!("not yet: the fields of {}", show(t))),
         };
         for (i, fty) in tys.iter().enumerate() {
-            let fty = self.tcx.normalize_erasing_regions(self.env, ty::Unnormalized::new_wip(*fty));
+            let fty = unpat(self.tcx.normalize_erasing_regions(self.env, ty::Unnormalized::new_wip(*fty)));
             if self.is_zst(fty) {
                 continue;
             }

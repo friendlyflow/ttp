@@ -48,7 +48,11 @@
 #                   rustc's own program (RUST_TARGETS); and tree-check, the
 #                   forms the user chose (tests/m0/*.tree)
 #   make rust-m1    the same of src/rust/tests/m1 (M1: labeled breaks, let
-#                   else, unions, consts, ...), after M0's
+#                   else, unions, consts, libraries and their THIR stores,
+#                   ...), after M0's
+#   make rust-m1c   the same of src/rust/tests/m1c: #![no_std] programs on
+#                   core, compiled from the pinned source by ffrx (its rlib
+#                   and THIR store first, per target)
 #   make clean      remove ./build
 
 BUILD := $(CURDIR)/build
@@ -201,7 +205,8 @@ PC_STEPS := bootstrap tools compiler-check check-Ol check-O2 asm-riscv64 units-r
 	units-arm $(foreach m,$(PC_ARM),$(m)-arm $(m)-roundtrip-arm) asm-arm libgcc-arm csema-arm \
 	check-O-riscv64 check-O-aarch64 check-O-x86_64 check-O-arm \
 	$(foreach t,riscv64 aarch64 x86_64 arm,stdbit-$(t) textcount-$(t) roundnames-$(t) cpp-$(t) textnames-$(t)) \
-	whole-riscv64 whole-aarch64 whole-x86_64 whole-arm
+	whole-riscv64 whole-aarch64 whole-x86_64 whole-arm \
+	rust-m0-riscv64
 # $(call pc_step,name,command): the step, PASS or FAIL in CHECKLOG/name.result,
 # with its time and how much of it its commands waited for a slot
 pc_step = @s=$$(date +%s); if TTP_SLOTLOG=$(CHECKLOG)/$(1).slots $(2) > $(CHECKLOG)/$(1).log 2>&1; then r=PASS; else r=FAIL; fi; \
@@ -240,6 +245,12 @@ ports-check:
 pc-bootstrap:
 	$(call pc_step,bootstrap,$(PC_SLOT) $(MAKE) -j1 bootstrap)
 	@grep -q '^PASS' $(CHECKLOG)/bootstrap.result
+# Rust in ff, M0 on riscv64 (src/rust, lane A-rust): ffrx (the flake's
+# rustc 1.99.1, RUST_FFRX: the check runs in nix develop), rustc's programs
+# and ttpc's (bootstrap's stage2, the progs build's glibc, only read) of
+# tests/m0, and tree-check; its commands take slots themselves
+pc-rust-m0-riscv64: pc-bootstrap
+	$(call pc_step,rust-m0-riscv64,$(MAKE) --no-print-directory rust-m0 RUST_TARGETS=riscv64)
 pc-compiler-check: pc-bootstrap pc-tools
 	$(call pc_step,compiler-check,$(PC_SLOT_CC) $(MAKE) -j1 compiler-check)
 # -O's check build (src/compiler's check-Ol): every C program of check-O
@@ -514,6 +525,9 @@ rust-m0:
 rust-m1:
 	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust GTARGET=$$t M=m1 ref-check ff-check || exit 1; done
 	@$(MAKE) --no-print-directory -C src/rust tree-check
+.PHONY: rust-m1c
+rust-m1c:
+	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust GTARGET=$$t M=m1c ref-check ff-check || exit 1; done
 clean:
 	$(MAKE) -C src/os BUILD=$(BUILD)/os clean
 	$(MAKE) -C src/compiler BUILD=$(BUILD)/compiler clean
