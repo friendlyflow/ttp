@@ -50,14 +50,14 @@ TTPC1_FF := ttpc1.ff
 TTPC2_SRC := ttpc2.defs.ff ttpc2.ff
 TTPC3_SRC := ttpc3.defs.ff ttpc3.ff
 PROGS := exit42 hello wide
-CPROGS := cexit cfib cloop chello cexpr cstruct cnow cct cct2 cunroll ctasm ctmix celse casm casm2 casmfail cstring cscope cint cint64 ci128 cf16 cfixed cflow ctypes cself cunion cbits cinit ccalls cvarargs ctls clib cifunc cifuncaddr cifunclib cifuncbare ccomplit casmfn cincdec cparen cdot cgroups ccast caddrc cweak cifvalue cvapack cfloat cfloats cfloats32 cgnu cpath ccond clabels calloca caddrlit canon casmentry cloopsp cvamem cnullary clayers clayerslib clazy ctlstp cpair cpaircall cpairmul cpairjmp cchar cfnaddr cvlasize carraylit clicense calign cldlit cgroupdot casmalign ccomplex cbodylayers cgeneric csection creach cldneg ctextitem cemptyitem cctor cnarrowret cdatasep cenumtype ctlitstmt calignattr ccleanup ccleanupeh chexinf cvaptr cmanyargs cdeclcolon ccomplexq cdebug cline cldalign cglobroom cwidestmt clocalign32 cenumbits cempty cvlaglob cctemit canonlit cunionld carrayop clocaltype clibscope cprogroups cjitdata cenum ctsize cflexinit cenumtext cselfinit cpacked cgsizeof cenumchar cselfcl caggitem cstartparam casmaddr ctlslate cvalgroup cvecops casmlayers clocalpath ctextdef casmalignpage cfltinc cweakref clocalpathlib cvalpath caddrname casmdata ccasescope cldend ccharitem cdecay clocaltext cvalrec cmanytexts cbraces cctlong ccomplexlit cvoidcast cgtextoff cfcmpsig ccharsole cstructlazy cparamscope clocaltype2 ccmpdcvt cctldlit casmlib csetjmp cjitpair cvapackstk cvapackstkd cdeclzero cpwlocal cenumlit cvapackarm cfltcond caggcopy carrindex cabiscope czerosize caliasoff ctyshare calignlit ctlsalign ccondtext cemptytext csufitem cpplanscope clabellocal cweakobj ctextname clocalabel cgfold casmsave cindex cloopsp2 cptrdiff cdotidx ccharlit calloca2 cweakfn cincdead cptrdecl cszofwide cwidegate cdotcut cstructarg callocabase ctlitaddr cselfret cfnres cfnroom2 cfnfield conefield cltab cwidefield cglobsmall cwidesum cwideops cfnmention cwidelocal cfnpath cfnget cgcond cstexpr cmanyargs2 cmanyargs3 cmanyargs4 cmanyparams cctorlayer crodata clonglist clitpath calalign cinitarray clitnest cdotsect cemptyres csecjvars csecscan cfpconst cu32ops cvecabi cavx cstack celfflags cgcastarith csizeofvar csecro cwidelib ci8text cmethods cctors ctemps crefs covl copers cconv cimpl cabicls ccasts cdflt cstatic cenumty caccess cnested cauto cauto2
+CPROGS := cexit cfib cloop chello cexpr cstruct cnow cct cct2 cunroll ctasm ctmix celse casm casm2 casmfail cstring cscope cint cint64 ci128 cf16 cfixed cflow ctypes cself cunion cbits cinit ccalls cvarargs ctls clib cifunc cifuncaddr cifunclib cifuncbare ccomplit casmfn cincdec cparen cdot cgroups ccast caddrc cweak cifvalue cvapack cfloat cfloats cfloats32 cgnu cpath ccond clabels calloca caddrlit canon casmentry cloopsp cvamem cnullary clayers clayerslib clazy ctlstp cpair cpaircall cpairmul cpairjmp cchar cfnaddr cvlasize carraylit clicense calign cldlit cgroupdot casmalign ccomplex cbodylayers cgeneric csection creach cldneg ctextitem cemptyitem cctor cnarrowret cdatasep cenumtype ctlitstmt calignattr ccleanup ccleanupeh chexinf cvaptr cmanyargs cdeclcolon ccomplexq cdebug cline cldalign cglobroom cwidestmt clocalign32 cenumbits cempty cvlaglob cctemit canonlit cunionld carrayop clocaltype clibscope cprogroups cjitdata cenum ctsize cflexinit cenumtext cselfinit cpacked cgsizeof cenumchar cselfcl caggitem cstartparam casmaddr ctlslate cvalgroup cvecops casmlayers clocalpath ctextdef casmalignpage cfltinc cweakref clocalpathlib cvalpath caddrname casmdata ccasescope cldend ccharitem cdecay clocaltext cvalrec cmanytexts cbraces cctlong ccomplexlit cvoidcast cgtextoff cfcmpsig ccharsole cstructlazy cparamscope clocaltype2 ccmpdcvt cctldlit casmlib csetjmp cjitpair cvapackstk cvapackstkd cdeclzero cpwlocal cenumlit cvapackarm cfltcond caggcopy carrindex cabiscope czerosize caliasoff ctyshare calignlit ctlsalign ccondtext cemptytext csufitem cpplanscope clabellocal cweakobj ctextname clocalabel cgfold casmsave cindex cloopsp2 cptrdiff cdotidx ccharlit calloca2 cweakfn cincdead cptrdecl cszofwide cwidegate cdotcut cstructarg callocabase ctlitaddr cselfret cfnres cfnroom2 cfnfield conefield cltab cwidefield cglobsmall cwidesum cwideops cfnmention cwidelocal cfnpath cfnget cgcond cstexpr cmanyargs2 cmanyargs3 cmanyargs4 cmanyparams cctorlayer crodata clonglist clitpath calalign cinitarray clitnest cdotsect cemptyres csecjvars csecscan cfpconst cu32ops cownbasic cownnest cownfield cownchain cownloop cownrealloc cvecabi cavx cstack celfflags cgcastarith csizeofvar csecro cwidelib ci8text cmethods cctors ctemps crefs covl copers cconv cimpl cabicls ccasts cdflt cstatic cenumty caccess cnested cauto cauto2
 SHARED := shared.ff
 # the forms GNU as picks for x86_64, for its asm alone (gen/mkgnuff.pl)
 X86GNU := x86_64gnu.ff
 WHOLE := $(TTPC1_FF) $(PROGS:%=progs/riscv64/%.ff)
 TREES := $(WHOLE) $(SHARED) ttpc.defs.ff $(TTPC_FF) $(TTPC2_SRC) $(TTPC3_SRC) $(filter-out $(WHOLE) progs/clazylib/never.ff,$(wildcard progs/*/*.ff)) $(wildcard tools/*.ff) $(wildcard isa/*.ff) $(CPROGS:%=progs/%.ff) progs/cnowfail.ff progs/creserved.ff progs/cmisplaced.ff progs/cgfoldfail.ff \
 	progs/cws.ff progs/cinclude.ff progs/cwsnofile.ff progs/cwsplace.ff progs/cincludelate.ff \
-	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/cinitarraydefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cavxfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff progs/caliasoffdefs.ff progs/caliasofffail1.ff progs/caliasofffail2.ff progs/casmsavedefs.ff progs/callocaaddr.ff progs/cptrdecldefs.ff progs/cleafdot.ff progs/cleafpc.ff progs/cstructargdefs.ff progs/cjcfadefs.ff progs/cselfretdefs.ff progs/cselffail1.ff progs/cselffail2.ff progs/csecjvarsdefs.ff progs/cwidelibdefs.ff progs/cenumambfail1.ff progs/cenumambfail2.ff progs/cnestfail1.ff progs/cnestfail2.ff progs/cautofail1.ff progs/cautofail2.ff progs/cautofail3.ff progs/cautofail4.ff progs/cconstfail1.ff progs/cconstfail2.ff
+	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/cinitarraydefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff progs/caliasoffdefs.ff progs/caliasofffail1.ff progs/caliasofffail2.ff progs/casmsavedefs.ff progs/callocaaddr.ff progs/cptrdecldefs.ff progs/cleafdot.ff progs/cleafpc.ff progs/cstructargdefs.ff progs/cjcfadefs.ff progs/cselfretdefs.ff progs/cselffail1.ff progs/cselffail2.ff progs/csecjvarsdefs.ff progs/cowndefs.ff progs/cownchaindefs.ff progs/cownleak.ff progs/cavxfail.ff progs/cwidelibdefs.ff progs/cenumambfail1.ff progs/cenumambfail2.ff progs/cnestfail1.ff progs/cnestfail2.ff progs/cautofail1.ff progs/cautofail2.ff progs/cautofail3.ff progs/cautofail4.ff progs/cconstfail1.ff progs/cconstfail2.ff
 P := $(BUILD)/progs
 
 # The trees as the frozen ttpcs read them (stage0 and the seeds of the
@@ -496,7 +496,7 @@ cws: $(P)/chello.celf $(P)/x86_64/chello.celf $(P)/cexit.celf $(P)/cfib.celf
 # its .expect says (progs/<name>.<target>.expect where the target differs),
 # compile time still running on riscv64.
 TARGETS := x86_64 aarch64 arm
-CPORTABLE := cfixed cexit cfib cloop chello cexpr cstruct cnow cct cct2 cunroll celse casm casm2 cstring cscope cint cint64 cflow ctypes cself cunion cbits cinit ccalls cvarargs ctls clib cifunc cifuncaddr cifunclib cifuncbare ccomplit cincdec cparen cdot cgroups ccast caddrc cweak cifvalue cvapack cfloat cfloats cfloats32 cgnu cpath ccond clabels calloca caddrlit canon cloopsp cvamem cnullary clayers clayerslib clazy cpair cpaircall cpairmul cpairjmp cchar cfnaddr cvlasize carraylit calign cldlit cgroupdot casmalign ccomplex cbodylayers cgeneric csection cglobcast creach cldneg ctextitem cemptyitem cctor cnarrowret cenumtype ctlitstmt calignattr ccleanup ccleanupeh chexinf cvaptr cmanyargs cdeclcolon ccomplexq cdebug cline cldalign cglobroom cwidestmt clocalign32 cenumbits cempty cvlaglob cctemit canonlit cunionld carrayop clocaltype clibscope cprogroups cjitdata cenum ctsize cflexinit cenumtext cselfinit cpacked cgsizeof cenumchar cselfcl caggitem cstartparam casmaddr ctlslate cvalgroup cvecops casmlayers clocalpath ctextdef casmalignpage cfltinc cweakref clocalpathlib cvalpath caddrname casmdata ccasescope cldend ccharitem cdecay clocaltext cvalrec cmanytexts cbraces ccomplexlit cvoidcast cgtextoff cfcmpsig ccharsole cstructlazy cparamscope clocaltype2 ccmpdcvt cctldlit casmlib csetjmp cjitpair cvapackstk cvapackstkd cdeclzero cpwlocal cenumlit cvapackarm cfltcond caggcopy carrindex cabiscope czerosize caliasoff ctyshare calignlit ctlsalign ccondtext cemptytext csufitem cpplanscope clabellocal cweakobj ctextname clocalabel cgfold casmsave cindex cloopsp2 cptrdiff cdotidx ccharlit calloca2 cweakfn cincdead cptrdecl cszofwide cwidegate cdotcut cstructarg callocabase ctlitaddr cselfret cfnres cfnroom2 cfnfield conefield cltab cwidefield cglobsmall cwidesum cwideops cfnmention cwidelocal cfnpath cfnget cgcond cstexpr cmanyargs2 cmanyargs3 cmanyargs4 cmanyparams cctorlayer crodata clonglist clitpath calalign cinitarray clitnest cdotsect cemptyres csecjvars csecscan cfpconst cu32ops cvecabi cavx cstack celfflags cgcastarith csizeofvar csecro cwidelib ci8text cmethods cctors ctemps crefs covl copers cconv cimpl cabicls ccasts cdflt cstatic cenumty caccess cnested cauto cauto2
+CPORTABLE := cfixed cexit cfib cloop chello cexpr cstruct cnow cct cct2 cunroll celse casm casm2 cstring cscope cint cint64 cflow ctypes cself cunion cbits cinit ccalls cvarargs ctls clib cifunc cifuncaddr cifunclib cifuncbare ccomplit cincdec cparen cdot cgroups ccast caddrc cweak cifvalue cvapack cfloat cfloats cfloats32 cgnu cpath ccond clabels calloca caddrlit canon cloopsp cvamem cnullary clayers clayerslib clazy cpair cpaircall cpairmul cpairjmp cchar cfnaddr cvlasize carraylit calign cldlit cgroupdot casmalign ccomplex cbodylayers cgeneric csection cglobcast creach cldneg ctextitem cemptyitem cctor cnarrowret cenumtype ctlitstmt calignattr ccleanup ccleanupeh chexinf cvaptr cmanyargs cdeclcolon ccomplexq cdebug cline cldalign cglobroom cwidestmt clocalign32 cenumbits cempty cvlaglob cctemit canonlit cunionld carrayop clocaltype clibscope cprogroups cjitdata cenum ctsize cflexinit cenumtext cselfinit cpacked cgsizeof cenumchar cselfcl caggitem cstartparam casmaddr ctlslate cvalgroup cvecops casmlayers clocalpath ctextdef casmalignpage cfltinc cweakref clocalpathlib cvalpath caddrname casmdata ccasescope cldend ccharitem cdecay clocaltext cvalrec cmanytexts cbraces ccomplexlit cvoidcast cgtextoff cfcmpsig ccharsole cstructlazy cparamscope clocaltype2 ccmpdcvt cctldlit casmlib csetjmp cjitpair cvapackstk cvapackstkd cdeclzero cpwlocal cenumlit cvapackarm cfltcond caggcopy carrindex cabiscope czerosize caliasoff ctyshare calignlit ctlsalign ccondtext cemptytext csufitem cpplanscope clabellocal cweakobj ctextname clocalabel cgfold casmsave cindex cloopsp2 cptrdiff cdotidx ccharlit calloca2 cweakfn cincdead cptrdecl cszofwide cwidegate cdotcut cstructarg callocabase ctlitaddr cselfret cfnres cfnroom2 cfnfield conefield cltab cwidefield cglobsmall cwidesum cwideops cfnmention cwidelocal cfnpath cfnget cgcond cstexpr cmanyargs2 cmanyargs3 cmanyargs4 cmanyparams cctorlayer crodata clonglist clitpath calalign cinitarray clitnest cdotsect cemptyres csecjvars csecscan cfpconst cu32ops cownbasic cownnest cownfield cownchain cownloop cownrealloc cvecabi cavx cstack celfflags cgcastarith csizeofvar csecro cwidelib ci8text cmethods cctors ctemps crefs covl copers cconv cimpl cabicls ccasts cdflt cstatic cenumty caccess cnested cauto cauto2
 # cgnu has bitfields of u64, which arm does not have yet (a pair as the unit).
 CSKIP_arm := cgnu
 # x86_64's long double is the x87's (gen/patches/x87.pl): the tests of
@@ -524,6 +524,55 @@ CASMDATA := progs/casmdatadefs.ff $(wildcard progs/casmdatalib/*.ff)
 $(P)/casmdata.celf $(TARGETS:%=$(P)/%/casmdata.celf): $(CASMDATA)
 # cfcmpsig includes progs/cfcmpsigdefs.ff (progs/mkfcmpsig.pl writes both)
 $(P)/cfcmpsig.celf $(TARGETS:%=$(P)/%/cfcmpsig.celf): progs/cfcmpsigdefs.ff
+# auto free (gen/ffown.pl): cown* are ffown's output, its headers in, and
+# include progs/cowndefs.ff (a malloc that counts, a free that counts and
+# poisons, the words of auto free); cownchain progs/cownchaindefs.ff too
+COWN := cownbasic cownnest cownfield cownchain cownloop cownrealloc
+$(foreach p,$(COWN),$(P)/$(p).celf $(TARGETS:%=$(P)/%/$(p).celf)): progs/cowndefs.ff
+$(P)/cownchain.celf $(TARGETS:%=$(P)/%/cownchain.celf): progs/cownchaindefs.ff
+# own-check: ffown gives each cown* back as it is (they are its output, and
+# a run on its own output changes nothing), and from ffown -u (the code
+# without what ffown put in) the same again; ffown -c on progs/cownleak.ff
+# (C's plain malloc and free, one fault a function, the last none) gives
+# progs/cownleak.own. ttpc compiles cownbasic with no warning, and warns, and
+# compiles, with a statement of basic1 changed (its header stale) and with
+# no headers (ffown -u). ctest and ctest-<target> run cown*: a free counted
+# for each malloc, none twice, the values right (a free too early poisons).
+own-check: $(BOOT)/stage2 $(SHARED) $(COWN:%=progs/%.ff) progs/cowndefs.ff progs/cownchaindefs.ff progs/cownleak.ff progs/cownleak.own | $(BUILD)
+	@set -e; d=$(BUILD)/own; mkdir -p $$d; cp progs/cowndefs.ff progs/cownchaindefs.ff $$d/; \
+	for p in $(COWN); do \
+	    perl gen/ffown.pl progs/$$p.ff $$d/$$p.ff 2> $$d/$$p.err; \
+	    cmp -s $$d/$$p.ff progs/$$p.ff || { echo "own-check: ffown changes progs/$$p.ff"; exit 1; }; \
+	    perl gen/ffown.pl -u progs/$$p.ff $$d/$$p.src.ff; perl gen/ffown.pl $$d/$$p.src.ff $$d/$$p.again.ff 2> /dev/null; \
+	    cmp -s $$d/$$p.again.ff progs/$$p.ff || { echo "own-check: ffown of ffown -u of progs/$$p.ff is not it"; exit 1; }; \
+	    echo "own-check: $$p: ffown gives it back, and from ffown -u"; \
+	done; \
+	perl gen/ffown.pl -c progs/cownleak.ff 2> $$d/cownleak.own; \
+	cmp -s $$d/cownleak.own progs/cownleak.own || { echo "own-check: ffown -c progs/cownleak.ff is not progs/cownleak.own"; exit 1; }; \
+	echo "own-check: ffown -c finds cownleak's faults"; \
+	$(QEMU) $(BOOT)/stage2 --target riscv64 $(SHARED) progs/cownbasic.ff $$d/cownbasic.elf > /dev/null 2> $$d/fresh.err; \
+	test ! -s $$d/fresh.err || { echo "own-check: ttpc warns on progs/cownbasic.ff:"; cat $$d/fresh.err; exit 1; }; \
+	perl gen/fftext.pl txt progs/cownbasic.ff | awk 'f == 0 && /^basic1:$$/ { f = 1 } f == 1 && $$0 == "    15" { $$0 = "    14"; f = 2 } 1' > $$d/stale.ff.txt; \
+	perl gen/fftext.pl ff $$d/stale.ff.txt > $$d/stale.ff; \
+	$(QEMU) $(BOOT)/stage2 --target riscv64 $(SHARED) $$d/stale.ff $$d/stale.elf > /dev/null 2> $$d/stale.err; \
+	echo "ttpc: the header of auto free is stale or has no of: (run ffown): basic1:" | cmp -s - $$d/stale.err || { echo "own-check: ttpc on a stale header:"; cat $$d/stale.err; exit 1; }; \
+	$(QEMU) $(BOOT)/stage2 --target riscv64 $(SHARED) $$d/cownbasic.src.ff $$d/src.elf > /dev/null 2> $$d/src.err; \
+	grep -qx "ttpc: a malloc with auto free in a list without the header of auto free (run ffown): basic1:" $$d/src.err || { echo "own-check: ttpc on no header:"; cat $$d/src.err; exit 1; }; \
+	echo "own-check: ttpc drops the headers, and warns when one is stale or missing"
+.PHONY: own-check
+# own-glibc: ffown -c, auto free's checks for C from c2ff (use after free,
+# double free, a leak, realloc's leak: warnings only, the user's choice 12a),
+# over one target's glibc in ff, a page at a time with its types page
+# (GLIBCFF=<a folder of glibc's pages, types.ff among them>, only read):
+# each page's warnings in $(BUILD)/own-glibc/<page>.own, their counts by kind
+# in $(BUILD)/own-glibc/summary.
+own-glibc: | $(BUILD)
+	@set -e; d=$(BUILD)/own-glibc; mkdir -p $$d; \
+	test -n "$(GLIBCFF)" && test -f "$(GLIBCFF)/types.ff" || { echo "own-glibc: GLIBCFF=<a folder of glibc's pages in ff, types.ff among them>"; exit 1; }; \
+	for t in $(GLIBCFF)/*.ff; do b=$$(basename $$t .ff); perl gen/ffown.pl -c -I $(GLIBCFF)/types.ff $$t 2> $$d/$$b.own; done; \
+	for t in $(GLIBCFF)/*.ff; do cat $$d/$$(basename $$t .ff).own; done | perl -ne 'if (/: (\d+) functions, (\d+) blocks of malloc, (\d+) warnings(.*)/) { $$p++; $$f += $$1; $$b += $$2; $$w += $$3; my $$r = $$4; $$k{$$1} += $$2 while $$r =~ /; ([^;]+) (\d+)/g } END { print "own-glibc: $$p pages, $$f functions, $$b blocks of malloc, $$w warnings\n"; print "  $$_: $$k{$$_}\n" for sort keys %k }' > $$d/summary; \
+	cat $$d/summary
+.PHONY: own-glibc
 # cwidelib includes progs/cwidelibdefs.ff, its library
 $(P)/cwidelib.celf $(TARGETS:%=$(P)/%/cwidelib.celf): progs/cwidelibdefs.ff
 
@@ -1068,6 +1117,11 @@ bootstraps: $(if $(CAN_RISCV),bootstrap) $(RUNNABLE:%=bootstrap-%) $(RUNNABLE:%=
 # trees (csema's of src/glibc's units, generic and textcount programs: whole,
 # split, by pages; arm's), src/glibc's ff2c-crosscheck on the tree of every
 # round trip of a BUILD.
+# gen/ffown.pl in ff: tools/ffown.ff and its _start, ffown-start.ff (its dev
+# C tools/dev/own, on s2ff's lib.c; the tree fftree.ff's), the same tree,
+# messages and status; tools-check runs both on progs/cown* (ffown's output,
+# -u, ffown of -u's, -c) and on trees it cannot read, own-glibc-tool on
+# glibc's pages (as own-glibc).
 # TOOLFLAGS: stage2 builds them with -O (the user's choice, 2026-10-24);
 # ttpc3's from tools/old/ stay without (the frozen ttpc3 has no -O), and so
 # do stage1 and stage2.
@@ -1076,11 +1130,19 @@ TOOLLIB := tools/rt.ff tools/sha256.ff tools/fftree.ff tools/words.ff tools/mk.f
 MKFFLIB := tools/isa.ff isa/riscv64.ff isa/x86_64.ff isa/aarch64.ff isa/arm.ff
 CLIB := tools/c.ff
 CSLIB := tools/csem.ff
-TOOLS := fftext sha256sum unlicense trim frozen mkhost mkwhole mkff decls licenses insize ffmerge cparse cprint csema cpp mki s2ff ffsplit headers ff2c roundtrip tests ffopt
+TOOLS := fftext sha256sum unlicense trim frozen mkhost mkwhole mkff decls licenses insize ffmerge cparse cprint csema cpp mki s2ff ffsplit headers ff2c roundtrip tests ffown ffopt
 TL := $(BUILD)/tools
 RUN_riscv64 := $(QEMU)
 TOOLT := $(or $(filter x86_64 riscv64,$(ARCH)),$(if $(filter aarch64 arm64,$(ARCH)),aarch64),$(if $(filter armv7l armv8l,$(ARCH)),arm),riscv64)
 TOOLTARGETS := $(if $(CAN_RISCV),riscv64) $(RUNNABLE)
+# own-glibc-tool: the same with tools/ffown.ff (this machine's target's
+# build), each page's output held against own-glibc's (run it first).
+own-glibc-tool: $(TL)/$(TOOLT)/ffown | $(BUILD)
+	@set -e; d=$(BUILD)/own-glibc; test -f $$d/summary || { echo "own-glibc-tool: make own-glibc first"; exit 1; }; mkdir -p $$d/tool; \
+	for t in $(GLIBCFF)/*.ff; do b=$$(basename $$t .ff); $(RUN_$(TOOLT)) $(TL)/$(TOOLT)/ffown -c -I $(GLIBCFF)/types.ff $$t 2> $$d/tool/$$b.own; \
+	    cmp -s $$d/$$b.own $$d/tool/$$b.own || { echo "own-glibc-tool: tools/ffown.ff and ffown.pl differ on $$b"; exit 1; }; done; \
+	echo "own-glibc-tool: tools/ffown.ff and ffown.pl agree on $$(ls $(GLIBCFF)/*.ff | wc -l) pages"
+.PHONY: own-glibc-tool
 SHAV := $(TL)/vectors
 SHAVFILES := abc empty m448 m896 million $(foreach n,0 1 55 56 63 64 65 119 120 127 128 1000 65536 65537,r$(n))
 
@@ -1154,6 +1216,11 @@ $(TL)/$(1)/headers: tools/headers.ff tools/headers-start.ff $(TOOLLIB) $(CLIB) $
 $(TL)/$(1)/ff2c: tools/ff2c.ff tools/ff2c-start.ff $(TOOLLIB) $(CLIB) $(SHARED) $(BOOT)/stage2
 	@mkdir -p $$(dir $$@)
 	$(QEMU) $(BOOT)/stage2 $(J) --target $(1) $(TOOLFLAGS) $(SHARED) $(TOOLLIB) $(CLIB) tools/ff2c.ff tools/ff2c-start.ff $$@ > $$@.lst
+	chmod +x $$@
+
+$(TL)/$(1)/ffown: tools/ffown.ff tools/ffown-start.ff $(TOOLLIB) $(CLIB) $(SHARED) $(BOOT)/stage2
+	@mkdir -p $$(dir $$@)
+	$(QEMU) $(BOOT)/stage2 $(J) --target $(1) $(TOOLFLAGS) $(SHARED) $(TOOLLIB) $(CLIB) tools/ffown.ff tools/ffown-start.ff $$@ > $$@.lst
 	chmod +x $$@
 
 $(TL)/$(1)/roundtrip: tools/roundtrip.ff tools/roundtrip-start.ff $(TOOLLIB) $(CLIB) $(SHARED) $(BOOT)/stage2
@@ -1348,6 +1415,16 @@ tools-check-$(1): $(TOOLS:%=$(TL)/$(1)/%) $(SHAV)/want $(CPREF)/result $(CSREF)/
 	same --target arm $$$$p/textcount-arm.ff.txt o.c n.txt; same --target riscv64 --split c $$$$p/generic.ff.txt list n.txt; \
 	same --target riscv64 --pages 'glibc units,glibc x' $$$$p/units.ff.txt o.c n.txt; same $$$$d/bad.ff.txt o.c n.txt; same $$$$d/none.ff.txt o.c n.txt
 	@echo "tools-check-$(1): ff2c agrees with ff2c.pl (files, messages, status) on progs/ff2c's trees (csema's of src/glibc's units, generic and textcount), split and by pages, and on trees it cannot read"
+	@set -e; d=$(abspath $(TL))/$(1).own; mkdir -p $$$$d; printf 'a:\n    x\n' > $$$$d/bad.ff.txt; cp progs/cowndefs.ff progs/cownchaindefs.ff $$$$d/; \
+	same() { k=$$$$1; shift; for w in pl ff; do \
+	    if test $$$$w = pl; then c="perl $(abspath gen/ffown.pl)"; else c="$(RUN_$(1)) $(abspath $(TL))/$(1)/ffown"; fi; \
+	    s=0; $$$$c "$$$$@" $$$$d/$$$$k.$$$$w.out 2> $$$$d/$$$$k.$$$$w.err || s=$$$$?; echo "exit $$$$s" >> $$$$d/$$$$k.$$$$w.err; \
+	    cat $$$$d/$$$$k.$$$$w.out 2> /dev/null | cksum >> $$$$d/$$$$k.$$$$w.err; done; \
+	    cmp -s $$$$d/$$$$k.pl.err $$$$d/$$$$k.ff.err || { echo "tools-check-$(1): ffown $$$$*"; exit 1; }; }; \
+	for p in cowndefs cownchaindefs $(COWN) cownleak; do \
+	    same $$$$p progs/$$$$p.ff; same $$$$p.u -u progs/$$$$p.ff; same $$$$p.c -c progs/$$$$p.ff; same $$$$p.src $$$$d/$$$$p.u.pl.out; done; \
+	same bad -c $$$$d/bad.ff.txt; same none -c $$$$d/none.ff; same usage -c -u x.ff
+	@echo "tools-check-$(1): ffown agrees with ffown.pl (tree, messages, status) on progs/cown*: its output, -u, ffown of -u's and -c, and on trees it cannot read"
 endef
 # mki on a glibc build's log of each kind of command (C, .os, a .S, a
 # syscall stub from (echo ...) | gcc, an -aux.S of -S, misc's dummy.o, an

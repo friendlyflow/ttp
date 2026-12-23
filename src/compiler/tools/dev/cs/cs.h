@@ -147,6 +147,7 @@ struct cs_decl {
      compiled (cfields: the mark fields before its items, no constructor's call) */
   int cxak, cfields;
   unsigned char cxaw[8];
+  int hdrq;             /* a local header, its list's first child: header' (header: there is the log of auto free) */
 };
 struct cs_ex {
   int k;                /* E_ */

@@ -23,6 +23,61 @@ license:
   spdx
   notice
 comment
+  header of uses: the log of auto free, the first child of a list where a malloc with auto free (calloc, realloc, strdup, strndup, aligned_alloc with auto free) declares a pointer, and of a function a chain of owners reaches;
+    gen/ffown.pl works it out and writes it, with the frees it puts after each last use; of is the hex of the list's hash when it was made, uses the log of each pointer (from, uses, last, names, types, to, owner, free).
+  It is left out of its list's Merkle hash. To ttpc it is nothing: it drops it where it reads a tree, and warns when of is not the list's hash, or when a list that declares a malloc with auto free has none.
+header:
+  of
+  uses
+comment
+  known borrowers f...: ffown's list of the C library's functions that only borrow a pointer they are given: they keep, return or free none (a result that points into it is a name of it).
+  A block of auto free passed to one is freed after its last use as to any other use; one passed to a function ffown cannot see (asm, undefined, through a pointer) and not named here escapes, with a warning, and is not freed. Never called.
+known borrowers:
+  puts
+  fputs
+  fputc
+  putc
+  fwrite
+  fread
+  fgets
+  printf
+  fprintf
+  sprintf
+  snprintf
+  vprintf
+  vfprintf
+  vsprintf
+  vsnprintf
+  sscanf
+  write
+  read
+  strlen
+  strnlen
+  strcmp
+  strncmp
+  strcasecmp
+  strncasecmp
+  strcoll
+  strcpy
+  strncpy
+  stpcpy
+  strcat
+  strncat
+  strchr
+  strrchr
+  strstr
+  strspn
+  strcspn
+  strpbrk
+  memcpy
+  memmove
+  memset
+  memcmp
+  memchr
+  atoi
+  atol
+  qsort
+comment
   ascii bytes: emits the content of its argument as it is.
 ascii:
   bytes

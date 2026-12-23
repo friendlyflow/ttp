@@ -1,0 +1,5 @@
+exit 0
+across 6
+allocs 2
+frees 2
+bad 0
