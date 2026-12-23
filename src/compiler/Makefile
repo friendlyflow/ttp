@@ -1334,6 +1334,10 @@ tools-check-$(1): $(TOOLS:%=$(TL)/$(1)/%) $(SHAV)/want $(CPREF)/result $(CSREF)/
 	$(RUN_$(1)) $(TL)/$(1)/csema -l -t x86_64 -s ../glibc -S shared.ff progs/csavx.i plain inavx attr512 proto noavx withfma after > $(TL)/$(1).csavx.txt
 	perl gen/csavx.pl $(TL)/$(1).csavx.txt
 	@echo "tools-check-$(1): cpp --isa-pragma writes -mavx's and -mavx2's #pragma GCC target first; csema marks avx and avx512 code"
+	$(RUN_$(1)) $(TL)/$(1)/csema -l -t x86_64 -s ../glibc -S shared.ff progs/cstdshare1.i progs/cstdshare2.i -- get1 get2 > $(TL)/$(1).cstdshare.txt
+	grep -qx '      get progs/cstdshare2.i' $(TL)/$(1).cstdshare.txt
+	grep -qx '      impl progs/cstdshare2.i' $(TL)/$(1).cstdshare.txt
+	@echo "tools-check-$(1): csema -l shares a static function's text only where its typedefs name the same records (F-26)"
 	@echo "tools-check-$(1): cpp writes what gcc -E writes of progs/pp"
 	@for m in --dry --show "--show --cpp CPP --predef PRE --out o"; do \
 	    perl ../glibc/mki.pl $$$$m progs/mki/obj progs/mki/src $$(MKITEST)> $(TL)/$(1).mki.p 2> $(TL)/$(1).mki.pe; echo "exit $$$$?" >> $(TL)/$(1).mki.pe; \
@@ -1509,6 +1513,9 @@ PPTF = --predef=../glibc/predef-riscv64.txt -nostdinc progs/pp/tf.c
 # progs/csavx.i, csema's avx marks of #pragma GCC target, push_options,
 # pop_options, reset_options and the target attribute, its redeclarations
 # and a global named avx, avx': gen/csavx.pl)
+# (progs/cstdshare1.i and 2.i, F-26: one text of a static get over a typedef
+# list_t, struct impl *, each unit's struct impl of its own: the second
+# unit's get is its own, named with it, of its impl)
 PPISA = --predef=../glibc/predef-x86_64.txt $(shell sed -n 's/^predef \(.* -fno-math-errno -fPIC\) -mavx$$/\1/p' ../glibc/predef-x86_64.txt | head -1) -nostdinc
 cpp-test-ref:
 	@test -n "$(GLIBC_CC)" || { echo "cpp-test-ref needs nix develop's GLIBC_CC"; exit 1; }
