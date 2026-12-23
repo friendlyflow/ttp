@@ -1,0 +1,12 @@
+exit 44
+drop 0
+drop 1
+drop 2
+drop 0
+drop 1
+drop 2
+drop 3
+drop 100
+drop 101
+drop 102
+at 2 0 sum 24

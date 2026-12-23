@@ -3,6 +3,11 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    # (lane A-rust) rustc 1.99.1 with rustc-dev, pinned: src/rust/ffrx is a
+    # rustc driver linked to this rustc's own librustc_driver, so a nixpkgs
+    # update must not move it. The nixpkgs of the NixOS system the lane began
+    # on (rustc 1.99.1 58cf8f9c3, cargo 1.99.1 there), not the flake's nixpkgs.
+    nixpkgs-rust.url = "github:NixOS/nixpkgs/1fbe61b5b2777efca71359c92e61e1a638760997";
     raddebugger = {
       url = "github:EpicGamesExt/raddebugger";
       flake = false;
@@ -71,7 +76,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, raddebugger, glibc-src, diffutils-src, gzip-src, tar-src, xz-src, make-src, zlib-src, openssl-src, nist-shavs, gmp-src, libtasn1-src, nettle-src }:
+  outputs = { self, nixpkgs, nixpkgs-rust, raddebugger, glibc-src, diffutils-src, gzip-src, tar-src, xz-src, make-src, zlib-src, openssl-src, nist-shavs, gmp-src, libtasn1-src, nettle-src }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f {
@@ -155,6 +160,11 @@
         meta.platforms = [ "x86_64-linux" ];
       };
       isX86Linux = pkgs: pkgs.stdenv.hostPlatform.system == "x86_64-linux";
+
+      # (lane A-rust) the pinned rustc and its cargo, first in PATH; RUST_FFRX
+      # is the rustc ffrx is built against (its sysroot holds rustc-dev)
+      rustPkgs = pkgs: nixpkgs-rust.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+      rustTools = pkgs: [ (rustPkgs pkgs).rustc (rustPkgs pkgs).cargo ];
     in
     {
       devShells = forAllSystems ({ pkgs }: {
@@ -176,7 +186,8 @@
             lazygit # git in the terminal
             lzip # src/ports: bc's tarball is a .tar.lz
             dejagnu # src/ports: findutils' tests of find, xargs and locate (runtest)
-          ]) ++ (glibcTools pkgs) ++ pkgs.lib.optional (isX86Linux pkgs) (raddbg pkgs);
+          ]) ++ (glibcTools pkgs) ++ pkgs.lib.optional (isX86Linux pkgs) (raddbg pkgs)
+            ++ (rustTools pkgs);
 
           # For src/glibc: the pinned source, the kernel's headers, and the
           # cross gcc without nixpkgs' wrapper (which would add nixpkgs'
@@ -235,6 +246,8 @@
           # glibc 2.44 (the reference's version; its own localedef is a
           # dynamic program of that build's, not runnable here)
           LOCALEDEF = "${pkgs.glibc.bin}/bin/localedef";
+          # (lane A-rust) the pinned rustc, unwrapped: ffrx's sysroot
+          RUST_FFRX = "${(rustPkgs pkgs).rustc.unwrapped}";
 
           # `nix develop` always starts bash; drop into fish instead.
           # Guard against re-exec loops and non-interactive invocations

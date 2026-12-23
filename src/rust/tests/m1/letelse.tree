@@ -1,0 +1,553 @@
+license
+  GPL-3.0-or-later
+  ffrx's tree of the crate letelse
+include
+  glibc
+&str:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+letelse::Opt No:
+  struct
+  tag:
+    u32
+  pad 0:
+    array
+      u8
+      4
+letelse::Opt Yes:
+  struct
+  tag:
+    u32
+  _0:
+    u32
+letelse::Opt:
+  union
+  tag:
+    u32
+  No:
+    letelse::Opt No
+  Yes:
+    letelse::Opt Yes
+(letelse::Opt, letelse::Opt):
+  struct
+  _0:
+    letelse::Opt
+  _1:
+    letelse::Opt
+letelse::mini::Location:
+  struct
+  file:
+    &str
+  line':
+    u32
+  col:
+    u32
+letelse::mini::Raw:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+letelse::mini::print_u64 loc 1:
+  letelse::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/../mini/core.rs
+    24
+  128
+  9
+letelse::mini::print_u64 loc 2:
+  letelse::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/../mini/core.rs
+    24
+  135
+  28
+letelse::Opt variant:
+  u64
+  e:
+    letelse::Opt
+    * pointer
+  return
+    cast
+      u64
+    e
+      tag
+main:
+  i32
+  _argc:
+    i32
+  _argv:
+    u8
+    * pointer
+    * pointer
+  a:
+    u32
+    letelse::quarter
+      12
+  b':
+    u32
+    letelse::quarter
+      6
+  c':
+    u32
+    letelse::quarter
+      7
+  d:
+    u32
+    letelse::both
+      4
+      8
+    +
+    letelse::both
+      4
+      5
+  letelse::mini::print_u64
+    :
+      cast
+        u64
+      a
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20
+    1
+  letelse::mini::print
+    t 1
+  letelse::mini::print_u64
+    :
+      cast
+        u64
+      b'
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20
+    1
+  letelse::mini::print
+    t 2
+  letelse::mini::print_u64
+    :
+      cast
+        u64
+      c'
+  t 3:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20
+    1
+  letelse::mini::print
+    t 3
+  letelse::mini::print_u64
+    :
+      cast
+        u64
+      d
+  t 4:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  letelse::mini::print
+    t 4
+  return
+    cast
+      i32
+    :
+      :
+        a
+        +
+        d
+      +
+      :
+        :
+          b'
+          +
+          c'
+        %
+        7
+letelse::quarter:
+  u32
+  n':
+    u32
+  t 1:
+    letelse::Opt
+    letelse::half
+      n'
+  if
+    !
+    :
+      letelse::Opt variant
+        t 1
+        & address
+      ==
+      1
+    return
+      1000
+  h:
+    u32
+    t 1
+      Yes
+      _0
+  t 2:
+    letelse::Opt
+    letelse::half
+      h
+  if
+    !
+    :
+      letelse::Opt variant
+        t 2
+        & address
+      ==
+      1
+    t 3:
+      &str
+      :
+        cast
+          u8
+          * pointer
+        odd half\n
+      9
+    letelse::mini::print
+      t 3
+    return
+      2000
+  q:
+    u32
+    t 2
+      Yes
+      _0
+  return
+    q
+letelse::both:
+  u32
+  a:
+    u32
+  b':
+    u32
+  t 1:
+    (letelse::Opt, letelse::Opt)
+    letelse::half
+      a
+    letelse::half
+      b'
+  if
+    !
+    :
+      letelse::Opt variant
+        t 1
+          _0
+        & address
+      ==
+      1
+      &&
+      :
+        letelse::Opt variant
+          t 1
+            _1
+          & address
+        ==
+        1
+    return
+      0
+  x:
+    u32
+    t 1
+      _0
+      Yes
+      _0
+  y:
+    u32
+    t 1
+      _1
+      Yes
+      _0
+  return
+    x
+    +
+    y
+letelse::mini::print_u64:
+  void
+  n':
+    u64
+  buf:
+    array
+      u8
+      20
+    :
+  i:
+    u64
+    0
+  while
+    1
+    if
+      i
+      >=
+      20
+      letelse::mini::panic_bounds_check
+        i
+        20
+        :
+          letelse::mini::print_u64 loc 1
+          & address
+    buf
+      i
+    =
+    :
+      cast
+        u8
+      :
+        48
+        +
+        :
+          cast
+            u8
+          :
+            n'
+            %
+            10
+    i
+    +=
+    1
+    n'
+    =
+    :
+      n'
+      /
+      10
+    if
+      :
+        n'
+        ==
+        0
+      break
+  while
+    1
+    if
+      :
+        i
+        >
+        0
+      i
+      -=
+      1
+      if
+        i
+        >=
+        20
+        letelse::mini::panic_bounds_check
+          i
+          20
+          :
+            letelse::mini::print_u64 loc 2
+            & address
+      write
+        1
+        :
+          buf
+            i
+          & address
+        1
+    else
+      break
+  return
+letelse::mini::print:
+  void
+  s:
+    &str
+  write
+    1
+    :
+      cast
+        u8
+        * pointer
+      s
+        ptr
+    letelse::mini::len
+      s
+  return
+letelse::half:
+  letelse::Opt
+  n':
+    u32
+  t 1:
+    letelse::Opt
+    :
+  if
+    :
+      :
+        n'
+        %
+        2
+      ==
+      0
+    t 2:
+      letelse::Opt
+      :
+    t 2
+      Yes
+      tag
+    =
+    1
+    t 2
+      Yes
+      _0
+    =
+    :
+      n'
+      /
+      2
+    t 1
+    =
+    t 2
+  else
+    t 3:
+      letelse::Opt
+      :
+    t 3
+      No
+      tag
+    =
+    0
+    t 1
+    =
+    t 3
+  return
+    t 1
+letelse::mini::panic_bounds_check:
+  void
+  index:
+    u64
+  len:
+    u64
+  caller location:
+    letelse::mini::Location
+    * pointer
+  l:
+    letelse::mini::Location
+    * pointer
+    caller location
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      panicked at\x20
+    12
+  letelse::mini::print
+    t 1
+  letelse::mini::print
+    l
+      file
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+    1
+  letelse::mini::print
+    t 2
+  letelse::mini::print_u64
+    :
+      cast
+        u64
+      l
+        line'
+  t 3:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+    1
+  letelse::mini::print
+    t 3
+  letelse::mini::print_u64
+    :
+      cast
+        u64
+      l
+        col
+  t 4:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :\nindex out of bounds: the len is\x20
+    34
+  letelse::mini::print
+    t 4
+  letelse::mini::print_u64
+    :
+      cast
+        u64
+      len
+  t 5:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20but the index is\x20
+    18
+  letelse::mini::print
+    t 5
+  letelse::mini::print_u64
+    :
+      cast
+        u64
+      index
+  t 6:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  letelse::mini::print
+    t 6
+  exit
+    101
+letelse::mini::len:
+  u64
+  s:
+    &str
+  return
+    :
+      :
+        cast
+          letelse::mini::Raw
+          * pointer
+        s
+        & address
+      .
+      len
