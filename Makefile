@@ -47,6 +47,8 @@
 #                   with glibc in ff (GLIBC_FROM's) builds it, qemu runs it, as
 #                   rustc's own program (RUST_TARGETS); and tree-check, the
 #                   forms the user chose (tests/m0/*.tree)
+#   make rust-m1    the same of src/rust/tests/m1 (M1: labeled breaks, let
+#                   else, unions, consts, ...), after M0's
 #   make clean      remove ./build
 
 BUILD := $(CURDIR)/build
@@ -507,6 +509,10 @@ RUST_TARGETS ?= riscv64 x86_64 aarch64 arm
 .PHONY: rust-m0
 rust-m0:
 	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust GTARGET=$$t M=m0 ref-check ff-check || exit 1; done
+	@$(MAKE) --no-print-directory -C src/rust tree-check
+.PHONY: rust-m1
+rust-m1:
+	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust GTARGET=$$t M=m1 ref-check ff-check || exit 1; done
 	@$(MAKE) --no-print-directory -C src/rust tree-check
 clean:
 	$(MAKE) -C src/os BUILD=$(BUILD)/os clean

@@ -464,7 +464,9 @@ struct Drop1<'tcx> {
 
 struct Scope<'tcx> {
     drops: Vec<Drop1<'tcx>>,
-    lp: Option<(rustc_middle::middle::region::Scope, Option<String>)>, // a loop: its label, its value's temp
+    lp: Option<(rustc_middle::middle::region::Scope, Option<String>)>, // a loop or a labeled block: its label, its value's temp
+    is_loop: bool,
+    end: Option<String>, // the label after it, when a break goes there by goto
 }
 
 struct FnCx<'a, 'p, 'tcx> {
@@ -619,7 +621,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         self.rt = Some(rt);
         kids.extend(self.p.ty.ret_run(rt)?);
         self.stmts.push(vec![]);
-        self.scopes.push(Scope { drops: vec![], lp: None });
+        self.scopes.push(Scope { drops: vec![], lp: None, is_loop: false, end: None });
         let is_closure = tcx.is_closure_like(self.inst.def_id());
         let mut binds = Vec::new();
         for (i, prm) in self.thir.params.iter().enumerate() {
@@ -768,10 +770,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
 
     fn block(&mut self, b: BlockId, dest: Option<&str>) -> Res<Option<Vec<Node>>> {
         let blk = &self.thir[b];
-        if blk.targeted_by_break {
-            return Err("not yet: a labeled block".into());
-        }
-        self.scopes.push(Scope { drops: vec![], lp: None });
+        self.scopes.push(Scope { drops: vec![], lp: None, is_loop: false, end: None });
         for s in blk.stmts.iter() {
             self.stmt(*s)?;
         }
@@ -802,10 +801,25 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         match &self.thir[s].kind {
             StmtKind::Expr { expr, .. } => self.stmt_expr(*expr),
             StmtKind::Let { pattern, initializer, else_block, .. } => {
-                if else_block.is_some() {
-                    return Err("not yet: let else".into());
-                }
                 let pattern: &Pat<'tcx> = pattern;
+                if let Some(eb) = else_block {
+                    // let PAT = v else { ... }: if the test fails, the else
+                    // block (it diverges); then the bindings as a match arm's
+                    let i = initializer.ok_or("let else without a value")?;
+                    let pl = self.place(i)?;
+                    let c = self.test(pattern, pl.clone())?;
+                    let eb = *eb;
+                    let stm = self.nested(|s| s.block(eb, None).map(|_| ()))?;
+                    match c {
+                        Some(c) => {
+                            let mut k = vec![leaf("!"), wrap(c)];
+                            k.extend(stm);
+                            self.emit(node("if", k));
+                        }
+                        None => {}
+                    }
+                    return self.bind(pattern, pl);
+                }
                 if let PatKind::Binding { name, mode, var, subpattern: None, ty, .. } = &pattern.kind {
                     let t = self.mono(*ty);
                     if self.p.ty.is_zst(t) {
@@ -1023,6 +1037,34 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             }
             k => return Err(format!("not yet: the pattern {:?}", k)),
         })
+    }
+
+    fn const_value(&mut self, v: rustc_middle::mir::ConstValue, t: Ty<'tcx>) -> Res<Option<Vec<Node>>> {
+        use rustc_middle::mir::interpret::Scalar;
+        use rustc_middle::mir::ConstValue;
+        if self.p.ty.is_zst(t) {
+            return Ok(None);
+        }
+        match v {
+            ConstValue::ZeroSized => Ok(None),
+            ConstValue::Scalar(Scalar::Int(i)) => Ok(Some(vec![leaf(self.int_lit(i.to_bits_unchecked(), t))])),
+            ConstValue::Slice { alloc_id, meta } if matches!(t.kind(), ty::Ref(_, s, _) if s.is_str()) => {
+                let a = self.tcx().global_alloc(alloc_id).unwrap_memory();
+                let a = a.inner();
+                let bytes = a.inspect_with_uninit_and_ptr_outside_interpreter(0..meta as usize);
+                let s = std::str::from_utf8(bytes).map_err(|_| "a const text not UTF-8".to_string())?.to_string();
+                if s.len() > 255 {
+                    return Err("not yet: a const text past 255 bytes".into());
+                }
+                let n = self.temp();
+                let mut k = self.p.ty.run(t)?;
+                k.push(node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), leaf(s.clone())]));
+                k.push(leaf(s.len().to_string()));
+                self.emit(node(format!("{}:", n), k));
+                Ok(Some(vec![leaf(n)]))
+            }
+            _ => Err(format!("not yet: a const {} held in memory", show(t))),
+        }
     }
 
     fn int_lit(&self, bits: u128, t: Ty<'tcx>) -> String {
@@ -1275,6 +1317,20 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 if let ExprKind::Loop { body } = self.thir[*value].kind {
                     return self.lp(*region_scope, body, self.ety(*value));
                 }
+                // a loop that never ends but by a break of an outer one: its
+                // never-to-any sits between its scope and it
+                if let ExprKind::NeverToAny { source } = self.thir[*value].kind {
+                    if let ExprKind::Loop { body } = self.thir[source].kind {
+                        self.lp(*region_scope, body, self.ety(source))?;
+                        return Ok(None);
+                    }
+                }
+                if let ExprKind::Block { block } = self.thir[*value].kind {
+                    if self.thir[block].targeted_by_break {
+                        // its breaks name the block's own scope
+                        return self.labeled_block(self.thir[block].region_scope, block, self.ety(*value));
+                    }
+                }
                 return self.value(*value);
             }
             ExprKind::Use { source } | ExprKind::PlaceTypeAscription { source, .. } | ExprKind::ValueTypeAscription { source, .. } => {
@@ -1302,8 +1358,8 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     let n = self.temp();
                     let fat = self.p.ty.run(t)?;
                     let mut k = fat;
-                    k.push(node("cast", vec![leaf("u8"), leaf("* pointer")]));
-                    k.push(leaf(s));
+                    // the text in a : of its own: a text such as - is no minus
+                    k.push(node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), leaf(s)]));
                     k.push(leaf(s.len().to_string()));
                     self.emit(node(format!("{}:", n), k));
                     Some(vec![leaf(n)])
@@ -1311,6 +1367,14 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 ref k => return Err(format!("not yet: the literal {:?}", k)),
             },
             ExprKind::NonHirLiteral { lit, .. } => Some(vec![leaf(self.int_lit(lit.to_bits_unchecked(), t))]),
+            ExprKind::NamedConst { def_id, args, .. } => {
+                // a const: rustc works it out; a number, nothing, or a text
+                let args = self.inst.instantiate_mir_and_normalize_erasing_regions(tcx, self.p.ty.env, EarlyBinder::bind(tcx, *args));
+                let uv = rustc_middle::mir::UnevaluatedConst::new(*def_id, args);
+                let c = rustc_middle::mir::Const::Unevaluated(uv, t);
+                let v = c.eval(tcx, self.p.ty.env, span).map_err(|_| format!("the const {} does not work out", show(t)))?;
+                return self.const_value(v, t);
+            }
             ExprKind::ZstLiteral { .. } => None,
             ExprKind::VarRef { .. } | ExprKind::UpvarRef { .. } | ExprKind::Field { .. } | ExprKind::Index { .. } | ExprKind::Deref { .. } => {
                 // a move of a local that needs a drop clears its live flag
@@ -1538,8 +1602,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 return Err(format!("a loop outside its scope {:?}", body));
             }
             ExprKind::Break { label, value } => {
-                let (lab, dest, depth) = self.loop_target(*label)?;
-                let _ = lab;
+                let (dest, depth, end) = self.loop_target(*label)?;
                 if let Some(v) = value {
                     let val = self.value(*v)?;
                     if let (Some(d), Some(val)) = (dest, val) {
@@ -1549,11 +1612,17 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 }
                 let ds = self.drops_above(depth)?;
                 self.emit_all(ds);
-                self.emit(leaf("break"));
+                match end {
+                    Some(l) => self.emit(node("goto", vec![leaf(l)])),
+                    None => self.emit(leaf("break")),
+                }
                 None
             }
             ExprKind::Continue { label } => {
-                let (_, _, depth) = self.loop_target(*label)?;
+                let (_, depth, end) = self.loop_target(*label)?;
+                if end.is_some() {
+                    return Err("not yet: a continue of an outer loop".into());
+                }
                 let ds = self.drops_above(depth)?;
                 self.emit_all(ds);
                 self.emit(leaf("continue"));
@@ -1747,6 +1816,18 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             }
             return Ok(Some(vec![leaf(n)]));
         }
+        if matches!(t.kind(), ty::Adt(adt, _) if adt.is_union()) {
+            // a union: zero, then the one field it is given
+            let n = self.decl_temp(t, None)?;
+            for f in fl.iter() {
+                if let Some(x) = f.idx.and_then(|i| vals.remove(&i)) {
+                    let mut a = vec![node(n.clone(), vec![leaf(f.name.clone())]), leaf("=")];
+                    a.extend(one(x));
+                    self.emit_all(a);
+                }
+            }
+            return Ok(Some(vec![leaf(n)]));
+        }
         let mut items = vec![];
         for f in fl.iter() {
             match f.idx {
@@ -1772,7 +1853,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             return Ok(None);
         }
         if let ty::Adt(adt, _) = t.kind() {
-            if adt.is_enum() {
+            if adt.is_enum() || adt.is_union() {
                 return Ok(None);
             }
         }
@@ -2091,29 +2172,57 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
 
     fn lp(&mut self, label: rustc_middle::middle::region::Scope, body: ExprId, t: Ty<'tcx>) -> Res<Option<Vec<Node>>> {
         let dest = if self.p.ty.is_zst(t) || t.is_never() { None } else { Some(self.decl_temp(t, None)?) };
-        self.scopes.push(Scope { drops: vec![], lp: Some((label, dest.clone())) });
+        self.scopes.push(Scope { drops: vec![], lp: Some((label, dest.clone())), is_loop: true, end: None });
         let outer = self.loop_label.replace(label);
         let b = self.nested(|s| s.stmt_expr(body));
         self.loop_label = outer;
-        self.scopes.pop();
+        let sc = self.scopes.pop().unwrap();
         let mut k = vec![leaf("1")];
         k.extend(b?);
         self.emit(node("while", k));
+        if let Some(l) = sc.end {
+            self.emit(node(format!("{}:", l), vec![]));
+        }
         Ok(dest.map(|d| vec![leaf(d)]))
     }
 
-    fn loop_target(&self, label: rustc_middle::middle::region::Scope) -> Res<(rustc_middle::middle::region::Scope, Option<String>, usize)> {
-        for (i, s) in self.scopes.iter().enumerate().rev() {
-            if let Some((l, d)) = &s.lp {
-                if *l == label {
-                    if Some(label) != self.loop_label {
-                        return Err("not yet: a break out of an outer loop".into());
-                    }
-                    return Ok((*l, d.clone(), i));
-                }
-            }
+    // 'a: { ... break 'a v; ... }: the block's breaks go to a label after it
+    fn labeled_block(&mut self, label: rustc_middle::middle::region::Scope, b: BlockId, t: Ty<'tcx>) -> Res<Option<Vec<Node>>> {
+        let dest = if self.p.ty.is_zst(t) || t.is_never() { None } else { Some(self.decl_temp(t, None)?) };
+        self.scopes.push(Scope { drops: vec![], lp: Some((label, dest.clone())), is_loop: false, end: None });
+        // the code after a break in it runs only sometimes: moves there are conditional
+        self.depth += 1;
+        let r = self.block(b, dest.as_deref());
+        self.depth -= 1;
+        let sc = self.scopes.pop().unwrap();
+        r?;
+        if let Some(l) = sc.end {
+            self.emit(node(format!("{}:", l), vec![]));
         }
-        Err("not yet: a break out of a block".into())
+        Ok(dest.map(|d| vec![leaf(d)]))
+    }
+
+    // where a break or continue goes: its scope's depth, its value's temp, and
+    // the label to goto when C's break does not reach it (an outer loop, a block)
+    fn loop_target(&mut self, label: rustc_middle::middle::region::Scope) -> Res<(Option<String>, usize, Option<String>)> {
+        for i in (0..self.scopes.len()).rev() {
+            let (l, d) = match &self.scopes[i].lp {
+                Some((l, d)) => (*l, d.clone()),
+                None => continue,
+            };
+            if l != label {
+                continue;
+            }
+            if self.scopes[i].is_loop && Some(label) == self.loop_label {
+                return Ok((d, i, None));
+            }
+            if self.scopes[i].end.is_none() {
+                let e = self.fresh("end");
+                self.scopes[i].end = Some(e);
+            }
+            return Ok((d, i, self.scopes[i].end.clone()));
+        }
+        Err("a break to no loop or block".into())
     }
 
     fn drops_above(&mut self, depth: usize) -> Res<Vec<Node>> {

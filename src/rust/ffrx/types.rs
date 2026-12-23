@@ -302,13 +302,13 @@ impl<'tcx> Types<'tcx> {
             Variants::Multiple { .. } => self.define_enum(t, &name, l)?,
             Variants::Empty => return Err(format!("not yet: the uninhabited {}", show(t))),
             Variants::Single { index } => {
-                if let ty::Adt(adt, _) = t.kind() {
-                    if adt.is_union() {
-                        return Err(format!("not yet: the union {}", show(t)));
-                    }
-                }
+                let is_union = matches!(t.kind(), ty::Adt(adt, _) if adt.is_union());
                 let fl = self.variant_fields(t, l, index)?;
-                let def = self.struct_def(&name, &fl, l.size.bytes(), l.align.abi.bytes())?;
+                let def = if is_union {
+                    self.union_def(&name, &fl, l.size.bytes(), l.align.abi.bytes())?
+                } else {
+                    self.struct_def(&name, &fl, l.size.bytes(), l.align.abi.bytes())?
+                };
                 self.fields.insert((t, index.as_usize()), fl);
                 self.defs.push(def);
             }
@@ -387,6 +387,35 @@ impl<'tcx> Types<'tcx> {
         let csize = (off + cal - 1) / cal * cal;
         if csize < size {
             body.push(node(format!("pad {}:", npad), vec![node("array", vec![leaf("u8"), leaf((size - off).to_string())])]));
+        } else if csize > size {
+            return Err(format!("not yet: {} is {} bytes, the C layer's {}", name, size, csize));
+        }
+        kids.extend(body);
+        Ok(node(format!("{}:", name), kids))
+    }
+
+    // a Rust union: name: / union / [align / n] / its fields, all at 0, and a
+    // pad: array when rustc's size is more than the largest field's
+    fn union_def(&mut self, name: &str, fl: &[Field<'tcx>], size: u64, align: u64) -> Res<Node> {
+        let mut kids = vec![leaf("union")];
+        let mut body = Vec::new();
+        let mut cal = 1u64;
+        let mut big = 0u64;
+        for f in fl {
+            if let Some(t) = f.ty {
+                let l = self.layout(t)?;
+                big = big.max(l.size.bytes());
+                cal = cal.max(l.align.abi.bytes());
+                body.push(node(format!("{}:", f.name), self.run(t)?));
+            }
+        }
+        if align > cal {
+            kids.push(node("align", vec![leaf(align.to_string())]));
+            cal = align;
+        }
+        let csize = (big + cal - 1) / cal * cal;
+        if csize < size {
+            body.push(node("pad:", vec![node("array", vec![leaf("u8"), leaf(size.to_string())])]));
         } else if csize > size {
             return Err(format!("not yet: {} is {} bytes, the C layer's {}", name, size, csize));
         }

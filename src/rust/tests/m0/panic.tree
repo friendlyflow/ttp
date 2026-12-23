@@ -53,7 +53,7 @@ panic::mini::print_u64 loc 1:
       * pointer
     tests/m0/../mini/core.rs
     24
-  124
+  128
   9
 panic::mini::print_u64 loc 2:
   panic::mini::Location
@@ -63,7 +63,7 @@ panic::mini::print_u64 loc 2:
       * pointer
     tests/m0/../mini/core.rs
     24
-  131
+  135
   28
 main:
   i32
@@ -92,10 +92,11 @@ main:
         2
   t 1:
     &str
-    cast
-      u8
-      * pointer
-    \n
+    :
+      cast
+        u8
+        * pointer
+      \n
     1
   panic::mini::print
     t 1
@@ -125,10 +126,11 @@ main:
         d
   t 2:
     &str
-    cast
-      u8
-      * pointer
-    \n
+    :
+      cast
+        u8
+        * pointer
+      \n
     1
   panic::mini::print
     t 2
@@ -282,10 +284,11 @@ panic::mini::panic_const_div_by_zero:
     caller location
   t 1:
     &str
-    cast
-      u8
-      * pointer
-    panicked at\x20
+    :
+      cast
+        u8
+        * pointer
+      panicked at\x20
     12
   panic::mini::print
     t 1
@@ -294,10 +297,11 @@ panic::mini::panic_const_div_by_zero:
       file
   t 2:
     &str
-    cast
-      u8
-      * pointer
     :
+      cast
+        u8
+        * pointer
+      :
     1
   panic::mini::print
     t 2
@@ -309,10 +313,11 @@ panic::mini::panic_const_div_by_zero:
         line'
   t 3:
     &str
-    cast
-      u8
-      * pointer
     :
+      cast
+        u8
+        * pointer
+      :
     1
   panic::mini::print
     t 3
@@ -324,10 +329,11 @@ panic::mini::panic_const_div_by_zero:
         col
   t 4:
     &str
-    cast
-      u8
-      * pointer
-    :\nattempt to divide by zero\n
+    :
+      cast
+        u8
+        * pointer
+      :\nattempt to divide by zero\n
     28
   panic::mini::print
     t 4
@@ -348,10 +354,11 @@ panic::mini::panic_bounds_check:
     caller location
   t 1:
     &str
-    cast
-      u8
-      * pointer
-    panicked at\x20
+    :
+      cast
+        u8
+        * pointer
+      panicked at\x20
     12
   panic::mini::print
     t 1
@@ -360,10 +367,11 @@ panic::mini::panic_bounds_check:
       file
   t 2:
     &str
-    cast
-      u8
-      * pointer
     :
+      cast
+        u8
+        * pointer
+      :
     1
   panic::mini::print
     t 2
@@ -375,10 +383,11 @@ panic::mini::panic_bounds_check:
         line'
   t 3:
     &str
-    cast
-      u8
-      * pointer
     :
+      cast
+        u8
+        * pointer
+      :
     1
   panic::mini::print
     t 3
@@ -390,10 +399,11 @@ panic::mini::panic_bounds_check:
         col
   t 4:
     &str
-    cast
-      u8
-      * pointer
-    :\nindex out of bounds: the len is\x20
+    :
+      cast
+        u8
+        * pointer
+      :\nindex out of bounds: the len is\x20
     34
   panic::mini::print
     t 4
@@ -404,10 +414,11 @@ panic::mini::panic_bounds_check:
       len
   t 5:
     &str
-    cast
-      u8
-      * pointer
-    \x20but the index is\x20
+    :
+      cast
+        u8
+        * pointer
+      \x20but the index is\x20
     18
   panic::mini::print
     t 5
@@ -418,10 +429,11 @@ panic::mini::panic_bounds_check:
       index
   t 6:
     &str
-    cast
-      u8
-      * pointer
-    \n
+    :
+      cast
+        u8
+        * pointer
+      \n
     1
   panic::mini::print
     t 6

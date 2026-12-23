@@ -42,7 +42,7 @@ closure::mini::print_u64 loc 1:
       * pointer
     tests/m0/../mini/core.rs
     24
-  124
+  128
   9
 closure::mini::print_u64 loc 2:
   closure::mini::Location
@@ -52,7 +52,7 @@ closure::mini::print_u64 loc 2:
       * pointer
     tests/m0/../mini/core.rs
     24
-  131
+  135
   28
 main:
   i32
@@ -94,10 +94,11 @@ main:
       a
   t 1:
     &str
-    cast
-      u8
-      * pointer
-    \x20
+    :
+      cast
+        u8
+        * pointer
+      \x20
     1
   closure::mini::print
     t 1
@@ -108,10 +109,11 @@ main:
       b'
   t 2:
     &str
-    cast
-      u8
-      * pointer
-    \n
+    :
+      cast
+        u8
+        * pointer
+      \n
     1
   closure::mini::print
     t 2
@@ -287,10 +289,11 @@ closure::mini::panic_bounds_check:
     caller location
   t 1:
     &str
-    cast
-      u8
-      * pointer
-    panicked at\x20
+    :
+      cast
+        u8
+        * pointer
+      panicked at\x20
     12
   closure::mini::print
     t 1
@@ -299,10 +302,11 @@ closure::mini::panic_bounds_check:
       file
   t 2:
     &str
-    cast
-      u8
-      * pointer
     :
+      cast
+        u8
+        * pointer
+      :
     1
   closure::mini::print
     t 2
@@ -314,10 +318,11 @@ closure::mini::panic_bounds_check:
         line'
   t 3:
     &str
-    cast
-      u8
-      * pointer
     :
+      cast
+        u8
+        * pointer
+      :
     1
   closure::mini::print
     t 3
@@ -329,10 +334,11 @@ closure::mini::panic_bounds_check:
         col
   t 4:
     &str
-    cast
-      u8
-      * pointer
-    :\nindex out of bounds: the len is\x20
+    :
+      cast
+        u8
+        * pointer
+      :\nindex out of bounds: the len is\x20
     34
   closure::mini::print
     t 4
@@ -343,10 +349,11 @@ closure::mini::panic_bounds_check:
       len
   t 5:
     &str
-    cast
-      u8
-      * pointer
-    \x20but the index is\x20
+    :
+      cast
+        u8
+        * pointer
+      \x20but the index is\x20
     18
   closure::mini::print
     t 5
@@ -357,10 +364,11 @@ closure::mini::panic_bounds_check:
       index
   t 6:
     &str
-    cast
-      u8
-      * pointer
-    \n
+    :
+      cast
+        u8
+        * pointer
+      \n
     1
   closure::mini::print
     t 6

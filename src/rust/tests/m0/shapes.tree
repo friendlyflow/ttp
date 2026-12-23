@@ -87,7 +87,7 @@ shapes::mini::print_u64 loc 1:
       * pointer
     tests/m0/../mini/core.rs
     24
-  124
+  128
   9
 shapes::mini::print_u64 loc 2:
   shapes::mini::Location
@@ -97,7 +97,7 @@ shapes::mini::print_u64 loc 2:
       * pointer
     tests/m0/../mini/core.rs
     24
-  131
+  135
   28
 shapes::Shape variant:
   u64
@@ -124,10 +124,11 @@ main:
     1
   t 1:
     &str
-    cast
-      u8
-      * pointer
-    sum\x20
+    :
+      cast
+        u8
+        * pointer
+      sum\x20
     4
   shapes::mini::print
     t 1
@@ -141,10 +142,11 @@ main:
           & address
   t 2:
     &str
-    cast
-      u8
-      * pointer
-    \n
+    :
+      cast
+        u8
+        * pointer
+      \n
     1
   shapes::mini::print
     t 2
@@ -226,10 +228,11 @@ main:
             & address
       t 6:
         &str
-        cast
-          u8
-          * pointer
-        area\x20
+        :
+          cast
+            u8
+            * pointer
+          area\x20
         5
       shapes::mini::print
         t 6
@@ -240,10 +243,11 @@ main:
           a
       t 7:
         &str
-        cast
-          u8
-          * pointer
-        \n
+        :
+          cast
+            u8
+            * pointer
+          \n
         1
       shapes::mini::print
         t 7
@@ -265,10 +269,11 @@ main:
       10
   t 8:
     &str
-    cast
-      u8
-      * pointer
-    wrapped\x20
+    :
+      cast
+        u8
+        * pointer
+      wrapped\x20
     8
   shapes::mini::print
     t 8
@@ -279,10 +284,11 @@ main:
       wrapped
   t 9:
     &str
-    cast
-      u8
-      * pointer
-    \n
+    :
+      cast
+        u8
+        * pointer
+      \n
     1
   shapes::mini::print
     t 9
@@ -426,10 +432,11 @@ shapes::mini::panic_bounds_check:
     caller location
   t 1:
     &str
-    cast
-      u8
-      * pointer
-    panicked at\x20
+    :
+      cast
+        u8
+        * pointer
+      panicked at\x20
     12
   shapes::mini::print
     t 1
@@ -438,10 +445,11 @@ shapes::mini::panic_bounds_check:
       file
   t 2:
     &str
-    cast
-      u8
-      * pointer
     :
+      cast
+        u8
+        * pointer
+      :
     1
   shapes::mini::print
     t 2
@@ -453,10 +461,11 @@ shapes::mini::panic_bounds_check:
         line'
   t 3:
     &str
-    cast
-      u8
-      * pointer
     :
+      cast
+        u8
+        * pointer
+      :
     1
   shapes::mini::print
     t 3
@@ -468,10 +477,11 @@ shapes::mini::panic_bounds_check:
         col
   t 4:
     &str
-    cast
-      u8
-      * pointer
-    :\nindex out of bounds: the len is\x20
+    :
+      cast
+        u8
+        * pointer
+      :\nindex out of bounds: the len is\x20
     34
   shapes::mini::print
     t 4
@@ -482,10 +492,11 @@ shapes::mini::panic_bounds_check:
       len
   t 5:
     &str
-    cast
-      u8
-      * pointer
-    \x20but the index is\x20
+    :
+      cast
+        u8
+        * pointer
+      \x20but the index is\x20
     18
   shapes::mini::print
     t 5
@@ -496,10 +507,11 @@ shapes::mini::panic_bounds_check:
       index
   t 6:
     &str
-    cast
-      u8
-      * pointer
-    \n
+    :
+      cast
+        u8
+        * pointer
+      \n
     1
   shapes::mini::print
     t 6

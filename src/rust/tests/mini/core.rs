@@ -43,6 +43,10 @@ binop! { Sub sub "sub" -; u8 u16 u32 u64 usize i8 i16 i32 i64 isize }
 binop! { Mul mul "mul" *; u8 u16 u32 u64 usize i8 i16 i32 i64 isize }
 binop! { Div div "div" /; u8 u16 u32 u64 usize i8 i16 i32 i64 isize }
 binop! { Rem rem "rem" %; u8 u16 u32 u64 usize i8 i16 i32 i64 isize }
+binop! { Shr shr "shr" >>; u8 u16 u32 u64 usize }
+binop! { Shl shl "shl" <<; u8 u16 u32 u64 usize }
+binop! { BitAnd bitand "bitand" &; u8 u16 u32 u64 usize }
+binop! { BitOr bitor "bitor" |; u8 u16 u32 u64 usize }
 #[lang = "neg"] pub trait Neg { type Output; fn neg(self) -> Self::Output; }
 impl Neg for i32 { type Output = i32; fn neg(self) -> i32 { -self } }
 #[lang = "not"] pub trait Not { type Output; fn not(self) -> Self::Output; }
