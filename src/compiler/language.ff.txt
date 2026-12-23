@@ -40,6 +40,7 @@ ff, the language ttpc compiles
       a function whose name is only digits (0: 1: 2: ...) is a layer, the overflow of its parent past the 255 children a node holds: its children count as the parent's, in every scope, code and labels too
         a layer may hold layers, each level 255 more children
         a layer is never a name itself
+        so in a function: its type and parameters may be in a layer too (0: / int / a: / int, then 1: / its code), a layer ends no run of parameters (a comment does), and a layer in a layer of its body is its body
         example
           0:
             a:
@@ -449,6 +450,7 @@ ff, the language ttpc compiles
       name:, its return type run, its parameters, its statements
       a parameter is name: with a type run as its only children; no untyped leaf parameters
       the parameters are the leading such nodes: a local first in a body with only its type is one more parameter, so give it a value (r:, point, 0); in _start such declarations are locals, as a later one with only its type is: nothing calls _start
+        through layers too: a layer ends no run of them, a comment does
       a call is name with its arguments in order, the first 8 in the argument registers, the others on the stack; its value is what return gives
       a leaf ... after the parameters takes more arguments: va_list is a word, va_start ap points it at the first after the parameters, va_arg ap type takes one, va_end ap, va_copy to from
       an extra argument of a type kept in memory (a struct, long double) goes as its value, the address of its object; va_arg of that type is the object, which a declaration of it copies
