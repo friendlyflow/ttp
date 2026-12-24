@@ -114,6 +114,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-rust": {
+      "locked": {
+        "lastModified": 1797808816,
+        "narHash": "sha256-vJFigjmXHH8iHNqF5rExgZeRZktXNgyxaGLo+jFnY28=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
+        "type": "github"
+      }
+    },
     "openssl-src": {
       "flake": false,
       "locked": {
@@ -153,6 +169,7 @@
         "nettle-src": "nettle-src",
         "nist-shavs": "nist-shavs",
         "nixpkgs": "nixpkgs",
+        "nixpkgs-rust": "nixpkgs-rust",
         "openssl-src": "openssl-src",
         "raddebugger": "raddebugger",
         "tar-src": "tar-src",

@@ -1,0 +1,454 @@
+license
+  GPL-3.0-or-later
+  ffrx's tree of the crate drop
+include
+  glibc
+drop::Noisy:
+  struct
+  _0:
+    u32
+&str:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+drop::Two:
+  struct
+  a:
+    drop::Noisy
+  b':
+    drop::Noisy
+drop::mini::Raw:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+drop::mini::Location:
+  struct
+  file:
+    &str
+  line':
+    u32
+  col:
+    u32
+drop::mini::print_u64 loc 1:
+  drop::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/../mini/core.rs
+    24
+  128
+  9
+drop::mini::print_u64 loc 2:
+  drop::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m0/../mini/core.rs
+    24
+  135
+  28
+drop::mini::ptr::drop_in_place::<drop::Noisy>:
+  void
+  p:
+    drop::Noisy
+    * pointer
+  <drop::Noisy as drop::mini::Drop>::drop
+    p
+drop::mini::ptr::drop_in_place::<drop::Two>:
+  void
+  p:
+    drop::Two
+    * pointer
+  <drop::Two as drop::mini::Drop>::drop
+    p
+  drop::mini::ptr::drop_in_place::<drop::Noisy>
+    p
+      a
+    & address
+  drop::mini::ptr::drop_in_place::<drop::Noisy>
+    p
+      b'
+    & address
+main:
+  i32
+  argc:
+    i32
+  _argv:
+    u8
+    * pointer
+    * pointer
+  a:
+    drop::Noisy
+    1
+  a live:
+    u8
+    1
+  b':
+    drop::Noisy
+    2
+  r:
+    u32
+    0
+  _c:
+    drop::Noisy
+    3
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      inner\n
+    6
+  drop::mini::print
+    t 1
+  drop::mini::ptr::drop_in_place::<drop::Noisy>
+    _c
+    & address
+  if
+    :
+      argc
+      >
+      5
+    t 2:
+      drop::Noisy
+      a
+    a live
+    =
+    0
+    r
+    =
+    drop::take
+      t 2
+  t 3:
+    drop::Noisy
+    4
+  t 4:
+    drop::Noisy
+    5
+  _t:
+    drop::Two
+    t 3
+    t 4
+  r
+  +=
+  drop::take
+    b'
+  t 5:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      end\n
+    4
+  drop::mini::print
+    t 5
+  t 6:
+    i32
+    cast
+      i32
+    r
+  drop::mini::ptr::drop_in_place::<drop::Two>
+    _t
+    & address
+  if
+    a live
+    drop::mini::ptr::drop_in_place::<drop::Noisy>
+      a
+      & address
+  return
+    t 6
+drop::mini::print:
+  void
+  s:
+    &str
+  write
+    1
+    :
+      cast
+        u8
+        * pointer
+      s
+        ptr
+    drop::mini::len
+      s
+  return
+<drop::Noisy as drop::mini::Drop>::drop:
+  void
+  self:
+    drop::Noisy
+    * pointer
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      drop\x20
+    5
+  drop::mini::print
+    t 1
+  drop::mini::print_u64
+    :
+      cast
+        u64
+      self
+        _0
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  drop::mini::print
+    t 2
+  return
+drop::take:
+  u32
+  n':
+    drop::Noisy
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      take\n
+    5
+  drop::mini::print
+    t 1
+  returned:
+    u32
+    n'
+      _0
+  drop::mini::ptr::drop_in_place::<drop::Noisy>
+    n'
+    & address
+  return
+    returned
+<drop::Two as drop::mini::Drop>::drop:
+  void
+  self:
+    drop::Two
+    * pointer
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      drop two\n
+    9
+  drop::mini::print
+    t 1
+  return
+drop::mini::len:
+  u64
+  s:
+    &str
+  return
+    :
+      :
+        cast
+          drop::mini::Raw
+          * pointer
+        s
+        & address
+      .
+      len
+drop::mini::print_u64:
+  void
+  n':
+    u64
+  buf:
+    array
+      u8
+      20
+    :
+  i:
+    u64
+    0
+  while
+    1
+    if
+      i
+      >=
+      20
+      drop::mini::panic_bounds_check
+        i
+        20
+        :
+          drop::mini::print_u64 loc 1
+          & address
+    buf
+      i
+    =
+    :
+      cast
+        u8
+      :
+        48
+        +
+        :
+          cast
+            u8
+          :
+            n'
+            %
+            10
+    i
+    +=
+    1
+    n'
+    =
+    :
+      n'
+      /
+      10
+    if
+      :
+        n'
+        ==
+        0
+      break
+  while
+    1
+    if
+      :
+        i
+        >
+        0
+      i
+      -=
+      1
+      if
+        i
+        >=
+        20
+        drop::mini::panic_bounds_check
+          i
+          20
+          :
+            drop::mini::print_u64 loc 2
+            & address
+      write
+        1
+        :
+          buf
+            i
+          & address
+        1
+    else
+      break
+  return
+drop::mini::panic_bounds_check:
+  void
+  index:
+    u64
+  len:
+    u64
+  caller location:
+    drop::mini::Location
+    * pointer
+  l:
+    drop::mini::Location
+    * pointer
+    caller location
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      panicked at\x20
+    12
+  drop::mini::print
+    t 1
+  drop::mini::print
+    l
+      file
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+    1
+  drop::mini::print
+    t 2
+  drop::mini::print_u64
+    :
+      cast
+        u64
+      l
+        line'
+  t 3:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+    1
+  drop::mini::print
+    t 3
+  drop::mini::print_u64
+    :
+      cast
+        u64
+      l
+        col
+  t 4:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :\nindex out of bounds: the len is\x20
+    34
+  drop::mini::print
+    t 4
+  drop::mini::print_u64
+    :
+      cast
+        u64
+      len
+  t 5:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20but the index is\x20
+    18
+  drop::mini::print
+    t 5
+  drop::mini::print_u64
+    :
+      cast
+        u64
+      index
+  t 6:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  drop::mini::print
+    t 6
+  exit
+    101

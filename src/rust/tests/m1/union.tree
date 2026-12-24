@@ -1,0 +1,528 @@
+license
+  GPL-3.0-or-later
+  ffrx's tree of the crate union
+include
+  glibc
+union::Pair:
+  struct
+  lo':
+    u16
+  hi':
+    u16
+union::Word:
+  union
+  w:
+    u32
+  p':
+    union::Pair
+  b':
+    array
+      u8
+      4
+union::Tagged:
+  struct
+  v:
+    union::Word
+  kind:
+    u8
+&str:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+union::mini::Location:
+  struct
+  file:
+    &str
+  line':
+    u32
+  col:
+    u32
+union::mini::Raw:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+union::sum loc 1:
+  union::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/union.rs
+    17
+  25
+  18
+union::sum loc 2:
+  union::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/union.rs
+    17
+  25
+  36
+union::mini::print_u64 loc 1:
+  union::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/../mini/core.rs
+    24
+  128
+  9
+union::mini::print_u64 loc 2:
+  union::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/../mini/core.rs
+    24
+  135
+  28
+main:
+  i32
+  _argc:
+    i32
+  _argv:
+    u8
+    * pointer
+    * pointer
+  t 1:
+    union::Word
+    :
+  t 1
+    w
+  =
+  16909060
+  x:
+    union::Word
+    t 1
+  lo':
+    u16
+    x
+      p'
+      lo'
+  x
+    p'
+    hi'
+  =
+  7
+  w:
+    u32
+    x
+      w
+  t 2:
+    union::Word
+    :
+  t 2
+    w
+  =
+  5
+  a:
+    union::Tagged
+    t 2
+    0
+  t 3:
+    union::Pair
+    3
+    4
+  t 4:
+    union::Word
+    :
+  t 4
+    p'
+  =
+  t 3
+  b':
+    union::Tagged
+    t 4
+    1
+  t 5:
+    union::Word
+    :
+  t 5
+    w
+  =
+  167772169
+  c':
+    union::Tagged
+    t 5
+    2
+  s:
+    u32
+    :
+      union::sum
+        :
+          a
+          & address
+      +
+      union::sum
+        :
+          b'
+          & address
+    +
+    union::sum
+      :
+        c'
+        & address
+  union::mini::print_u64
+    :
+      cast
+        u64
+      lo'
+  t 6:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20
+    1
+  union::mini::print
+    t 6
+  union::mini::print_u64
+    :
+      cast
+        u64
+      w
+  t 7:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20
+    1
+  union::mini::print
+    t 7
+  union::mini::print_u64
+    :
+      cast
+        u64
+      s
+  t 8:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  union::mini::print
+    t 8
+  return
+    cast
+      i32
+    :
+      s
+      +
+      :
+        w
+        >>
+        16
+union::sum:
+  u32
+  t:
+    union::Tagged
+    * pointer
+  t 1:
+    u32
+    0
+  if
+    :
+      t
+        kind
+      ==
+      0
+    t 1
+    =
+    t
+      v
+      w
+  else if
+    :
+      t
+        kind
+      ==
+      1
+    t 1
+    =
+    :
+      cast
+        u32
+      :
+        cast
+          u16
+        :
+          t
+            v
+            p'
+            lo'
+          +
+          t
+            v
+            p'
+            hi'
+  else
+    if
+      0
+      >=
+      4
+      union::mini::panic_bounds_check
+        0
+        4
+        :
+          union::sum loc 1
+          & address
+    if
+      3
+      >=
+      4
+      union::mini::panic_bounds_check
+        3
+        4
+        :
+          union::sum loc 2
+          & address
+    t 1
+    =
+    :
+      :
+        cast
+          u32
+        t
+          v
+          b'
+          0
+      +
+      :
+        cast
+          u32
+        t
+          v
+          b'
+          3
+  return
+    t 1
+union::mini::print_u64:
+  void
+  n':
+    u64
+  buf:
+    array
+      u8
+      20
+    :
+  i:
+    u64
+    0
+  while
+    1
+    if
+      i
+      >=
+      20
+      union::mini::panic_bounds_check
+        i
+        20
+        :
+          union::mini::print_u64 loc 1
+          & address
+    buf
+      i
+    =
+    :
+      cast
+        u8
+      :
+        48
+        +
+        :
+          cast
+            u8
+          :
+            n'
+            %
+            10
+    i
+    +=
+    1
+    n'
+    =
+    :
+      n'
+      /
+      10
+    if
+      :
+        n'
+        ==
+        0
+      break
+  while
+    1
+    if
+      :
+        i
+        >
+        0
+      i
+      -=
+      1
+      if
+        i
+        >=
+        20
+        union::mini::panic_bounds_check
+          i
+          20
+          :
+            union::mini::print_u64 loc 2
+            & address
+      write
+        1
+        :
+          buf
+            i
+          & address
+        1
+    else
+      break
+  return
+union::mini::print:
+  void
+  s:
+    &str
+  write
+    1
+    :
+      cast
+        u8
+        * pointer
+      s
+        ptr
+    union::mini::len
+      s
+  return
+union::mini::panic_bounds_check:
+  void
+  index:
+    u64
+  len:
+    u64
+  caller location:
+    union::mini::Location
+    * pointer
+  l:
+    union::mini::Location
+    * pointer
+    caller location
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      panicked at\x20
+    12
+  union::mini::print
+    t 1
+  union::mini::print
+    l
+      file
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+    1
+  union::mini::print
+    t 2
+  union::mini::print_u64
+    :
+      cast
+        u64
+      l
+        line'
+  t 3:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+    1
+  union::mini::print
+    t 3
+  union::mini::print_u64
+    :
+      cast
+        u64
+      l
+        col
+  t 4:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :\nindex out of bounds: the len is\x20
+    34
+  union::mini::print
+    t 4
+  union::mini::print_u64
+    :
+      cast
+        u64
+      len
+  t 5:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20but the index is\x20
+    18
+  union::mini::print
+    t 5
+  union::mini::print_u64
+    :
+      cast
+        u64
+      index
+  t 6:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  union::mini::print
+    t 6
+  exit
+    101
+union::mini::len:
+  u64
+  s:
+    &str
+  return
+    :
+      :
+        cast
+          union::mini::Raw
+          * pointer
+        s
+        & address
+      .
+      len
