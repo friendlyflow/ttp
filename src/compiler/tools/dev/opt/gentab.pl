@@ -20,6 +20,14 @@ if ($tg eq 'aarch64') {
   $nogo = qr/\b(sp|wsp|[xw]29|fp|[xw]30|lr|[xw]15|[xw]19|[xw]2[0-8]|rel|pagerel|lo12|bl|blr|br|ret|retr|svc|align|cc_\w+)\b/;
   ($isst, $isbr) = (qr/^(st|prfm|movk|bfm|bfi|bfxil)/, qr/^(b\.|b$|cb|tb)/);   # movk and the bit-field inserts read their destination
 }
+my $arm = $tg eq 'arm';
+if ($arm) {   # r0..r15 (sp 13, lr 14, pc 15); no barrier touching r4..r11 (callee-saved, FP), pc, a label, a branch or call, svc, ldm/stm,
+              # nor a pair primitive (i64 in two registers: not taken yet); push/pop of r0..r3, r12, lr only (their masks), and what
+              # touches sp is marked by sp's bit (13) in what it reads: sp at the C layer's place or deeper first
+  %R = ((map { ("r$_" => $_) } 0 .. 15), sp => 13, lr => 14, pc => 15, ip => 12);
+  $nogo = qr/\b(r[4-9]|r1[01]|fp|pc|r15|arel|trel|b|bl|blx|blxi|bx|b(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)|svc|ldm\w*|stm\w*|align|cc_\w+)\b/;
+  ($isst, $isbr) = (qr/^(str|vstr|vpush|vmov\.sr|vmov\.drr|vmsr|cmp|cmn|tst|teq|vcmp)/, qr/^(b|bl|bx|blx)$/);
+}
 my $x86 = $tg eq 'x86_64';
 if ($x86) {   # registers by their numbers (any size); no barrier touching rsp, rbp (FP), rbx, r12..r15 (callee-saved), a jump, a call, a label (.p), pc, push or pop
   my @q = qw(rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15);
@@ -54,6 +62,7 @@ for (@flat) {
   my ($n, $b) = ($_->[0], join('', map { " |$_" } @{$_->[1]}));
   next unless $n =~ /^cc_[a-z0-9_]+$/;
   next if $skip{$n};
+  next if $arm && $n =~ /_(p|pu|lp|lpu|pq|pc)$|_pu?_/;
   my @p = split /\s*\|/, $b; shift @p;
   my (@par, @ins);
   for (@p) { if (/^\w+$/) { push @par, $_ } else { push @ins, $_ } }
@@ -62,7 +71,7 @@ for (@flat) {
   my $body = join(" | ", @ins);
   next if $body =~ $nogo;
   next if $body =~ /^\s*(dword|word|byte|ascii)/;
-  my ($r, $w, $br) = (0, 0, 0);
+  my ($r, $w, $br, $spd) = (0, 0, 0, 0);
   my $rd = sub { my $x = shift; $r |= 1 << $R{$x} if exists $R{$x} && !($w & (1 << $R{$x})) };
   for my $i (@ins) {
     my @t = split " ", $i; my $op = shift @t;
@@ -79,6 +88,28 @@ for (@flat) {
       next;
     }
     next unless @t;
+    if ($arm) {
+      if ($op =~ /^(push|pop)$/) {   # a mask of registers: r0..r3, r12, lr only
+        my $m = $t[0] =~ /^0x/ ? hex $t[0] : $t[0];
+        if ($m !~ /^\d+$/ || ($m & ~0x500f)) { $r = -1; last }
+        $r |= 1 << 13;
+        my $nb = 0; for my $k (0 .. 15) { $nb++ if $m & (1 << $k) } $spd += $op eq 'push' ? -4 * $nb : 4 * $nb;
+        if ($op eq 'push') { for my $k (0 .. 15) { $r |= 1 << $k if $m & (1 << $k) && !($w & (1 << $k)) } }
+        else { $w |= $m }
+        next;
+      }
+      $r |= 1 << 13 if grep { $_ eq 'sp' } @t;
+      if ($op =~ /\.(pre|post)$/ && @t >= 3 && $t[1] eq 'sp' && $t[0] =~ /^-?\d+$/) { $spd += $t[0] }   # sp moved and back: the macro's own
+      elsif ($t[-1] eq 'sp' && $op !~ $isst) { $r = -1; last }   # sp set: no barrier
+      if ($op =~ /^(umull|smull|umlal|smlal|vmov\.rrd)/) {   # two written: the last two (umlal, smlal: read too)
+        $rd->($_) for @t[0 .. $#t - 2];
+        if ($op =~ /mlal/) { $rd->($_) for @t[-2, -1] }
+        for my $x (@t[-2, -1]) { $w |= 1 << $R{$x} if exists $R{$x} }
+        next;
+      }
+      if ($op =~ /\.(pre|post)$/ && @t >= 3) { $rd->($t[1]); $w |= 1 << $R{$t[1]} if exists $R{$t[1]} }   # writeback: the base written
+      if ($op =~ /\.if$/) { $rd->($t[-1]) }   # conditional: the destination kept where the condition fails
+    }
     if ($tg eq 'aarch64' && $op =~ $atom) { $r = -1; last }
     if ($tg eq 'aarch64' && $op =~ $twow && @t >= 2) { $rd->($_) for @t[0 .. $#t - 2]; for my $x (@t[-2, -1]) { $w |= 1 << $R{$x} if exists $R{$x} } next }
     if ($tg eq 'aarch64' && $op =~ /\.(pre|post)$/ && @t >= 3) { $rd->($t[1]); $w |= 1 << $R{$t[1]} if exists $R{$t[1]} }   # writeback: the base (after the offset) written
@@ -87,8 +118,9 @@ for (@flat) {
     $rd->($_) for @t[0 .. $#t - 1];
     $w |= 1 << $R{$t[-1]} if exists $R{$t[-1]};
   }
-  next if $r < 0;
+  next if $r < 0 || $spd;
   $r |= $w if $br;
+  $w &= ~(1 << 13) if $arm;
   $out .= sprintf "  { \"%s\", 0x%xLL, 0x%xLL },\n", $n, $r, $w;
 }
 # the sizes: each macro's most bytes, and whether that is its size whatever its operands (exact) (4 an instruction; li32, la, call, tail and dword 8, li 32, word 4; a macro
@@ -96,7 +128,9 @@ for (@flat) {
 my (%body, %size);
 for (@flat) { $body{$_->[0]} = $_->[1] if $_->[0] ne '' }
 my %bare = map { $_ => 1 } qw(ecall ret fence nop ebreak isb yield);
+%bare = map { $_ => 1 } qw(vmrs.nzcv nop clrex) if $arm;
 my %fixed = (li32 => 8, la => 8, lla => 8, call => 8, tail => 8, dword => 8, li => 32, word => 4, half => 2, byte => 1);
+%fixed = (dword => 8, word => 4, half => 2, byte => 1) if $arm;   # (arm: li, la and call are macros of the file, their sizes its)
 # exact: no part whose size depends on its operands (li, a macro that is not exact)
 my %exact;
 my $ex; $ex = sub {
@@ -107,7 +141,7 @@ my $ex; $ex = sub {
   for my $i (@{$body{$n}}) {
     my @t = split " ", $i; my $op = shift @t;
     next if !@t && !$bare{$op};
-    if ($op eq 'li') { $e = 0; last }
+    if ($op eq 'li' && !$arm) { $e = 0; last }
     if (exists $body{$op} && !exists $fixed{$op}) { $e = 0, last if !$ex->($op, $d + 1) }
   }
   return $exact{$n} = $e;
