@@ -46,6 +46,8 @@
 # field or a method of this's struct is this / name (/ its children): in
 # leafval and primary its value, in addr its place. C is as before: with no
 # method on the page (cxm_this 0) no hook does anything.
+# sp is copied by mv before a compare or a sub (bne, sub): on an aarch64 host register 31
+# there is xzr, not sp, where sp is not their first source (chello-aarch64 lost cnullary's calls).
 # Tests: progs/cmethods (ctest), src/cxx tests/m1/methods (ff-check on 4
 # targets, with -O too).
 our ($t, $tf); do "$ENV{PATCHLIB}" or die $@;
@@ -769,7 +771,8 @@ XB4:
     call index
     la cxm_last t0
     ld 0 t0 t1
-    bne rel:XB7 t1 sp
+    mv sp t2
+    bne rel:XB7 t1 t2
     sd 0 s4 t0
 XB7:
     bnez XB5 a1
@@ -808,7 +811,8 @@ edit(\$t, 'cc/index',
     la cxm_last t0
     ld 0 t0 t1
     sd 0 zero t0
-    sub sp t1 t2
+    mv sp t2
+    sub t2 t1 t2
     seqz t2 s8
 "),
     "          j\n            L1\n        W1:\n" => asm(10, "
