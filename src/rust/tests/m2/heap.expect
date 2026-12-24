@@ -1,0 +1,16 @@
+exit 93
+area 20
+sq-shape-sq
+fns 39
+fnmut 21
+heap 985321
+set 101479
+list 321
+vec 12699
+dedup 1231
+zip 56
+flat 122455
+chain 90363
+parse 3491
+ci 4
+hello world

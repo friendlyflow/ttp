@@ -1,0 +1,4 @@
+exit 101
+5 -42 beef ab   |7   |00000002
+Pt { x: 1, y: -2 } Some(3) "q\"t"
+panicked: index out of bounds: the len is 8 but the index is 21
