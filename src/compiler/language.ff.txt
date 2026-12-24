@@ -19,6 +19,7 @@ ff, the language ttpc compiles
     scope: a name's place in the tree
       a definition is seen in the subtree of its parent: by its siblings and everything below them, nowhere else
       a name is looked up from where it stands, up the tree, innermost first: its siblings, its parent's siblings, and so on; then the program page, the program page's groups, the target's section, the shared page and the other pages
+      a word the shared page declares (a C or C++ word: base, static, new ...) gives way to a name: where a page the program includes, read up front or as it is needed, defines the same name, that definition is the one found, as a global on the program page is
       an inner definition hides an outer one of the same name; the same name under two parents is two names
       example
         a:
@@ -138,7 +139,8 @@ ff, the language ttpc compiles
       a type is a run of leaf siblings, one word per node, the first word first; a node with children ends the run
       scalars: char (1 byte, signed on x86_64, unsigned on riscv64, aarch64 and arm, as their ABIs say: the target's cc_char), short (2), int (4), long (a word of the target: 8, 4 on arm), i8 i16 i32 i64, u8 u16 u32 u64, void, va_list (a word)
       i64 and u64 are refused on arm
-      i128 and u128 (C's __int128 and unsigned __int128): 16 bytes aligned to 16, on riscv64, x86_64 and aarch64; refused on arm (gcc has none there); at compile time for its size alone; no literal of their own, as C has none: a smaller number widens
+      i128 and u128 (C's __int128 and unsigned __int128): 16 bytes aligned to 16, on riscv64, x86_64 and aarch64; refused on arm (gcc has none there); at compile time for its size alone;
+        a number past 64 bits is one of them (numbers, below); gcc cuts one to its low 64 bits, clang stops
       their arithmetic is done in a pair of registers: add with carry, mul with its high part, shifts across the halves, compares
       / and % call libgcc's __divti3 __udivti3 __modti3 __umodti3, conversions with float, double, long double and float128 its __floattisf ... __fixunsxfti, as gcc does: the program has them (libgcc.ff)
       by each platform's ABI: a result in rax:rdx, x0:x1, a0:a1; an argument in two registers (aarch64 from an even one; riscv64 an unnamed one from an even one, a named one split between a7 and the stack if it must be) or on the stack, 16-aligned
@@ -304,7 +306,8 @@ ff, the language ttpc compiles
       a global's constant value of the other kind converts at compile time the same way: i64 / 0x1.8p+1 is 3, double / 7 is 7.0 (an integer to nearest, ties to even)
       so does a char, u8 or i8 given a float literal (no text): u8 / 0x1.8p+1 is 3
       x = f / ... for an f that returns twice (setjmp, sigsetjmp, vfork, getcontext, with _ or __; gcc's names) works x's address out after the call: a longjmp back stores to x
-      a number is an int if it fits one, else a long; one in hex is the first that fits of int, unsigned int, long, unsigned long
+      a number is the first that fits of int, long, i128 (on arm: int, long, long long, unsigned long long); one in hex the first that fits of int, unsigned int, long, unsigned long, i128, u128
+        (on arm: int, unsigned int, long, unsigned long, long long, unsigned long long); past 128 bits ttpc stops (a number past 128 bits: N), and on arm, which has no i128, past 64 bits
       example
         u:
           u32
@@ -356,7 +359,8 @@ ff, the language ttpc compiles
       weak, first under a name and before its type, declares a global that may stay undefined (C's #pragma weak): its address is 0; weak / function / type is a function, called through 0
       weak / name, then & address (or as a value), and weak / (f / args), a call, is a weak reference: it pulls nothing in, as ld with an archive member (the user's rule, 2026-11-18)
       its address is the definition's if something else in the program reaches it, else 0 (its value read there, a call through it); csema writes it for every reference C declares weak, also on the page that defines the name
-      a weak declaration is no definition, also on a program's page: only ttpc's own placing (apply_irel's __rela_iplt_start) gives it an address; as a value an array is its address (C's decay), a scalar is read there (fault 28)
+      a weak declaration is no definition, also on a program's page: only ttpc's own placing (apply_irel's __rela_iplt_start) gives it an address; as a value an array is its address (C's decay), a scalar is read there (fault 28);
+        it takes only its type: an item, a body or code under it stops ttpc (a weak declaration is no definition: only its type goes with it: NAME)
       with / names, first under a definition's name (before align, thread local, weak), places those names wherever the definition is placed, as ld's object member brings all its symbols
       csema writes it only where a unit defines what is otherwise only weakly referenced: each definition of a unit whose asm defines glibc's _NL_CURRENT_DEFINE flags (_nl_current_LC_CTYPE_used) has them under with
       alias / target, first under a name, makes the name another for target (C's alias and weak_alias); alias / target / n names target's address and n bytes:

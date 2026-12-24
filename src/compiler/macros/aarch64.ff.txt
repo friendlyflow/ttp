@@ -5571,6 +5571,17 @@ pair128:
     i128 and u128 (gen/patches/int128.pl), a pair of registers: V is x0 (the low word) with x1 (the high word), L is x9 with x11; X stays x10. In memory the low word comes first; on the stack the two words take two slots of 16 bytes, side by side at
     the lower. A pair primitive may use x16 and x17.
     cc_push_p / cc_pop_p: push V (two slots) / pop L. cc_load_p / cc_store_p: V = the pair at the address V / [L] = V. cc_ext_p / cc_ext_pu: V's word widened to a pair, its sign / zeros above it; cc_ext_lp / cc_ext_lpu the same for L.
+  comment
+    cc_li_p lo hi: a 128-bit number, its low and high words, into the pair (gen/patches/numwide.pl)
+  cc_li_p:
+    lo
+    hi
+    cc_li_big
+      lo
+      x0
+    cc_li_big
+      hi
+      x1
   cc_push_p:
     str.pre
       -32
