@@ -62,18 +62,28 @@ for (@flat) {
   my ($n, $b) = ($_->[0], join('', map { " |$_" } @{$_->[1]}));
   next unless $n =~ /^cc_[a-z0-9_]+$/;
   next if $skip{$n};
-  next if $arm && $n =~ /_(p|pu|lp|lpu|pq|pc)$|_pu?_/;
+  next if 0 && $arm && $n =~ /_(p|pu|lp|lpu|pq|pc)$|_pu?_/;
   my @p = split /\s*\|/, $b; shift @p;
   my (@par, @ins);
   for (@p) { if (/^\w+$/) { push @par, $_ } else { push @ins, $_ } }
   next unless @ins;
   next if @par && !$param{$n};
   my $body = join(" | ", @ins);
-  next if $body =~ $nogo;
+  # arm: branches by bytes within the macro: forward ones skip what follows (a register only that part writes, not
+  # written before, read too: its old value goes on that way); back only where r4..r6 are saved first and restored
+  # last (push, pop 0x70: the 64-bit divisions' rounds, each register written before the loop reads it), r4..r6 then
+  # none of its registers
+  my $keep = $arm && $ins[0] eq 'push 0x70' && $ins[-1] eq 'pop 0x70';
+  my $abr = qr/^b(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)? -?\d+$/;
+  (my $nb = join(" | ", grep { !($arm && $_ =~ $abr) } @ins));
+  next if $keep ? $body =~ /\b(r[7-9]|r1[01]|fp|pc|r15|arel|trel|bl|blx|blxi|bx|svc|ldm\w*|stm\w*|align|cc_\w+)\b/ : $nb =~ $nogo;
   next if $body =~ /^\s*(dword|word|byte|ascii)/;
   my ($r, $w, $br, $spd) = (0, 0, 0, 0);
+  my ($skip, $chk, $wb, $wsnap) = (0, 0, 0, 0);
   my $rd = sub { my $x = shift; $r |= 1 << $R{$x} if exists $R{$x} && !($w & (1 << $R{$x})) };
   for my $i (@ins) {
+    if ($chk) { $r |= ($w & ~$wb) & ~$wsnap; $chk = 0 }
+    if ($skip > 0) { $chk = 1; $wb = $w; $skip-- }
     my @t = split " ", $i; my $op = shift @t;
     if ($x86) {
       if (!@t) { if ($op =~ $xstr) { $r |= 0xc3 & ~$w; $w |= 0xc3; next } if ($ximp{$op}) { $r |= $ximp{$op}[0] & ~$w; $w |= $ximp{$op}[1]; next } $r = -1; last }
@@ -89,9 +99,9 @@ for (@flat) {
     }
     next unless @t;
     if ($arm) {
-      if ($op =~ /^(push|pop)$/) {   # a mask of registers: r0..r3, r12, lr only
+      if ($op =~ /^(push|pop)$/) {   # a mask of registers: r0..r3, r12, lr only (r4..r6 where kept)
         my $m = $t[0] =~ /^0x/ ? hex $t[0] : $t[0];
-        if ($m !~ /^\d+$/ || ($m & ~0x500f)) { $r = -1; last }
+        if ($m !~ /^\d+$/ || ($m & ~($keep ? 0x507f : 0x500f))) { $r = -1; last }
         $r |= 1 << 13;
         my $nb = 0; for my $k (0 .. 15) { $nb++ if $m & (1 << $k) } $spd += $op eq 'push' ? -4 * $nb : 4 * $nb;
         if ($op eq 'push') { for my $k (0 .. 15) { $r |= 1 << $k if $m & (1 << $k) && !($w & (1 << $k)) } }
@@ -113,13 +123,22 @@ for (@flat) {
     if ($tg eq 'aarch64' && $op =~ $atom) { $r = -1; last }
     if ($tg eq 'aarch64' && $op =~ $twow && @t >= 2) { $rd->($_) for @t[0 .. $#t - 2]; for my $x (@t[-2, -1]) { $w |= 1 << $R{$x} if exists $R{$x} } next }
     if ($tg eq 'aarch64' && $op =~ /\.(pre|post)$/ && @t >= 3) { $rd->($t[1]); $w |= 1 << $R{$t[1]} if exists $R{$t[1]} }   # writeback: the base (after the offset) written
+    if ($arm && $i =~ $abr) {
+      if ($t[0] < 0) { if (!$keep) { $r = -1; last } next }
+      if ($t[0] % 4) { $r = -1; last }
+      my $k = $t[0] / 4 + 1;
+      if ($k > $skip) { $skip = $k; $wsnap = $w }
+      next;
+    }
     if ($op =~ $isbr) { $br = 1; $rd->($_) for @t; next }
     if ($op =~ $isst) { $rd->($_) for @t; next }
     $rd->($_) for @t[0 .. $#t - 1];
     $w |= 1 << $R{$t[-1]} if exists $R{$t[-1]};
   }
-  next if $r < 0 || $spd;
+  $r |= ($w & ~$wb) & ~$wsnap if $chk && $r >= 0;
+  next if $r < 0 || $spd || $skip;
   $r |= $w if $br;
+  if ($keep) { $r &= ~0x70; $w &= ~0x70 }
   $w &= ~(1 << 13) if $arm;
   $out .= sprintf "  { \"%s\", 0x%xLL, 0x%xLL },\n", $n, $r, $w;
 }
