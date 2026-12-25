@@ -5303,6 +5303,13 @@ static void fuse_block (long long b)
         }
       }
     }
+    /* M2: a branch comparing with one constant (every def of b the same li): the compare's immediate (x86_64: cmp's
+       imm32; arm: cmp's, cmn's, or lr; riscv64 has no compare with a number, aarch64 makes the li anyway) */
+    if ((cur_abi == 3 || cur_abi == 1) && c->op == O_BR && !c->bi && !c->flg && !c->mem && c->a != R_ZERO && c->b >= VBASE && c->b < nreg
+        && gk[c->b] == 1) {
+      long long k = gkv[c->b];
+      if (cur_abi == 1 || (k >= -2147483648LL && k <= 2147483647LL)) { usecount[c->b]--; c->bi = 1; c->bk = k; c->b = -1; }
+    }
     i++;
   }
 }
