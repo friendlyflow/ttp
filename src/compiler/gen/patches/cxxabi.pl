@@ -286,9 +286,11 @@ edit(\$t, 'abipparam', "          ld\n            VAR_type\n            s5\n    
     call cxmabity
     call load
 "));
-# the prologue: the parameter's variable is the caller's object
-edit(\$t, 'fnbody', "      fnbody:\n        enter8\n" => "      fnbody:\n" . asm(8, "
+# the prologue: the parameter's variable is the caller's object. cxmindclr after the node's mv (it writes t0 t1 only), so that
+# check-Ol's patch (optlcheck.pl) still finds enter8 and that mv together
+edit(\$t, 'fnbody', "      fnbody:\n        enter8\n        mv\n          a0\n          s4\n" => "      fnbody:\n" . asm(8, "
     enter8
+    mv a0 s4
     call cxmindclr
 "));
 edit(\$t, 'fnbody', "        L6:\n          mv\n            s9\n            a0\n          call\n            vaddrt0\n" => "        L6:\n" . asm(10, "
