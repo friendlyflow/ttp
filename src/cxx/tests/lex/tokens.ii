@@ -1,0 +1,14 @@
+# 1 "tokens.cc"
+namespace gdb { template <typename T> class array_view; }
+struct S { int m; int f () const noexcept; virtual ~S (); };
+int S::*pm = &S::m;
+int (S::*pf) () const noexcept = &S::f;
+int g (S *p, S &r) { return p->*pm + r.*pm + (p->*pf) () + (r.*pf) (); }
+bool b = true and not false or x bitand y bitor compl z xor w;
+int a and_eq 1, c or_eq 2, d xor_eq 3, e not_eq 4;
+const char *s = R"d(raw "text"
+ on two lines)d", *t = u8R"(x)", *u = LR"(y)";
+int restrict, typeof_unqual, _Bool;
+auto q = ::operator new (8); decltype (q) r = nullptr; static_assert (sizeof (S) > 0, "");
+long n = 1'000'000;
+extern "C" { int f (void); }

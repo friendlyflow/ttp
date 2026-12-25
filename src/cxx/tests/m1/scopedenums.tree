@@ -1,0 +1,141 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+geo::Axis:
+  enum
+  x:
+  y:
+Small:
+  enum
+  u8
+  a:
+    1
+  b:
+    200
+Plain:
+  enum
+  one:
+    1
+  two:
+Old:
+  enum
+  short
+  lo:
+    -2
+  hi:
+    3
+Color:
+  enum
+  red:
+  green:
+    5
+  blue:
+main:
+  int
+  comment
+    glibc-2.44 scopedenums.ii
+  line
+    tests/m1/scopedenums.cc
+    15
+  line
+    17
+  c:
+    Color
+    Color::blue
+  line
+    18
+  s:
+    Small
+    Small::b
+  line
+    19
+  ax:
+    geo::Axis
+    geo::Axis::y
+  line
+    20
+  n:
+    int
+    static cast
+      int
+    c
+  line
+    21
+  d:
+    Color
+    static cast
+      Color
+    5
+  line
+    22
+  lt:
+    u8
+    :
+      Color::red
+      <
+      c
+      !=
+      0
+  line
+    23
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d %zu %zu %d %d\n
+    n
+    cast
+      int
+    s
+    code
+      d
+    lt
+    cast
+      int
+    ax
+    sizeof
+      Small
+    sizeof
+      Old
+    one
+    +
+    two
+    lo
+    +
+    hi
+  line
+    24
+  return
+    0
+code:
+  int
+  c:
+    Color
+  comment
+    glibc-2.44 scopedenums.ii
+  line
+    tests/m1/scopedenums.cc
+    7
+  line
+    9
+  switch
+    c
+    case
+      Color::red
+      line
+        10
+      return
+        1
+    case
+      Color::green
+      line
+        11
+      return
+        2
+    default
+      line
+        12
+      return
+        3

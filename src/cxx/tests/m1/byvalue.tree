@@ -1,0 +1,318 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Small:
+  struct
+  v:
+    int
+  ~Small:
+    comment
+      glibc-2.44 byvalue.ii
+    line
+      tests/m1/byvalue.cc
+      16
+    dt
+    +=
+    100
+  Small int:
+    k:
+      int
+    comment
+      glibc-2.44 byvalue.ii
+    line
+      tests/m1/byvalue.cc
+      16
+    v
+    =
+    k
+  Small const Small & reference:
+    o:
+      Small
+      & reference
+    comment
+      glibc-2.44 byvalue.ii
+    line
+      tests/m1/byvalue.cc
+      16
+    v
+    =
+    :
+      o
+      * pointer
+      .
+      v
+    +
+    1
+Buf:
+  struct
+  p:
+    char
+    * pointer
+  n:
+    int
+  Buf int:
+    k:
+      int
+    comment
+      glibc-2.44 byvalue.ii
+    line
+      tests/m1/byvalue.cc
+      11
+    p
+    =
+    cast
+      char
+      * pointer
+    malloc
+      k
+    n
+    =
+    k
+  Buf const Buf & reference:
+    o:
+      Buf
+      & reference
+    comment
+      glibc-2.44 byvalue.ii
+    line
+      tests/m1/byvalue.cc
+      12
+    p
+    =
+    cast
+      char
+      * pointer
+    malloc
+      :
+        o
+        * pointer
+        .
+        n
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    cp byvalue.ii
+    ++
+  Buf Buf && moved:
+    o:
+      Buf
+      && moved
+    comment
+      glibc-2.44 byvalue.ii
+    line
+      tests/m1/byvalue.cc
+      13
+    p
+    =
+    :
+      o
+      * pointer
+      .
+      p
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    :
+      o
+      * pointer
+      .
+      p
+    =
+    0
+    :
+      o
+      * pointer
+      .
+      n
+    =
+    0
+    mv
+    ++
+  ~Buf:
+    comment
+      glibc-2.44 byvalue.ii
+    line
+      tests/m1/byvalue.cc
+      14
+    free
+      p
+    dt
+    ++
+main:
+  int
+  comment
+    glibc-2.44 byvalue.ii
+  line
+    tests/m1/byvalue.cc
+    22
+  line
+    24
+  a:
+    Buf
+  a
+    Buf int
+    3
+  line
+    25
+  r:
+    int
+    take
+      Buf const Buf & reference
+      a
+      & address
+    +
+    take
+      give
+        4
+    +
+    keep
+      Buf const Buf & reference
+      a
+      & address
+    +
+    keep
+      Buf Buf && moved
+      a
+      & address
+  line
+    26
+  s:
+    Small
+  s
+    Small int
+    7
+  line
+    27
+  q:
+    int
+    sv
+      Small const Small & reference
+      s
+      & address
+    +
+    sv
+      mks
+        9
+    +
+    mks
+      2
+      .
+      v
+  line
+    28
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d %d\n
+    r
+    q
+    a
+      n
+    cp byvalue.ii
+    mv
+    dt
+  line
+    29
+  s
+    ~Small
+    .
+  a
+    ~Buf
+    .
+  return
+    0
+take:
+  int
+  b:
+    Buf
+  comment
+    glibc-2.44 byvalue.ii
+  line
+    tests/m1/byvalue.cc
+    17
+  return
+    b
+      n
+give:
+  Buf
+  k:
+    int
+  comment
+    glibc-2.44 byvalue.ii
+  line
+    tests/m1/byvalue.cc
+    19
+  return
+    Buf int
+    k
+keep:
+  int
+  b:
+    Buf
+  comment
+    glibc-2.44 byvalue.ii
+  line
+    tests/m1/byvalue.cc
+    18
+  mine:
+    Buf
+  mine
+    Buf Buf && moved
+    b
+    & address
+  returned:
+    int
+    mine
+      n
+    +
+    b
+      n
+  mine
+    ~Buf
+    .
+  return
+    returned
+sv:
+  int
+  s:
+    Small
+  comment
+    glibc-2.44 byvalue.ii
+  line
+    tests/m1/byvalue.cc
+    21
+  return
+    s
+      v
+mks:
+  Small
+  k:
+    int
+  comment
+    glibc-2.44 byvalue.ii
+  line
+    tests/m1/byvalue.cc
+    20
+  return
+    Small int
+    k
+cp byvalue.ii:
+  int
+  0
+mv:
+  int
+  0
+dt:
+  int
+  0

@@ -1,0 +1,898 @@
+license
+  GPL-3.0-or-later
+  ffrx's tree of the crate arrval
+include
+  glibc
+[u32; 4]:
+  struct
+  _0:
+    array
+      u32
+      4
+&str:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+arrval::mini::Location:
+  struct
+  file:
+    &str
+  line':
+    u32
+  col:
+    u32
+[u8; 2]:
+  struct
+  _0:
+    array
+      u8
+      2
+fn([u32; 4]) -> u32:
+  function
+  u32
+  a0:
+    [u32; 4]
+arrval::main::{closure#0}:
+  struct
+arrval::mini::Raw:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+main loc 1:
+  arrval::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/arrval.rs
+    18
+  45
+  16
+main loc 2:
+  arrval::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/arrval.rs
+    18
+  46
+  16
+main loc 3:
+  arrval::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/arrval.rs
+    18
+  51
+  15
+main loc 4:
+  arrval::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/arrval.rs
+    18
+  51
+  22
+main loc 5:
+  arrval::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/arrval.rs
+    18
+  58
+  15
+main loc 6:
+  arrval::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/arrval.rs
+    18
+  59
+  6
+main loc 7:
+  arrval::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/arrval.rs
+    18
+  59
+  13
+arrval::bump loc 1:
+  arrval::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/arrval.rs
+    18
+  17
+  5
+arrval::sum loc 1:
+  arrval::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/arrval.rs
+    18
+  25
+  14
+arrval::main::{closure#0} body loc 1:
+  arrval::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/arrval.rs
+    18
+  54
+  30
+arrval::mini::print_u64 loc 1:
+  arrval::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/../mini/core.rs
+    24
+  128
+  9
+arrval::mini::print_u64 loc 2:
+  arrval::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/../mini/core.rs
+    24
+  135
+  28
+main:
+  i32
+  _argc:
+    i32
+  _argv:
+    u8
+    * pointer
+    * pointer
+  a:
+    array
+      u32
+      4
+    1
+    2
+    3
+    4
+  t 1:
+    [u32; 4]
+    arrval::bump
+      :
+        :
+          cast
+            [u32; 4]
+            * pointer
+          :
+            a
+            & address
+        * pointer
+  b':
+    array
+      u32
+      4
+    :
+  memcpy
+    :
+      b'
+      & address
+    :
+      t 1
+        _0
+      & address
+    16
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      a0
+    2
+  if
+    0
+    >=
+    4
+    arrval::mini::panic_bounds_check
+      0
+      4
+      :
+        main loc 1
+        & address
+  arrval::line
+    t 2
+    a
+      0
+  t 3:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      b0
+    2
+  if
+    0
+    >=
+    4
+    arrval::mini::panic_bounds_check
+      0
+      4
+      :
+        main loc 2
+        & address
+  arrval::line
+    t 3
+    b'
+      0
+  t 4:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      sum
+    3
+  t 5:
+    [u32; 4]
+    arrval::make
+      5
+  arrval::line
+    t 4
+    arrval::sum
+      t 5
+  t 6:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      pair
+    4
+  t 7:
+    array
+      u8
+      2
+    3
+    4
+  arrval::line
+    t 6
+    arrval::pair
+      :
+        :
+          cast
+            [u8; 2]
+            * pointer
+          :
+            t 7
+            & address
+        * pointer
+  t 8:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      ref
+    3
+  arrval::line
+    t 8
+    arrval::via_ref
+      :
+        b'
+        & address
+  t 9:
+    [u32; 4]
+    arrval::make
+      1
+  t 10:
+    [u32; 4]
+    arrval::pass_on
+      t 9
+  c':
+    array
+      u32
+      4
+    :
+  memcpy
+    :
+      c'
+      & address
+    :
+      t 10
+        _0
+      & address
+    16
+  t 11:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      c
+    1
+  if
+    0
+    >=
+    4
+    arrval::mini::panic_bounds_check
+      0
+      4
+      :
+        main loc 3
+        & address
+  if
+    1
+    >=
+    4
+    arrval::mini::panic_bounds_check
+      1
+      4
+      :
+        main loc 4
+        & address
+  arrval::line
+    t 11
+    :
+      c'
+        0
+      +
+      c'
+        1
+  f:
+    fn([u32; 4]) -> u32
+    * pointer
+    arrval::sum
+    & address
+  t 12:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      fn
+    2
+  arrval::line
+    t 12
+    f
+      :
+        :
+          cast
+            [u32; 4]
+            * pointer
+          :
+            a
+            & address
+        * pointer
+  t 13:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      closure
+    7
+  arrval::line
+    t 13
+    arrval::main::{closure#0} body
+      :
+        cast
+          void
+          * pointer
+        1
+      :
+        :
+          cast
+            [u32; 4]
+            * pointer
+          :
+            b'
+            & address
+        * pointer
+  d:
+    array
+      u32
+      4
+    :
+  t 14:
+    [u32; 4]
+    arrval::make
+      7
+  memcpy
+    :
+      d
+      & address
+    :
+      t 14
+        _0
+      & address
+    16
+  t 15:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      d
+    1
+  if
+    3
+    >=
+    4
+    arrval::mini::panic_bounds_check
+      3
+      4
+      :
+        main loc 5
+        & address
+  arrval::line
+    t 15
+    d
+      3
+  if
+    0
+    >=
+    4
+    arrval::mini::panic_bounds_check
+      0
+      4
+      :
+        main loc 6
+        & address
+  if
+    0
+    >=
+    4
+    arrval::mini::panic_bounds_check
+      0
+      4
+      :
+        main loc 7
+        & address
+  return
+    cast
+      i32
+    :
+      a
+        0
+      +
+      b'
+        0
+arrval::bump:
+  [u32; 4]
+  xs:
+    [u32; 4]
+  if
+    0
+    >=
+    4
+    arrval::mini::panic_bounds_check
+      0
+      4
+      :
+        arrval::bump loc 1
+        & address
+  xs
+    _0
+    0
+  =
+  100
+  return
+    xs
+arrval::mini::panic_bounds_check:
+  void
+  index:
+    u64
+  len:
+    u64
+  caller location:
+    arrval::mini::Location
+    * pointer
+  l:
+    arrval::mini::Location
+    * pointer
+    caller location
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      panicked at\x20
+    12
+  arrval::mini::print
+    t 1
+  arrval::mini::print
+    l
+      file
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+    1
+  arrval::mini::print
+    t 2
+  arrval::mini::print_u64
+    :
+      cast
+        u64
+      l
+        line'
+  t 3:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+    1
+  arrval::mini::print
+    t 3
+  arrval::mini::print_u64
+    :
+      cast
+        u64
+      l
+        col
+  t 4:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :\nindex out of bounds: the len is\x20
+    34
+  arrval::mini::print
+    t 4
+  arrval::mini::print_u64
+    :
+      cast
+        u64
+      len
+  t 5:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20but the index is\x20
+    18
+  arrval::mini::print
+    t 5
+  arrval::mini::print_u64
+    :
+      cast
+        u64
+      index
+  t 6:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  arrval::mini::print
+    t 6
+  exit
+    101
+arrval::line:
+  void
+  s:
+    &str
+  n':
+    u32
+  arrval::mini::print
+    s
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20
+    1
+  arrval::mini::print
+    t 1
+  arrval::mini::print_u64
+    :
+      cast
+        u64
+      n'
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  arrval::mini::print
+    t 2
+  return
+arrval::make:
+  [u32; 4]
+  k:
+    u32
+  t 1:
+    array
+      u32
+      4
+    k
+    :
+      k
+      +
+      1
+    :
+      k
+      +
+      2
+    :
+      k
+      +
+      3
+  return
+    :
+      :
+        cast
+          [u32; 4]
+          * pointer
+        :
+          t 1
+          & address
+      * pointer
+arrval::sum:
+  u32
+  xs:
+    [u32; 4]
+  s:
+    u32
+    0
+  i:
+    u64
+    0
+  while
+    1
+    if
+      :
+        i
+        <
+        4
+      if
+        i
+        >=
+        4
+        arrval::mini::panic_bounds_check
+          i
+          4
+          :
+            arrval::sum loc 1
+            & address
+      s
+      +=
+      xs
+        _0
+        i
+      i
+      +=
+      1
+    else
+      break
+  return
+    s
+arrval::pair:
+  u32
+  arg 0:
+    [u8; 2]
+  a:
+    u8
+    arg 0
+      _0
+      0
+  b':
+    u8
+    arg 0
+      _0
+      1
+  return
+    :
+      :
+        cast
+          u32
+        a
+      *
+      10
+    +
+    :
+      cast
+        u32
+      b'
+arrval::via_ref:
+  u32
+  p':
+    array
+      u32
+      4
+    * pointer
+  return
+    arrval::sum
+      :
+        :
+          cast
+            [u32; 4]
+            * pointer
+          p'
+        * pointer
+arrval::pass_on:
+  [u32; 4]
+  xs:
+    [u32; 4]
+  t 1:
+    [u32; 4]
+    arrval::bump
+      xs
+  return
+    t 1
+arrval::main::{closure#0} body:
+  u32
+  self:
+    void
+    * pointer
+  x:
+    [u32; 4]
+  if
+    3
+    >=
+    4
+    arrval::mini::panic_bounds_check
+      3
+      4
+      :
+        arrval::main::{closure#0} body loc 1
+        & address
+  return
+    x
+      _0
+      3
+arrval::mini::print:
+  void
+  s:
+    &str
+  write
+    1
+    :
+      cast
+        u8
+        * pointer
+      s
+        ptr
+    arrval::mini::len
+      s
+  return
+arrval::mini::print_u64:
+  void
+  n':
+    u64
+  buf:
+    array
+      u8
+      20
+    :
+  i:
+    u64
+    0
+  while
+    1
+    if
+      i
+      >=
+      20
+      arrval::mini::panic_bounds_check
+        i
+        20
+        :
+          arrval::mini::print_u64 loc 1
+          & address
+    buf
+      i
+    =
+    :
+      cast
+        u8
+      :
+        48
+        +
+        :
+          cast
+            u8
+          :
+            n'
+            %
+            10
+    i
+    +=
+    1
+    n'
+    =
+    :
+      n'
+      /
+      10
+    if
+      :
+        n'
+        ==
+        0
+      break
+  while
+    1
+    if
+      :
+        i
+        >
+        0
+      i
+      -=
+      1
+      if
+        i
+        >=
+        20
+        arrval::mini::panic_bounds_check
+          i
+          20
+          :
+            arrval::mini::print_u64 loc 2
+            & address
+      write
+        1
+        :
+          buf
+            i
+          & address
+        1
+    else
+      break
+  return
+arrval::mini::len:
+  u64
+  s:
+    &str
+  return
+    :
+      :
+        cast
+          arrval::mini::Raw
+          * pointer
+        s
+        & address
+      .
+      len

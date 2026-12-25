@@ -87,6 +87,10 @@ static int cs_eval (struct cs_ex *e, long long *v)
   long long a, b;
   struct cs_ty *t = e->t;
   if (e->isval) { *v = e->val; return 1; }
+  /* C++: a const variable of an integral or enum type with a constant initializer is a
+     constant (int table[N * 2] at file scope, a case label) */
+  if (T->cxx && e->k == E_REF && e->d && e->d->k == DK_VAR && e->d->init && (e->t->q & Q_CONST) && cs_is_int (e->t)
+      && !(e->t->q & Q_VOLATILE)) return cs_eval (e->d->init, v) ? (*v = cs_wrap (*v, e->t), 1) : 0;
   if (e->k == E_ICE || e->k == E_CAST) {
     if (e->op == CK_TOVOID) return 0;
     if (!cs_eval (e->kid[0], &a)) return 0;
@@ -151,7 +155,9 @@ static int cs_eval (struct cs_ex *e, long long *v)
   if (e->k == E_GENERIC) return cs_eval (e->kid[e->val + 1], v);
   if (e->k == E_COND) { if (!cs_eval (e->kid[0], &a)) return 0; return cs_eval (e->kid[a ? 1 : 2], v); }
   if (e->k == E_BCOND) { if (!cs_eval (e->kid[0], &a)) return 0; if (a) { *v = a; return 1; } return cs_eval (e->kid[3], v); }
-  if (e->k == E_CALL) return cs_eval_call (e, v);
+  if (e->k == E_CALL) { if (T->cxx && T->cexok && cx_ce_call (e, v)) return 1; return cs_eval_call (e, v); }
+  /* (C++, Q17: a member of a constexpr object, where a constant is needed: origin.x) */
+  if (e->k == E_MEM && T->cxx && T->cexok) return cx_ce_mem (e, v);
   return 0;
 }
 static int cs_is_npc (struct cs_ex *e)
@@ -428,6 +434,12 @@ static struct cs_ex *cs_assign_conv (struct cs_ty *lt, struct cs_ex *r)
 {
   struct cs_ty *lc = cs_unqual (cs_canon (lt)), *rc;
   int k;
+  /* (C++: a user-defined conversion, a constructor's or a conversion operator's, Q7) */
+  if (T->cxx) { struct cs_ex *u = cx_conv_to (lt, r); if (u) return u; }
+  /* (C++: to or from a scoped enum of another type only by a cast, Q14) */
+  if (T->cxx) cx_scoped_conv (lt, r);
+  /* (C++: a copy of a class's object C++ deletes stops, as g++; an assignment's is the copy assignment's) */
+  if (T->cxx) cx_copy_check (lt, r, cx_assigning ? 2 : 1, r->src);
   if (lc->k == TY_PTR && cs_is_npc (r)) return cs_ice (r, lt, CK_NULLTOPOINTER);
   r = cs_rv (r);
   rc = cs_unqual (cs_canon (r->t));

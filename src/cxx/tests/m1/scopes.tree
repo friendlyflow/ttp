@@ -1,0 +1,131 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+main:
+  int
+  comment
+    glibc-2.44 scopes.ii
+  line
+    tests/m1/scopes.cc
+    14
+  line
+    16
+  printf
+    cast
+      char
+      * pointer
+    plus %d, index %d, sq %d %d, triple %d\n
+    plus scopes.ii
+      2
+      3
+    index scopes.ii
+      4
+    sq int
+      5
+    cast
+      int
+    sq double
+      0x1.8p+0
+    triple
+      7
+  line
+    17
+  puts int
+    8
+  line
+    18
+  puts
+    cast
+      char
+      * pointer
+    C's puts
+  line
+    19
+  return
+    0
+plus scopes.ii:
+  int
+  a:
+    int
+  b:
+    int
+  comment
+    glibc-2.44 scopes.ii
+  line
+    tests/m1/scopes.cc
+    7
+  return
+    a
+    +
+    b
+index scopes.ii:
+  int
+  k:
+    int
+  comment
+    glibc-2.44 scopes.ii
+  line
+    tests/m1/scopes.cc
+    8
+  return
+    k
+    *
+    3
+sq int:
+  int
+  k:
+    int
+  comment
+    glibc-2.44 scopes.ii
+  line
+    tests/m1/scopes.cc
+    9
+  return
+    k
+    *
+    k
+sq double:
+  double
+  d:
+    double
+  comment
+    glibc-2.44 scopes.ii
+  line
+    tests/m1/scopes.cc
+    10
+  return
+    d
+    *
+    d
+triple:
+  int
+  k:
+    int
+  comment
+    glibc-2.44 scopes.ii
+  line
+    tests/m1/scopes.cc
+    12
+  return
+    k
+    *
+    3
+puts int:
+  int
+  k:
+    int
+  comment
+    glibc-2.44 scopes.ii
+  line
+    tests/m1/scopes.cc
+    11
+  printf
+    cast
+      char
+      * pointer
+    puts %d\n
+    k
+  return
+    k

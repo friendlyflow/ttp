@@ -1,0 +1,447 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Res:
+  struct
+  v:
+    int
+  Res:
+    k:
+      int
+    comment
+      glibc-2.44 autorefs.ii
+    line
+      tests/m1/autorefs.cc
+      5
+    v
+    =
+    k
+    made
+    ++
+  ~Res:
+    comment
+      glibc-2.44 autorefs.ii
+    line
+      tests/m1/autorefs.cc
+      5
+    gone
+    ++
+  get:
+    const
+    int
+    comment
+      glibc-2.44 autorefs.ii
+    line
+      tests/m1/autorefs.cc
+      5
+    return
+      v
+Pt:
+  struct
+  x:
+    int
+  y:
+    int
+main:
+  int
+  comment
+    glibc-2.44 autorefs.ii
+  line
+    tests/m1/autorefs.cc
+    20
+  line
+    22
+  first:
+    auto
+    & reference
+    table
+      0
+    & address
+  line
+    23
+  first
+  * pointer
+  +=
+  10
+  line
+    24
+  cr:
+    auto
+    & reference
+    table
+      1
+    & address
+  line
+    25
+  rv:
+    auto
+    && moved
+    make_pt
+      5
+      6
+    & address
+  line
+    26
+  lv:
+    auto
+    && moved
+    first
+    * pointer
+    & address
+  line
+    27
+  lv
+  * pointer
+  ++
+  line
+    28
+  ip:
+    auto
+    * pointer
+    table
+      3
+    & address
+  line
+    29
+  cp:
+    auto
+    * pointer
+    table
+      2
+    & address
+  line
+    30
+  pp:
+    auto
+    * pointer
+    * pointer
+    ip
+    & address
+  line
+    31
+  fixed:
+    auto
+    * pointer
+    table
+      1
+    & address
+  line
+    32
+  s:
+    auto
+    & reference
+    slot
+      2
+    * pointer
+    & address
+  line
+    33
+  s
+  * pointer
+  *=
+  2
+  line
+    34
+  q:
+    auto
+    make_pt
+      7
+      8
+  line
+    35
+  w:
+    auto
+    q
+  line
+    36
+  w
+    x
+  ++
+  line
+    37
+  x:
+    auto
+    5
+  line
+    38
+  c:
+    auto
+    cast
+      char
+    99
+  line
+    39
+  d:
+    auto
+    0x1.4p+1f
+  line
+    40
+  k:
+    int
+    0
+  line
+    41
+  :
+    line
+      42
+    rr:
+      auto
+      && moved
+      make_res
+        40
+      & address
+    line
+      43
+    r2:
+      auto
+      make_res
+        2
+    line
+      44
+    k
+    =
+    :
+      rr
+      * pointer
+      .
+      get
+      .
+    +
+    r2
+      get
+      .
+    +
+    made
+    *
+    100
+    +
+    gone
+    *
+    1000
+    line
+      41
+    r2
+      ~Res
+      .
+  line
+    46
+  count_up
+  line
+    47
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d %d %d %d %d %d %d\n
+    first
+    * pointer
+    cr
+    * pointer
+    :
+      rv
+      * pointer
+      .
+      x
+    :
+      rv
+      * pointer
+      .
+      y
+    lv
+    * pointer
+    ip
+    * pointer
+    cp
+    * pointer
+    pp
+    * pointer
+    * pointer
+    fixed
+    * pointer
+    s
+    * pointer
+    table
+      2
+  line
+    48
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %c %.1f %d %d %d\n
+    q
+      x
+    q
+      y
+    w
+      x
+    x
+    c
+    cast
+      double
+    d
+    k
+    made
+    gone
+  line
+    49
+  printf
+    cast
+      char
+      * pointer
+    %ld %.1f %s %d %s %llu %d %zu %d %zu %zu %zu\n
+    limit
+    ratio
+    pn
+    * pointer
+    gp'
+    * pointer
+    gs
+    big autorefs.ii
+    N
+    gu
+    count_up
+    sizeof
+      char
+    sizeof
+      float
+    sizeof
+      int
+  line
+    50
+  return
+    0
+table:
+  array
+    int
+    4
+  1
+  2
+  3
+  4
+make_pt:
+  Pt
+  a:
+    int
+  b:
+    int
+  comment
+    glibc-2.44 autorefs.ii
+  line
+    tests/m1/autorefs.cc
+    6
+  p:
+    Pt
+    a
+    b
+  return
+    p
+slot:
+  int
+  & reference
+  i:
+    int
+  comment
+    glibc-2.44 autorefs.ii
+  line
+    tests/m1/autorefs.cc
+    9
+  return
+    table
+      i
+    & address
+make_res:
+  Res
+  k:
+    int
+  comment
+    glibc-2.44 autorefs.ii
+  line
+    tests/m1/autorefs.cc
+    7
+  return
+    Res
+    k
+made:
+  int
+gone:
+  int
+count_up n:
+  auto
+  U
+  0
+count_up:
+  int
+  comment
+    glibc-2.44 autorefs.ii
+  line
+    tests/m1/autorefs.cc
+    19
+  count_up n
+  ++
+  return
+    cast
+      int
+    count_up n
+limit:
+  auto
+  L
+  10
+ratio:
+  auto
+  0x1.4p+1
+pn:
+  auto
+  :
+    names
+    +
+    1
+gp':
+  auto
+  * pointer
+  :
+    table
+    +
+    2
+gs:
+  auto
+  :
+    cast
+      char
+      * pointer
+    text
+big autorefs.ii:
+  auto
+  :
+    ULL
+    1
+    <<
+    40
+N:
+  constexpr
+  auto
+  12
+gu:
+  auto
+  :
+    sizeof
+      Pt
+names:
+  array
+    char
+    * pointer
+    3
+  cast
+    char
+    * pointer
+  a
+  cast
+    char
+    * pointer
+  bb
+  cast
+    char
+    * pointer
+  ccc

@@ -1,0 +1,167 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+S struct prog:
+  struct
+  n:
+    int
+  get:
+    const
+    int
+    comment
+      glibc-2.44 methods.ii
+    line
+      tests/m1/methods.cc
+      7
+    return
+      n
+  add':
+    void
+    k:
+      int
+    comment
+      glibc-2.44 methods.ii
+    line
+      tests/m1/methods.cc
+      14
+    n
+    +=
+    k
+  twice:
+    int
+    comment
+      glibc-2.44 methods.ii
+    line
+      tests/m1/methods.cc
+      9
+    return
+      get
+      *
+      2
+  me:
+    S struct prog
+    * pointer
+    comment
+      glibc-2.44 methods.ii
+    line
+      tests/m1/methods.cc
+      10
+    return
+      this
+  reset:
+    void
+    comment
+      glibc-2.44 methods.ii
+    line
+      tests/m1/methods.cc
+      11
+  shadow:
+    int
+    n:
+      int
+    comment
+      glibc-2.44 methods.ii
+    line
+      tests/m1/methods.cc
+      12
+    return
+      n
+      +
+      this
+        n
+main:
+  int
+  comment
+    glibc-2.44 methods.ii
+  line
+    tests/m1/methods.cc
+    23
+  line
+    25
+  a:
+    S struct prog
+    10
+  b:
+    S struct prog
+    20
+  line
+    26
+  r:
+    int
+    use
+      a
+      b
+      & address
+  line
+    27
+  printf
+    cast
+      char
+      * pointer
+    use %d, a.n %d, b.n %d\n
+    r
+    a
+      n
+    b
+      n
+  line
+    28
+  printf
+    cast
+      char
+      * pointer
+    me %d, shadow %d\n
+    a
+      me
+      .
+    ==
+    a
+    & address
+    b
+      shadow
+      1
+  line
+    29
+  b
+    reset
+    .
+  line
+    30
+  return
+    r
+    &
+    127
+use:
+  int
+  s:
+    S struct prog
+  p:
+    S struct prog
+    * pointer
+  comment
+    glibc-2.44 methods.ii
+  line
+    tests/m1/methods.cc
+    16
+  line
+    18
+  s
+    add'
+    1
+  line
+    19
+  p
+    add'
+    2
+  line
+    20
+  return
+    s
+      get
+      .
+    +
+    p
+      twice
+      .

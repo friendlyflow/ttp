@@ -1,0 +1,329 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+F:
+  struct
+  m_fd:
+    int
+  F:
+    fd:
+      int
+    comment
+      glibc-2.44 locals.ii
+    line
+      tests/m1/locals.cc
+      8
+    m_fd
+    =
+    fd
+    printf
+      cast
+        char
+        * pointer
+      F %d\n
+      fd
+  ~F:
+    comment
+      glibc-2.44 locals.ii
+    line
+      tests/m1/locals.cc
+      9
+    printf
+      cast
+        char
+        * pointer
+      ~F %d\n
+      m_fd
+  get:
+    const
+    int
+    comment
+      glibc-2.44 locals.ii
+    line
+      tests/m1/locals.cc
+      10
+    return
+      m_fd
+D:
+  struct
+  tag:
+    int
+  ~D:
+    comment
+      glibc-2.44 locals.ii
+    line
+      tests/m1/locals.cc
+      14
+    printf
+      cast
+        char
+        * pointer
+      ~D %d\n
+      tag
+main:
+  int
+  comment
+    glibc-2.44 locals.ii
+  line
+    tests/m1/locals.cc
+    47
+  line
+    49
+  r:
+    int
+    pick
+      0
+  line
+    50
+  printf
+    cast
+      char
+      * pointer
+    pick 0: %d\n
+    r
+  line
+    51
+  r
+  =
+  pick
+    2
+  line
+    52
+  printf
+    cast
+      char
+      * pointer
+    pick 2: %d\n
+    r
+  line
+    53
+  r
+  =
+  pick
+    6
+  line
+    54
+  printf
+    cast
+      char
+      * pointer
+    pick 6: %d\n
+    r
+  line
+    55
+  r
+  =
+  pick
+    9
+  line
+    56
+  printf
+    cast
+      char
+      * pointer
+    pick 9: %d\n
+    r
+  line
+    57
+  return
+    0
+pick:
+  int
+  k:
+    int
+  comment
+    glibc-2.44 locals.ii
+  line
+    tests/m1/locals.cc
+    17
+  line
+    19
+  returned':
+    int
+    1000
+  line
+    20
+  a:
+    F
+  a
+    F
+    1
+  line
+    21
+  :
+    line
+      22
+    b:
+      F
+    b
+      F
+      2
+    line
+      23
+    d:
+      D
+    line
+      24
+    d
+      tag
+    =
+    7
+    line
+      25
+    for
+      i:
+        int
+        0
+      i
+      <
+      3
+      i
+      ++
+      line
+        26
+      c:
+        F
+      c
+        F
+        10
+        +
+        i
+      line
+        27
+      if
+        i
+        ==
+        k
+        returned:
+          int
+          returned'
+          +
+          a
+            get
+            .
+          +
+          b
+            get
+            .
+          +
+          c
+            get
+            .
+        c
+          ~F
+          .
+        d
+          ~D
+          .
+        b
+          ~F
+          .
+        a
+          ~F
+          .
+        return
+          returned
+      line
+        28
+      switch
+        i
+        case
+          0
+          line
+            29
+          :
+            line
+              30
+            e:
+              F
+            e
+              F
+              20
+            line
+              31
+            if
+              k
+              ==
+              5
+              e
+                ~F
+                .
+              break
+            line
+              32
+            printf
+              cast
+                char
+                * pointer
+              case 0\n
+            line
+              33
+            e
+              ~F
+              .
+            break
+        default
+          line
+            36
+          if
+            k
+            ==
+            6
+            c
+              ~F
+              .
+            d
+              ~D
+              .
+            b
+              ~F
+              .
+            goto
+              out
+          line
+            37
+          c
+            ~F
+            .
+          continue
+      line
+        39
+      printf
+        cast
+          char
+          * pointer
+        after switch %d\n
+        i
+      line
+        25
+      c
+        ~F
+        .
+    line
+      21
+    d
+      ~D
+      .
+    b
+      ~F
+      .
+  line
+    42
+  out:
+    returned'
+    =
+    returned'
+    +
+    1
+  line
+    44
+  returned 2:
+    int
+    returned'
+  a
+    ~F
+    .
+  return
+    returned 2

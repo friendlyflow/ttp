@@ -292,11 +292,15 @@ dyn::show:
   u32
   s:
     &dyn dyn::Shape
-  t 1:
-    &str
+  method:
+    <dyn::Shape>::name fn
+    * pointer
     s
       vtable
       name
+  t 1:
+    &str
+    method
       s
         data
   dyn::mini::print
@@ -311,11 +315,15 @@ dyn::show:
     1
   dyn::mini::print
     t 2
-  a:
-    u32
+  method 2:
+    <dyn::Shape>::area fn
+    * pointer
     s
       vtable
       area
+  a:
+    u32
+    method 2
       s
         data
   dyn::mini::print_u64

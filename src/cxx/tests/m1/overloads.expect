@@ -1,0 +1,17 @@
+exit 0
+put && 1
+add 3 4 4 7, c_add 2, lone 8
+get 0 100 5 6, twice 210, v 0, w.x 7
+tag 1 2
+kind 10 23 23 30 43 53 61 10 62
+ref 5 1005 1009, x 5
+sz 8 7, many 1 2 5
+puts 6
+C's puts
+W 3 0
+~W
+~S 0
+~S 3
+~S 6
+~S 5
+~S 0

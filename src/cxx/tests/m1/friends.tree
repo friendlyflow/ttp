@@ -1,0 +1,790 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+geo::Pt:
+  struct
+  x:
+    private
+    int
+  y:
+    private
+    int
+  geo::Pt:
+    a:
+      int
+    b:
+      int
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      14
+    x
+    =
+    a
+    y
+    =
+    b
+  friend
+    geo::operator==
+    geo::dot
+    geo::Grid
+geo::Grid:
+  struct
+  w:
+    private
+    int
+  geo::Grid:
+    k:
+      int
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      21
+    w
+    =
+    k
+  at:
+    const
+    int
+    p:
+      geo::Pt
+      & reference
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      22
+    return
+      :
+        p
+        * pointer
+        .
+        y
+      *
+      w
+      +
+      :
+        p
+        * pointer
+        .
+        x
+Viewer:
+  struct
+  show:
+    const
+    int
+    k:
+      Keeper
+      & reference
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      71
+    return
+      :
+        k
+        * pointer
+        .
+        secret
+      +
+      1
+Two:
+  struct
+  n:
+    private
+    int
+  Two:
+    implicit
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      73
+    line
+      74
+    n
+    =
+    3
+  friend
+    peek const Two & reference
+    peek const Two & reference, int
+Raw:
+  struct
+  c:
+    private
+    char
+  l:
+    private
+    int
+  s:
+    private
+    short
+  Raw:
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      88
+    c
+    =
+    1
+    l
+    =
+    20
+    s
+    =
+    300
+  friend
+    rawsum
+Once:
+  struct
+  v:
+    private
+    int
+  made:
+    static
+    int
+    0
+  Once int:
+    private
+    k:
+      int
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      28
+    v
+    =
+    k
+  ~Once:
+    private
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      29
+    made
+    --
+  Once const Once & reference:
+    private
+    delete
+    p1:
+      Once
+      & reference
+  make:
+    static
+    Once
+    * pointer
+    k:
+      int
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      33
+    made
+    ++
+    return
+      new
+        Once int
+        k
+  drop:
+    static
+    void
+    p:
+      Once
+      * pointer
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      34
+    delete
+      p
+  get:
+    const
+    int
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      35
+    return
+      v
+Keeper:
+  struct
+  secret:
+    private
+    int
+  Keeper:
+    implicit
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      62
+    line
+      68
+    secret
+    =
+    41
+  friend
+    Viewer::show
+Box:
+  struct
+  x:
+    private
+    int
+  get:
+    const
+    int
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      58
+    return
+      x
+  set:
+    void
+    v:
+      int
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      59
+    x
+    =
+    v
+Acct:
+  struct
+  bal:
+    private
+    long
+  opened:
+    private
+    static
+    int
+    0
+  add long:
+    private
+    void
+    k:
+      long
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      42
+    bal
+    +=
+    k
+  Acct:
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      44
+    line
+      40
+    bal
+    =
+    0
+    line
+      44
+    opened
+    ++
+  add int:
+    void
+    k:
+      int
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      45
+    add long
+      cast
+        long
+      k
+      *
+      2
+  balance:
+    const
+    long
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      46
+    return
+      bal
+  count:
+    static
+    int
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      47
+    return
+      opened
+  fee:
+    protected
+    const
+    long
+    comment
+      glibc-2.44 friends.ii
+    line
+      tests/m1/friends.cc
+      49
+    return
+      1
+  friend
+    net
+main:
+  int
+  comment
+    glibc-2.44 friends.ii
+  line
+    tests/m1/friends.cc
+    91
+  line
+    93
+  p:
+    geo::Pt
+  p
+    geo::Pt
+    2
+    3
+  q:
+    geo::Pt
+  q
+    geo::Pt
+    2
+    3
+  r:
+    geo::Pt
+  r
+    geo::Pt
+    4
+    1
+  line
+    94
+  g:
+    geo::Grid
+  g
+    geo::Grid
+    10
+  line
+    95
+  e1:
+    int
+    geo::operator==
+      p
+      & address
+      q
+      & address
+  line
+    96
+  e2:
+    int
+    geo::operator==
+      p
+      & address
+      r
+      & address
+  line
+    97
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d\n
+    e1
+    e2
+    geo::dot
+      p
+      & address
+      r
+      & address
+    geo::dot
+      q
+      & address
+      r
+      & address
+    g
+      at
+      r
+      & address
+  line
+    98
+  o:
+    Once
+    * pointer
+    Once::make
+      7
+  line
+    99
+  ov:
+    int
+    o
+      get
+      .
+  line
+    100
+  om:
+    int
+    Once::made
+  line
+    101
+  Once::drop
+    o
+  line
+    102
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d\n
+    ov
+    om
+    Once::made
+  line
+    103
+  a:
+    Acct
+  a
+    Acct
+    .
+  b:
+    Acct
+  b
+    Acct
+    .
+  line
+    104
+  a
+    add int
+    5
+  line
+    105
+  b
+    add int
+    1
+  line
+    106
+  printf
+    cast
+      char
+      * pointer
+    %ld %ld %ld %d\n
+    a
+      balance
+      .
+    net
+      a
+      & address
+    net
+      b
+      & address
+    Acct::count
+  line
+    107
+  x:
+    Box
+    :
+  line
+    108
+  bx:
+    int
+    x
+      get
+      .
+  line
+    109
+  x
+    set
+    9
+  line
+    110
+  printf
+    cast
+      char
+      * pointer
+    %d %d\n
+    bx
+    x
+      get
+      .
+  line
+    111
+  k:
+    Keeper
+  k
+    Keeper
+    .
+  line
+    112
+  v:
+    Viewer
+  line
+    113
+  t:
+    Two
+  t
+    Two
+    .
+  line
+    114
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d\n
+    v
+      show
+      k
+      & address
+    peek const Two & reference
+      t
+      & address
+    peek const Two & reference, int
+      t
+      & address
+      5
+  line
+    115
+  w:
+    Raw
+  w
+    Raw
+    .
+  line
+    116
+  printf
+    cast
+      char
+      * pointer
+    %ld %zu %zu\n
+    rawsum
+      w
+      & address
+    sizeof
+      Raw
+    sizeof
+      geo::Pt
+  line
+    117
+  return
+    0
+geo::operator==:
+  u8
+  a:
+    geo::Pt
+    & reference
+  b:
+    geo::Pt
+    & reference
+  comment
+    glibc-2.44 friends.ii
+  line
+    tests/m1/friends.cc
+    8
+  return
+    :
+      :
+        :
+          a
+          * pointer
+          .
+          x
+        ==
+        :
+          b
+          * pointer
+          .
+          x
+        &&
+        :
+          a
+          * pointer
+          .
+          y
+        ==
+        :
+          b
+          * pointer
+          .
+          y
+      !=
+      0
+geo::dot:
+  int
+  a:
+    geo::Pt
+    & reference
+  b:
+    geo::Pt
+    & reference
+  comment
+    glibc-2.44 friends.ii
+  line
+    tests/m1/friends.cc
+    17
+  return
+    :
+      a
+      * pointer
+      .
+      x
+    *
+    :
+      b
+      * pointer
+      .
+      x
+    +
+    :
+      a
+      * pointer
+      .
+      y
+    *
+    :
+      b
+      * pointer
+      .
+      y
+net:
+  long
+  a:
+    Acct
+    & reference
+  comment
+    glibc-2.44 friends.ii
+  line
+    tests/m1/friends.cc
+    53
+  return
+    :
+      a
+      * pointer
+      .
+      bal
+    -
+    :
+      a
+      * pointer
+      .
+      fee
+      .
+peek const Two & reference:
+  int
+  t:
+    Two
+    & reference
+  comment
+    glibc-2.44 friends.ii
+  line
+    tests/m1/friends.cc
+    78
+  return
+    :
+      t
+      * pointer
+      .
+      n
+peek const Two & reference, int:
+  int
+  t:
+    Two
+    & reference
+  k:
+    int
+  comment
+    glibc-2.44 friends.ii
+  line
+    tests/m1/friends.cc
+    79
+  return
+    :
+      t
+      * pointer
+      .
+      n
+    *
+    k
+rawsum:
+  long
+  r:
+    Raw
+    & reference
+  comment
+    glibc-2.44 friends.ii
+  line
+    tests/m1/friends.cc
+    90
+  return
+    :
+      r
+      * pointer
+      .
+      c
+    +
+    :
+      r
+      * pointer
+      .
+      l
+    +
+    :
+      r
+      * pointer
+      .
+      s
+operator new:
+  void
+  * pointer
+  __n:
+    u64
+  comment
+    glibc-2.44 friends.ii
+  __p:
+    void
+    * pointer
+    malloc
+      __n
+      ?
+      __n
+      :
+      1
+  if
+    :
+      !
+      __p
+    fputs
+      cast
+        char
+        * pointer
+      terminate called after throwing an instance of 'std::bad_alloc'\n  what():  std::bad_alloc\n
+      stderr
+    abort
+  return
+    __p
+operator delete:
+  void
+  __p:
+    void
+    * pointer
+  comment
+    glibc-2.44 friends.ii
+  free
+    __p

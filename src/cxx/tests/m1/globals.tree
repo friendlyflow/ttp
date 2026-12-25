@@ -1,0 +1,87 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+F:
+  struct
+  m_fd:
+    int
+  F:
+    fd:
+      int
+    comment
+      glibc-2.44 globals.ii
+    line
+      tests/m1/globals.cc
+      8
+    m_fd
+    =
+    fd
+    printf
+      cast
+        char
+        * pointer
+      F %d\n
+      fd
+  ~F:
+    comment
+      glibc-2.44 globals.ii
+    line
+      tests/m1/globals.cc
+      9
+    printf
+      cast
+        char
+        * pointer
+      ~F %d\n
+      m_fd
+main:
+  int
+  comment
+    glibc-2.44 globals.ii
+  line
+    tests/m1/globals.cc
+    16
+  line
+    18
+  printf
+    cast
+      char
+      * pointer
+    main %d %d %d\n
+    a globals.ii
+      m_fd
+    b globals.ii
+      m_fd
+    c globals.ii
+      m_fd
+  line
+    19
+  return
+    a globals.ii
+      m_fd
+    -
+    7
+a globals.ii:
+  F
+  :
+    seven
+b globals.ii:
+  F
+  :
+    seven
+    +
+    1
+c globals.ii:
+  F
+  2
+seven:
+  int
+  comment
+    glibc-2.44 globals.ii
+  line
+    tests/m1/globals.cc
+    11
+  return
+    7

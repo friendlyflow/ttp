@@ -1,0 +1,282 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+geo::Pt:
+  struct
+  x:
+    int
+  y:
+    int
+  geo::Pt:
+    a:
+      int
+    b:
+      int
+    comment
+      glibc-2.44 nsclasses.ii
+    line
+      tests/m1/nsclasses.cc
+      20
+    x
+    =
+    a
+    y
+    =
+    b
+    geo::made
+    ++
+  get:
+    const
+    int
+    a:
+      geo::Axis
+    comment
+      glibc-2.44 nsclasses.ii
+    line
+      tests/m1/nsclasses.cc
+      21
+    return
+      a
+      ==
+      geo::X
+      ?
+      x
+      :
+      y
+  ~geo::Pt:
+    comment
+      glibc-2.44 nsclasses.ii
+    line
+      tests/m1/nsclasses.cc
+      11
+    printf
+      cast
+        char
+        * pointer
+      ~Pt %d\n
+      x
+geo::Axis:
+  enum
+  geo::X:
+  geo::Y:
+main:
+  int
+  comment
+    glibc-2.44 nsclasses.ii
+  line
+    tests/m1/nsclasses.cc
+    26
+  line
+    28
+  p:
+    geo::Pt
+  p
+    geo::Pt
+    1
+    2
+  q:
+    geo::Pt
+  q
+    geo::Pt
+    10
+    20
+  line
+    29
+  r:
+    geo::Pt
+    geo::operator+
+      p
+      & address
+      q
+      & address
+  line
+    30
+  a:
+    int
+    geo::norm
+      r
+      & address
+  line
+    31
+  b:
+    int
+    geo::norm
+      r
+      & address
+  line
+    32
+  line
+    33
+  c:
+    int
+    geo::scale int
+      4
+    +
+    geo::scale int, int
+      2
+      5
+  line
+    34
+  d:
+    int
+    scale
+      0x1p-1
+    +
+    geo::detail::twice
+      7
+  line
+    35
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d %d %d\n
+    a
+    b
+    c
+    d
+    r
+      get
+      geo::Y
+    geo::made
+    cast
+      int
+    geo::X
+  line
+    36
+  r
+    ~geo::Pt
+    .
+  q
+    ~geo::Pt
+    .
+  p
+    ~geo::Pt
+    .
+  return
+    0
+geo::operator+:
+  geo::Pt
+  a:
+    geo::Pt
+    & reference
+  b:
+    geo::Pt
+    & reference
+  comment
+    glibc-2.44 nsclasses.ii
+  line
+    tests/m1/nsclasses.cc
+    22
+  return
+    geo::Pt
+    :
+      a
+      * pointer
+      .
+      x
+    +
+    :
+      b
+      * pointer
+      .
+      x
+    :
+      a
+      * pointer
+      .
+      y
+    +
+    :
+      b
+      * pointer
+      .
+      y
+geo::norm:
+  int
+  p:
+    geo::Pt
+    & reference
+  comment
+    glibc-2.44 nsclasses.ii
+  line
+    tests/m1/nsclasses.cc
+    23
+  return
+    geo::scale int
+      :
+        p
+        * pointer
+        .
+        x
+    +
+    geo::scale int, int
+      :
+        p
+        * pointer
+        .
+        y
+      3
+geo::scale int:
+  int
+  v:
+    int
+  comment
+    glibc-2.44 nsclasses.ii
+  line
+    tests/m1/nsclasses.cc
+    14
+  return
+    v
+    *
+    2
+geo::scale int, int:
+  int
+  v:
+    int
+  k:
+    int
+  comment
+    glibc-2.44 nsclasses.ii
+  line
+    tests/m1/nsclasses.cc
+    15
+  return
+    v
+    *
+    k
+scale:
+  int
+  d:
+    double
+  comment
+    glibc-2.44 nsclasses.ii
+  line
+    tests/m1/nsclasses.cc
+    25
+  return
+    cast
+      int
+    :
+      d
+      *
+      cast
+        double
+      100
+geo::detail::twice:
+  int
+  v:
+    int
+  comment
+    glibc-2.44 nsclasses.ii
+  line
+    tests/m1/nsclasses.cc
+    24
+  return
+    geo::scale int
+      v
+geo::made:
+  int
+  0

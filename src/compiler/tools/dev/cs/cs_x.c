@@ -281,7 +281,8 @@ static struct cs_ex *cs_char_lit (struct node *n)
   if (pre == 0) {
     if (count == 1) { v &= 0xff; if (T->char_signed && v >= 128) v -= 256; }
     v = (long long) ((unsigned long long) v & 0xffffffff);
-    x = cs_mk (E_CHR, cs_basic (TY_INT), 0);
+    /* (C++: a one-char literal is a char, sizeof 'a' 1; a multi-char one an int) */
+    x = cs_mk (E_CHR, cs_basic (T->cxx && count == 1 ? TY_CHAR : TY_INT), 0);
   } else if (pre == 1) {
     x = cs_mk (E_CHR, cs_basic (TY_UCHAR), 0);
   } else x = cs_mk (E_CHR, cs_char_kind_type (pre), 0);
@@ -342,6 +343,10 @@ static struct cs_ex *cs_ref (struct cs_decl *d)
   e->name = d->name;
   e->nlen = d->nlen;
   e->d = d;
+  /* (C++: a name of overloads means one only where it is called, Q5) */
+  if (T->cxx && d->k == DK_FUNC && d->prev) e->ovl = cx_has_overloads (d);
+  /* (C++: a reference's use is the object it names, r / * pointer) */
+  if (T->cxx && (d->k == DK_VAR || d->k == DK_PARAM) && cx_is_ref (d->t)) return cx_deref (e);
   return e;
 }
 static struct cs_ex *cs_predef (struct node *n)
@@ -364,9 +369,13 @@ static struct cs_ex *cs_predef (struct node *n)
 }
 static struct cs_ex *cs_ident (struct node *n)
 {
-  struct cs_decl *d = cs_lookup (n->text, n->len, 0);
+  struct cs_decl *d;
+  if (T->cxx && T->cls) { struct cs_ex *me = cx_member_named (n); if (me) return me; }
+  d = cs_nlook (n->text, n->len, 0);
   if (!d || d->k == DK_TYPEDEF) {
     if (same (n->text, n->len, "__func__") || same (n->text, n->len, "__FUNCTION__") || same (n->text, n->len, "__PRETTY_FUNCTION__")) return cs_predef (n);
+    /* (g++'s __null, C++'s NULL: 0 of an integer of a pointer's size, glibc's headers in C++, (char **) __null) */
+    if (T->cxx && same (n->text, n->len, "__null")) return cs_num_lit (nd_text ((unsigned char *) cs_pick (T->pbytes == 8, "0L", "0"), T->pbytes == 8 ? 2 : 1));
     /* (C23's, gnu23's libgcc: a literal; nullptr in a typeof) */
     if (same (n->text, n->len, "true") || same (n->text, n->len, "false") || same (n->text, n->len, "nullptr")) {
       struct cs_ex *x = cs_mk (E_TRAIT, n->text[0] == 'n' ? T->vptr : cs_basic (TY_BOOL), 0);
@@ -475,6 +484,10 @@ static struct cs_ex *cs_atomic_call (struct node *n, int form)
 static struct cs_ex *cs_param_conv (struct cs_ty *pt, struct cs_ex *a)
 {
   struct cs_ty *c = cs_canon (pt);
+  if (c->k == TY_PTR && c->ref) return cx_bind (pt, a, a->src);
+  /* (C++: a class with copy members passed by value is a class value its copy or move constructor builds in the caller,
+     who destroys it at the end of the full expression; ttpc passes that temporary by its address, Q8's step C) */
+  if (T->cxx) { struct cs_ex *bv = cx_byval_arg (pt, a); if (bv) return bv; }
   if (c->k == TY_UNION && c->rec->transparent && !cs_same_ty (cs_unqual (pt), cs_unqual (a->t))) {
     struct cs_field *f = c->rec->first;
     struct cs_ex *r = cs_rv (a);
@@ -519,17 +532,56 @@ static struct cs_ex *cs_call (struct node *n)
     int form = cs_atomic_form (c->text, c->len);
     if (form) return cs_atomic_call (n, form);
   }
-  if (cs_is_ident (c) && !cs_lookup (c->text, c->len, 0) && !same (c->text, c->len, "__func__")) {
-    /* C89's implicit declaration, int f (), which clang makes too (a builtin of gcc's it has not) */
-    struct cs_decl *idecl = alloc (sizeof (struct cs_decl));
-    struct cs_ty *ityp = cs_ty_new (TY_FUNC);
-    ityp->to = T->intt;
-    idecl->k = DK_FUNC; idecl->name = c->text; idecl->nlen = c->len; idecl->t = ityp;
-    cs_bind (idecl->name, idecl->nlen, 0, idecl);
+  /* (C++, Q9: a call of a name alone that names no block's declaration, nothing but functions: its arguments' classes'
+     namespaces' functions of its name too (argument-dependent lookup), its arguments read first) */
+  {
+    struct cs_decl *adlc[256];
+    long nadl = 0, k;
+    int adl = 0, found = 0;
+    if (T->cxx && cs_is_ident (c) && !same (c->text, c->len, "__func__") && !(T->cls && cx_member_named (c))) {
+      struct cs_bind *b = cs_nlook_b (c->text, c->len, 0);
+      found = b != 0;
+      adl = !b || (b->level == 0 && cs_is_fnbind (b));
+    }
+    if (adl) {
+      i = 0;
+      while (i < na) { args[i] = cs_ex_of (n->kids[i + 1]); i++; }
+      cx_adl (c->text, c->len, args, na, c);
+      nadl = cx_adl_n;
+      k = 0;
+      while (k < nadl) { adlc[k] = cx_adl_c[k]; k++; }
+    }
+    /* (C++: no implicit declaration; a method named alone inside a method is this object's, cx_member_named) */
+    if (cs_is_ident (c) && !cs_nlook (c->text, c->len, 0) && !same (c->text, c->len, "__func__") && !(T->cxx && T->cls && cx_member_named (c)) && !nadl) {
+      /* C89's implicit declaration, int f (), which clang makes too (a builtin of gcc's it has not) */
+      struct cs_decl *idecl = alloc (sizeof (struct cs_decl));
+      struct cs_ty *ityp = cs_ty_new (TY_FUNC);
+      ityp->to = T->intt;
+      idecl->k = DK_FUNC; idecl->name = c->text; idecl->nlen = c->len; idecl->t = ityp;
+      cs_bind (idecl->name, idecl->nlen, 0, idecl);
+    }
+    if (!adl) {
+      i = 0;
+      while (i < na) { args[i] = cs_ex_of (n->kids[i + 1]); i++; }
+    }
+    if (nadl && !found) f = cs_ref (adlc[0]); else f = cs_ex_of (c);
+    k = 0;
+    while (k < nadl) { cx_adl_c[k] = adlc[k]; k++; }
+    cx_adl_n = nadl;
   }
-  i = 0;
-  while (i < na) { args[i] = cs_ex_of (n->kids[i + 1]); i++; }
-  f = cs_ex_of (c);
+  /* (C++: a call of a class's object, d (3), is its operator() (Q6)) */
+  if (T->cxx && cx_op_kind (f) == 2) {
+    cx_adl_n = 0;
+    struct cs_ex *ops[65];
+    ops[0] = f;
+    i = 0;
+    while (i < na) { ops[i + 1] = args[i]; i++; }
+    return cx_operator ((unsigned char *) "()", 2, ops, na + 1, 0, c);
+  }
+  /* (C++: of overloads, the one the arguments mean, Q5) */
+  if (T->cxx) f = cx_call_pick (f, args, na, c);
+  /* (C++: the arguments a call leaves out are its function's or method's defaults, written out, Q12) */
+  if (T->cxx && (f->k == E_REF || f->k == E_MEM) && f->d && f->d->k == DK_FUNC) na = cx_dflt_fill (f->d, &args, na, c);
   if (f->k == E_REF && f->d && f->d->k == DK_FUNC && f->d->prev && na > 0 && f->nlen > 15 && same (f->name, 15, "__builtin_stdc_")) {
     f->d = cs_overload (f->d, args[0]);
     f->t = f->d->t;
@@ -547,6 +599,7 @@ static struct cs_ex *cs_call (struct node *n)
   if (ft->k != TY_FUNC) cs_fail ("a call of what is not a function", c);
   /* (__builtin_complex (a, b): its arguments as they are, no default promotion: CMPLXF's are floats) */
   if (cs_is_ident (c) && same (c->text, c->len, "__builtin_complex")) rule = BA_RVALUE;
+  if (T->cxx) cx_auto_used (ft, c);
   e = cs_mk (E_CALL, cs_unqual (ft->to), 0);
   cs_add (e, f);
   if (rule == BA_UAC && na == 2) cs_uac (&args[0], &args[1], 0);
@@ -605,6 +658,10 @@ static struct cs_ex *cs_call (struct node *n)
       else e->t = cs_unqual (t2->to);
     }
   }
+  /* (C++: a call that returns a reference is the object it names, f / x / * pointer) */
+  if (T->cxx && cx_is_ref (e->t)) return cx_deref (e);
+  /* (C++, Q15: a class result's destructor, where its temporary is made) */
+  if (T->cxx) cx_acc_dtor (e->t, c);
   return e;
 }
 
@@ -626,20 +683,25 @@ static struct cs_field *cs_find_field (struct cs_rec *r, unsigned char *p, long 
   }
   return 0;
 }
-static struct cs_ex *cs_member (struct node *n, int arrow)
+static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm);
+static struct cs_ex *cs_member (struct node *n, int arrow) { return cs_member_of (cs_ex_of (n->kids[0]), arrow, n->kids[1]); }
+static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm)
 {
-  struct cs_ex *b = cs_ex_of (n->kids[0]);
-  struct node *nm = n->kids[1];
   struct cs_ty *rty;
   struct cs_field *path[17], *f;
   long np = 0, i = 0;
   int q, lv;
+  if (arrow && T->cxx && cx_op_kind (b) == 2) cs_fail ("not yet: -> of a class's object (its operator->)", nm);
   if (arrow) { b = cs_rv (b); rty = cs_canon (cs_canon (b->t)->to); lv = 1; }
   else { rty = cs_canon (b->t); lv = b->lv; }
   if (rty->k != TY_STRUCT && rty->k != TY_UNION) cs_fail ("a member of what is not a struct", nm);
   q = cs_quals (rty);
   f = cs_find_field (rty->rec, nm->text, nm->len, path, &np);
+  if (!f && T->cxx) { struct cs_ex *me = cx_method_ref (b, arrow, rty->rec, nm); if (me) return me; }
+  if (!f && T->cxx) { struct cs_ex *se = cx_static_on (b, rty->rec, nm); if (se) return se; }
   if (!f) cs_fail ("no such member", nm);
+  /* (C++, Q15: a field that is not public, of an anonymous member's the member's) */
+  if (T->cxx) cx_acc_field (rty->rec, np ? path[0] : f, nm);
   path[np] = f;
   while (i <= np) {
     struct cs_field *g = path[i];
@@ -653,6 +715,8 @@ static struct cs_ex *cs_member (struct node *n, int arrow)
     b = m;
     i++;
   }
+  /* (C++: a field that is a reference is the object it names) */
+  if (T->cxx && cx_is_ref (b->t)) return cx_deref (b);
   return b;
 }
 
@@ -772,6 +836,8 @@ static struct cs_ty *cs_ptr_arms (struct cs_ex **l, struct cs_ex **r)
 static struct cs_ty *cs_arms (struct cs_ex **l, struct cs_ex **r)
 {
   struct cs_ty *lt, *rty;
+  /* (C++: two values of one scoped enum are of it, Q14) */
+  if (T->cxx && cx_scoped ((*l)->t) && cx_scoped ((*l)->t) == cx_scoped ((*r)->t)) { *l = cs_rv (*l); *r = cs_rv (*r); return cs_unqual ((*l)->t); }
   *l = cs_uuc (*l);
   *r = cs_uuc (*r);
   lt = (*l)->t;
@@ -807,6 +873,14 @@ static struct cs_ex *cs_unary (struct node *n)
   long len = n->len;
   if (same (t, len, "&&")) { e = cs_mk (E_ADDRLABEL, T->vptr, 0); e->name = n->kids[0]->text; e->nlen = n->kids[0]->len; e->lk = cs_label_k (e->name, e->nlen); return e; }
   o = cs_ex_of (n->kids[0]);
+  /* (C++: an operator on a class or enum operand: its operator function's call, Q6) */
+  if (T->cxx && cx_op_kind (o)) {
+    struct cs_ex *x = 0;
+    if (same (t, len, "post ++") || same (t, len, "post --")) x = cx_operator (t + 5, 2, &o, 1, 1, n);
+    else if (same (t, len, "&") || same (t, len, "*") || same (t, len, "+") || same (t, len, "-") || same (t, len, "~") || same (t, len, "!")
+             || same (t, len, "++") || same (t, len, "--")) x = cx_operator (t, len, &o, 1, 0, n);
+    if (x) return x;
+  }
   if (same (t, len, "&")) { e = cs_mk1 (E_UN, cs_ptr_to (o->t), 0, o); return cs_named (e, "&"); }
   if (same (t, len, "*")) {
     struct cs_ty *p;
@@ -818,6 +892,7 @@ static struct cs_ex *cs_unary (struct node *n)
   }
   if (same (t, len, "+") || same (t, len, "-") || same (t, len, "~")) { o = cs_uuc (o); e = cs_mk1 (E_UN, o->t, 0, o); e->name = t; e->nlen = len; return e; }
   if (same (t, len, "!")) { o = cs_rv (o); e = cs_mk1 (E_UN, T->intt, 0, o); return cs_named (e, "!"); }
+  if (T->cxx && (same (t, len, "++") || same (t, len, "--") || same (t, len, "post ++") || same (t, len, "post --"))) cx_ce_write (o, n);
   if (same (t, len, "++") || same (t, len, "--")) { e = cs_mk1 (E_UN, cs_unqual (o->t), 0, o); e->name = t; e->nlen = len; return e; }
   if (same (t, len, "post ++")) { e = cs_mk1 (E_UN, cs_unqual (o->t), 0, o); return cs_named (e, "post++"); }
   if (same (t, len, "post --")) { e = cs_mk1 (E_UN, cs_unqual (o->t), 0, o); return cs_named (e, "post--"); }
@@ -857,11 +932,31 @@ static struct cs_ex *cs_size_of (struct node *n)
   e->isval = !(cs_canon (t)->k == TY_ARRAY && cs_canon (t)->n == -2);
   return e;
 }
-static struct cs_ex *cs_cast (struct node *n)
+static struct cs_ex *cs_cast_v (struct node *n, struct cs_ty *t, struct cs_ex *v);
+static struct cs_ex *cs_cast (struct node *n) { return cs_cast_v (n, cs_type_in_ex (n->kids[0]), cs_ex_of (n->kids[1])); }
+/* C's cast (T) v of the node n (C++: the casts by name too, cx_named_cast) */
+static struct cs_ex *cs_cast_v (struct node *n, struct cs_ty *t, struct cs_ex *v)
 {
-  struct cs_ty *t = cs_type_in_ex (n->kids[0]);
-  struct cs_ex *v = cs_ex_of (n->kids[1]), *e;
+  struct cs_ex *e;
   int k;
+  /* (C++: a cast of a class value to another type, or of a value to a class: its user-defined conversion, explicit ones
+     too (Q7); a class's value is the constructor's, no cast) */
+  /* (C++: an object cast to its class's && ((Buf &&) a, what std::move gives): the object, bound as one, but an rvalue in
+     overloading, so a move constructor or move assignment takes it, Q8) */
+  if (T->cxx && v->lv && v->t && cs_canon (t)->k == TY_PTR && cs_canon (t)->ref == 2 && cs_is_rec (v->t)
+      && cs_same_ty (cs_canon (cs_unqual (cs_canon (t)->to)), cs_canon (cs_unqual (v->t)))) {
+    struct cs_ex *x = alloc (sizeof (struct cs_ex));
+    *x = *v;
+    x->lv = 0;
+    x->xv = 1;
+    return x;
+  }
+  if (T->cxx && !cs_is_void (t) && v->t && (cs_is_rec (t) || cs_is_rec (v->t)) && !cs_same_ty (cs_canon (cs_unqual (t)), cs_canon (cs_unqual (v->t)))) {
+    struct cs_ex *u = cx_user_conv (t, v, 1, n);
+    if (!u) cs_fail ("a cast that no constructor or conversion operator makes", n);
+    if (cs_is_rec (t)) return u;
+    v = u;
+  }
   if (cs_is_void (t)) { v = cs_ignored (v); k = CK_TOVOID; }
   else {
     v = cs_rv (v);
@@ -897,6 +992,7 @@ static struct cs_ex *cs_offset_of (struct node *n)
       cs_layout (c->rec);
       f = cs_find_field (c->rec, nm->text, nm->len, path, &np);
       if (!f) cs_fail ("offsetof: no such member", nm);
+      if (T->cxx) cx_acc_field (c->rec, np ? path[0] : f, nm);
       while (j < np) { cs_layout (cs_canon (path[j]->t)->rec); off += path[j]->off; j++; }
       off += f->off;
       t = f->t;
@@ -948,13 +1044,43 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
   unsigned char *t = n->text;
   long len = n->len, c = n->count;
   if (cs_is (n, "_Generic")) return cs_generic (n);
+  /* (C++, Q9: a qualified name, io::put, ::put: what it names in its namespace) */
+  if (T->cxx && c && cs_is (n, "::")) {
+    struct cs_bind *b;
+    /* (Q13: Pool::count, Pool::left: a class's static member) */
+    {
+      struct cs_nsp *qs;
+      struct cs_rec *r;
+      cs_qual_split (n, &qs, &r);
+      /* (Q14: Color::red, an enum's constant by its enum's name) */
+      if (r && r->k == TY_ENUM) return cx_enum_named (r, n->kids[n->count - 1], n);
+      if (r) {
+        struct cs_ex *x = cx_static_named (r, n->kids[n->count - 1], 0);
+        if (!x) {
+          /* (Q16: a constant of a class's unscoped enum by its class, List::big) */
+          struct cs_bind *e = cs_qlook_b (n, 0);
+          if (e && e->v && ((struct cs_decl *) e->v)->k == DK_ENUMC) return cs_ref (e->v);
+          cs_fail ("not yet: a class's member that is not static named by its class (a base class's, M2)", n);
+        }
+        return x;
+      }
+    }
+    b = cs_qlook_b (n, 0);
+    if (!b || ((struct cs_decl *) b->v)->k == DK_TYPEDEF) cs_fail ("an unknown name", n);
+    return cs_ref (b->v);
+  }
   if (c == 0 || cs_is (n, "token") || cs_is (n, "str")) return cs_leaf (n);
   if (same (t, len, "()")) return cs_call (n);
   if (same (t, len, ".") && c == 2) return cs_member (n, 0);
   if (same (t, len, "->") && c == 2) return cs_member (n, 1);
   if (same (t, len, "[]") && c == 2) {
-    struct cs_ex *l0 = cs_ex_of (n->kids[0]), *l, *r = cs_rv (cs_ex_of (n->kids[1])), *e;
+    struct cs_ex *l0 = cs_ex_of (n->kids[0]), *l, *r = cs_ex_of (n->kids[1]), *e;
     struct cs_ty *et;
+    /* (C++: [] of a class's object, d[1], is its operator[] (Q6)) */
+    if (T->cxx && cx_op_kind (l0) == 2) { struct cs_ex *ops[2]; ops[0] = l0; ops[1] = r; return cx_operator ((unsigned char *) "[]", 2, ops, 2, 0, n); }
+    /* (a scoped enum's value is no index, Q14) */
+    if (T->cxx && (cx_scoped (l0->t) || cx_scoped (r->t))) cx_scoped_fail (n);
+    r = cs_rv (r);
     /* (GNU C's subscript of a vector, sincosf_poly.h's p->s2c3[0]: its element, the vector as it is, as clang has it) */
     if (cs_kind (l0->t) == TY_VECTOR) {
       e = cs_mk (E_IDX, cs_canon (l0->t)->to, l0->lv);
@@ -974,7 +1100,11 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
     return e;
   }
   if (same (t, len, "cast")) return cs_cast (n);
+  if (T->cxx && (same (t, len, "static cast") || same (t, len, "const cast") || same (t, len, "reinterpret cast"))) return cx_named_cast (n);
   if (same (t, len, "sizeof") || same (t, len, "_Alignof") || same (t, len, "alignof") || same (t, len, "__alignof__") || same (t, len, "__alignof")) return cs_size_of (n);
+  if (same (t, len, "construct") && c == 2) return cx_construct (n);
+  if (T->cxx && same (t, len, "new")) return cx_new (n);
+  if (T->cxx && (same (t, len, "delete") || same (t, len, "delete []"))) return cx_delete (n);
   if (same (t, len, "compound literal")) {
     struct cs_ty *ty = cs_type_in_ex (n->kids[0]);
     struct cs_ex *il = cs_init_braced (ty, n->kids[1]);
@@ -987,7 +1117,7 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
   }
   if (same (t, len, "stmt expr")) return cs_stmt_expr (n->kids[0]);
   if (same (t, len, "?") && c == 3) {
-    struct cs_ex *cd = cs_uuc (cs_ex_of (n->kids[0])), *l = cs_ex_of (n->kids[1]), *r = cs_ex_of (n->kids[2]), *e;
+    struct cs_ex *cd = cs_uuc (cx_truth (cs_ex_of (n->kids[0]), n->kids[0])), *l = cs_ex_of (n->kids[1]), *r = cs_ex_of (n->kids[2]), *e;
     struct cs_ty *ty = cs_arms (&l, &r);
     e = cs_mk (E_COND, ty, 0);
     cs_add (e, cd);
@@ -1021,18 +1151,27 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
   }
   if (c == 2 && !(same (t, len, "&&") && cs_is (n, "&&") && 0)) {
     struct cs_ex *l, *r;
-    if (same (t, len, "=")) {
-      l = cs_ex_of (n->kids[0]);
-      r = cs_assign_conv (l->t, cs_ex_of (n->kids[1]));
-      return cs_bin ("=", cs_unqual (l->t), l, r);
-    }
-    if (len >= 2 && t[len - 1] == '=' && !same (t, len, "==") && !same (t, len, "!=") && !same (t, len, "<=") && !same (t, len, ">=")) {
-      l = cs_ex_of (n->kids[0]);
-      r = cs_ex_of (n->kids[1]);
-      return cs_cassign (n, l, r);
-    }
     l = cs_ex_of (n->kids[0]);
     r = cs_ex_of (n->kids[1]);
+    /* (C++: an operator on a class or enum operand: its operator function's call, Q6) */
+    if (T->cxx && (cx_op_kind (l) || cx_op_kind (r))) {
+      struct cs_ex *ops[2], *x;
+      ops[0] = l;
+      ops[1] = r;
+      x = cx_operator (t, len, ops, 2, 0, n);
+      if (x) return x;
+      /* (C's own operator, its class operands converted (Q7)) */
+      l = ops[0];
+      r = ops[1];
+    }
+    if (T->cxx && len >= 1 && t[len - 1] == '=' && !same (t, len, "==") && !same (t, len, "!=") && !same (t, len, "<=") && !same (t, len, ">=")) cx_ce_write (l, n);
+    if (same (t, len, "=")) {
+      cx_assigning = 1;
+      r = cs_assign_conv (l->t, r);
+      cx_assigning = 0;
+      return cs_bin ("=", cs_unqual (l->t), l, r);
+    }
+    if (len >= 2 && t[len - 1] == '=' && !same (t, len, "==") && !same (t, len, "!=") && !same (t, len, "<=") && !same (t, len, ">=")) return cs_cassign (n, l, r);
     {
       static char *ops[] = { "*", "/", "%", "+", "-", "<<", ">>", "<", ">", "<=", ">=", "==", "!=", "&", "^", "|", "&&", "||", ",", 0 };
       char *op = 0;
@@ -1090,6 +1229,7 @@ static struct cs_ex *cs_elem (struct cs_ty *t, struct cs_ex *old, struct cs_cur 
   if (c->dpos < cs_ndesig (it)) {
     /* designators left: they go into this subobject */
     struct cs_ex *sub = cs_sub_list (t, old);
+    cx_aggr_check (t, it);
     cs_fill (t, sub, 0, 0, c, 2);
     return sub;
   }
@@ -1123,6 +1263,7 @@ static struct cs_ex *cs_elem (struct cs_ty *t, struct cs_ex *old, struct cs_cur 
     if (cs_is_rec (t) && cs_is_rec (e->t) && cs_canon (t)->rec == cs_canon (e->t)->rec) { cs_next_item (c); return cs_assign_conv (t, e); }
     {
       struct cs_ex *sub = cs_sub_list (t, old);
+      cx_aggr_check (t, it);
       cs_fill (t, sub, 0, 0, c, 0);
       return sub;
     }
@@ -1266,6 +1407,8 @@ static struct cs_ex *cs_init_braced (struct cs_ty *t, struct node *list)
   struct cs_ex *il = cs_mk (E_INIT, cs_unqual (t), 0);
   struct cs_cur c;
   c.list = list; c.i = 0; c.dpos = 0; c.pend = 0; c.pendi = -1;
+  /* (C++, Q15: a class with a field that is not public is no aggregate) */
+  if (list->count > 0) cx_aggr_check (t, list);
   if (cs_is_scalar (t) && list->count > 0) {
     struct node *v = cs_value_of (list->kids[0]);
     if (cs_is (v, "{}")) cs_add (il, cs_init_braced (t, v));
