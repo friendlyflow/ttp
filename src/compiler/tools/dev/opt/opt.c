@@ -62,7 +62,8 @@
    that is its only use (the memory its operand), on arm A32's rotated
    immediates and its saves in one stmdb/ldmdb (lr ffopt's scratch), and graph
    colouring (Chaitin-Briggs with iterated coalescing, Appel's; constants
-   and FP's addresses rematerialised) onto the target's registers (the
+   and FP's addresses rematerialised; such a value live across a call and
+   read only outside loops made again before each read) onto the target's registers (the
    callee-saved ones it takes kept on the frame's top, the C layer's frame
    moved below them); then jumps (to jumps, over jumps, to the next, a jump
    to code nothing else reaches replaced by that code), loops with their
@@ -5595,6 +5596,80 @@ static void gfold (void)
   find_blocks ();
   live_dce ();
 }
+/* ---- M2 3: a constant, an address of FP or a global's (defined once, rematerialised) live across a call and read only
+   outside loops: made again just before each read (a register of its own each), so that no callee-saved register holds it */
+#ifndef RCALL
+#define RCALL 30
+#endif
+static unsigned char *rcv;
+static long long rcvcap;
+static struct ins *old;
+static long long oldcap;
+static void rcall (void)
+{
+  long long b, i, n0, o = 0, n = 0;
+  find_blocks ();
+  liveness ();
+  count_uses ();
+  rcv = grow (rcv, &rcvcap, nreg + 1, 1);
+  zero (rcv, nreg + 1);
+  b = 0;
+  while (b < nblk) {   /* rcv 1: live past a call */
+    long long w = 0;
+    while (w < words) { ltmp[w] = lout[b * words + w]; w++; }
+    i = blks[b].to - 1;
+    while (i >= blks[b].from) {
+      struct ins *c = &code[i];
+      int j = 0;
+      uses_defs (c);
+      if (c->op == O_PASS && (c->clob & CALLER) == CALLER) { int v = VBASE; while (v < nreg) { if (BIT (ltmp, v)) rcv[v] = 1; v++; } }
+      while (j < nd) { if (dd[j] >= 0 && dd[j] < nreg) CLR (ltmp, dd[j]); j++; }
+      j = 0; while (j < nu) { if (uu[j] >= 0 && uu[j] < nreg) SET (ltmp, uu[j]); j++; }
+      i--;
+    }
+    b++;
+  }
+  /* rcv 2: and its def one of those; 3: read in a loop (stays); a cell's variable stays */
+  { long long k = 0; while (k < ncell) { if (cells[k].var >= VBASE && cells[k].var < nreg) rcv[cells[k].var] = 0; k++; } }
+  i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    if (c->d >= VBASE && c->d < nreg && rcv[c->d] == 1 && defcount[c->d] == 1 && (c->op == O_FPA || (c->op == O_LI && (c->sub == 0 || c->sub == 3)))) rcv[c->d] = 2;
+    i++;
+  }
+  b = 0;
+  while (b < nblk) {
+    if (blks[b].loop) { i = blks[b].from; while (i < blks[b].to) { int j = 0; uses_defs (&code[i]); while (j < nu) { if (uu[j] >= VBASE && uu[j] < nreg && rcv[uu[j]] == 2) rcv[uu[j]] = 3; j++; } i++; } }
+    b++;
+  }
+  i = 0; while (i < ncode) { struct ins *c = &code[i]; if (c->d >= VBASE && c->d < nreg && rcv[c->d] == 2 && defreg (c) == c->d) n++; i++; }
+  if (n == 0) return;
+  /* each read: the def again into a register of its own just before it */
+  n0 = ncode;
+  old = grow (old, &oldcap, n0 + 1, (long long) sizeof (struct ins));
+  i = 0; while (i < n0) { old[i] = code[i]; i++; }
+  {
+    long long *dat = alloc ((nreg + 1) * 8);
+    int v = 0;
+    while (v < nreg) dat[v++] = -1;
+    i = 0; while (i < n0) { if (old[i].d >= VBASE && old[i].d < nreg && rcv[old[i].d] == 2 && defreg (&old[i]) == old[i].d) dat[old[i].d] = i; i++; }
+    ncode = 0;
+    i = 0;
+    while (i < n0) {
+      struct ins c = old[i];
+      struct ins *e;
+      if (c.op != O_NOP && c.op != O_ROW && c.op != O_LABEL && c.op != O_PASS && c.op != O_ENTRY) {
+        if (c.a >= VBASE && c.a < nreg && dat[c.a] >= 0) { int t = newv (), a0 = c.a; e = emit_ins (O_NOP); *e = old[dat[a0]]; e->d = t; if (c.b == a0) c.b = t; c.a = t; o++; }
+        if (c.b >= VBASE && c.b < nreg && dat[c.b] >= 0) { int t = newv (); e = emit_ins (O_NOP); *e = old[dat[c.b]]; e->d = t; c.b = t; o++; }
+      }
+      if (c.d >= VBASE && c.d < nreg && dat[c.d] == i) { i++; continue; }   /* (the def itself: read nowhere now) */
+      e = emit_ins (O_NOP); *e = c;
+      i++;
+    }
+  }
+  find_blocks ();
+  live_dce ();
+}
 /* ---- aarch64's shifted operands: t = x SHIFT k just before u = a OP t (t read only there; OP add, sub, and, orr,
    eor) is u = a OP (x SHIFT k), one instruction; t = a + b (or a + (b << the size's bits)) just before a load of
    [t] (t read only there): the load of [a, b] (ldr.reg) */
@@ -5979,8 +6054,6 @@ static int colour_graph (void)
 /* ---- spills: a cell's variable goes back to its cell, another to a slot of the frame's top (1000000 + its number) */
 static long long *spslot;
 static long long spcap, nspill;
-static struct ins *old;
-static long long oldcap;
 static void nospill_mark (int t)
 {
   nospill = grow (nospill, &nscap, VBASE + nvreg + 1, (long long) sizeof (int));
@@ -7425,6 +7498,7 @@ static int optimise (void)
   if (cur_abi == 2) { find_blocks (); a64_fuse (); }
   if (cur_abi == 3) { find_blocks (); x86_fuse (); }
   if (cur_abi == 3 || cur_abi == 4) gfold ();
+  if (RCALL & (1 << cur_abi)) rcall ();
   if (dumping) {
     long long k = 0;
     dstr ("== cells\n");
