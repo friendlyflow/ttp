@@ -1,0 +1,10 @@
+exit 1
+{"café":"x\ty","e":[],"n":[1,-20,300,{"deep":[null,7]}],"name":"ff \"tree\"\n","ok":true,"z":{}}
+Some(Num(7.0)) None Some("\"x\\ty\"") (4, 288.0, 4) true
+Err("expected , or ] at 6")
+Err("expected : at 6")
+Err("bad word at 4")
+Ok("[1]")
+Err("bad escape at 3")
+Err("bad number at 1")
+Err("bad word at 24")

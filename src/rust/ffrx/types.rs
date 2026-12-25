@@ -373,6 +373,13 @@ impl<'tcx> Types<'tcx> {
                 let s = self.aggregate(pointee)?;
                 node(format!("{}:", name), vec![leaf("struct"), node("ptr:", vec![leaf(s), leaf("* pointer")]), node("len:", vec![leaf(w)])])
             }
+            ty::Adt(..) if matches!(self.dst_tail(pointee).kind(), ty::Dynamic(..)) => {
+                // a custom DST with a dyn tail (RcInner<dyn T>): its struct's
+                // address and the tail's vtable
+                let s = self.aggregate(pointee)?;
+                let vt = self.vtable_struct_name(self.dst_tail(pointee));
+                node(format!("{}:", name), vec![leaf("struct"), node("ptr:", vec![leaf(s), leaf("* pointer")]), node("vtable:", vec![leaf(vt), leaf("* pointer")])])
+            }
             _ => return Err(format!("not yet: a pointer to {}", show(pointee))),
         };
         self.names.insert(key, name.clone());
@@ -464,6 +471,11 @@ impl<'tcx> Types<'tcx> {
         let mut cal = 1u64;
         let mut npad = 0;
         for f in fl {
+            // a custom DST's dyn tail: no field (its offset is the vtable's
+            // align's; field_place computes it)
+            if let Some(t) = f.ty && matches!(t.kind(), ty::Dynamic(..)) {
+                continue;
+            }
             let (fs, fa, run) = match f.ty {
                 // a custom DST's slice or str tail: an array without a count (C's flexible array)
                 Some(t) if !t.is_sized(self.tcx, self.env) => {

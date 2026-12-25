@@ -1,0 +1,14 @@
+exit 92
+[Ver { major: 0, minor: 0, tag: None }, Ver { major: 0, minor: 9, tag: Some("rc") }, Ver { major: 1, minor: 2, tag: None }, Ver { major: 1, minor: 2, tag: Some("a") }] true true
+Ver {
+    major: 1,
+    minor: 2,
+    tag: None,
+}
+[End, Pair(2, 'x'), Word("b"), Word("a"), Num(1), Num(-3)]
+Some(5)
+Some(1) Some(2) 345
+[5, 13, 34, 89, 233] Some(610)
+new right left []
+[1, 11, 2, 12, 3, 13]
+["ccc", "bb", "dd", "a", "e"] Greater 3

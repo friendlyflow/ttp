@@ -155,6 +155,13 @@ impl<'tcx> TyEncoder<'tcx> for Enc<'tcx> {
     }
 }
 
+// a local body's temporary scopes, by ExprId (rustc's temporary_scope of
+// each expression's temp_scope_id)
+pub fn temp_scopes<'tcx>(tcx: TyCtxt<'tcx>, def: LocalDefId, thir: &Thir<'tcx>) -> Vec<Option<region::Scope>> {
+    let tree = tcx.region_scope_tree(def);
+    thir.exprs.iter().map(|x| tree.temporary_scope(x.temp_scope_id).temp_lifetime).collect()
+}
+
 pub fn store_name(tcx: TyCtxt<'_>, c: CrateNum) -> String {
     format!("{}-{:016x}.thir", tcx.crate_name(c), tcx.stable_crate_id(c).as_u64())
 }
@@ -203,6 +210,11 @@ pub fn write_crate(tcx: TyCtxt<'_>, dir: &Path) -> Result<PathBuf, String> {
         e.unsupported = None;
         thir.e(&mut e);
         root.e(&mut e);
+        // each expression's temporary scope (rustc's region tree is the
+        // local crate's only): where a temporary made for it is dropped
+        for t in temp_scopes(tcx, def, &thir) {
+            t.e(&mut e);
+        }
         index.push((h, match e.unsupported {
             None => Ok(pos),
             Some(r) => Err(r.to_string()),
@@ -457,7 +469,7 @@ impl<'tcx> Stores<'tcx> {
 
     // a body of another crate: its THIR, its root expression, its spans'
     // Locations (a span's lo is its number in them, from 1)
-    pub fn body(&mut self, d: DefId) -> Result<(Thir<'tcx>, ExprId, Rc<Vec<Loc>>), String> {
+    pub fn body(&mut self, d: DefId) -> Result<(Thir<'tcx>, ExprId, Rc<Vec<Loc>>, Vec<Option<region::Scope>>), String> {
         let st = self.store(d.krate)?;
         let h = self.tcx.def_path_hash(d);
         let pos = match st.index.get(&h) {
@@ -468,7 +480,8 @@ impl<'tcx> Stores<'tcx> {
         let mut dec = st.dec(self.tcx, pos);
         let thir = Thir::d(&mut dec);
         let root = ExprId::d(&mut dec);
-        Ok((thir, root, st.locs.clone()))
+        let temps = (0..thir.exprs.len()).map(|_| S::d(&mut dec)).collect();
+        Ok((thir, root, st.locs.clone(), temps))
     }
 
     pub fn captures(&mut self, d: DefId) -> Result<Vec<Cap>, String> {
@@ -559,7 +572,7 @@ macro_rules! opt {
     )* };
 }
 
-opt!('tcx; ExprId, BlockId, Box<Pat<'tcx>>, Span, HirId, hir::ImplicitSelfKind, hir::Movability);
+opt!('tcx; region::Scope, ExprId, BlockId, Box<Pat<'tcx>>, Span, HirId, hir::ImplicitSelfKind, hir::Movability);
 
 macro_rules! boxed {
     ($l:lifetime; $($t:ty),* $(,)?) => { $(

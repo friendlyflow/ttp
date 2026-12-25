@@ -1,0 +1,9 @@
+exit 13
+HEY! 42! <1.5, -2>!
+<13, 3> V2 { x: 13, y: 3 } <0.75, 3.5> true
+12 38 sq 6 31 shape
+Some(70) None
+6 5 7
+Some(9) Some(1.5) None Some('z')
+12 3 6 Node(Leaf(1.5), Node(Leaf(2.0), Leaf(2.5)))
+60 60

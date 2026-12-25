@@ -1,0 +1,7 @@
+exit 229
+root/usr/bin 5 2 2 0 Some("usr")
+drops 16
+["the", "quick", "brown", "fox", "jumps", "over", "the", "lazy", "dog"] quick ["brown", "jumps", "quick", "lazy"]
+Some(("bb", 2)) 2
+hey!! calm [(0, 'c'), (1, 'b'), (2, 'a')] true
+[0, 1, 2, 3, 99, 99] ran 3

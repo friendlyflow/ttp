@@ -1,0 +1,10 @@
+exit 2
+Ok(true) 0 1 1 2 3 5 8 13 21 34 55 89
+Ok(7) 2 70
+Err(Asm(Unknown(1, "frob")))
+Err(Asm(NoLabel(0, "nowhere")))
+Err(Asm(BadNum(0)))
+Err(Underflow(1))
+Err(Steps)
+[Ok(()), Err("bob short by 10"), Err("no eve"), Err("no zed"), Ok(())]
+Bank { acc: {"ann": 120, "bob": 0}, ledger: [("ann", "bob", 30), ("bob", "ann", 50)] }

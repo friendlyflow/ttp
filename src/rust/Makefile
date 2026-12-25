@@ -104,6 +104,12 @@ LIBFLAGS := --edition 2024 --crate-type rlib -Cpanic=abort -Coverflow-checks=off
 TESTS := $(filter-out mini/% lib/%,$(patsubst tests/%.rs,%,$(sort $(wildcard tests/*/*.rs))))
 M := m0
 MTESTS = $(filter $(M)/%,$(TESTS))
+# tests that wait for a ttpc fix in ports, out of ff-check until then (their
+# rustc programs stay in ref-check): F-35, ttpc does not look its runtime
+# functions (__udivti3, __divti3 of u128/i128 division) up in a lazy
+# library's index; take these two back in when F-35 is in ports
+FF_WAITING := m2/arrays m2/nums
+FFTESTS = $(filter-out $(FF_WAITING),$(MTESTS))
 
 all: ref-check
 .NOTINTERMEDIATE: $(B)/%.ref $(B)/%.ref.o $(B)/%.ref.out $(B)/%.ff $(B)/%.prog $(B)/%.prog.out
@@ -171,7 +177,13 @@ all-ref-check:
 
 # the route: ffrx's tree (glibc in ff, GLIBC_FROM's, only read: its folder
 # linked as glibc beside the tree), ttpc, qemu: as its expect
-$(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX) $(RLIBS)
+# a tree is remade when ffrx, the libraries' stores, shared.ff (whose
+# declarations ffrx reads) or fftext.pl change; a program when its tree,
+# ttpc, shared.ff (x86_64gnu.ff) or the glibc in ff it takes change (once
+# the tests ran 0 s after a merge of ports' ttpc.ff and shared.ff: nothing
+# was remade)
+FFTEXT := $(TOP)/src/compiler/gen/fftext.pl
+$(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX) $(RLIBS) $(TOP)/src/compiler/shared.ff $(FFTEXT)
 	@test -n "$(RUST_FFRX)" || { echo "ff-check: RUST_FFRX is not set: run it in nix develop"; exit 1; }
 	@mkdir -p $(dir $@) $(NOSYSROOT)
 	@test -e $(GFF)/glibc/index.ff || { echo "ff-check: no glibc in ff in $(GFF)"; exit 1; }
@@ -180,13 +192,14 @@ $(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX) $(RLIBS)
 	    $(RUN) -t 300 sh -c 'perl $(TOP)/src/compiler/gen/fftext.pl txt $(TOP)/src/compiler/shared.ff > $(B)/shared.ff.txt && \
 	    exec $(FFRX) --target $(RTRIPLE) $(RFLAGS) $(SYSFLAGS) -Copt-level=0 -L $(LIBDIR) $< -o /dev/null' 2> $@.err || { tail -5 $@.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $@.txt > $@
-$(B)/%.prog: $(B)/%.ff
+$(B)/%.prog: $(B)/%.ff $(SHARED) $(wildcard $(TTPC)) $(wildcard $(GFF)/glibc/index.ff)
 	@test -x $(TTPC) || { echo "ff-check: no ttpc $(TTPC)"; exit 1; }
 	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
 $(B)/%.prog.out: $(B)/%.prog
 	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
-ff-check: $(MTESTS:%=$(B)/%.prog.out)
-	@bad=0; for t in $(MTESTS); do \
+ff-check: $(FFTESTS:%=$(B)/%.prog.out)
+	@for t in $(filter $(FF_WAITING),$(MTESTS)); do echo "ff-check: $$t ($(GTARGET)): not run, it waits for a ttpc fix (FF_WAITING)"; done
+	@bad=0; for t in $(FFTESTS); do \
 	    e=$$(ls tests/$$t.$(GTARGET).expect 2> /dev/null || echo tests/$$t.expect); \
 	    { tail -n 1 $(B)/$$t.prog.out; sed '$$d' $(B)/$$t.prog.out; } > $(B)/$$t.prog.got; \
 	    if cmp -s $(B)/$$t.prog.got $$e; then echo "ff-check: $$t ($(GTARGET)): ttpc's program as rustc's, $$e"; \

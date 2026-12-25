@@ -1,0 +1,11 @@
+exit 8
+[0, 2, 7, 9, 11] []
+3ab2c5de aaabccddddde true
+Khoor, Zruog! abc Hello, World! xyz true false
+["k1=v1", "k2=v2", ";k3=v3;"] ["v3;", "k1=v1;k2=v2;;k3"] ["k1=v1", "k2=v2", "", "k3=v3"] 3 [(2, "=v"), (8, "=v"), (15, "=v")]
+[hi] [12300] [wide]
+Hell, [>>wnderful] Some(' ')   a+b+c-d
+Ok("€!") true ok�x
+true Less Some(Greater) true
+[true, true, true, true, false, true] Some(15) Some(35) Some('b')
+Ok(-255) Ok(5) Ok(1295) true

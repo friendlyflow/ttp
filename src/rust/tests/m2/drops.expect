@@ -1,0 +1,9 @@
+exit 1
+1: t1 t2 v1 v2 a b 
+2: | tmp | eat e x2 x1 
+3: m2 end m1 
+4: took none o1 o2 
+5: body l0 l1 l2 
+6: r0 set r1 set r2 
+7: kept eat d end c 
+8: r1 rc gone 3 box 
