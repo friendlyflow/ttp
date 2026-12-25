@@ -112,7 +112,7 @@ bootstrap:
 # a gc root, ~/.cache/ttp/gcroots/<name>, which `make gcroots` points at
 # what the flake names now.
 GCROOTS := $(HOME)/.cache/ttp/gcroots
-GCROOT_VARS := GLIBC_SRC GLIBC_CC GLIBC_CC_aarch64 GLIBC_CC_x86_64 GLIBC_HEADERS GLIBC_HEADERS_aarch64 GLIBC_HEADERS_x86_64 GLIBC_CC_arm GLIBC_HEADERS_arm C2FF_CLANG LIBGCC_HEADERS LIBGCC_HEADERS_aarch64 LIBGCC_HEADERS_x86_64 LIBGCC_HEADERS_arm SED_SRC GREP_SRC BC_SRC GAWK_SRC FINDUTILS_SRC COREUTILS_SRC DIFFUTILS_SRC GZIP_SRC TAR_SRC XZ_SRC MAKE_SRC ZLIB_SRC OPENSSL_SRC NIST_SHAVS GMP_SRC LIBTASN1_SRC NETTLE_SRC GNUTLS_SRC CURL_SRC RUST_FFRX
+GCROOT_VARS := GLIBC_SRC GLIBC_CC GLIBC_CC_aarch64 GLIBC_CC_x86_64 GLIBC_HEADERS GLIBC_HEADERS_aarch64 GLIBC_HEADERS_x86_64 GLIBC_CC_arm GLIBC_HEADERS_arm GXX GXX_aarch64 GXX_x86_64 GXX_arm C2FF_CLANG LIBGCC_HEADERS LIBGCC_HEADERS_aarch64 LIBGCC_HEADERS_x86_64 LIBGCC_HEADERS_arm SED_SRC GREP_SRC BC_SRC GAWK_SRC FINDUTILS_SRC COREUTILS_SRC DIFFUTILS_SRC GZIP_SRC TAR_SRC XZ_SRC MAKE_SRC ZLIB_SRC OPENSSL_SRC NIST_SHAVS GMP_SRC LIBTASN1_SRC NETTLE_SRC GNUTLS_SRC CURL_SRC RUST_FFRX
 gcroots:
 	@mkdir -p $(GCROOTS)
 	@for v in $(GCROOT_VARS); do \
@@ -190,13 +190,14 @@ PCJOBS ?= 3
 GBUILD ?= $(HOME)/.cache/ttp/build/$(notdir $(CURDIR))/glibc
 GLIBC_REF := $(HOME)/.cache/ttp/glibc-gcc16
 PC_SLOT := sh src/compiler/gen/slot.sh -v 8000000 -t 3600
-# (compiler-check a cap of its own, 9000 s: it was at 3132 s before T5 and
+# (compiler-check a cap of its own, 14400 s: it was at 3132 s before T5 and
 # grows with the tools: x86gnu's 30,911 forms, each target's s2ff on
 # x86_64's samples with the 30 MB gnu tree, under qemu 5-7 s a run; 5400 s
 # until 2026-11-26, which load alone took it past in three checks: 4811 to
 # 7495 s measured with other lanes running, while the cache shortens it
-# only when the tools and trees are unchanged)
-PC_SLOT_CC := sh src/compiler/gen/slot.sh -v 8000000 -t 9000
+# only when the tools and trees are unchanged; 9000 s until 2026-12-24,
+# which load took it past in 706ece7f's check, S5's needing 8847 s)
+PC_SLOT_CC := sh src/compiler/gen/slot.sh -v 8000000 -t 14400
 PC_MS := $(shell sed -n 's/^MILESTONES := //p' src/glibc/Makefile)
 # (src/glibc runs the tools the tools step made, this BUILD's: mki, cpp, s2ff,
 # csema; every step that runs src/glibc waits for that step, through

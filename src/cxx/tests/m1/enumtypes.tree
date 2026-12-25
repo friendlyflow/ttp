@@ -1,0 +1,492 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Rec:
+  struct
+  op:
+    Op
+  l:
+    Light
+  t:
+    Tiny
+  b:
+    Big
+Bits:
+  struct
+  e:
+    Exact
+    2
+  u:
+    u32
+    3
+geo::Axis:
+  enum
+  u8
+  x:
+  y:
+  z:
+Wide:
+  enum
+  u64
+  top:
+    17293822569102704640
+Tiny:
+  enum
+  i8
+  tneg:
+    -100
+  tpos:
+    100
+Op:
+  enum
+  u8
+  add':
+  sub':
+  mul':
+    250
+  div':
+Local:
+  enum
+  u16
+  first:
+    40000
+  second:
+Light:
+  enum
+  short
+  red:
+    -3
+  amber:
+  green:
+    7
+Half:
+  enum
+  u16
+  hmax:
+    65535
+Exact:
+  enum
+  int
+  e0:
+  e1:
+Color:
+  enum
+  red:
+  green:
+    5
+  blue:
+Big:
+  enum
+  i64
+  lo:
+    -5000000000
+  hi:
+    6000000000
+main:
+  int
+  comment
+    glibc-2.44 enumtypes.ii
+  line
+    tests/m1/enumtypes.cc
+    31
+  line
+    33
+  line
+    34
+  loc':
+    Local
+    Local::second
+  line
+    35
+  c:
+    Color
+    Color::green
+  line
+    36
+  l:
+    Light
+    Light::red
+  line
+    37
+  o:
+    Op
+    Op::mul'
+  line
+    38
+  r:
+    Rec
+  line
+    39
+  bits':
+    Bits
+  line
+    40
+  t:
+    Tiny
+    tneg
+  line
+    41
+  h:
+    Half
+    hmax
+  line
+    42
+  s:
+    int
+  line
+    43
+  r
+    op
+  =
+  Op::div'
+  line
+    44
+  r
+    l
+  =
+  Light::amber
+  line
+    45
+  r
+    t
+  =
+  tpos
+  line
+    46
+  r
+    b
+  =
+  Big::hi
+  line
+    47
+  bits'
+    e
+  =
+  static cast
+    Exact
+  :
+    -
+    1
+  line
+    48
+  bits'
+    u
+  =
+  5
+  line
+    49
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d\n
+    static cast
+      int
+    c
+    static cast
+      int
+    l
+    static cast
+      int
+    o
+    static cast
+      int
+    next
+      o
+  line
+    50
+  printf
+    cast
+      char
+      * pointer
+    %zu %zu %zu %zu %zu %zu %zu\n
+    sizeof
+      Color
+    sizeof
+      Light
+    sizeof
+      Op
+    sizeof
+      Big
+    sizeof
+      Tiny
+    sizeof
+      Half
+    sizeof
+      Rec
+  line
+    51
+  printf
+    cast
+      char
+      * pointer
+    %zu %zu %zu %zu\n
+    alignof
+      Light
+    alignof
+      Op
+    alignof
+      Big
+    cast
+      u64
+    :
+      cast
+        Rec
+        * pointer
+      0
+      .
+      b
+    & address
+  line
+    52
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %lld\n
+    static cast
+      int
+    r
+      op
+    static cast
+      int
+    r
+      l
+    cast
+      int
+    r
+      t
+    static cast
+      i64
+    r
+      b
+  line
+    53
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d\n
+    static cast
+      int
+    gops
+      0
+    static cast
+      int
+    gops
+      2
+    static cast
+      int
+    glight
+  line
+    54
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d\n
+    cast
+      int
+    t
+    cast
+      int
+    h
+    t
+    <
+    0
+    h
+    >
+    0
+  line
+    55
+  printf
+    cast
+      char
+      * pointer
+    %d %lld %llx\n
+    static cast
+      int
+    flip
+      l
+    wide
+      Big::lo
+    static cast
+      u64
+    Wide::top
+  line
+    56
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d\n
+    name enumtypes.ii
+      geo::Axis::x
+    name enumtypes.ii
+      geo::Axis::z
+    static cast
+      int
+    loc'
+  line
+    57
+  printf
+    cast
+      char
+      * pointer
+    %d %u\n
+    cast
+      int
+    bits'
+      e
+    bits'
+      u
+  line
+    58
+  s
+  =
+  0
+  line
+    59
+  for
+    k:
+      Op
+      Op::add'
+    k
+    !=
+    Op::div'
+    k
+    =
+    next
+      k
+    s
+    =
+    s
+    *
+    10
+    +
+    static cast
+      int
+    k
+    %
+    10
+  line
+    60
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d\n
+    s
+    Light::amber
+    <
+    Light::green
+    Color::red
+    ==
+    Color::blue
+  line
+    61
+  return
+    0
+next:
+  Op
+  o:
+    Op
+  comment
+    glibc-2.44 enumtypes.ii
+  line
+    tests/m1/enumtypes.cc
+    19
+  line
+    21
+  switch
+    o
+    case
+      Op::add'
+      line
+        22
+      return
+        Op::sub'
+    case
+      Op::sub'
+      line
+        23
+      return
+        Op::mul'
+    case
+      Op::mul'
+      line
+        24
+      return
+        Op::div'
+    default
+      line
+        25
+      return
+        Op::add'
+gops:
+  array
+    Op
+    3
+  Op::sub'
+  Op::mul'
+  Op::div'
+glight:
+  Light
+  Light::amber
+flip:
+  Light
+  l:
+    Light
+  comment
+    glibc-2.44 enumtypes.ii
+  line
+    tests/m1/enumtypes.cc
+    28
+  return
+    l
+    ==
+    Light::red
+    ?
+    Light::green
+    :
+    Light::red
+wide:
+  i64
+  b:
+    Big
+  comment
+    glibc-2.44 enumtypes.ii
+  line
+    tests/m1/enumtypes.cc
+    30
+  return
+    static cast
+      i64
+    b
+    /
+    1000
+name enumtypes.ii:
+  int
+  a:
+    geo::Axis
+  comment
+    glibc-2.44 enumtypes.ii
+  line
+    tests/m1/enumtypes.cc
+    29
+  return
+    a
+    ==
+    geo::Axis::z
+    ?
+    3
+    :
+    a
+    ==
+    geo::Axis::y
+    ?
+    2
+    :
+    1

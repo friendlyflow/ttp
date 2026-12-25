@@ -135,8 +135,11 @@ static void one_unit (char *file, char *name, int target, int mode)
   long bytes = 0, n = 0, i = 0;
   unsigned char *src, *buf;
   struct node *root;
+  int cxx;
   src = cp_file (file, &bytes);
   buf = alloc (bytes + 65536);
+  /* a .ii is C++ (gcc's driver), its unit parsed as C++ (lane A-cxx) */
+  { long fl = cstrlen (file); cxx = fl > 3 && same ((unsigned char *) file + fl - 3, 3, ".ii"); c_lang (cxx); }
   /* the target's va_list (clang's __builtin_va_list): AAPCS64's and AAPCS's records, the SysV x86_64 one's array */
   if (target == 1) put (buf, &n, "struct __va_list_tag { unsigned int gp_offset; unsigned int fp_offset; void *overflow_arg_area; void *reg_save_area; };\ntypedef struct __va_list_tag __builtin_va_list[1];\n", 0);
   if (target == 2) put (buf, &n, "typedef float __Float32x4_t __attribute__ ((__vector_size__ (16)));\ntypedef double __Float64x2_t __attribute__ ((__vector_size__ (16)));\ntypedef int __SVFloat32_t;\ntypedef int __SVFloat64_t;\ntypedef int __SVBool_t;\ntypedef int __SVInt32_t;\ntypedef int __SVInt64_t;\ntypedef int __SVUint32_t;\ntypedef int __SVUint64_t;\n", 0);
@@ -145,6 +148,9 @@ static void one_unit (char *file, char *name, int target, int mode)
   /* (x86_64's SSE4 units: what gcc's headers call and clangvec.pl leaves) */
   if (target == 1) put (buf, &n, "typedef char __csema_v16qi __attribute__ ((__vector_size__ (16)));\nint __builtin_ia32_pmovmskb128 (__csema_v16qi);\n__csema_v16qi __builtin_ia32_pshufb128 (__csema_v16qi, __csema_v16qi);\ntypedef double __csema_v2df __attribute__ ((__vector_size__ (16)));\ntypedef float __csema_v4sf __attribute__ ((__vector_size__ (16)));\n__csema_v4sf __builtin_ia32_cvtpd2ps (__csema_v2df);\n", 0);
   while (builtins[i]) {
+    /* (C++'s, builtins too: libstdc++'s std::abs and glibc's C++ index and rindex call them) */
+    if (cxx && same ((unsigned char *) builtins[i], 23, "typedef int __csema_mid"))
+      put (buf, &n, "long __builtin_labs (long);\nlong long __builtin_llabs (long long);\nchar *__builtin_index (const char *, int);\nchar *__builtin_rindex (const char *, int);\n", 0);
     /* (x86_64's va_list an array: its builtins take the pointer it decays to, va_start more) */
     if (target == 1 && same ((unsigned char *) builtins[i], 23, "void __builtin_va_start")) put (buf, &n, "void __builtin_va_start (__builtin_va_list, ...);", 0);
     else if (target == 1 && same ((unsigned char *) builtins[i], 25, "void __builtin_va_copy (V")) put (buf, &n, "void __builtin_va_copy (__builtin_va_list, __builtin_va_list);", 0);
@@ -171,6 +177,17 @@ static void one_unit (char *file, char *name, int target, int mode)
     i++;
   }
   if (target == 2) put (buf, &n, "extern unsigned int __builtin_aarch64_get_fpcr (void);\nextern void __builtin_aarch64_set_fpcr (unsigned int);\nextern unsigned int __builtin_aarch64_get_fpsr (void);\nextern void __builtin_aarch64_set_fpsr (unsigned int);\n", 0);
+  /* (C++, Q10: the global operator new and delete, the C++ runtime's of M1 (the user's plan of 2026-12-16): malloc and
+     free; where malloc gives none, what g++'s program does with the std::bad_alloc nothing catches: libstdc++'s
+     message, abort; the [] ones call them, as libsupc++'s do (a program's own operator new is then theirs too). A
+     unit's tree has them where a new or delete calls them (M4: libsupc++'s, the same names); what they call is
+     declared in a namespace of their own (its extern "C" functions keep their C names), so that a program's own
+     declaration of malloc, free or fputs (copies.cc's malloc (unsigned long), on arm too) is no overload of it) */
+  if (cxx) put (buf, &n, "struct _IO_FILE; namespace __csema_rt { extern \"C\" { void *malloc (SZ); void free (void *); void abort (void) __attribute__ ((__noreturn__)); "
+    "extern struct _IO_FILE *stderr; int fputs (const char *, struct _IO_FILE *); } }\n"
+    "void *operator new (SZ __n) { void *__p = __csema_rt::malloc (__n ? __n : 1); if (!__p) { __csema_rt::fputs (\"terminate called after throwing an instance of 'std::bad_alloc'\\n  what():  std::bad_alloc\\n\", __csema_rt::stderr); __csema_rt::abort (); } return __p; }\n"
+    "void *operator new[] (SZ __n) { return operator new (__n); }\n"
+    "void operator delete (void *__p) noexcept { __csema_rt::free (__p); }\nvoid operator delete[] (void *__p) noexcept { operator delete (__p); }\n", target);
   put (buf, &n, "typedef int __csema_end;\n", 0);
   i = 0;
   while (i < bytes) { buf[n + i] = src[i]; i++; }

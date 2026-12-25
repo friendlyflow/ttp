@@ -40,6 +40,7 @@ ff, the language ttpc compiles
       a function whose name is only digits (0: 1: 2: ...) is a layer, the overflow of its parent past the 255 children a node holds: its children count as the parent's, in every scope, code and labels too
         a layer may hold layers, each level 255 more children
         a layer is never a name itself
+        so in a function: its type and parameters may be in a layer too (0: / int / a: / int, then 1: / its code), a layer ends no run of parameters (a comment does), and a layer in a layer of its body is its body
         example
           0:
             a:
@@ -316,6 +317,7 @@ ff, the language ttpc compiles
       not yet on arm, where long is 4 bytes: an unsigned int with a long is a long, not C's unsigned long
     declarations
       name:, a type run, then its items; the type is required, nothing is derived from the value
+        the one exception: C++'s auto (Q17), a word in the type's place that ttpc fills in from the value (see auto and constexpr)
       a local in a function, a global at the top of the page
       a global's items are worked out while compiling:
         a number or constant, - and one, name / & address (of a global or a function), a text (cast / char / * pointer and a leaf, or the leaf alone for an address), a cast and its value, a sizeof or an alignof, a : of one expression
@@ -449,6 +451,8 @@ ff, the language ttpc compiles
       name:, its return type run, its parameters, its statements
       a parameter is name: with a type run as its only children; no untyped leaf parameters
       the parameters are the leading such nodes: a local first in a body with only its type is one more parameter, so give it a value (r:, point, 0); in _start such declarations are locals, as a later one with only its type is: nothing calls _start
+        through layers too: a layer ends no run of them, a comment does
+      a parameter may hold, after its type run, the word default and a value: C++'s default argument, documentation only (default arguments, below); a value without the word is a local's
       a call is name with its arguments in order, the first 8 in the argument registers, the others on the stack; its value is what return gives
       a leaf ... after the parameters takes more arguments: va_list is a word, va_start ap points it at the first after the parameters, va_arg ap type takes one, va_end ap, va_copy to from
       an extra argument of a type kept in memory (a struct, long double) goes as its value, the address of its object; va_arg of that type is the object, which a declaration of it copies
@@ -655,6 +659,1730 @@ ff, the language ttpc compiles
       a : that holds a declaration is a statement expression (GNU C's ({ ... })), never braces; its value, one of its locals of a type in memory, is copied out before its room goes
       the address of a function is a function pointer, called where it stands, its result of the type its definition says: C's ((void) x, &f) (a, b) is : / (: / (cast / void) / x / f / & address) / . / a / b
       x / & address is C's &x, p / * pointer C's *p, read, or written on the left of =
+    methods (C++, the user's choices of 2026-12-05: Q1 a, a, a, const kept; fields first)
+      a struct's children are its fields, then its methods (fields first); the fields alone make its layout, as a C struct's (a method adds nothing to an object)
+      a method is name:, its return type run, its parameters (name: and a type run), its statements: a function's shape, under its struct
+      a child (a definition) is a method where a function on the page is one: const first, a void type run alone, or a child with children that is no data (array, vector, :, sizeof, alignof, cast, align); else a field
+        so a method has at least one statement: an empty body is an empty : (the user's choice), reset: / void / :
+      const, first under a method's name and before its return type, is C++'s const after the parameters: the method does not change its object; it makes no code
+      a method runs on one object of its struct: this, a word inside a method, is that object's address, a struct / * pointer (its first parameter)
+      a name inside a method is looked up in the method's locals and parameters, then its struct's fields and methods, then outside, as a function's names are
+        a field's name alone is this object's field, read or written (this / n); a method's name alone calls it on this object, its arguments its children (a leaf without them)
+      a method is called as a path, the shape of a call through a field that holds a function: s / bump / 1 is C++'s s.bump (1), p / bump / 2 is p->bump (2) through an address, s / get / . has no arguments
+        the step names a method where it names no field of the struct; the rest of the path is the arguments; a path that ends in its . is the value before it
+        a method's result goes on as a path's after a . as any call's does: a / me / . / n is C++'s a.me ()->n
+        so does a struct result's: a / g / . / n is a.g ().n, : / o / * pointer / . / g / . / n o.g ().n of a reference o, : / o / * pointer / . / m / 5 / . / n o.m (5).n (gap 6a)
+      the call passes the object's address first, then the arguments, as C++ compilers do (the Itanium ABI: riscv64 a0, x86_64 rdi, aarch64 x0, arm r0), then as a function's call
+      each method is one function of the program, named by its struct and its own name (S::get, its label and its name in -g): two structs' methods of one name are two functions
+        ttpc moves it out of the struct to the page, right after the struct, first in compiling, with this: first; a page or layer that would then hold more than 255 children stops ttpc
+      csema writes every method under its struct, also one C++ defines outside its class (void S::add (int k) { ... }, gdb's own way): one struct for the program, its methods' bodies from the units that define them
+      example
+        S:
+          struct
+          n:
+            int
+          get:
+            const
+            int
+            return
+              n
+          bump:
+            void
+            k:
+              int
+            n
+            +=
+            k
+          twice:
+            int
+            return
+              get
+              *
+              2
+          me:
+            S
+            * pointer
+            return
+              this
+          reset:
+            void
+            :
+        use:
+          int
+          s:
+            S
+          p:
+            S
+            * pointer
+          s
+            bump
+            1
+          p
+            bump
+            2
+          return
+            s
+              get
+              .
+            +
+            p
+              twice
+              .
+    constructors and destructors (C++, the user's choices of 2026-12-05/06: Q2 a, a, a, a, no type run; Q3 a, a, a; locals: Q5's 1B, 2026-12-09)
+      a constructor is a struct's child named as the struct (F: under F), its destructor one named ~ and the struct's name (~F: under F): methods, after the fields
+      they have no type run: their parameters (name: and a type run) and their statements follow the name; ttpc knows them by the name; an empty one is F: / :
+      a constructor's first statements build the struct's fields, each once, in the order the struct declares them: what C++'s init list names, else the field's default member initializer, else a field's own constructor without parameters
+        csema writes them, ttpc adds none: a field whose struct has a constructor by that constructor called on it as a method (a / F / 1), a scalar or a C struct by an assignment (m_fd / = / fd)
+      a default member initializer (C++'s int m_uses = 7; in the class) is no item of the field: the field stays name: and its type run; csema writes it into each constructor that does not name the field
+      a destructor's statements are its body, then the fields' destructors in the reverse of their order, written by csema (b / ~F / . then a / ~F / .)
+      a local of a struct that has a constructor or a destructor is only reserved where it is declared (f: / F); csema writes its building and its destroying, ttpc adds none:
+        its constructor is the statement right after it, the method-call shape: f / F / 3 is C++'s F f (3) (F f = 3 the same), g / G / . the constructor without parameters
+        its destructor is called at every exit of its block, newest first: f / ~F / . at the block's end, before a break or continue out of it, before a goto out of it, before a return
+        a return's value is worked out first, into a local returned: of the function's result type (returned 2 ... for more), unless it is a constant: returned: / int / f / get / ., the destructors, return / returned
+        not yet: unwinding (an exception, M4) does not call them; a local in a statement expression, a for's or a case's own declaration, an array of such a struct
+      a struct name as a value, then as many items as its constructor's parameters, is a temporary its constructor builds (F / fd, return / F / fd): the compound literal's form, its items the arguments
+      a temporary of a struct with a destructor (a struct value its constructor builds, a call's struct result) is destroyed at the end of its full expression, newest first:
+        an expression statement's, a declaration's, a return's after its value is worked out; its destructor runs as an exit action of its block (ttpc's, as a cleanup's)
+        a return's value itself is the caller's: not destroyed where it was made
+        one made in an operand of ? :, && or || is destroyed at that operand's end, only where it was made (not yet at the full expression's end, as C++); such an operand whose value is a struct with a destructor stops ttpc
+        a : holding a constructor's temporary (csema's F, 7 before a path: : / F / 7 / . / get / .) is a group in place: its temporary is the full expression's
+        an if's, while's, for's, do while's or switch's condition's temporaries are destroyed right after its value is taken, before the jump on it: each round of a loop, not seen by the body's exits
+          (with -O a C++ program's conditions are values, never jumps)
+      a global's constructor argument that is an expression or a call is in a : (the user's choice, 2026-12-07): C++'s F g (make (1)); is g: / F / (: / make / 1), so g stays a global; it runs at start, in ::init:, not while compiling
+      a global of a struct with a constructor or destructor is zero, then built before main: ttpc makes one function, ::init:, that runs each such global's constructor on it with its items, in their order,
+        and gives its destructor to __cxa_atexit (the destructor, the global's address, 0)
+        ::init: is a constructor (first under it constructor), so its address is laid out between __init_array_start and __init_array_end; the global's items are the arguments (global: / F / 9)
+        a global built by one of overloaded constructors has that variant where the type is (the user's choice of 2026-12-14): Fd g (5); is g: / Fd int / 5, ::init: calls Fd int on g (gen/patches/cxxgvar.pl)
+      ttpc makes each one a function as a method: F::F and F::~F, void, this first
+      example
+        F:
+          struct
+          m_fd:
+            int
+          m_uses:
+            int
+          F:
+            fd:
+              int
+            m_fd
+            =
+            fd
+            m_uses
+            =
+            7
+          ~F:
+            close
+              m_fd
+          get:
+            const
+            int
+            return
+              m_fd
+              +
+              m_uses
+        G:
+          struct
+          a:
+            F
+          b:
+            F
+          G:
+            a
+              F
+              1
+            b
+              F
+              2
+          ~G:
+            b
+              ~F
+              .
+            a
+              ~F
+              .
+        global:
+          F
+          9
+        use:
+          int
+          f:
+            F
+          f
+            F
+            3
+          g:
+            G
+          g
+            G
+            .
+          returned:
+            int
+            f
+              get
+              .
+          g
+            ~G
+            .
+          f
+            ~F
+            .
+          return
+            returned
+    references (C++, the user's choices of 2026-12-06: Q4 1a, 2b, 3b, & reference and && moved)
+      a reference type is a postfix in a type run, as * pointer is: int / & reference is C++'s int &, F / && moved is F &&; T & of a pointer is char / * pointer / & reference
+      it is an address underneath, of the target's size and alignment (as the Itanium C++ ABI passes and returns one), in a parameter, a result, a field, a local or a global
+        & reference and && moved make the same code; they differ only for overloads (put int & reference, put int && moved)
+      every use of a reference is written out: the object it names is r / * pointer, read, written, its address (r / * pointer / & address is C++'s &r), as a pointer's is
+        so is a call's result of a reference type (pick / a / 1, then * pointer) and a field that is one (m_r / * pointer)
+      every binding is written out, the object's address: n / & address at a declaration (C++'s int &r = n;), at a call that passes to a reference parameter (inc / (n / & address)),
+        at a return of a function returning one, and in a constructor's building of a reference field (m_r / = / r / * pointer / & address)
+      a const T & or a T && bound to a value binds a temporary that holds it: C's compound literal for a scalar, (: / (cast / int) / 7) / & address,
+        the class value form for a struct, (: / F / 3) / & address, or a call's struct result, (make / 3) / & address
+        at a call it lives to the end of the full expression (Q3); bound to a declared reference, as long as the reference: a declaration whose type run holds & reference or && moved
+        keeps the temporaries of its items to its block's end, destroyed there as a local of that place would be, newest first (csema writes only such declarations whose one temporary is the one bound)
+      not yet (csema stops): a reference bound to a ? : of two objects, auto & and auto &&, std::move and casts to a reference, a reference to a function or an array,
+        a global or static reference bound to a class's temporary, a reference field in a class without a constructor
+      example
+        R:
+          struct
+          m_r:
+            int
+            & reference
+          R:
+            r:
+              int
+              & reference
+            m_r
+            =
+            r
+            * pointer
+            & address
+          bump:
+            void
+            m_r
+            * pointer
+            ++
+        inc:
+          void
+          x:
+            int
+            & reference
+          x
+          * pointer
+          ++
+        pick:
+          int
+          & reference
+          a:
+            int
+            * pointer
+          i:
+            int
+          return
+            a
+              i
+            & address
+        use:
+          int
+          a:
+            int
+            * pointer
+          n:
+            int
+            1
+          r:
+            int
+            & reference
+            n
+            & address
+          inc
+            r
+            * pointer
+            & address
+          pick
+            a
+            0
+          * pointer
+          =
+          r
+          * pointer
+          c:
+            int
+            & reference
+            :
+              cast
+                int
+              7
+            & address
+          h:
+            F
+            && moved
+            make
+              3
+            & address
+          return
+            n
+            +
+            c
+            * pointer
+            +
+            :
+              h
+              * pointer
+              .
+              get
+              .
+    overloads (C++, the user's choices of 2026-12-09/11: Q5 1, 2, 3; the names frozen 2026-12-11)
+      several functions of one name whose parameters differ are overloads; csema picks the one a call means by C++'s ranking of the conversions of its arguments
+        (exact, then a promotion, then a conversion, then an ellipsis's; & reference binds an object, && moved a value; a const method is the one of a const object); a tie stops csema (ambiguous)
+      the tree names the overload: the C++ name, then each parameter's type words as a type run writes them, a comma between two (the user's, 2026-12-11); a call names it as it names a function
+        add (int, int) is add int, int:, add (double, double) add double, double:, add (int) add int:; a call: add int, int / 1 / 2; f (long, long) is f long, long:, f (long long) f long long:
+        f (const char *) is f const char * pointer: (const a word before its base type), f (const int &) f const int & reference:, f (S &&) f S && moved:, f (int, ...) f int, ...:
+        an array parameter is its * pointer (f (int a[3]) is f int * pointer:), a typedef its type (size_t is f unsigned long:), a parameter's own const no word (f (const int) is f int:)
+        an integer type is C++'s words, the same on every target: f unsigned long:, f long long:, f signed char:, f unsigned int:; bool is f bool:; a class is its tree name (put V struct prog & reference:)
+        a function's address spells the function's type out, its result's words, then its parameters' in parentheses, nested as they come: apply (int (*) (int, int), int) is apply int (int, int) * pointer, int:,
+          apply (const char *(*) (int)) apply const char * pointer (int) * pointer:, apply (int (*) (const char *, ...)) apply int (const char * pointer, ...) * pointer:, apply (void (*) (void)) apply void () * pointer:,
+          apply (void (*) (void (*) (int))) apply void (void (int) * pointer) * pointer:
+      a method's const after its parameters is the word const last: get () const is get const:, const first under it as before; a call on a const object names it (c / * pointer / . / get const / .)
+      a constructor's overloads are the struct's name with their parameters' types (S:, S int:, S int int: under S); ttpc takes a child named as its struct, a space and more as a constructor
+        a local's constructor is called by that name (t / S int / 5), so is a field's in a constructor (a / S int / 3); the destructor has no overloads
+      a function without overloads keeps its plain name (a lone one, add' if it is an instruction's), so does an extern "C" one (its C name, puts, c_add) and the overload without parameters (S:, get:)
+        the overloads of a name are its declarations in one scope: a static's unit (a lone static of a name the tree or another unit has is named with its unit, as a C static is: plus scopes.ii:),
+        an external's program (every unit csema reads, so its name is the same in each); a C function counts where a C++ unit declares it (stdio.h's puts: a C++ puts (int) there is puts int:)
+      the name is a node's, at most 255 bytes: a longer one stops csema (not yet), and so does a method's key over 255 in ttpc (S::get const)
+      the name is the function's in -g too; g++'s mangled names only for what is linked from outside (later)
+      not yet (csema stops): a parameter of a volatile type, or of a const address under an address; a method's & or && after its parameters;
+        an overloaded name not called (its address); default arguments (question 12); templates
+      example
+        c_add:
+          int
+          a:
+            int
+          b:
+            int
+          return
+            a
+            +
+            b
+        add int, int:
+          int
+          a:
+            int
+          b:
+            int
+          return
+            a
+            +
+            b
+        add double, double:
+          double
+          a:
+            double
+          b:
+            double
+          return
+            a
+            +
+            b
+        add int:
+          int
+          a:
+            int
+          return
+            a
+            +
+            1
+        S:
+          struct
+          n:
+            int
+          S:
+            n
+            =
+            0
+          S int:
+            k:
+              int
+            n
+            =
+            k
+          get:
+            int
+            return
+              n
+          get const:
+            const
+            int
+            return
+              n
+              +
+              100
+          put int & reference:
+            void
+            x:
+              int
+              & reference
+            x
+            * pointer
+            =
+            n
+          put int && moved:
+            void
+            x:
+              int
+              && moved
+            x
+            * pointer
+            =
+            n
+            +
+            1
+        tag long:
+          int
+          x:
+            long
+          return
+            1
+        tag char:
+          int
+          x:
+            char
+          return
+            2
+        use:
+          int
+          s:
+            S
+          s
+            S
+            .
+          t:
+            S
+          t
+            S int
+            5
+          c:
+            S
+            & reference
+            s
+            & address
+          v:
+            int
+            0
+          s
+            put int & reference
+            v
+            & address
+          s
+            put int && moved
+            :
+              cast
+                int
+              :
+                v
+                +
+                1
+            & address
+          return
+            add int, int
+              1
+              2
+            +
+            cast
+              int
+            add double, double
+              0x1.8p+0
+              0x1.4p+1
+            +
+            add int
+              3
+            +
+            s
+              get
+              .
+            +
+            :
+              c
+              * pointer
+              .
+              get const
+              .
+            +
+            tag long
+              L
+              7
+            +
+            tag char
+              120
+            +
+            c_add
+              1
+              1
+    operators (C++, the user's choices of 2026-12-12: Q6 1a, 2a)
+      an operator on a class operand is a call of its operator function, written out: a method in the path shape (Q1), a free function as a call
+        a + b is a / operator+ / b, d[1] d / operator[] / 1, d (3) d / operator() / 3, -a a / operator- / ., ++d d / operator++ / .; 2 * c (a free one) operator* / 2 / c
+        the operands are its arguments, a reference parameter's bound as any (b / & address); a reference result is written out as any call's (d / operator[] / 1 then * pointer)
+      an operator function is named as C++ names it: operator and its sign, one name (operator+:, operator[]:, operator():, operator==:), a child of its struct or a function of the page
+        overloads of one are named by their parameters' types as any (Q5): operator+ const V struct prog & reference const:, operator+ int const:
+        the postfix ++ and -- have an int parameter more (operator++ int:), and d++ passes it 0: d / operator++ int / 0; the prefix one keeps the plain name (operator++:)
+      csema picks the operator function as an overload: of the left operand's struct's methods of that name and the functions of that name in scope, by C++'s ranking
+        (a method's object counts as its first argument); =, [] and () only among the methods
+      C's own operators stay infix: on ints, doubles, pointers (1 + 2, n < 3), and on a struct where no operator function is declared: a = b (C's copy), a , b, & a
+        on an enum's operands an operator function of exact parameters is called (E1 | E4 is operator| / E1 / E4); else C's own (E1 + E2)
+      a local declared with a call's value of its struct, or a struct value, is that value (C++17's, the user's choice of 2026-12-12): C's declared-with-value form
+        c: / V struct prog / (a / operator+ / b): no constructor runs; the destructor is called at the block's exits as any local's (c / ~V struct prog / .), the call's result is no temporary of its own
+      the operator function's name is its name in -g too
+      not yet (csema stops): an implicit operator= that a field's operator= makes (question 8),
+        an overloaded &&, || or , or unary &, -> of a struct (operator->), a literal operator; a copy from an object (V old = *this, question 8);
+        a method's struct result bound to a reference (c += a + b, Q4's), a global or static declared with a call's struct value,
+        a local declared with the struct result of a method called on what is no name, field or element (W x = o.g (); of a reference o, W x = (*this).g ();)
+      example
+        V struct prog:
+          struct
+          x:
+            int
+          y:
+            int
+          V struct prog:
+            a:
+              int
+            b:
+              int
+            x
+            =
+            a
+            y
+            =
+            b
+          operator+:
+            const
+            V struct prog
+            o:
+              V struct prog
+              & reference
+            return
+              V struct prog
+              x
+              +
+              :
+                o
+                * pointer
+                .
+                x
+              y
+              +
+              :
+                o
+                * pointer
+                .
+                y
+          operator[]:
+            int
+            & reference
+            i:
+              int
+            return
+              i
+              ?
+              y
+              & address
+              :
+              x
+              & address
+          operator++ int:
+            V struct prog
+            p1:
+              int
+            old:
+              V struct prog
+            old
+              V struct prog
+              x
+              y
+            x
+            ++
+            return
+              old
+        operator*:
+          V struct prog
+          k:
+            int
+          v:
+            V struct prog
+            & reference
+          return
+            V struct prog
+            k
+            *
+            :
+              v
+              * pointer
+              .
+              x
+            k
+            *
+            :
+              v
+              * pointer
+              .
+              y
+        use:
+          int
+          a:
+            V struct prog
+          b:
+            V struct prog
+          c:
+            V struct prog
+            a
+              operator+
+              b
+              & address
+          d:
+            V struct prog
+            operator*
+              2
+              c
+              & address
+          d
+            operator[]
+            1
+          * pointer
+          =
+          7
+          d
+            operator++ int
+            0
+          return
+            d
+              x
+            +
+            :
+              1
+              +
+              2
+    conversions (C++, the user's choices of 2026-12-13: Q7 1a, 2a, 3a)
+      csema writes each conversion C++ makes without its being written out; ttpc sees only calls
+        a converting constructor (one parameter): a local's as its call (Fd a = 4; is a: / Fd, then a / Fd int / 4), an argument's, a return's or a temporary's as a class value
+          use_num / (Num / 5), return / Num / k; a const reference given 7 is bound to the class value as any: (: / Num / 7) / & address
+        a conversion operator as a method call, then C's own conversion of its result: a / operator bool / ., d: / double / (cast / double) / (x / operator int / .)
+        a condition (if, while, for, do, ?:) and the operand of !, && and ||: a class's value by its conversion to bool, an explicit operator bool too (if / (a / operator bool / .) / ...)
+        C's own operators and switch on a class's value: its one conversion operator that is not explicit (x + 1 is x / operator int / . / + / 1)
+        a cast: of a class's value its conversion, explicit ones too, the cast kept (cast / int / (a / operator int / .)); of a value to a class its class value (Num / 3)
+        a local declared with another class's value that converts by a conversion operator: the call is its value (m: / Meters / (ft / operator Meters / .)), as Q6's c: / V / (a / operator+ / b)
+      a class value built by one of overloaded constructors names that variant in place of the class (the user's choice of 2026-12-13): use_fd (5) is use_fd / Fd int / 5
+        Fd ("x") is Fd const char * pointer, then x; a class of one constructor keeps its name (Num, then 5); ttpc calls the variant (gen/patches/cxxvlit.pl)
+        a global so built has the variant where the type is (the user's choice of 2026-12-14): Fd g = 6; is g: / Fd int / 6 (the section on constructors)
+      at most one user-defined conversion a value, C's own conversions before and after it
+        in overloading (Q5) one ranks below C's own conversions and above ...: pick (3) of pick (long) and pick (Num) is pick long; two that both convert one value stop (ambiguous)
+      a conversion operator is named operator and its type's words, as an overload's name spells a parameter's (Q5): operator bool:, operator int:, operator const char * pointer:, operator Meters:
+        it has no parameters; under its name its result's type run as any method's (operator bool: / const / u8 / ...)
+      explicit is kept as a mark, first under the name of a constructor or a conversion operator, before const; it changes no code (ttpc drops it, gen/patches/cxxexpl.pl)
+      not yet (csema stops): a.operator int () written in the source,
+        an operator function that takes an operand by a conversion beside C's own operator through a conversion operator, C's operator on a class of two conversion operators,
+        a global or static declared with a conversion operator's class value, copying (question 8)
+      example
+        Fd:
+          struct
+          fd:
+            int
+          Fd int:
+            f:
+              int
+            fd
+            =
+            f
+          Fd const char * pointer:
+            explicit
+            path:
+              char
+              * pointer
+            fd
+            =
+            3
+          operator bool:
+            const
+            u8
+            return
+              :
+                fd
+                >=
+                0
+                !=
+                0
+          operator int:
+            explicit
+            const
+            int
+            return
+              fd
+        Num:
+          struct
+          v:
+            int
+          Num:
+            k:
+              int
+            v
+            =
+            k
+          operator int:
+            const
+            int
+            return
+              v
+        use_num:
+          int
+          n:
+            Num
+          return
+            n
+              v
+        main:
+          int
+          a:
+            Fd
+          a
+            Fd int
+            4
+          n:
+            int
+            use_num
+              Num
+              5
+          if
+            a
+              operator bool
+              .
+            n
+            +=
+            10
+          k:
+            int
+            cast
+              int
+            a
+              operator int
+              .
+          x:
+            Num
+          x
+            Num
+            7
+          j:
+            int
+            x
+              operator int
+              .
+            +
+            1
+          return
+            n
+    copies and moves (C++, the user's choices of 2026-12-14: Q8 1 y, 3 y)
+      csema writes each copy and move out where it happens, as the call of the class's member, named by Q5's rule
+        a copy of an object is its copy constructor's call: Buf b = a; and Buf b (a); are b: / Buf, then b / Buf const Buf & reference / a & address
+        a move, from an object cast to its class's && ((Buf &&) a, what std::move gives), is its move constructor's: d / Buf Buf && moved / a & address; the cast only picks the overload
+        an assignment is its copy or move assignment's call: b / operator= const Buf & reference / c & address, c / operator= Buf && moved / (make / 5) / & address
+        a class value or a call's class result is the object itself, no copy and no move (Q6's c: / Buf / (make / 4))
+      a class with no copy members of its own (a copy or move constructor), nor in its fields, keeps C's copy of its bytes: Num y = x; is y: / Num / x, y = x; is y / = / x
+      a declaration of several, a class's local among them, is one declaration each, its constructor's call right after it: Num x (7), y = x; builds x before y copies it
+      = delete (the user's choice 3 y): a member = delete is written under its class marked delete, with its type run and parameters and no body
+        Once const Once & reference: / delete / p1: / Once / & reference; ttpc leaves it out of the struct (gen/patches/cxxmark.pl): no call reaches it
+        a call of a function = delete, a member or not, stops csema, as g++ does; one outside a class is in the tree nowhere
+      the members C++ makes (the user's choice 2a): csema writes each one that something uses as an ordinary member under its class, member by member, marked implicit first under its name
+        the constructor without parameters, where the class declares no constructor and a field needs building (its default member initializer, its class's constructor): Pt: / implicit / x / = / 1 ...
+        the copy and move constructors and assignments: each field by its own, a class's by its member (a / Buf const Buf & reference / (: / other / * pointer / . / a) / & address), a C field by =
+          the move ones only where the class declares no copy or move member and no destructor; the parameter is named other (other: / Pair / & reference)
+          a class that declares a move constructor or move assignment (a trivial = default one too) has no copy constructor or copy assignment C++ makes: they are deleted,
+            and a copy or an assignment of its object stops csema, as g++ does (a return of a local or a parameter by its name moves it)
+        the destructor, where a field's class has one: the fields' destructors in reverse order (b / ~Buf / ., then a / ~Buf / .)
+        = default (the user's choice 3 y): the member C++ would make, written so, marked default (~Dflt: / default / d / ~Buf / .)
+          a trivial one (the user's answer (a), 2026-12-14: a copy or move constructor, assignment or destructor whose fields' are all C's) is not written: the class copies its bytes, t2: / Triv / t1, t2 / = / t1
+          a = default constructor without parameters is always written, marked default, with its body
+        ttpc drops the marks implicit and default (gen/patches/cxxmark.pl): they change no code
+      a class with copy members (its own or a field's) taken by value (Q8's 1 y): the argument is a class value its copy or move constructor builds, the caller's temporary
+        take / (Buf const Buf & reference / a & address), keep / (Buf Buf && moved / a & address); a class value or a call's class result is that temporary already: take / (give / 4)
+        the caller destroys it at the end of the full expression, as any temporary of a class with a destructor; the function never destroys its parameter
+      ttpc passes a class that is not trivially copyable by the address of the caller's temporary and returns it in memory, on every target, as the Itanium C++ ABI and g++ do (gen/patches/cxxabi.pl)
+        not trivially copyable: a destructor, a copy or a move constructor, the class's own (not marked default) or a field's class's; a C struct goes by C's ABI
+        csema writes the destructor and the copy and move constructors of a class a function takes or returns by value, its fields' classes' too, so that ttpc sees them
+        a call's class result kept in memory is a temporary of the caller, by name or through a function pointer (gen/patches/cxxfptmp.pl), destroyed at the end of the full expression
+      a return of an object (Q8's 4a, like g++ 16, the same at -O0 and -O2): the named return value is built in the caller's object
+        it is the local the function's first return returns by its name (return t; or return (t);, not a parameter, not a reference), unless a later return inside its scope returns another value
+        a return of it is return / t, no copy, and it is not destroyed there; every other return of a local or a parameter moves it, of another object copies it
+          through csema's local returned, before the destructors: returned: / B / (B B && moved / u & address), u / ~B / ., return / returned
+        a class with only a destructor copies as C (returned: / D / u); its named return value is not destroyed either
+      ttpc builds such an object in its own place, no copy of its bytes after its constructor (gen/patches/cxxnrv.pl): this in the constructor is the object the caller sees
+        a local of the result's class that a later return / name returns (up to a declaration of that name in a group) is the caller's object: its address is the result's
+        a local declared with a class value or a call's class result is built in that local, a return of one in the result's place: return / (B int / 9), return / (make / 5)
+      not yet (csema stops): an object of a class with a destructor and no copy members passed by value,
+        a global or static initialized by a copy, a copy from a value that is no object, class value or call, a member C++ makes of a class with an anonymous, array or bit field
+      example
+        license
+          LGPL-2.1-or-later
+          no header of its own; glibc-2.44 COPYING.LIB
+        include
+          glibc
+        Num:
+          struct
+          v:
+            int
+          Num:
+            k:
+              int
+            v
+            =
+            k
+        Buf:
+          struct
+          n:
+            int
+          Buf int:
+            k:
+              int
+            n
+            =
+            k
+          Buf const Buf & reference:
+            o:
+              Buf
+              & reference
+            n
+            =
+            :
+              o
+              * pointer
+              .
+              n
+          Buf Buf && moved:
+            o:
+              Buf
+              && moved
+            n
+            =
+            :
+              o
+              * pointer
+              .
+              n
+            :
+              o
+              * pointer
+              .
+              n
+            =
+            0
+        main:
+          int
+          a:
+            Buf
+          a
+            Buf int
+            3
+          b:
+            Buf
+          b
+            Buf const Buf & reference
+            a
+            & address
+          d:
+            Buf
+          d
+            Buf Buf && moved
+            a
+            & address
+          x:
+            Num
+          x
+            Num
+            7
+          y:
+            Num
+            x
+          return
+            b
+              n
+            +
+            d
+              n
+            +
+            y
+              v
+    namespaces (C++, the user's choice of 2026-12-15: Q9 b, ::)
+      a namespace is no node: each thing in it is named by its full name, its namespaces' names and its own with :: between them, where C's would be
+        io::count:, io::put:, io::fmt::put:; a struct io::Buf: (its methods under it by their own names, its key io::Buf::size const), an enum geo::Axis: with geo::X: and geo::Y:
+        the global namespace's keeps its plain name: ::put is put:; one defined outside its namespace (int geo::norm (...) { }, int geo::made = 0;) is named the same, geo::norm:, geo::made:
+      every use writes the full name: io::put / 1, a / io::Buf, geo::X; put called inside io (io::twice's) is io::put / v
+      an overload's variant has its parameters' types after the full name (Q5): geo::scale int:, geo::scale int, int:
+        a constructor is named as its struct: geo::Pt:, a::b::V int:, a::b::V int, int:, and the destructor ~geo::Pt; a method keeps its own name under its struct (get:, f int const:)
+      an unnamed namespace's names are the unit's own, as C's static: plain (hidden:), with the unit's name after a space where the tree or another unit has that name
+      an inline namespace is part of the name: v2::version:; version () where the namespace around v2 sees it is v2::version too
+      extern "C" in a namespace keeps the C name: net::c_put is c_put:
+      using-declarations (using io::Buf;), using-directives (using namespace std;), aliases (namespace f = io::fmt;) and argument-dependent lookup leave nothing in the tree
+        csema finds the entity as C++ does and writes its full name: f::put / 1 is io::fmt::put / 1, len / x of an io::Buf x io::len / (x / & address), p + q of geo::Pt's geo::operator+ / ...
+        a using-declaration's functions join the overloads of that name where it is; libstdc++'s using ::strlen; in std makes std::strlen glibc's strlen
+      ttpc takes the :: in a name as any of its bytes (no patch)
+      not yet (cparse or csema stops): a namespace alias in a block, an alias declaration (using X = T) outside a class, a class's static member by S::name (question 13),
+        an alias reopened as a namespace; wchar_t, char16_t and char32_t are taken as the integer types under them (no overloads of their own); decltype of an expression that is no name
+      example
+        license
+          LGPL-2.1-or-later
+          no header of its own; glibc-2.44 COPYING.LIB
+        include
+          glibc
+        io::Buf:
+          struct
+          n:
+            int
+          size:
+            const
+            int
+            return
+              n
+        main:
+          int
+          a:
+            int
+            io::put
+              1
+            +
+            net::put
+              2
+            +
+            io::fmt::put
+              3
+          b:
+            int
+            put
+              4
+            +
+            io::twice
+              5
+            +
+            io::fmt::put
+              1
+          x:
+            io::Buf
+            7
+          c:
+            int
+            io::len
+              x
+              & address
+            +
+            x
+              size
+              .
+          :
+            c
+            +=
+            io::fmt::width
+          printf
+            cast
+              char
+              * pointer
+            %d %d %d %d %d %d %d %d\n
+            a
+            b
+            c
+            io::count
+            io::fmt::width
+            hidden
+            v2::version
+            v2::version
+            +
+            c_put
+              0
+          return
+            0
+        io::put:
+          int
+          v:
+            int
+          io::count
+          ++
+          return
+            v
+        net::put:
+          int
+          v:
+            int
+          return
+            v
+            +
+            100
+        io::fmt::put:
+          int
+          v:
+            int
+          return
+            v
+            *
+            10
+        put:
+          int
+          v:
+            int
+          return
+            :
+              -
+              v
+        io::twice:
+          int
+          v:
+            int
+          return
+            io::put
+              v
+            *
+            2
+        io::len:
+          int
+          b:
+            io::Buf
+            & reference
+          return
+            :
+              b
+              * pointer
+              .
+              n
+        io::fmt::width:
+          int
+          8
+        io::count:
+          int
+          0
+        hidden:
+          int
+          5
+        v2::version:
+          int
+          return
+            2
+        c_put:
+          int
+          v:
+            int
+          return
+            v
+            +
+            1
+    new and delete (C++, the user's choices of 2026-12-16: Q10 b, a class's own operator functions flat (a))
+      new and delete have words of their own; csema writes the expression, ttpc makes its calls (gen/patches/cxxnew.pl)
+        new / Buf int / 7: operator new (the size of Buf), then Buf (int) built there: a class value, its constructor's variant (or the class's name) and its arguments; its value the address
+        new / int / 5: operator new (4), then 5 stored there; new / int: nothing stored (C++'s new int); new int () is new / int / 0, written out
+        new array / Buf / 3 / (Buf int / 1) / (Buf int / 2), the items siblings: operator new[], then each item built first to last as a class value (a value of the class itself, Buf int / 2 for Buf (2), is the element itself, C++17's, no copy)
+          the rest by the constructor without parameters (a C type with items: zeroed, as C's rest); no items: a class's each by that constructor, a C type's nothing (new array / int / 4)
+          the count any expression (new array / Pt / * pointer / m); new int[4] () is new array / int / 4 / 0
+        new in / place / Buf int / 9: nothing allocated, Buf (int) built at the address place (C++'s placement new (place) Buf (9) with one address); its value place
+        delete / b: nothing where b is 0; else b's destructor (where its class has one), then operator delete (b)
+        delete array / a: nothing where a is 0; else the destructors of its elements last to first, then operator delete[]
+        a destructor called by hand (q->~Buf ()) is the destructor's call as everywhere: q / * pointer / . / ~Buf / .
+      the array's cookie: new array of a class with a destructor allocates 8 bytes more, before the array, as the Itanium C++ ABI and g++ do
+        riscv64, x86_64, aarch64: the count in them; arm (the ARM C++ ABI): the element's size, then the count, 4 bytes each; delete array reads the count back there and frees from the cookie
+        a class without a destructor and a C type have no cookie: delete array frees the address itself
+      the operator function ttpc calls, by its name on the page: the class's own (Pool::operator new) where the page has it, else operator new, operator new[], operator delete, operator delete[]
+        a class's own operator new, delete, new[], delete[] (static members, as C++ makes them) are written flat on the page by the class's full name, no this: Pool::operator new: / void / * pointer / sz: / u64 ...
+          C++'s static members in general are question 13 (not yet)
+        the global ones: the program's own (a replacement, defined in any unit), else the C++ runtime's of M1, which csema writes where something reaches them
+          operator new: malloc (the size, at least 1); where it gives 0, libstdc++'s message (terminate called after throwing an instance of 'std::bad_alloc', what(): std::bad_alloc) and abort
+          operator delete: free; operator new[] calls operator new, operator delete[] calls operator delete, as libsupc++'s; M4 takes libsupc++'s in their place, of the same names
+          a program's own global one replaces the runtime's in every unit and in the runtime's other three (csema keeps the definition that is no runtime's)
+        the operator new and operator delete of one parameter (the size, the address) keep their plain names, overloaded or not; ttpc calls only those
+      not yet (csema stops): placement arguments other than one address (new (std::nothrow) T, new (a, b) T), ::new and ::delete, aligned new (align_val_t),
+        a class's own operator new or delete declared in it and defined outside it, or of other parameters; new of a class without a constructor with a value (new Pt {1, 2}, new Pt ());
+        new array items in braces or designated; delete of a void * pointer; new in of an array
+        and in neither: the new handler (std::set_new_handler), the sized delete (C++14's operator delete (p, size): the unsized one is called),
+        exceptions (a constructor that throws frees nothing: M4); a delete through a base class's pointer (virtual destructors: question 16)
+      example
+        Buf:
+          struct
+          n:
+            int
+          Buf int:
+            k:
+              int
+            n
+            =
+            k
+          Buf:
+            n
+            =
+            -
+            1
+          ~Buf:
+            printf
+              cast
+                char
+                * pointer
+              ~Buf %d\n
+              n
+        Pool:
+          struct
+          v:
+            array
+              int
+              2
+        Pool::operator new:
+          void
+          * pointer
+          sz:
+            u64
+          return
+            malloc
+              sz
+        main:
+          int
+          i:
+            int
+            * pointer
+            new
+              int
+              5
+          b:
+            Buf
+            * pointer
+            new
+              Buf int
+              7
+          a:
+            Buf
+            * pointer
+            new array
+              Buf
+              3
+              Buf int
+              1
+              Buf int
+              2
+          p:
+            Pool
+            * pointer
+            new
+              Pool
+          place:
+            align
+              4
+            array
+              char
+              4
+          q:
+            Buf
+            * pointer
+            new in
+              place
+              Buf int
+              9
+          delete
+            i
+          delete
+            b
+          delete array
+            a
+          delete
+            p
+          q
+            ~Buf
+            .
+          return
+            0
+    casts by name (C++, the user's choices of 2026-12-17: Q11 (b), and b b b for the class casts)
+      a cast by name keeps its name as a word where C's cast stands, holding the type run as cast does: static cast, const cast, reinterpret cast
+        static_cast<int> (d) is i: / int / static cast / int / d; const_cast<char *> (s) is const cast / char / * pointer, then : / s; reinterpret_cast<unsigned long> (p) is reinterpret cast / u64, then p
+        ttpc takes each as cast: the same conversion, the same code, a leaf after one to char / * pointer text as after cast (gen/patches/cxxcast.pl); csema stops on the misuses g++ refuses (const_cast of a value, static_cast of an address to a number, ...)
+      where the cast is no conversion C's cast makes, the word stands before the value, and ttpc drops it (it converts nothing):
+        a class value its converting constructor builds: static_cast<Fd> (7) is static cast / Fd, then Fd / 7 (1b)
+        a move's object: Buf b = static_cast<Buf &&> (a) is b / Buf Buf && moved / static cast / Buf / && moved / a / & address (3b), what std::move (a) is
+        ttpc drops a cast by name whose type run holds & reference or && moved, or names a struct of the program page, before it compiles anything
+      a conversion operator's call inside one is C's cast of its result: static_cast<int> (f) is static cast / int, then f / operator int / . (2b), explicit ones too
+      C's cast (T) x and the functional cast T (x) of a C type (int (d), unsigned (2), size_t (n), Color (4)) are C's cast; of a class T (x) is the class value (Q2)
+      not yet (csema stops): dynamic_cast (virtual classes, M2); a cast by name to a reference but an object's to its class's &&; of a class's object to its own class (a copy);
+        between addresses of other types (class hierarchies, question 16); T () of a C type; casts to a template's type (M5)
+      example
+        Fd:
+          struct
+          fd:
+            int
+          Fd:
+            f:
+              int
+            fd
+            =
+            f
+          operator int:
+            explicit
+            const
+            int
+            return
+              fd
+        Buf:
+          struct
+          n:
+            int
+          Buf int:
+            k:
+              int
+            n
+            =
+            k
+          Buf Buf && moved:
+            o:
+              Buf
+              && moved
+            n
+            =
+            :
+              o
+              * pointer
+              .
+              n
+            :
+              o
+              * pointer
+              .
+              n
+            =
+            0
+        main:
+          int
+          d:
+            double
+            0x1.ep+1
+          i:
+            int
+            static cast
+              int
+            d
+          s:
+            char
+            * pointer
+            :
+              cast
+                char
+                * pointer
+              abc
+          w:
+            char
+            * pointer
+            const cast
+              char
+              * pointer
+            :
+              s
+          u:
+            u64
+            reinterpret cast
+              u64
+            w
+          f:
+            Fd
+            static cast
+              Fd
+            Fd
+            7
+          n:
+            int
+            static cast
+              int
+            f
+              operator int
+              .
+          m:
+            int
+            cast
+              int
+            d
+          a:
+            Buf
+          a
+            Buf int
+            5
+          b:
+            Buf
+          b
+            Buf Buf && moved
+            static cast
+              Buf
+              && moved
+            a
+            & address
+          return
+            i
+            +
+            n
+            +
+            m
+            +
+            b
+              n
+            +
+            :
+              u
+              !=
+              0
+    default arguments (C++, the user's choices of 2026-12-17: Q12 (c), and q12b (1) for the word)
+      a parameter's default stays in the definition: after its type run the word default, then its value as a declaration's (int scale (int v, int by = 10) is by: / int / default / 10)
+        it is documentation only: ttpc takes the declaration as a parameter and reads nothing after its type run (gen/patches/cxxdflt.pl); every call writes all its arguments out
+        the word marks the parameter: a first local with a value and no default word (n: / long / 0 after the parameters) is a local, as before
+      a call that leaves arguments out has them written by csema, each its parameter's default: scale (2) is scale / 2 / 10 / 0, a.get () is a / get / 1, tag () is tag / next_id
+        a default is evaluated at each call that leaves it out, in the caller, before the call (tag () calls next_id each time; tag (100) never)
+        its names are the declaration's, looked up where the function is declared (io::pad (3) of pad (int k, int w = width) in io is io::pad / 3 / io::width)
+        its value is written as the call passes it, converted to the parameter's type: half (double d = 3) has d: / double / default / cast / double / 3
+      defaults belong to the declarations, not the function's type: a later declaration in one scope may add more (area (int w, int h = 2), then area (int w = 3, int h): area () is area / 3 / 2)
+        the definition shows all of them; a pointer to the function has none (fp (1, 2, 3) writes every argument)
+      a constructor whose parameters all have defaults is its class's default constructor: Buf a; is a: / Buf, then a / Buf / 4; a global gb: / Buf / 4; new Buf is new / Buf / 4
+        a field built by it (a constructor's list leaves it out) is a / Buf / 4 there; a converting constructor may have more parameters with defaults (Fd (int f, int fl = 7): fdsum (5) passes Fd / 5 / 7)
+      with overloads a default counts as written: a call is ambiguous if two take it (f (int) and f (int, int = 0): f (1) stops csema, as g++)
+      csema stops, as g++, on a default given twice for one parameter, a parameter without one after one with one, a call leaving out one without a default
+      not yet (csema stops): a default in braces; a name in a default that a local or parameter of the caller hides (the call would name the local);
+        new array whose items its class's constructor of defaults builds (ttpc calls it without arguments); defaults of a template's parameters (M5); a virtual method's (question 16)
+      example
+        scale:
+          int
+          v:
+            int
+          by:
+            int
+            default
+            10
+          plus':
+            int
+            default
+            0
+          return
+            v
+            *
+            by
+            +
+            plus'
+        tag:
+          int
+          id:
+            int
+            default
+            next_id
+          return
+            id
+        Buf:
+          struct
+          n:
+            int
+          Buf:
+            k:
+              int
+              default
+              4
+            n
+            =
+            k
+          get:
+            const
+            int
+            extra:
+              int
+              default
+              1
+            return
+              n
+              +
+              extra
+        main:
+          int
+          a:
+            Buf
+          a
+            Buf
+            4
+          x:
+            int
+            scale
+              2
+              10
+              0
+            +
+            scale
+              2
+              3
+              0
+          y:
+            int
+            a
+              get
+              1
+          t:
+            int
+            tag
+              next_id
+            +
+            tag
+              100
+          return
+            x
+            +
+            y
+            +
+            t
+    static members (C++, the user's choice of 2026-12-17: Q13 (b))
+      a class's static members stay under its struct, marked static: the first word under the member's name, as a method's const
+        a static data member stands among the fields with its value (static int count; and int Pool::count = 0; outside the class are count: / static / int / 0); one without a value is 0
+        a static method stands among the methods, without this (static int left () { ... } is left: / static / int / ...)
+      ttpc moves each to the page as P1 moves the methods, named by its struct: Pool::count: a global of the page, Pool::left: a function (gen/patches/cxxstatic.pl)
+        it takes no room in the object and nothing is passed for it; static is dropped
+      inside its struct's methods (constructors, destructors and static methods too) a static member is named alone, as a field is (count, left, tab / i)
+        a local of its name hides it: the method then writes its full name (Pool::count)
+      elsewhere it is written by its full name, an ordinary name of the page: Pool::count, Pool::left / 3, Pool::count / & address, Pool::left / & address (a plain function's address)
+        a.left () and p->left () are Pool::left: the object is not passed; a.count is Pool::count
+      a class's own operator new and delete are static without the word: they stay flat, Pool::operator new: (Q10)
+      csema stops, as g++, on a static method that is const, a static data member declared twice or defined twice, a definition of one its class does not declare, this in a static method
+      not yet (csema stops): a static member named on an object that is more than a name (make ()->left ()); overloads of a static method and one that is not;
+        a static member of a class without a name or of a function's class; a member that is not static named by its class (a base's, question 16)
+      example
+        Pool:
+          struct
+          count:
+            static
+            int
+            0
+          limit:
+            static
+            int
+            4
+          id:
+            int
+          Pool:
+            count
+            ++
+            id
+            =
+            count
+          left:
+            static
+            int
+            return
+              limit
+              -
+              count
+          rank:
+            const
+            int
+            return
+              id
+              *
+              10
+              +
+              left
+        main:
+          int
+          a:
+            Pool
+          a
+            Pool
+            .
+          x:
+            int
+            Pool::left
+          y:
+            int
+            Pool::left
+          c:
+            int
+            * pointer
+            Pool::count
+            & address
+          return
+            x
+            +
+            y
+            +
+            c
+            * pointer
+    scoped enums and an enum's type (C++ and C23, the user's choice of 2026-12-18: Q14 1b 2a 3a)
+      enum class (enum struct) has no mark of its own: its enum is written as C's, its constants under it by their own names (Color: / enum / red: / green: / 5 / blue:)
+      every use of a scoped enum's constant writes its full name, the enum's and its own with :: between them: Color::red, geo::Axis::y (a namespace's enum)
+        csema never writes one alone; it stops as g++ on what C++ refuses: red alone, a scoped enum's value as a number or a number as one without a cast (static cast),
+        its arithmetic, its truth, a case of another type than the switch's
+      an enum's type (enum E : short, C++'s and C23's) is a type run after enum: Small: / enum / u8 / a: / 1 ...; Old: / enum / short ...
+        the enum has that type's size, alignment and signedness, its constants are of that type (an i64 one is a pair on arm) and its bitfield is signed where the type is
+        csema stops on a constant whose value the type has not (enum E : u8 { a = 300 }); an enum without a type stays C's int, and C's output is the same
+      ttpc finds a constant by its own name, as C's, and as E::c through its enum E (gen/patches/cxxenum.pl): two enums may both define red:
+        only red alone, where two enums of one scope define it, stops: ttpc: ambiguous: red in Color and Light: write Color::red
+      in a byte array's items E::c is the constant's value, not text; csema writes a one-byte enum's constant there (C23's, named alone) as its number
+      not yet (csema stops): an enum declared without its constants (enum E : int;)
+      example
+        Small:
+          enum
+          u8
+          a:
+            1
+          b:
+            200
+        Color:
+          enum
+          red:
+          green:
+            5
+          blue:
+        main:
+          int
+          c:
+            Color
+            Color::blue
+          s:
+            Small
+            Small::b
+          if
+            c
+            ==
+            Color::blue
+            return
+              s
+          return
+            0
+    access (C++, the user's choice of 2026-12-18: Q15 (b))
+      a class is written struct, a public member has no mark: one that is not public has private or protected first under its name, before static, explicit, implicit, default, delete, const
+        a field (n: / private / int), a static data member (made: / private / static / int / 0), a method (step: / protected / const / int ...)
+        a constructor (Counter: / private / v: ...), the destructor (~W: / private ...), a member = delete (private / delete ...); a member C++ makes (implicit) is public
+      a node friend, last in the struct, names the class's friends that the page has: a function by its name there (peek, geo::dot, peek const Two & reference),
+        a class (Audit), a method by its class's name and its own (Viewer::show)
+      csema checks every use as g++ does and stops where it refuses ('Counter::n' is private within this context):
+        a member that is not public is named only in its class's members (methods, constructors, the destructor, static members' values) and in its friends:
+        a friend function, each member of a friend class, a friend method; a protected one the same (no class derives yet); friendship is not passed on
+        the member a name finds is checked after its overload is picked: a private overload is not left for a public one
+        also where C++ calls a member itself: a constructor, a local's, a global's, a temporary's destructor, delete's and new array's, a conversion operator, an operator function
+      a friend function defined in its class is a function of the page (peek:), found only through an argument of the class's (::peek (c) stops, as g++), until the namespace declares it
+      a class with a field that is not public is no aggregate: csema stops on a list of values in braces for it (P p = { 1, 2 }); P p = {} initializes its value (zeros)
+      the marks and the friend node change no code: ttpc drops them (gen/patches/cxxaccess.pl); the fields stay in their order, so the layout is C's
+      not yet (csema stops): base classes and protected through them (M2); access in a union;
+        a class's own operator new or delete that is not public; a friend of a class inside a function; a friend function named by its namespace
+      example
+        Counter:
+          struct
+          n:
+            private
+            int
+          Counter:
+            private
+            v:
+              int
+            n
+            =
+            v
+          start:
+            static
+            Counter
+            return
+              Counter
+              10
+          step:
+            protected
+            const
+            int
+            return
+              2
+          friend
+            peek
+        peek:
+          int
+          c:
+            Counter
+            & reference
+          return
+            :
+              c
+              * pointer
+              .
+              n
+        main:
+          int
+          c:
+            Counter
+            Counter::start
+          return
+            peek
+              c
+              & address
+    nested types (C++, the user's choice of 2026-12-18: Q16 "b 2")
+      a type a class declares (a class, struct, union or enum, scoped or not) is written under its class's struct among its members, where C++ declares it, by its own name
+        List: / struct / Node: / struct / v: ...; Kind: / enum / small: / big:; one that is not public has Q15's mark first: Impl: / private / struct ...
+        one declared in its class and defined outside it (struct List::Iter { ... }) is written where its class declares it; one nested in a nested type one level deeper
+        it adds no field to its class: the class's size is its fields' (as g++'s)
+      every use of a nested type writes its full name, inside its class too: List::Node, List::Node::Part; ::Node, the page's own, is Node
+        a nested class's constructor is named by its class's full name (List::Node: under Node:), as a namespace's class's
+      an unscoped enum's constant of a class is written through its enum, as a scoped one's (List::Kind::big, for C++'s List::big and big inside List)
+      a member typedef or alias (typedef int size_type;, using value_type = long;) leaves nothing: each use is written as its type, as a C typedef's
+      csema checks access as g++ does ('struct List::Impl' is private within this context): a nested class is a member, so its members name its class's private names
+      ttpc moves each nested type out to the page, right before its class, as List::Node: (its nested types before it, its mark dropped; gen/patches/cxxnest.pl);
+        it is then a type of the page as any (its methods and static members move out after it: List::Node::get), its enum's constants found through it
+      not yet (csema stops): a type declared inside a union or inside a function's class; an enum without a name inside a class; a member typedef of a class without a name
+      example
+        Node:
+          struct
+          tag:
+            int
+        List:
+          struct
+          Node:
+            struct
+            v:
+              int
+            next:
+              List::Node
+              * pointer
+          Kind:
+            enum
+            small:
+            big:
+          Impl:
+            private
+            struct
+            pushes:
+              int
+          head:
+            private
+            List::Node
+            * pointer
+          kind:
+            private
+            List::Kind
+          impl:
+            private
+            List::Impl
+          List:
+            head
+            =
+            0
+            kind
+            =
+            List::Kind::small
+            impl
+              pushes
+            =
+            0
+          push:
+            void
+            n:
+              List::Node
+              * pointer
+            n
+              next
+            =
+            head
+            head
+            =
+            n
+            impl
+              pushes
+            ++
+          many:
+            const
+            u8
+            return
+              :
+                kind
+                ==
+                List::Kind::big
+                !=
+                0
+        main:
+          int
+          l:
+            List
+          l
+            List
+            .
+          a:
+            List::Node
+            3
+            0
+          g:
+            Node
+            9
+          l
+            push
+            a
+            & address
+          return
+            g
+              tag
+            +
+            l
+              many
+              .
+    auto and constexpr (C++, the user's choice of 2026-12-19: Q17 "1b 2a 3b 4a"; its follow-ups, (a) everywhere, of 2026-12-20)
+      auto is a word in the type's place: ttpc fills in the type from the value, the deliberate exception to a declaration's written type
+        a local: s: / auto / L / 0 is a long; i: / auto / cast / u64 / 0 a u64; an array's value is its element's address, a function's its address
+        the value is typed as everywhere in C (a literal's suffix, a cast, the arithmetic conversions, a call's result, a field, an index, & address, * pointer); one value, none stops ttpc
+        under * pointer, & reference or && moved the words follow auto, the value after them: first: / auto / & reference / table / 0 / & address is an int & reference
+        p: / auto / * pointer / origin / & address a Pt * pointer (const auto *: const is not written, as for any type); a reference's binding is written out as for a written type
+        the variable's type is the value's, each word one address of it, and auto's own type the rest (int, Pt); a value that is no address of as many stops ttpc
+        auto && of a call's class value: r: / auto / && moved / make_pt / 1 / 2 / & address (the temporary lives as long as r); of an object it is its reference: lv: / auto / && moved / n / & address
+        a global's or a static's: limit: / auto / L / 10, its value typed as a local's; a static local is a global, as for any type
+        auto of a class: p: / auto / make_pt / 1 / 2 (the call's object is p, destroyed at its block's end as any), w: / auto / q (C's copy of an object of a class without copy members)
+        auto x{5} is auto x = 5, the same tree (x: / auto / 5); auto x{1, 2} stops, as g++ does
+        a function's result: twice: / auto / v: / int / return / v / * / 2 is an int: its first return gives the type, every other return the same type, else ttpc stops; no return, void
+        C++'s trailing return type (auto f () -> int) is just the return type: half: / int / ...
+        csema writes C++'s type where the C layer would type the value otherwise: a comparison's bool as cast / u8 / :, a character's char as cast / char / 120
+        not yet (csema stops): auto y = {1, 2} (a std::initializer_list, with the library), auto of a class built by a constructor's call apart (a copy, a conversion: a question for the user)
+        and auto under [] or (), auto & of an array or a function, a function's auto result of a class, an extern's or a thread-local's auto, a parameter's auto
+      static_assert and _Static_assert leave nothing in the tree: csema evaluates them in the target's terms and stops as g++ does (static assertion failed: N is 9)
+        C's _Static_assert stays the comment it was (checked by clang)
+      constexpr is a mark first under the name of a constexpr variable, function, method or constructor: N: / constexpr / int / 9; after the access mark and static: n: / private / static / constexpr / int / 4
+        where C++ needs a constant (an array's count, a case, an enum's value, a bit-field's width, a static_assert, a constexpr variable's value, if constexpr) csema works out the calls of constexpr functions and writes the number
+        elsewhere a call of a constexpr function stays a call, at run time; a constexpr object of a class without a constructor keeps its items (origin: / constexpr / Pt / 1 / 2)
+        a constexpr object of a class with a constructor: csema runs the constructor while compiling and writes the fields' values after the mark fields: origin: / constexpr / Pt / fields / 2 / 2
+        a field of a class is a : of its own (box: / constexpr / Box / fields / : / 2 / 1 / : / 6 / 4 / 7); a constexpr function's class value is worked out the same way (made: / constexpr / Pt / fields / 8 / 5)
+        no constructor runs at run time, and csema knows origin.x as a constant; a constructor that leaves a field without its value, or a class with a destructor, stops csema as g++
+        ttpc drops the marks constexpr and fields (gen/patches/cxxauto.pl, cxxauto2.pl); a write (=, op=, ++, --) to a constexpr local or global stops ttpc, naming it
+      if constexpr: csema writes only the branch its condition takes, as #if (the other is not read further)
+      example
+        N:
+          constexpr
+          int
+          9
+        square:
+          constexpr
+          int
+          x:
+            int
+          return
+            x
+            *
+            x
+        twice:
+          auto
+          v:
+            int
+          return
+            v
+            *
+            2
+        main:
+          int
+          s:
+            auto
+            L
+            0
+          s
+          +=
+          square
+            3
+          r:
+            auto
+            & reference
+            s
+            & address
+          r
+          * pointer
+          +=
+          1
+          return
+            cast
+              int
+            s
+            +
+            twice
+              N
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

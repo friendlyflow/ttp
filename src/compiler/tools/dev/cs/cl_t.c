@@ -35,12 +35,19 @@ static void cl_reserve (void)
     i++;
   }
 }
+static char *cl_vname_key (char *k);
 static char *cl_ffname (char *n)
 {
+  /* (C++: a function's key, of its parameters, is written as its name, Q5) */
+  if (C->vready) { char *v = cl_vname_key (n); if (v) return v; }
   if (!cl_val (&C->reserved, n)) return n;
   return cl_cat (n, "'");
 }
-static char *cl_dn (struct cs_decl *d) { return cl_copy (d->name, d->nlen); }
+static char *cl_dn (struct cs_decl *d)
+{
+  if (d->mkey) { if (!cl_has (&C->vdecl, d->mkey)) cl_put (&C->vdecl, d->mkey, d); return d->mkey; }
+  return cl_copy (d->name, d->nlen);
+}
 /* (inside an always_inline wrapper, its own name is the external's, as gnu_inline has it: open's calls __open_alias,
    but a wrapper that calls its name calls the tree's) */
 /* (cl_x.c's: the one return of a function's body, or cl_inl_body's one value of declarations, ifs and returns
@@ -319,6 +326,22 @@ static int cl_is_fieldname (char *n)
   }
   return cl_val (&C->fieldname, n);
 }
+static void cl_ctype (struct cs_ty *t, struct cl_list *o);
+/* (Q14) an enum of char's or u8's type (char, unsigned char, bool): ttpc reads a leaf after a pointer to it as text, as
+   after char / * pointer, so cl_textj knows its name */
+static void cl_note_textenum (struct cs_rec *r, char *f)
+{
+  int k;
+  if (r->k != TY_ENUM || !r->fixed) return;
+  k = cs_canon (r->fixed)->k;
+  if (k == TY_CHAR || k == TY_UCHAR || k == TY_BOOL) cl_set (&C->textenum, f);
+}
+/* the words of a pointer's type (cl_join's) after which ttpc reads a leaf as text */
+static int cl_textj (char *j)
+{
+  if (cl_eq (j, "address char") || cl_eq (j, "address u8")) return 1;
+  return cl_starts (j, "address ") && cl_val (&C->textenum, j + 8);
+}
 /* a record's or an enum's ff name; it comes with the output */
 static char *cl_tag (struct cs_rec *r)
 {
@@ -334,6 +357,7 @@ static char *cl_tag (struct cs_rec *r)
         if (f) return f;
         f = cl_cat3 (cl_ffname (nm), " ", cl_ffname (C->cur_fn));
         cl_put (&C->tagname, ownk, f);
+        cl_note_textenum (r, f);
         return f;
       }
     }
@@ -347,10 +371,13 @@ static char *cl_tag (struct cs_rec *r)
         if (f) return f;
         f = cl_cat3 (cl_ffname (nm), " ", cl_unit_name ());
         cl_put (&C->tagname, ownk, f);
+        cl_note_textenum (r, f);
         return f;
       }
     }
     cl_set (&C->wanttag, key);
+    /* (C++, Q16: a nested type's class is written too: it goes under it) */
+    if (r->outer) cl_tag (r->outer);
     f = cl_get (&C->tagname, key);
     if (f) return f;
     if (cl_has (&C->var, nm) || cl_has (&C->fn, nm) || cl_has (&C->alias, nm) || cl_has (&C->enumval, nm) || cl_val (&C->localname, nm) || cl_is_fieldname (cl_ffname (nm)) || cl_val (&C->treedefs, cl_ffname (nm)) || cl_val (&C->asmname, nm)) {
@@ -359,6 +386,7 @@ static char *cl_tag (struct cs_rec *r)
     }
     else f = cl_ffname (nm);
     cl_put (&C->tagname, key, f);
+    cl_note_textenum (r, f);
     return f;
   }
   {
@@ -377,6 +405,8 @@ static char *cl_tag (struct cs_rec *r)
       cl_put (&C->tagname, tag, f);
       return f;
     }
+    /* (an anonymous enum: its underlying type where the source writes one (Q14), else int) */
+    if (r->k == TY_ENUM && r->fixed) { struct cl_list *w = cl_l (); cl_ctype (r->fixed, w); return (char *) w->v[0]->text; }
     if (r->k == TY_ENUM) return "int";
     cl_fail ("no ff type for an anonymous record at", key);
   }
@@ -552,6 +582,8 @@ static void cl_ctype (struct cs_ty *t, struct cl_list *o)
   case TY_PTR: {
     struct cs_ty *to = cs_canon (c->to);
     if (C->target == 1 && cl_is_va_rec (to, "__va_list_tag")) { cl_w (o, "va_list"); return; }
+    /* (C++: a reference, its word before the type in the words of before, after it now: int / & reference) */
+    if (c->ref) { cl_w (o, c->ref == 1 ? C->w_lref : C->w_rref); cl_ctype (c->to, o); return; }
     cl_w (o, "address");
     if (to->k == TY_FUNC) { cl_w (o, cl_fntype (to, c->to->k == TY_TYPEDEF)); return; }
     cl_ctype (c->to, o);
@@ -615,6 +647,7 @@ static char *cl_q128 (void) { if (C->target == 1) return "float128"; return "lon
 static void cl_ps_names (struct cs_decl *d)
 {
   long i = 0;
+  if (d->thisd) cl_local_name (d->thisd->name, d->thisd->nlen);
   while (i < d->np) { cl_local_name (d->ps[i].name, d->ps[i].nlen); i++; }
 }
 /* a section's name is written as C has it, one leaf, dots too (the user's choice "b", 2026-12-15: .init_array,
@@ -1284,7 +1317,8 @@ static void cl_pass_one (struct cs_top *t)
       fkey = k;
       /* (gnu89's extern inline is no definition where a plain one exists: wctob of wchar.h calls __wctob_alias) */
       first = cl_get (&C->fn, k);
-      if (!first || (cl_extern_inline (first) && !cl_extern_inline (d))) cl_put (&C->fn, k, d);
+      /* (C++, Q10: a program's own operator new or delete replaces the C++ runtime's of the prelude, in any unit) */
+      if (!first || (cl_extern_inline (first) && !cl_extern_inline (d)) || (first->rtop && !d->rtop)) cl_put (&C->fn, k, d);
       if (d->sp && d->sp->ctor) { cl_put (&C->ctor, k, d); cl_push (&C->cu->ctors, cl_n (k)); }
     }
     if (ifres && fkey && !cl_has (&C->ifunc, ifres)) {
@@ -1351,6 +1385,32 @@ static void cl_unit_weak (void)
     i++;
   }
 }
+/* (C++, Q5: the overloads of a name are its declarations in one scope (the master, 2026-12-11). A static's scope is
+   its unit: one without another of its name there keeps its plain name (its key goes before the unit's names are
+   taken, so a static of another unit's name is named with its unit, as before), one with them its types. An
+   external's scope is the program's: its name, and whether the unit has others of it, noted for cl_vfree; a C
+   function's name counts where a C++ unit declares it (extern "C"), not where only another unit or the tree has it) */
+static void cl_v_unit (void)
+{
+  struct cs_top *t = T->top1;
+  int ext = 0;
+  if (!T->cxx) return;
+  for (;;) {
+    if (!t) { if (ext) return; ext = 1; t = T->ext1; continue; }
+    if (t->k == TOP_FN && t->d && t->d->k == DK_FUNC && !t->d->cls) {
+      struct cs_decl *d = t->d, *head = cs_lookup (d->name, d->nlen, 0);
+      int more = head && head->k == DK_FUNC && cx_has_overloads (head);
+      char *b = cl_copy (d->name, d->nlen);
+      if (d->sc == SC_STATIC) { if (!more) d->mkey = 0; }
+      else {
+        if (more) cl_set (&C->vmany, b);
+        if (d->mkey) { char *f = cl_get (&C->vfirst, b); if (!f) cl_put (&C->vfirst, b, d->mkey); else if (!cl_eq (f, d->mkey)) cl_set (&C->vmany, b); }
+        else cl_set (&C->vplain, b);
+      }
+    }
+    t = t->nxt;
+  }
+}
 static void cl_pass (void)
 {
   struct cs_top *t;
@@ -1399,6 +1459,7 @@ static void cl_pass (void)
   C->lastdecl.count = 0;
   C->pragma_weak.tab = 0;
   C->pragma_weak.count = 0;
+  cl_v_unit ();
   t = T->top1;
   while (t) { cl_pass_one (t); t = t->nxt; }
   t = T->ext1;

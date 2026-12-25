@@ -1,0 +1,678 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Me:
+  struct
+  self:
+    Me
+    * pointer
+  n:
+    int
+  Me int:
+    k:
+      int
+    comment
+      glibc-2.44 nraddr.ii
+    line
+      tests/m1/nraddr.cc
+      11
+    self
+    =
+    this
+    n
+    =
+    k
+    last
+    =
+    this
+  Me const Me & reference:
+    o:
+      Me
+      & reference
+    comment
+      glibc-2.44 nraddr.ii
+    line
+      tests/m1/nraddr.cc
+      12
+    self
+    =
+    this
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    +
+    10
+    last
+    =
+    this
+  Me Me && moved:
+    o:
+      Me
+      && moved
+    comment
+      glibc-2.44 nraddr.ii
+    line
+      tests/m1/nraddr.cc
+      13
+    self
+    =
+    this
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    +
+    100
+    last
+    =
+    this
+    moves
+    ++
+  ~Me:
+    comment
+      glibc-2.44 nraddr.ii
+    line
+      tests/m1/nraddr.cc
+      14
+    if
+      self
+      !=
+      this
+      bad
+      ++
+main:
+  int
+  comment
+    glibc-2.44 nraddr.ii
+  line
+    tests/m1/nraddr.cc
+    24
+  line
+    26
+  :
+    moves
+    =
+    0
+    x:
+      Me
+      m1
+        1
+    printf
+      cast
+        char
+        * pointer
+      %s n=%d self=%d this=%d moves=%d\n
+      cast
+        char
+        * pointer
+      m1 (1)
+      x
+        n
+      x
+        self
+      ==
+      x
+      & address
+      last
+      ==
+      x
+      & address
+      moves
+    x
+      ~Me
+      .
+  :
+    moves
+    =
+    0
+    x:
+      Me
+      m2
+        2
+    printf
+      cast
+        char
+        * pointer
+      %s n=%d self=%d this=%d moves=%d\n
+      cast
+        char
+        * pointer
+      m2 (2)
+      x
+        n
+      x
+        self
+      ==
+      x
+      & address
+      last
+      ==
+      x
+      & address
+      moves
+    x
+      ~Me
+      .
+  :
+    moves
+    =
+    0
+    x:
+      Me
+      m3
+        3
+    printf
+      cast
+        char
+        * pointer
+      %s n=%d self=%d this=%d moves=%d\n
+      cast
+        char
+        * pointer
+      m3 (3)
+      x
+        n
+      x
+        self
+      ==
+      x
+      & address
+      last
+      ==
+      x
+      & address
+      moves
+    x
+      ~Me
+      .
+  :
+    moves
+    =
+    0
+    x:
+      Me
+      m4
+        4
+    printf
+      cast
+        char
+        * pointer
+      %s n=%d self=%d this=%d moves=%d\n
+      cast
+        char
+        * pointer
+      m4 (4)
+      x
+        n
+      x
+        self
+      ==
+      x
+      & address
+      last
+      ==
+      x
+      & address
+      moves
+    x
+      ~Me
+      .
+  :
+    moves
+    =
+    0
+    x:
+      Me
+      m5
+        5
+    printf
+      cast
+        char
+        * pointer
+      %s n=%d self=%d this=%d moves=%d\n
+      cast
+        char
+        * pointer
+      m5 (5)
+      x
+        n
+      x
+        self
+      ==
+      x
+      & address
+      last
+      ==
+      x
+      & address
+      moves
+    x
+      ~Me
+      .
+  :
+    moves
+    =
+    0
+    x:
+      Me
+      m5
+        2
+    printf
+      cast
+        char
+        * pointer
+      %s n=%d self=%d this=%d moves=%d\n
+      cast
+        char
+        * pointer
+      m5 (2)
+      x
+        n
+      x
+        self
+      ==
+      x
+      & address
+      last
+      ==
+      x
+      & address
+      moves
+    x
+      ~Me
+      .
+  :
+    moves
+    =
+    0
+    x:
+      Me
+      m6
+        1
+    printf
+      cast
+        char
+        * pointer
+      %s n=%d self=%d this=%d moves=%d\n
+      cast
+        char
+        * pointer
+      m6 (1)
+      x
+        n
+      x
+        self
+      ==
+      x
+      & address
+      last
+      ==
+      x
+      & address
+      moves
+    x
+      ~Me
+      .
+  :
+    moves
+    =
+    0
+    x:
+      Me
+      m6
+        7
+    printf
+      cast
+        char
+        * pointer
+      %s n=%d self=%d this=%d moves=%d\n
+      cast
+        char
+        * pointer
+      m6 (7)
+      x
+        n
+      x
+        self
+      ==
+      x
+      & address
+      last
+      ==
+      x
+      & address
+      moves
+    x
+      ~Me
+      .
+  :
+    moves
+    =
+    0
+    x:
+      Me
+      Me int
+      9
+    printf
+      cast
+        char
+        * pointer
+      %s n=%d self=%d this=%d moves=%d\n
+      cast
+        char
+        * pointer
+      Me (9)
+      x
+        n
+      x
+        self
+      ==
+      x
+      & address
+      last
+      ==
+      x
+      & address
+      moves
+    x
+      ~Me
+      .
+  line
+    27
+  a:
+    Me
+  a
+    Me int
+    8
+  line
+    28
+  :
+    moves
+    =
+    0
+    x:
+      Me
+    x
+      Me const Me & reference
+      a
+      & address
+    printf
+      cast
+        char
+        * pointer
+      %s n=%d self=%d this=%d moves=%d\n
+      cast
+        char
+        * pointer
+      a
+      x
+        n
+      x
+        self
+      ==
+      x
+      & address
+      last
+      ==
+      x
+      & address
+      moves
+    x
+      ~Me
+      .
+  line
+    29
+  :
+    moves
+    =
+    0
+    x:
+      Me
+    x
+      Me Me && moved
+      a
+      & address
+    printf
+      cast
+        char
+        * pointer
+      %s n=%d self=%d this=%d moves=%d\n
+      cast
+        char
+        * pointer
+      (Me &&) a
+      x
+        n
+      x
+        self
+      ==
+      x
+      & address
+      last
+      ==
+      x
+      & address
+      moves
+    x
+      ~Me
+      .
+  line
+    30
+  printf
+    cast
+      char
+      * pointer
+    take %d %d\n
+    take
+      Me int
+      3
+    take
+      m2
+        4
+  line
+    31
+  printf
+    cast
+      char
+      * pointer
+    bad %d\n
+    bad
+  line
+    32
+  a
+    ~Me
+    .
+  return
+    0
+moves:
+  int
+  0
+m1:
+  Me
+  k:
+    int
+  comment
+    glibc-2.44 nraddr.ii
+  line
+    tests/m1/nraddr.cc
+    16
+  return
+    Me int
+    k
+last:
+  void
+  * pointer
+m2:
+  Me
+  k:
+    int
+  comment
+    glibc-2.44 nraddr.ii
+  line
+    tests/m1/nraddr.cc
+    17
+  t:
+    Me
+  t
+    Me int
+    k
+  t
+    n
+  ++
+  return
+    t
+m3:
+  Me
+  k:
+    int
+  comment
+    glibc-2.44 nraddr.ii
+  line
+    tests/m1/nraddr.cc
+    18
+  return
+    m2
+      k
+m4:
+  Me
+  k:
+    int
+  comment
+    glibc-2.44 nraddr.ii
+  line
+    tests/m1/nraddr.cc
+    19
+  t:
+    Me
+    m1
+      k
+  t
+    n
+  +=
+  2
+  return
+    t
+m5:
+  Me
+  k:
+    int
+  comment
+    glibc-2.44 nraddr.ii
+  line
+    tests/m1/nraddr.cc
+    20
+  t:
+    Me
+  t
+    Me int
+    k
+  u:
+    Me
+  u
+    Me int
+    k
+    +
+    1
+  if
+    k
+    >
+    3
+    returned:
+      Me
+      Me Me && moved
+      t
+      & address
+    u
+      ~Me
+      .
+    t
+      ~Me
+      .
+    return
+      returned
+  returned 2:
+    Me
+    Me Me && moved
+    u
+    & address
+  u
+    ~Me
+    .
+  t
+    ~Me
+    .
+  return
+    returned 2
+m6:
+  Me
+  k:
+    int
+  comment
+    glibc-2.44 nraddr.ii
+  line
+    tests/m1/nraddr.cc
+    21
+  for
+    i:
+      int
+      0
+    i
+    <
+    3
+    i
+    ++
+    t:
+      Me
+    t
+      Me int
+      k
+      +
+      i
+    if
+      i
+      ==
+      k
+      return
+        t
+    t
+      ~Me
+      .
+  return
+    Me int
+    0
+take:
+  int
+  p:
+    Me
+  comment
+    glibc-2.44 nraddr.ii
+  line
+    tests/m1/nraddr.cc
+    22
+  return
+    :
+      p
+        self
+      ==
+      p
+      & address
+    +
+    :
+      last
+      ==
+      p
+      & address
+    *
+    2
+bad:
+  int
+  0

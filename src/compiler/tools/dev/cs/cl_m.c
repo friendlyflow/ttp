@@ -183,6 +183,9 @@ static void cl_reach (void)
       }
       f = cl_function (name, d);
       C->jb = 0;
+      /* (C++: a method goes under its struct, cl_record_node; a static method's class is written though nothing else
+         names it, a class of static methods alone: Audit::total, Q13) */
+      if (d->cls) { d->mnode = f; if (d->mstatic) cl_ct (cs_rec_ty (d->cls)); continue; }
       cl_with_first (f, d->unit, name);
       cl_out (f);
       continue;
@@ -200,9 +203,22 @@ static void cl_reach (void)
       C->cur_global = name;
       C->has_cur_global = 1;
       if (!cl_eq (name, cl_dn (d))) nn = cl_ffname (name);
+      if (d->cls && d->mstatic) nn = cl_sown (d);
       v = cl_decl (d, 1, nn);
       C->has_cur_global = 0;
       C->jb = 0;
+      /* (C++, Q13: a static data member goes under its struct, static first, cl_record_node) */
+      if (d->cls && d->mstatic) {
+        struct cl_list *x = cl_l ();
+        long q = 0;
+        /* (Q15 (b): private or protected first) */
+        if (d->macc) cl_push (x, cl_n (d->macc == 1 ? "protected" : "private"));
+        cl_push (x, cl_n ("static"));
+        while (q < v->count) { cl_push (x, v->kids[q]); q++; }
+        d->mnode = cl_nl (cl_txt (v), x);
+        cl_ct (cs_rec_ty (d->cls));
+        continue;
+      }
       cl_with_first (v, d->unit, name);
       cl_out (v);
       continue;
@@ -281,6 +297,52 @@ static void cl_enum_rename (char *c, char **out)
     *out = nw;
   }
 }
+/* (C++: a member = delete, Q8's 3: under its name the mark delete, its explicit and const, its type run, its
+   parameters, no body) */
+static struct node *cl_deleted (struct cs_decl *d)
+{
+  struct cl_list *ps = cl_l ();
+  struct cs_ty *f = cs_canon (d->t);
+  long i = 0;
+  if (d->macc) cl_push (ps, cl_n (d->macc == 1 ? "protected" : "private"));
+  cl_push (ps, cl_n ("delete"));
+  if (d->mexpl) cl_push (ps, cl_n ("explicit"));
+  if (d->mconst) cl_push (ps, cl_n ("const"));
+  if (d->mkind < 2) cl_append (ps, cl_ct (f->to));
+  while (i < d->np) {
+    char *pn;
+    if (d->ps[i].name && d->ps[i].nlen) pn = cl_copy (d->ps[i].name, d->ps[i].nlen);
+    else pn = cl_cat ("p", cl_num (i + 1));
+    cl_push (ps, cl_nl (cl_cat (cl_lname (pn), ":"), cl_ct (d->ps[i].t)));
+    i++;
+  }
+  if (f->var) cl_push (ps, cl_n ("..."));
+  return cl_nl (cl_cat (cl_vmeth (d), ":"), ps);
+}
+/* (C++, Q13: r's static data members that something reached, among its fields: those of place at (and after it, last)) */
+static void cl_statics_at (struct cl_list *x, struct cs_rec *r, long at, int last)
+{
+  long k = 0;
+  while (r && k < r->nsdat) {
+    struct cs_decl *s = r->sdat[k], *v;
+    if (s->mfpos == at || (last && s->mfpos > at)) {
+      v = cl_get (&C->var, cl_own (cl_dn (s)));
+      if (v && v->mnode) cl_push (x, v->mnode);
+    }
+    k++;
+  }
+}
+/* (C++, Q16: the nested types of r that go before its field at (last: at or after it): their place, the count of x's
+   children now) */
+static void cl_nest_at (struct cl_list *x, struct cs_rec *r, long at, int last)
+{
+  long k = 0;
+  while (r && r->hasnest && k < C->nnest) {
+    struct cs_rec *n = C->nest[k];
+    if (n->outer == r && (n->nestat == at || (last && n->nestat > at))) n->nestat = 0 - 1 - x->n;
+    k++;
+  }
+}
 static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
 {
   struct cl_list *x = cl_l ();
@@ -303,6 +365,28 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
     if (sz > zalign) zalign = sz;
     nf--;
   }
+  /* (C++, Q16: its nested types' places among its fields, each as many fields before it as the class declares) */
+  if (d && d->hasnest) {
+    struct cs_inner *in = d->in_first;
+    long k = 0;
+    while (in) {
+      if (in->f) k++;
+      else if (in->r && in->r->outer == d && in->r->tag) {
+        in->r->nestat = k;
+        if (C->nnest == C->roomnest) {
+          long m = C->roomnest * 2 + 16, q = 0;
+          struct cs_rec **a = alloc (m * sizeof (struct cs_rec *));
+          while (q < C->nnest) { a[q] = C->nest[q]; q++; }
+          C->nest = a;
+          C->roomnest = m;
+        }
+        C->nest[C->nnest] = in->r;
+        C->nnest = C->nnest + 1;
+      }
+      in = in->nxt;
+    }
+  }
+  if (d && (d->nmeth || d->nsdat || d->hasnest)) cl_set (&C->recfld, name);
   if (d && d->hasaln) { alnv = d->alnmax; hasal = 1; }
   if (d && d->tdalign) { if (!hasal || d->tdalign > alnv) alnv = d->tdalign; hasal = 1; }
   if (zalign) { if (!hasal || zalign > alnv) alnv = zalign; hasal = 1; }
@@ -313,7 +397,11 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
   while (i < nf) {
     struct cl_list *y = cl_l ();
     char *fnm;
+    cl_nest_at (x, d, i, 0);
+    cl_statics_at (x, d, i, 0);
     f = fds[i];
+    /* (C++, Q15 (b): a field that is not public, private or protected first) */
+    if (f->acc) cl_push (y, cl_n (f->acc == 1 ? "protected" : "private"));
     {
       /* (and a field whose type is a typedef aligned more than its type: arm's __jmp_buf, int [64]
          aligned (8), in struct __jmp_buf_tag, gcc's 392 bytes; ff names the typedef's type) */
@@ -335,10 +423,169 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
     if (f->name && f->nlen) fnm = cl_cat (cl_ffname (cl_copy (f->name, f->nlen)), ":");
     else if (f->width >= 0) { pad++; fnm = cl_cat3 ("padding ", cl_num (pad), ":"); }
     else fnm = ":";
+    if (d && (d->nmeth || d->nsdat || d->hasnest)) cl_set (&C->recfld, cl_cat3 (name, "|", fnm));
     cl_push (x, cl_nl (fnm, y));
     i++;
   }
-  cl_unshift1 (&C->types, cl_nl (cl_cat (name, ":"), x));
+  cl_nest_at (x, d, nf, 1);
+  cl_statics_at (x, d, nf, 1);
+  /* (C++: its methods that something reached, after its fields, in their order) */
+  i = 0;
+  while (d && i < d->nmeth) {
+    if (d->meth[i]->mnode) cl_push (x, d->meth[i]->mnode);
+    else if (d->meth[i]->mdel) cl_push (x, cl_deleted (d->meth[i]));
+    i++;
+  }
+  if (d) d->clkids = x->n;
+  {
+    struct node *rn = cl_nl (cl_cat (name, ":"), x);
+    /* (C++, Q15: its friends, named when the page is known, cl_friends_out) */
+    if (d && d->fr1) {
+      if (C->nfr == C->roomfr) {
+        long m = C->roomfr * 2 + 16, q = 0;
+        struct cs_rec **a = alloc (m * sizeof (struct cs_rec *));
+        struct node **b = alloc (m * sizeof (struct node *));
+        while (q < C->nfr) { a[q] = C->frrec[q]; b[q] = C->frnode[q]; q++; }
+        C->frrec = a;
+        C->frnode = b;
+        C->roomfr = m;
+      }
+      C->frrec[C->nfr] = d;
+      C->frnode[C->nfr] = rn;
+      C->nfr = C->nfr + 1;
+    }
+    cl_unshift1 (&C->types, rn);
+  }
+}
+/* (C++, Q15 (b): a node friend last in each record with friends, its friends that the page has, by their names there: a
+   function's, a class's, a method's (its class's name, ::, its own)) */
+static void cl_friends_out (void)
+{
+  long i = 0;
+  while (i < C->nfr) {
+    struct cs_rec *r = C->frrec[i];
+    struct node *rn = C->frnode[i];
+    struct cl_list *x = cl_l ();
+    struct cs_friend *f = r->fr1;
+    long q;
+    while (f) {
+      char *nm = 0, *rnm;
+      if (f->k == 1 && f->d) {
+        char *k = cl_dn (f->d);
+        if (cl_get (&C->fn, k) && cl_val (&C->done, k) && !cl_val (&C->left_out, cl_ffname (k))) nm = cl_ffname (k);
+      } else if (f->k == 2 && f->r && (rnm = cl_rname (f->r))) {
+        char *key = cl_cat3 (cl_rec_kind (f->r), " ", rnm);
+        if (cl_val (&C->wanttag, key)) nm = cl_get (&C->tagname, key);
+      } else if (f->k == 3 && f->d && f->d->mnode && (rnm = cl_rname (f->r))) {
+        char *tn = cl_get (&C->tagname, cl_cat3 (cl_rec_kind (f->r), " ", rnm));
+        if (tn) nm = cl_cat3 (tn, "::", cl_vmeth (f->d));
+      }
+      q = 0;
+      while (nm && q < x->n) { if (cl_eq (cl_txt (x->v[q]), nm)) nm = 0; q++; }
+      if (nm) cl_push (x, cl_n (nm));
+      f = f->nxt;
+    }
+    if (x->n) {
+      if (rn->count >= 255) cl_fail ("a struct with more than 254 members and friends:", cl_txt (rn));
+      nd_add (rn, cl_nl ("friend", x));
+    }
+    i++;
+  }
+}
+/* (C++, Q16 (b): each nested type's node, written on the page by its full name (List::Node:), moved under its class's
+   node at its place, by its own name (Node:), a mark private or protected first where it is not public; ttpc moves it
+   back to the page by its full name. all's first *nt nodes are the types) */
+static void cl_nest_types (struct cl_list *all, long *nt)
+{
+  struct cl_map at;
+  struct node **outs, **ins;
+  long *pos, n = 0, i = 0, w = 0, k;
+  if (!C->nnest) return;
+  at.tab = 0; at.count = 0;
+  outs = alloc ((C->nnest + 1) * sizeof (struct node *));
+  ins = alloc ((C->nnest + 1) * sizeof (struct node *));
+  pos = alloc ((C->nnest + 1) * sizeof (long));
+  while (i < *nt) { cl_put (&at, cl_txt (all->v[i]), all->v[i]); i++; }
+  i = 0;
+  while (i < C->nnest) {
+    struct cs_rec *r = C->nest[i];
+    char *rn = cl_rname (r), *on = cl_rname (r->outer), *nm, *onm, *own;
+    struct node *x, *o;
+    nm = rn ? cl_get (&C->tagname, cl_cat3 (cl_rec_kind (r), " ", rn)) : 0;
+    x = nm ? cl_get (&at, cl_cat (nm, ":")) : 0;
+    i++;
+    if (!x) continue;
+    onm = on ? cl_get (&C->tagname, cl_cat3 (cl_rec_kind (r->outer), " ", on)) : 0;
+    o = onm ? cl_get (&at, cl_cat (onm, ":")) : 0;
+    if (!o) cl_fail ("a nested type whose class is not written:", nm);
+    if (r->nestat >= 0) cl_fail ("a nested type whose place in its class is not known:", nm);
+    own = cl_cat (onm, "::");
+    if (!cl_starts (nm, own) || !nm[cstrlen (own)]) cl_fail ("a nested type whose name is not its class's and its own:", nm);
+    own = nm + cstrlen (own);
+    x->text = (unsigned char *) cl_cat (own, ":");
+    x->len = cstrlen ((char *) x->text);
+    if (r->racc) {
+      struct cl_list *y = cl_l ();
+      cl_push (y, cl_n (r->racc == 1 ? "protected" : "private"));
+      k = 0;
+      while (k < x->count) { cl_push (y, x->kids[k]); k++; }
+      x->count = 0;
+      cl_add_all (x, y);
+    }
+    outs[n] = o;
+    ins[n] = x;
+    pos[n] = 0 - 1 - r->nestat;
+    n++;
+  }
+  /* (each class's own count of children as cl_record_node made them, its friend node after them) */
+  i = 0;
+  while (i < n) {
+    struct node *o = outs[i];
+    struct cs_rec *r = 0;
+    long q = 0;
+    while (q < C->nnest) { if (C->nest[q]->outer && (struct node *) cl_get (&at, cl_cat (cl_get (&C->tagname, cl_cat3 (cl_rec_kind (C->nest[q]->outer), " ", cl_rname (C->nest[q]->outer))), ":")) == o) r = C->nest[q]->outer; q++; }
+    if (!r || !(o->count == r->clkids || (o->count == r->clkids + 1 && cl_is (o->kids[o->count - 1], "friend")))) cl_fail ("words: a class's node of other children than its members:", cl_txt (o));
+    i++;
+  }
+  /* (the last place first, so that the places before stay; one place: the class's order) */
+  for (;;) {
+    long best = 0 - 1;
+    struct cl_list *y;
+    struct node *o;
+    i = 0;
+    while (i < n) { if (ins[i] && (best < 0 || pos[i] >= pos[best])) best = i; i++; }
+    if (best < 0) break;
+    o = outs[best];
+    y = cl_l ();
+    k = 0;
+    while (k < o->count) { if (k == pos[best]) cl_push (y, ins[best]); cl_push (y, o->kids[k]); k++; }
+    if (pos[best] >= o->count) cl_push (y, ins[best]);
+    if (y->n > 255) cl_fail ("a class with more than 255 members, its nested types counted:", cl_txt (o));
+    o->count = 0;
+    cl_add_all (o, y);
+    ins[best] = 0;
+  }
+  /* (the page's types without the moved ones) */
+  w = 0;
+  i = 0;
+  n = *nt;
+  while (i < all->n) {
+    struct node *x = all->v[i];
+    int moved = 0;
+    if (i < n) {
+      long q = 0;
+      while (q < C->nnest) {
+        struct cs_rec *r = C->nest[q];
+        char *rn = cl_rname (r), *nm = rn ? cl_get (&C->tagname, cl_cat3 (cl_rec_kind (r), " ", rn)) : 0;
+        if (nm && cl_get (&at, cl_cat (nm, ":")) == x) moved = 1;
+        q++;
+      }
+    }
+    if (!moved) { all->v[w] = x; w++; }
+    else (*nt)--;
+    i++;
+  }
+  all->n = w;
 }
 static void cl_enum_node (char *tag, struct cs_rec *d)
 {
@@ -356,11 +603,26 @@ static void cl_enum_node (char *tag, struct cs_rec *d)
     cl_put (&C->tagname, tag, name);
   }
   cl_w (x, "enum");
+  /* (Q14's 3a: its underlying type, where the source writes one, as a type run after enum) */
+  if (d->fixed) cl_ctype (d->fixed, x);
   while (i < d->nenums) {
     struct cs_decl *c = d->enums[i];
     char *nn;
     struct node *k;
-    cl_enum_rename (cl_dn (c), &nn);
+    if (d->scoped || d->outer) {
+      /* (Q14's 1b: a scoped enum's constant under its own name; each use names it by the enum's name and ::, Color::red;
+         Q16's 2: a class's unscoped enum's too, List::Kind::big) */
+      char *dn = cl_dn (c), *own = dn;
+      struct cl_list *refs = cl_get (&C->enumref, dn);
+      long q = 0;
+      while (dn[q]) { if (dn[q] == ':' && dn[q + 1] == ':') own = dn + q + 2; q++; }
+      nn = cl_ffname (own);
+      if (refs) {
+        char *full = cl_cat3 (name, "::", nn);
+        q = 0;
+        while (q < refs->n) { refs->v[q]->text = (unsigned char *) full; refs->v[q]->len = cstrlen (full); q++; }
+      }
+    } else cl_enum_rename (cl_dn (c), &nn);
     k = cl_n (cl_cat (nn, ":"));
     if (c->hasinit) { if (c->uns) nd_add (k, cl_n (cl_unum ((unsigned long long) c->val))); else nd_add (k, cl_num_node (c->val)); }
     cl_push (e, k);
@@ -810,6 +1072,8 @@ void cl_finish (void)
 {
   struct cl_list *all = cl_l ();
   long i = 0, nt, nout;
+  /* (every unit read: C++'s overloads' names can be written, Q5) */
+  C->vready = 1;
   /* (an object's constructors and destructors are roots) */
   while (i < C->nunits) {
     if (C->units[i]->object) {
@@ -858,6 +1122,7 @@ void cl_finish (void)
     i++;
   }
   cl_types_all ();
+  cl_friends_out ();
   nt = C->types.n;
   nout = C->out.n;
   cl_append (all, &C->types);
@@ -878,6 +1143,7 @@ void cl_finish (void)
     cl_append (all, &C->out);
     nt = C->types.n;
   }
+  cl_nest_types (all, &nt);
   {
     struct cl_list *ty = cl_slice (all, 0, nt);
     if (C->program && !C->groups) {
@@ -1068,6 +1334,8 @@ void cl_options (char *page, char *glibc_src, char *libgcc_src, char *shared, ch
   C->nroots = nroots;
   C->w_ptr = cl_cat ("* ", "pointer");
   C->w_addr = cl_cat ("& ", "address");
+  C->w_lref = cl_cat ("& ", "reference");
+  C->w_rref = cl_cat ("&& ", "moved");
 }
 /* the last unit's .i by its own path: the --tree tree it is of (cl_unit_build) */
 void cl_unit_path (char *path) { if (C->nunits) C->units[C->nunits - 1]->ipath = path; }

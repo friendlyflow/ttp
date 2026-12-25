@@ -1,0 +1,232 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Pt:
+  struct
+  x:
+    int
+  y:
+    int
+  z:
+    private
+    int
+  sum:
+    const
+    int
+    comment
+      glibc-2.44 access.ii
+    line
+      tests/m1/access.cc
+      28
+    return
+      x
+      +
+      y
+      +
+      z
+  Pt:
+    implicit
+    comment
+      glibc-2.44 access.ii
+    line
+      tests/m1/access.cc
+      23
+    line
+      26
+    z
+    =
+    1
+Counter:
+  struct
+  n:
+    private
+    int
+  made:
+    private
+    static
+    int
+    0
+  spare:
+    private
+    int
+  Counter:
+    private
+    v:
+      int
+    comment
+      glibc-2.44 access.ii
+    line
+      tests/m1/access.cc
+      6
+    n
+    =
+    v
+    line
+      16
+    spare
+    =
+    0
+    line
+      6
+    made
+    ++
+  start:
+    static
+    Counter
+    comment
+      glibc-2.44 access.ii
+    line
+      tests/m1/access.cc
+      8
+    return
+      Counter
+      10
+  get:
+    const
+    int
+    comment
+      glibc-2.44 access.ii
+    line
+      tests/m1/access.cc
+      9
+    return
+      n
+  bump:
+    void
+    comment
+      glibc-2.44 access.ii
+    line
+      tests/m1/access.cc
+      10
+    n
+    +=
+    step
+  step:
+    protected
+    const
+    int
+    comment
+      glibc-2.44 access.ii
+    line
+      tests/m1/access.cc
+      14
+    return
+      2
+  friend
+    peek
+    Audit
+Audit:
+  struct
+  total:
+    static
+    int
+    c:
+      Counter
+      & reference
+    comment
+      glibc-2.44 access.ii
+    line
+      tests/m1/access.cc
+      21
+    return
+      :
+        c
+        * pointer
+        .
+        n
+      +
+      Counter::made
+      +
+      :
+        c
+        * pointer
+        .
+        step
+        .
+      +
+      :
+        c
+        * pointer
+        .
+        spare
+main:
+  int
+  comment
+    glibc-2.44 access.ii
+  line
+    tests/m1/access.cc
+    30
+  line
+    32
+  c:
+    Counter
+    Counter::start
+  line
+    33
+  c
+    bump
+    .
+  line
+    34
+  p:
+    Pt
+  p
+    Pt
+    .
+  line
+    35
+  p
+    x
+  =
+  1
+  line
+    36
+  p
+    y
+  =
+  2
+  line
+    37
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %zu %zu\n
+    c
+      get
+      .
+    peek
+      c
+      & address
+    Audit::total
+      c
+      & address
+    p
+      sum
+      .
+    sizeof
+      Counter
+    sizeof
+      Pt
+  line
+    38
+  return
+    0
+peek:
+  int
+  c:
+    Counter
+    & reference
+  comment
+    glibc-2.44 access.ii
+  line
+    tests/m1/access.cc
+    11
+  return
+    :
+      c
+      * pointer
+      .
+      n

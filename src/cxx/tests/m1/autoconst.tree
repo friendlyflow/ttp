@@ -1,0 +1,212 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Pt:
+  struct
+  x:
+    int
+  y:
+    int
+half':
+  int
+  v:
+    int
+  comment
+    glibc-2.44 autoconst.ii
+  line
+    tests/m1/autoconst.cc
+    17
+  return
+    v
+    /
+    2
+main:
+  int
+  argc:
+    int
+  argv:
+    char
+    * pointer
+    * pointer
+  comment
+    glibc-2.44 autoconst.ii
+  line
+    tests/m1/autoconst.cc
+    18
+  line
+    20
+  cast
+    void
+  argv
+  line
+    21
+  k:
+    int
+    argc
+    +
+    2
+  line
+    22
+  table
+    0
+  =
+  square
+    k
+  line
+    23
+  first:
+    int
+    & reference
+    table
+      0
+    & address
+  line
+    24
+  first
+  * pointer
+  +=
+  1
+  line
+    25
+  p:
+    Pt
+    * pointer
+    origin'
+    & address
+  line
+    26
+  s:
+    constexpr
+    int
+    3
+  line
+    27
+  switch
+    k
+    case
+      3
+      k
+      =
+      30
+      break
+    default
+      k
+      =
+      0
+  line
+    28
+  k
+  +=
+  1
+  line
+    29
+  printf
+    cast
+      char
+      * pointer
+    %d %d %ld %d %d %d %d %zu\n
+    N
+    table
+      0
+    total
+      table
+      4
+    twice
+      s
+    half'
+      k
+    p
+      y
+    k
+    sizeof
+      array
+        int
+        4
+    /
+    sizeof
+      int
+  line
+    31
+  return
+    0
+table:
+  array
+    int
+    4
+square:
+  constexpr
+  int
+  x:
+    int
+  comment
+    glibc-2.44 autoconst.ii
+  line
+    tests/m1/autoconst.cc
+    3
+  return
+    x
+    *
+    x
+origin':
+  constexpr
+  Pt
+  1
+  2
+N:
+  constexpr
+  int
+  9
+total:
+  long
+  a:
+    int
+    * pointer
+  n:
+    u64
+  comment
+    glibc-2.44 autoconst.ii
+  line
+    tests/m1/autoconst.cc
+    10
+  line
+    12
+  s:
+    auto
+    L
+    0
+  line
+    13
+  for
+    i:
+      auto
+      cast
+        u64
+      0
+    i
+    <
+    n
+    i
+    ++
+    s
+    +=
+    a
+      i
+  line
+    14
+  return
+    s
+twice:
+  auto
+  v:
+    int
+  comment
+    glibc-2.44 autoconst.ii
+  line
+    tests/m1/autoconst.cc
+    16
+  return
+    v
+    *
+    2
