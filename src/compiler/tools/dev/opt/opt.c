@@ -36,7 +36,8 @@
 
    A message that is a whole body (2 ... 4) on any target, made only of the
    primitives below, is optimised (on arm, where a word is 32 bits, values
-   folded as 32 bits, not a body that makes a system call; the C layer's
+   folded as 32 bits, a system call's arguments loaded into r0..r6 and its
+   number into r7, the callee-saved r4..r7 saved as colours are; the C layer's
    64-bit pairs, the `_p` primitives, as two words each: loads, stores,
    pushes, logic and tests by word, add, sub, ++, negation and the
    compares through the carry and the flags, a compare and its branch one,
@@ -3807,6 +3808,7 @@ static long long epi;             /* the epilogue's label */
 static int is_void, frames;
 static int cleanups;          /* cleanups past the body: their locals' addresses taken after it */
 static long long pend_args;       /* argument registers set since the last call */
+static long long sys_fixed;       /* arm: the registers a system call's arguments and number are loaded into (r4..r7 callee-saved: saved) */
 static int stsp_pend;             /* arm: a word stored for the callee (cc_stsp) since the last call */
 static int fail;
 static char *why;
@@ -4048,7 +4050,7 @@ static int build (void)
 {
   long long r = 0;
   int reach = 1;
-  ncode = 0; nvreg = 0; nss = 0; nssave = 0; nobj = 0; pend_args = 0; stsp_pend = 0; cleanups = 0; res2 = 0; depth_unknown = 0; ngcse = 0; nown = 0;
+  ncode = 0; nvreg = 0; nss = 0; nssave = 0; nobj = 0; pend_args = 0; sys_fixed = 0; stsp_pend = 0; cleanups = 0; res2 = 0; depth_unknown = 0; ngcse = 0; nown = 0;
   clear_cells (); clear_labs ();
   VV = newv (); VL = newv (); VX = newv (); VVH = word32 ? newv () : -1;
   haspair = 0;
@@ -4464,24 +4466,24 @@ static int build (void)
     }
     case P_RVLD: case P_ARG: case P_SYSARG: {
       int reg;
-      if (p->code == P_SYSARG && word32) { bail ("arm: a system call"); break; }
       if (p->code == P_RVLD) {
         if (a2 < 10 || a2 > 17) { bail ("cc_rv_ld of what"); break; }
         reg = (int) a2;
       } else {
-        if (a2 < 0 || a2 >= nargreg) { bail ("cc_arg of what"); break; }
+        if (a2 < 0 || a2 >= (p->code == P_SYSARG && word32 ? 7 : nargreg)) { bail ("cc_arg of what"); break; }   /* (arm: a system call's r0..r6) */
         reg = p->code == P_ARG ? argreg[a2] : sysreg[a2];
       }
       if (a3 < 0 || (a3 & (WB - 1)) || -depth + a3 >= 0) { bail ("an argument read at an odd place"); break; }
       i_ldc (p->sub == 8 ? WLD : p->sub, reg, -depth + a3, WB);
       pend_args |= 1LL << reg;
+      if (p->code == P_SYSARG) sys_fixed |= 1LL << reg;
       break;
     }
     case P_SYSCALL: {
       struct ins *i;
-      if (word32) { bail ("arm: a system call"); break; }
       if (nss == 0 || sstk[nss - 1].off != -depth) { bail ("cc_syscall of no push"); break; }
-      i_ldc (8, R_SYSNO, -depth, 8);
+      i_ldc (WLD, R_SYSNO, -depth, WB);
+      sys_fixed |= 1LL << R_SYSNO;
       nss--;
       depth -= slot;
       i = i_pass (r, 1);
@@ -6929,7 +6931,6 @@ static int arm_ok (void)
                           || ((c->sub == B_SHL || c->sub == B_SHR || c->sub == B_SAR) && c->c >= 0 && c->c < 32))) return 0;
     if (op == O_ST && c->b == R_ZERO) return 0;
     if (op == O_ST && c->a == R_ZERO) { long long o = c->b == R_FP ? fpoff (c->c) : c->c; if (o < -r_lim (c->sub) || o > r_lim (c->sub)) return 0; }
-    if (op == O_PASS && c->sub == 1) return 0;
     if (op == O_BR && c->mem) return 0;
     if (op == O_FLG && (c->d == R_ZERO || (c->sub == F_CMPEQ && (c->a == R_ZERO || c->ai)) || (c->a == R_ZERO && (c->b == R_ZERO || c->bi)))) return 0;
     i++;
@@ -7174,6 +7175,7 @@ static void emit_arm (void)
       if (c->sp == 1) r_sp (c->c + E);
       else if (r_spnow != maxdepth + E && (c->sp || r_sppass (c))) r_sp (maxdepth + E);
       if (c->ai) ins0 (twin_name (rname (recs[c->rec])));
+      else if (c->sub == 1) { iop[0] = 0; itag[0] = 0; out_ins ("svc", 1); }   /* the system call alone: r0..r7 set above */
       else while (k < c->nrec) { out_rec (recs[c->rec + k]); k++; }
       break;
     }
@@ -7312,10 +7314,12 @@ static int optimise (void)
   jumps ();
   if (dumping) dump_ir ("jumps", 1);
   if (cur_abi == 1) maxdepth = (maxdepth + 7) & ~7LL;   /* (arm: sp at home 8-aligned for calls) */
+  if (sys_fixed & CALLEE & ~ALLOCM) { bail ("arm: a system call where no callee-saved register is taken"); return 0; }
   {
     int r = 0, u;
     long long used = 0;
     u = VBASE; while (u < nn) { if (color[u] >= 0) used |= 1LL << color[u]; u++; }
+    used |= sys_fixed;   /* (arm: r4..r7 a system call loads, saved as the colours are) */
     nsave = 0;
     while (r < NPH) { if ((used & CALLEE) & (1LL << r)) saved[nsave++] = r; r++; }
     E = (WB * (nsave + nspill) + 15) & ~15LL;
