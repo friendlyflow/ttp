@@ -340,6 +340,11 @@ impl<'tcx> Prog<'tcx> {
             Scalar::Int(i) => Ok(node(":", vec![node("cast", vec![leaf("void"), leaf("* pointer")]), leaf(lit_u(i.to_bits_unchecked()))])),
             Scalar::Ptr(p, _) => {
                 let (prov, at) = p.prov_and_relative_offset();
+                if let GlobalAlloc::TypeId { .. } = tcx.global_alloc(prov.alloc_id()) {
+                    // a TypeId's part: no target, its offset is the hash's
+                    // bits (as rustc's codegen writes it)
+                    return Ok(node(":", vec![node("cast", vec![leaf("void"), leaf("* pointer")]), leaf(lit_u(at.bytes() as u128))]));
+                }
                 let n = self.target(prov.alloc_id(), at.bytes(), pointee, owner)?;
                 Ok(node(":", vec![leaf(n), leaf("& address")]))
             }
@@ -481,7 +486,9 @@ fn groups(v: Vec<Node>) -> Res<Vec<Node>> {
     Ok(v.chunks(255).map(|c| node("items", c.to_vec())).collect())
 }
 
-// a finite float's exact hex literal (f after a float's) and its sign
+// a float's exact hex literal (f after a float's) and its sign; infinity
+// and a NaN one exponent past the range, a NaN's payload its fraction (the
+// C layer's IEEE bits: 0x1p+1024, 0x1.8p+1024)
 pub(super) fn float_item(bits: u128, size: u64) -> Option<(bool, String)> {
     let (mbits, ebits) = match size {
         4 => (23u32, 8u32),
@@ -492,13 +499,10 @@ pub(super) fn float_item(bits: u128, size: u64) -> Option<(bool, String)> {
     let e = ((bits >> mbits) & ((1 << ebits) - 1)) as i64;
     let m = bits & ((1u128 << mbits) - 1);
     let bias = (1i64 << (ebits - 1)) - 1;
-    if e == (1 << ebits) - 1 {
-        return None; // inf, NaN
-    }
     // the fraction's hex digits: mbits rounded up to a multiple of 4
     let digits = mbits.div_ceil(4);
     let frac = m << (digits * 4 - mbits);
-    let (lead, exp) = if e == 0 { (0, 1 - bias) } else { (1, e - bias) };
+    let (lead, exp) = if e == 0 { (0, 1 - bias) } else if e == (1 << ebits) - 1 { (1, bias + 1) } else { (1, e - bias) };
     let mut s = if frac == 0 { format!("0x{}p{:+}", lead, if e == 0 && m == 0 { 0 } else { exp }) } else {
         let f = format!("{:0w$x}", frac, w = digits as usize);
         format!("0x{}.{}p{:+}", lead, f.trim_end_matches('0'), exp)
