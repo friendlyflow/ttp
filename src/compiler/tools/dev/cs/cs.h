@@ -37,6 +37,7 @@ struct cs_field {
   int anon;             /* C11's anonymous member */
   struct node *dmi;     /* C++: its default member initializer (the = or { } of the class) */
   int acc;              /* C++ (Q15): its access: 0 public, 1 protected, 2 private */
+  int isbase;           /* C++ (M2 Q18): its class's base subobject (no name, first): struct / base / Shape */
 };
 /* C++ (Q15): a class's friend: k 1 a function (its full name and type; d its declaration, def its definition in the class),
    2 a class (r), 3 a method of a class r (its own name and type) */
@@ -83,6 +84,13 @@ struct cs_rec {
   struct cs_rec *outer; int racc, hasnest, inlisted;
   /* (cl) where it goes among its class's node's children (their count before it), and that node's count */
   long nestat, clkids;
+  /* C++ (M2 Q18, the user's "b, L1" of 2026-12-20): its base class (struct Square : Shape), its field first (isbase);
+     whole: the base is POD for layout, its tail padding kept (base / whole / A1); dsize: its data size in nbits (the end
+     of its last field, without the padding after it: a derived class's fields may go there, Itanium's dsize) */
+  struct cs_rec *base; int bwhole; long long dsize;
+  /* C++ (M2 Q19, the user's (a) of 2026-12-20): dynamic (a vptr at 0: a virtual function of its own or a dynamic base),
+     its vtable's slots (its base's first, an override in its base's slot, its new ones after) */
+  int dyn; long nvirt;
 };
 struct cs_decl {
   int k;                /* DK_ */
@@ -147,6 +155,9 @@ struct cs_decl {
      compiled (cfields: the mark fields before its items, no constructor's call) */
   int cxak, cfields;
   unsigned char cxaw[8];
+  /* C++ (M2 Q19): virtual (declared so, or an override); its slot in its class's vtable; the function it overrides at the
+     root (its name is that one's: the variant name of overloads); final */
+  int mvirt, mfinal; long vslot; struct cs_decl *mover;
   int hdrq;             /* a local header, its list's first child: header' (header: there is the log of auto free) */
 };
 struct cs_ex {
@@ -173,6 +184,8 @@ struct cs_ex {
   int ncast;            /* C++ (Q11): a cast by name made it: 1 static_cast, 2 const_cast, 3 reinterpret_cast (its word in the
                            tree: static cast, const cast, reinterpret cast, where C's cast stands or before the value) */
   struct cs_ty *ncty;   /* C++ (Q11): that cast's type, as written (T &&) */
+  struct cs_rec *qcls;  /* C++ (M2 Q18): a member named by its class (Shape::area, q.Shape::area): that class (cl: Shape::area) */
+  int upcast;           /* C++ (M2 Q18): a conversion of a derived class's address to its base's: no cast in the tree */
 };
 /* a statement (T3c) */
 enum { S_BLOCK, S_EXPR, S_IF, S_WHILE, S_DO, S_FOR, S_SWITCH, S_CASE, S_DEFAULT, S_LABEL, S_GOTO, S_IGOTO, S_RETURN, S_ASM, S_BREAK, S_CONTINUE, S_NULL, S_DECL };

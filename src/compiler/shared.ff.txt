@@ -247,13 +247,25 @@ comment
   Only the struct's own members and its friends use it: csema checks every use as g++ does, so it changes no code: ttpc drops it (gen/patches/cxxaccess.pl).
 private:
 comment
-  protected: C++, a mark first under the name of a struct's member that is protected (Q15 (b)), as private: step: / protected / const / int ...; no struct derives yet, so it means what private means.
+  protected: C++, a mark first under the name of a struct's member that is protected (Q15 (b)), as private: step: / protected / const / int ...; the members of a struct derived from it use it too (Q18).
 protected:
 comment
   friend names: C++, the last child of a struct (Q15 (b)): the functions, structs and methods that may use its members that are not public (friend / peek / Audit / Viewer::show).
   It changes no code: ttpc leaves it out of the struct (gen/patches/cxxaccess.pl).
 friend:
   names
+comment
+  base class: C++, the class's base, first among its struct's members (Q18): Square: / struct / base / Shape; ttpc lays the base out at 0 and looks names up through it (gen/patches/cxxbase.pl).
+  base / whole / P: a base that is POD for layout keeps its tail padding (csema decides, as g++); without whole the class's own fields may sit in it.
+base:
+  class
+comment
+  whole: C++, a mark first under base: the base laid out whole, as a C field of its type, its tail padding kept (Q18's L1; the name is provisional).
+whole:
+comment
+  virtual: C++, a mark first under a virtual function, an override's too (Q19 (a)): area: / virtual / const / int / return / 0; the override has its base function's name (its variant name among overloads).
+  ttpc gives the first dynamic class of a chain the vptr at offset 0, each dynamic class g++'s vtable, the vptr's stores in its constructors, and calls it through the vtable (gen/patches/cxxvirt.pl).
+virtual:
 comment
   auto: C++, a word in the type's place (Q17's 1b): ttpc fills in the type from the value, a local's from its one value (s: / auto / L / 0), a function's result from its returns (twice: / auto / v: / int ...).
   The one exception to a declaration's written type; csema writes it for C++'s auto (gen/patches/cxxauto.pl).

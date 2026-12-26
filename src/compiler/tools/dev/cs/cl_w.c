@@ -470,6 +470,14 @@ static struct cl_list *cl_newnode1 (struct node *n, int ctx)
     cl_with_path (WP_WORD, cl_sub (n, 0), ty, o);
     return o;
   }
+  /* (C++, M2 Q18: a base's constructor's or destructor's call, cl_call's: its node as it is, its children's words new) */
+  if (cl_eq (w, "base call") && n->count == 1) {
+    struct node *c = n->kids[0];
+    struct cl_list *x = cl_l ();
+    cl_newlist (cl_sub (c, 0), CX_FN, x);
+    cl_push (o, cl_nl (cl_txt (c), x));
+    return o;
+  }
   if (cl_eq (w, "construct")) {
     struct cl_list *ty = cl_l ();
     cl_push (ty, n->kids[0]);

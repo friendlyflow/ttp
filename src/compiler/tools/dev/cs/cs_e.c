@@ -452,6 +452,18 @@ static struct cs_ex *cs_assign_conv (struct cs_ty *lt, struct cs_ex *r)
   if (cs_is_arith (lc) && cs_is_arith (rc)) { k = cs_scalar_kind (&r, lc); return cs_ice (r, cs_unqual (lt), k); }
   if (lc->k == TY_PTR) {
     if (rc->k == TY_PTR && cs_ptr_as (rc) != cs_ptr_as (lc)) return cs_ice (r, cs_unqual (lt), CK_ADDRESSSPACECONVERSION);
+    if (rc->k == TY_PTR && T->cxx) {
+      /* (C++, M2 Q18: a derived class's address converts to its base's (written without a cast: ttpc converts it, Q18's
+         b); a base's to a derived one's, or between other classes, only by a cast, as g++) */
+      struct cs_ty *la = cs_unqual (cs_canon (lc->to)), *ra = cs_unqual (cs_canon (rc->to));
+      if (la->k == TY_STRUCT && ra->k == TY_STRUCT && la->rec && ra->rec && la->rec != ra->rec) {
+        struct cs_ex *x;
+        if (!cx_derives (ra->rec, la->rec)) cs_fail ("an invalid conversion of a class's address to another class's (g++: invalid conversion, cannot convert)", r->src);
+        x = cs_ice (r, cs_unqual (lt), CK_BITCAST);
+        x->upcast = 1;
+        return x;
+      }
+    }
     if (rc->k == TY_PTR) return cs_ice (r, cs_unqual (lt), cs_cvr_similar (rc, lc) ? CK_NOOP : CK_BITCAST);
     if (cs_is_int (rc)) return cs_ice (r, cs_unqual (lt), CK_INTEGRALTOPOINTER);
     return r;
