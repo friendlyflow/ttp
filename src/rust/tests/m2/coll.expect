@@ -1,0 +1,14 @@
+exit 0
+rc 72
+weak 1
+arc 206
+map 1
+map 6
+map 5
+map 7
+map 9
+keys 13579
+len 471
+deque 68849
+drops 123
+sorted 50049

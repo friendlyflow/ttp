@@ -1,0 +1,629 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Pair:
+  struct
+  a:
+    Buf
+  b:
+    Buf
+  Pair:
+    comment
+      glibc-2.44 defaults.ii
+    line
+      tests/m1/defaults.cc
+      38
+    a
+      Buf
+      4
+    b
+      Buf
+      9
+Fd:
+  struct
+  fd:
+    int
+  flags:
+    int
+  Fd:
+    f:
+      int
+    fl:
+      int
+      default
+      7
+    comment
+      glibc-2.44 defaults.ii
+    line
+      tests/m1/defaults.cc
+      31
+    fd
+    =
+    f
+    flags
+    =
+    fl
+Buf:
+  struct
+  n:
+    int
+  Buf:
+    k:
+      int
+      default
+      4
+    comment
+      glibc-2.44 defaults.ii
+    line
+      tests/m1/defaults.cc
+      14
+    n
+    =
+    k
+  get:
+    const
+    int
+    extra:
+      int
+      default
+      1
+    comment
+      glibc-2.44 defaults.ii
+    line
+      tests/m1/defaults.cc
+      15
+    return
+      n
+      +
+      extra
+  add':
+    int
+    a:
+      int
+    b:
+      int
+      default
+      2
+    comment
+      glibc-2.44 defaults.ii
+    line
+      tests/m1/defaults.cc
+      18
+    n
+    +=
+    a
+    *
+    b
+    return
+      n
+Adder:
+  struct
+  base:
+    int
+  operator():
+    const
+    int
+    a:
+      int
+    b:
+      int
+      default
+      100
+    comment
+      glibc-2.44 defaults.ii
+    line
+      tests/m1/defaults.cc
+      36
+    return
+      base
+      +
+      a
+      +
+      b
+fn182:
+  function
+  int
+  p1:
+    int
+  p2:
+    int
+  p3:
+    int
+text 100001:
+  array
+    char
+    5
+  110
+  111
+  110
+  101
+  0
+main:
+  int
+  comment
+    glibc-2.44 defaults.ii
+  line
+    tests/m1/defaults.cc
+    40
+  line
+    42
+  a:
+    Buf
+  a
+    Buf
+    4
+  line
+    43
+  b:
+    Buf
+  b
+    Buf
+    7
+  line
+    44
+  x:
+    int
+    scale
+      2
+      10
+      0
+    +
+    scale
+      2
+      3
+      0
+    +
+    scale
+      2
+      3
+      1
+  line
+    45
+  y:
+    int
+    a
+      get
+      1
+    +
+    b
+      get
+      2
+  line
+    46
+  t:
+    int
+    tag
+      next_id
+    +
+    tag
+      100
+  line
+    47
+  z:
+    int
+    area
+      3
+      2
+    +
+    area
+      5
+      2
+  line
+    48
+  fp':
+    fn182
+    * pointer
+    scale
+    & address
+  line
+    49
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d %d\n
+    x
+    y
+    t
+    z
+    fp'
+      1
+      2
+      3
+    counter
+  line
+    50
+  u:
+    int
+    io::pad
+      3
+      io::width
+    +
+    io::pad
+      3
+      5
+  line
+    51
+  p:
+    Buf
+    * pointer
+    new
+      Buf
+      4
+  line
+    52
+  s:
+    int
+    sum
+      :
+        Buf
+        6
+      & address
+      1
+    +
+    sum
+      b
+      & address
+      1
+    +
+    sum
+      :
+        Buf
+        1
+      & address
+      3
+  line
+    53
+  a1':
+    int
+    b
+      add'
+      1
+      2
+  line
+    54
+  a2':
+    int
+    b
+      add'
+      1
+      5
+  line
+    55
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %.1f %.1f %s %s\n
+    u
+    a1'
+    a2'
+    s
+    half defaults.ii
+      cast
+        double
+      3
+    half defaults.ii
+      cast
+        double
+      5
+    name defaults.ii
+      text 100001
+        0
+      & address
+    name defaults.ii
+      cast
+        char
+        * pointer
+      x
+  line
+    56
+  ad:
+    Adder
+    1
+  line
+    57
+  pr:
+    Pair
+  pr
+    Pair
+    .
+  line
+    58
+  last:
+    int
+    gb
+      n
+    +
+    p
+      n
+    +
+    tag
+      next_id
+  line
+    59
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d %d %d %d %d\n
+    pick int
+      3
+    pick double, int
+      0x1.4p+1
+      2
+    pick double, int
+      0x1.4p+1
+      3
+    fdsum
+      Fd
+      5
+      7
+    fdsum
+      Fd
+      5
+      1
+    ad
+      operator()
+      1
+      100
+    ad
+      operator()
+      1
+      2
+    pr
+      a
+      n
+    +
+    pr
+      b
+      n
+    last
+  line
+    61
+  delete
+    p
+  line
+    62
+  return
+    0
+scale:
+  int
+  v:
+    int
+  by:
+    int
+    default
+    10
+  plus':
+    int
+    default
+    0
+  comment
+    glibc-2.44 defaults.ii
+  line
+    tests/m1/defaults.cc
+    7
+  return
+    v
+    *
+    by
+    +
+    plus'
+tag:
+  int
+  id:
+    int
+    default
+    next_id
+  comment
+    glibc-2.44 defaults.ii
+  line
+    tests/m1/defaults.cc
+    8
+  return
+    id
+next_id:
+  int
+  comment
+    glibc-2.44 defaults.ii
+  line
+    tests/m1/defaults.cc
+    6
+  return
+    :
+      ++
+      counter
+area:
+  int
+  w:
+    int
+    default
+    3
+  h:
+    int
+    default
+    2
+  comment
+    glibc-2.44 defaults.ii
+  line
+    tests/m1/defaults.cc
+    11
+  return
+    w
+    *
+    h
+counter:
+  int
+  0
+io::pad:
+  int
+  k:
+    int
+  w:
+    int
+    default
+    io::width
+  comment
+    glibc-2.44 defaults.ii
+  line
+    tests/m1/defaults.cc
+    21
+  return
+    w
+    -
+    k
+io::width:
+  int
+  8
+operator new:
+  void
+  * pointer
+  __n:
+    u64
+  comment
+    glibc-2.44 defaults.ii
+  __p:
+    void
+    * pointer
+    malloc
+      __n
+      ?
+      __n
+      :
+      1
+  if
+    :
+      !
+      __p
+    fputs
+      cast
+        char
+        * pointer
+      terminate called after throwing an instance of 'std::bad_alloc'\n  what():  std::bad_alloc\n
+      stderr
+    abort
+  return
+    __p
+sum:
+  int
+  b:
+    Buf
+    & reference
+    default
+    :
+      Buf
+      6
+    & address
+  k:
+    int
+    default
+    1
+  comment
+    glibc-2.44 defaults.ii
+  line
+    tests/m1/defaults.cc
+    24
+  return
+    :
+      b
+      * pointer
+      .
+      n
+    +
+    k
+half defaults.ii:
+  double
+  d:
+    double
+    default
+    cast
+      double
+    3
+  comment
+    glibc-2.44 defaults.ii
+  line
+    tests/m1/defaults.cc
+    25
+  return
+    d
+    /
+    cast
+      double
+    2
+name defaults.ii:
+  char
+  * pointer
+  s:
+    char
+    * pointer
+    default
+    text 100001
+      0
+    & address
+  comment
+    glibc-2.44 defaults.ii
+  line
+    tests/m1/defaults.cc
+    26
+  return
+    s
+gb:
+  Buf
+  4
+pick int:
+  int
+  a:
+    int
+  comment
+    glibc-2.44 defaults.ii
+  line
+    tests/m1/defaults.cc
+    27
+  return
+    a
+pick double, int:
+  int
+  d:
+    double
+  k:
+    int
+    default
+    2
+  comment
+    glibc-2.44 defaults.ii
+  line
+    tests/m1/defaults.cc
+    28
+  return
+    cast
+      int
+    d
+    *
+    k
+fdsum:
+  int
+  f:
+    Fd
+  comment
+    glibc-2.44 defaults.ii
+  line
+    tests/m1/defaults.cc
+    33
+  return
+    f
+      fd
+    +
+    f
+      flags
+operator delete:
+  void
+  __p:
+    void
+    * pointer
+  comment
+    glibc-2.44 defaults.ii
+  free
+    __p

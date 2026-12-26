@@ -1,0 +1,339 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Pt:
+  struct
+  x:
+    int
+  y:
+    int
+Pool:
+  struct
+  v:
+    array
+      int
+      2
+Buf:
+  struct
+  n:
+    int
+  Buf int:
+    k:
+      int
+    comment
+      glibc-2.44 newdelete.ii
+    line
+      tests/m1/newdelete.cc
+      10
+    n
+    =
+    k
+    printf
+      cast
+        char
+        * pointer
+      Buf %d\n
+      n
+  Buf:
+    comment
+      glibc-2.44 newdelete.ii
+    line
+      tests/m1/newdelete.cc
+      11
+    n
+    =
+    -
+    1
+    printf
+      cast
+        char
+        * pointer
+      Buf ()\n
+  ~Buf:
+    comment
+      glibc-2.44 newdelete.ii
+    line
+      tests/m1/newdelete.cc
+      12
+    printf
+      cast
+        char
+        * pointer
+      ~Buf %d\n
+      n
+main:
+  int
+  comment
+    glibc-2.44 newdelete.ii
+  line
+    tests/m1/newdelete.cc
+    20
+  line
+    22
+  m:
+    int
+    3
+  line
+    23
+  i:
+    int
+    * pointer
+    new
+      int
+      5
+  line
+    24
+  b:
+    Buf
+    * pointer
+    new
+      Buf int
+      7
+  line
+    25
+  a:
+    Buf
+    * pointer
+    new array
+      Buf
+      3
+      Buf int
+      1
+      Buf int
+      2
+  line
+    26
+  z:
+    int
+    * pointer
+    new array
+      int
+      4
+      0
+  line
+    27
+  pp:
+    Pt
+    * pointer
+    * pointer
+    new array
+      Pt
+      * pointer
+      m
+  line
+    28
+  p:
+    Pool
+    * pointer
+    new
+      Pool
+  line
+    29
+  place:
+    align
+      4
+    array
+      char
+      4
+  line
+    30
+  q:
+    Buf
+    * pointer
+    new in
+      place
+      Buf int
+      9
+  line
+    31
+  none':
+    Buf
+    * pointer
+    0
+  line
+    32
+  pp
+    2
+  =
+  new
+    Pt
+  line
+    33
+  pp
+    2
+    y
+  =
+  6
+  line
+    34
+  p
+    v
+    1
+  =
+  8
+  line
+    35
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d %d %d %d\n
+    i
+    * pointer
+    b
+      n
+    a
+      1
+      n
+    a
+      2
+      n
+    z
+      3
+    q
+      n
+    pp
+      2
+      y
+    p
+      v
+      1
+  line
+    36
+  delete
+    i
+  line
+    37
+  delete
+    b
+  line
+    38
+  delete array
+    a
+  line
+    39
+  delete array
+    z
+  line
+    40
+  delete
+    pp
+      2
+  line
+    41
+  delete array
+    pp
+  line
+    42
+  delete
+    p
+  line
+    43
+  q
+    ~Buf
+    .
+  line
+    44
+  delete
+    none'
+  line
+    45
+  return
+    0
+operator new:
+  void
+  * pointer
+  __n:
+    u64
+  comment
+    glibc-2.44 newdelete.ii
+  __p:
+    void
+    * pointer
+    malloc
+      __n
+      ?
+      __n
+      :
+      1
+  if
+    :
+      !
+      __p
+    fputs
+      cast
+        char
+        * pointer
+      terminate called after throwing an instance of 'std::bad_alloc'\n  what():  std::bad_alloc\n
+      stderr
+    abort
+  return
+    __p
+operator new[]:
+  void
+  * pointer
+  __n:
+    u64
+  comment
+    glibc-2.44 newdelete.ii
+  return
+    operator new
+      __n
+Pool::operator new:
+  void
+  * pointer
+  sz:
+    u64
+  comment
+    glibc-2.44 newdelete.ii
+  line
+    tests/m1/newdelete.cc
+    16
+  printf
+    cast
+      char
+      * pointer
+    Pool new %d\n
+    cast
+      int
+    sz
+  return
+    malloc
+      sz
+operator delete:
+  void
+  __p:
+    void
+    * pointer
+  comment
+    glibc-2.44 newdelete.ii
+  free
+    __p
+operator delete[]:
+  void
+  __p:
+    void
+    * pointer
+  comment
+    glibc-2.44 newdelete.ii
+  operator delete
+    __p
+Pool::operator delete:
+  void
+  p:
+    void
+    * pointer
+  comment
+    glibc-2.44 newdelete.ii
+  line
+    tests/m1/newdelete.cc
+    17
+  printf
+    cast
+      char
+      * pointer
+    Pool delete\n
+  free
+    p

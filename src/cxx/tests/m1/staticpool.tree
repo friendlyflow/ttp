@@ -1,0 +1,182 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Pool:
+  struct
+  count:
+    static
+    int
+    0
+  limit:
+    static
+    int
+    4
+  made:
+    static
+    int
+    0
+  id:
+    int
+  Pool:
+    comment
+      glibc-2.44 staticpool.ii
+    line
+      tests/m1/staticpool.cc
+      10
+    id
+    =
+    ++
+    count
+    made
+    ++
+  left:
+    static
+    int
+    comment
+      glibc-2.44 staticpool.ii
+    line
+      tests/m1/staticpool.cc
+      11
+    return
+      limit
+      -
+      count
+  rank:
+    const
+    int
+    comment
+      glibc-2.44 staticpool.ii
+    line
+      tests/m1/staticpool.cc
+      12
+    return
+      id
+      *
+      10
+      +
+      left
+  make:
+    static
+    Pool
+    * pointer
+    comment
+      glibc-2.44 staticpool.ii
+    line
+      tests/m1/staticpool.cc
+      13
+    return
+      new
+        Pool
+fn182:
+  function
+  int
+main:
+  int
+  comment
+    glibc-2.44 staticpool.ii
+  line
+    tests/m1/staticpool.cc
+    18
+  line
+    20
+  a:
+    Pool
+  a
+    Pool
+    .
+  b:
+    Pool
+  b
+    Pool
+    .
+  line
+    21
+  p:
+    Pool
+    * pointer
+    Pool::make
+  line
+    22
+  x:
+    int
+    Pool::left
+  line
+    23
+  y:
+    int
+    Pool::left
+  line
+    24
+  f:
+    fn182
+    * pointer
+    Pool::left
+    & address
+  line
+    25
+  c:
+    int
+    * pointer
+    Pool::count
+    & address
+  line
+    26
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d %d %d %d\n
+    Pool::count
+    Pool::limit
+    Pool::made
+    x
+    y
+    p
+      rank
+      .
+    f
+      .
+    +
+    c
+    * pointer
+    allocs
+  line
+    27
+  delete
+    p
+  line
+    28
+  return
+    0
+allocs:
+  int
+  0
+Pool::operator delete:
+  void
+  p:
+    void
+    * pointer
+  comment
+    glibc-2.44 staticpool.ii
+  line
+    tests/m1/staticpool.cc
+    15
+  free
+    p
+Pool::operator new:
+  void
+  * pointer
+  n:
+    u64
+  comment
+    glibc-2.44 staticpool.ii
+  line
+    tests/m1/staticpool.cc
+    14
+  allocs
+  ++
+  return
+    malloc
+      n

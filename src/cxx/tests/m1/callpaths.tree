@@ -1,0 +1,275 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+W:
+  struct
+  n:
+    int
+  W:
+    k:
+      int
+    comment
+      glibc-2.44 callpaths.ii
+    line
+      tests/m1/callpaths.cc
+      7
+    n
+    =
+    k
+  ~W:
+    comment
+      glibc-2.44 callpaths.ii
+    line
+      tests/m1/callpaths.cc
+      8
+    printf
+      cast
+        char
+        * pointer
+      ~W %d\n
+      n
+  operator+:
+    const
+    W
+    o:
+      W
+      & reference
+    comment
+      glibc-2.44 callpaths.ii
+    line
+      tests/m1/callpaths.cc
+      9
+    return
+      W
+      n
+      +
+      :
+        o
+        * pointer
+        .
+        n
+  g:
+    const
+    W
+    comment
+      glibc-2.44 callpaths.ii
+    line
+      tests/m1/callpaths.cc
+      10
+    return
+      W
+      n
+      *
+      2
+  m:
+    const
+    W
+    k:
+      int
+    comment
+      glibc-2.44 callpaths.ii
+    line
+      tests/m1/callpaths.cc
+      11
+    return
+      W
+      n
+      +
+      k
+  twice:
+    const
+    int
+    comment
+      glibc-2.44 callpaths.ii
+    line
+      tests/m1/callpaths.cc
+      12
+    return
+      :
+        this
+        * pointer
+        .
+        operator+
+        this
+        * pointer
+        & address
+        .
+        n
+  h:
+    const
+    int
+    o:
+      W
+      & reference
+    comment
+      glibc-2.44 callpaths.ii
+    line
+      tests/m1/callpaths.cc
+      13
+    return
+      :
+        o
+        * pointer
+        .
+        g
+        .
+        n
+      +
+      1
+  h2:
+    const
+    int
+    o:
+      W
+      & reference
+    comment
+      glibc-2.44 callpaths.ii
+    line
+      tests/m1/callpaths.cc
+      14
+    return
+      :
+        o
+        * pointer
+        .
+        m
+        5
+        .
+        n
+  own:
+    const
+    int
+    comment
+      glibc-2.44 callpaths.ii
+    line
+      tests/m1/callpaths.cc
+      15
+    return
+      g
+        .
+        n
+main:
+  int
+  comment
+    glibc-2.44 callpaths.ii
+  line
+    tests/m1/callpaths.cc
+    18
+  line
+    20
+  a:
+    W
+  a
+    W
+    3
+  line
+    21
+  x:
+    int
+    a
+      g
+      .
+      n
+  line
+    22
+  printf
+    cast
+      char
+      * pointer
+    x %d\n
+    x
+  line
+    23
+  t:
+    int
+    a
+      twice
+      .
+  line
+    24
+  printf
+    cast
+      char
+      * pointer
+    twice %d\n
+    t
+  line
+    25
+  h:
+    int
+    a
+      h
+      a
+      & address
+  line
+    26
+  printf
+    cast
+      char
+      * pointer
+    h %d\n
+    h
+  line
+    27
+  h2:
+    int
+    a
+      h2
+      a
+      & address
+  line
+    28
+  printf
+    cast
+      char
+      * pointer
+    h2 %d\n
+    h2
+  line
+    29
+  o:
+    int
+    a
+      own
+      .
+  line
+    30
+  printf
+    cast
+      char
+      * pointer
+    own %d\n
+    o
+  line
+    31
+  p:
+    W
+    * pointer
+    a
+    & address
+  line
+    32
+  y:
+    int
+    p
+      m
+      1
+      .
+      n
+  line
+    33
+  printf
+    cast
+      char
+      * pointer
+    y %d\n
+    y
+  line
+    34
+  a
+    ~W
+    .
+  return
+    0

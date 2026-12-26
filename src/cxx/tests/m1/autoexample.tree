@@ -1,0 +1,212 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Pt:
+  struct
+  x:
+    int
+  y:
+    int
+half':
+  int
+  v:
+    int
+  comment
+    glibc-2.44 autoexample.ii
+  line
+    tests/m1/autoexample.cc
+    18
+  return
+    v
+    /
+    2
+main:
+  int
+  argc:
+    int
+  argv:
+    char
+    * pointer
+    * pointer
+  comment
+    glibc-2.44 autoexample.ii
+  line
+    tests/m1/autoexample.cc
+    19
+  line
+    21
+  cast
+    void
+  argv
+  line
+    22
+  k:
+    int
+    argc
+    +
+    2
+  line
+    23
+  table
+    0
+  =
+  square
+    k
+  line
+    24
+  first:
+    auto
+    & reference
+    table
+      0
+    & address
+  line
+    25
+  first
+  * pointer
+  +=
+  1
+  line
+    26
+  p:
+    auto
+    * pointer
+    origin'
+    & address
+  line
+    27
+  s:
+    constexpr
+    int
+    3
+  line
+    28
+  switch
+    k
+    case
+      3
+      k
+      =
+      30
+      break
+    default
+      k
+      =
+      0
+  line
+    29
+  k
+  +=
+  1
+  line
+    30
+  printf
+    cast
+      char
+      * pointer
+    %d %d %ld %d %d %d %d %zu\n
+    N
+    table
+      0
+    total
+      table
+      4
+    twice
+      s
+    half'
+      k
+    p
+      y
+    k
+    sizeof
+      array
+        int
+        4
+    /
+    sizeof
+      int
+  line
+    32
+  return
+    0
+table:
+  array
+    int
+    4
+square:
+  constexpr
+  int
+  x:
+    int
+  comment
+    glibc-2.44 autoexample.ii
+  line
+    tests/m1/autoexample.cc
+    4
+  return
+    x
+    *
+    x
+origin':
+  constexpr
+  Pt
+  1
+  2
+N:
+  constexpr
+  int
+  9
+total:
+  long
+  a:
+    int
+    * pointer
+  n:
+    u64
+  comment
+    glibc-2.44 autoexample.ii
+  line
+    tests/m1/autoexample.cc
+    11
+  line
+    13
+  s:
+    auto
+    L
+    0
+  line
+    14
+  for
+    i:
+      auto
+      cast
+        u64
+      0
+    i
+    <
+    n
+    i
+    ++
+    s
+    +=
+    a
+      i
+  line
+    15
+  return
+    s
+twice:
+  auto
+  v:
+    int
+  comment
+    glibc-2.44 autoexample.ii
+  line
+    tests/m1/autoexample.cc
+    17
+  return
+    v
+    *
+    2

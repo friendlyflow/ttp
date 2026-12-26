@@ -1,0 +1,324 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+main:
+  int
+  comment
+    glibc-2.44 cstdlib.ii
+  line
+    tests/m1/cstdlib.cc
+    15
+  line
+    17
+  buf:
+    array
+      char
+      32
+  line
+    18
+  strcpy
+    buf
+    cast
+      char
+      * pointer
+    namespaces
+  line
+    19
+  n:
+    u64
+    strlen
+      buf
+  line
+    20
+  q:
+    char
+    * pointer
+    :
+      strchr cstdlib.ii
+        :
+          buf
+        :
+          115
+  line
+    21
+  q
+  * pointer
+  =
+  83
+  line
+    22
+  d:
+    div_t
+    div'
+      17
+      5
+  line
+    23
+  ld':
+    ldiv_t
+    std::div long, long
+      L
+      17
+      L
+      5
+  line
+    24
+  lld:
+    lldiv_t
+    __gnu_cxx::div
+      :
+        -
+        LL
+        17
+      LL
+      5
+  line
+    25
+  a:
+    int
+    abs
+      :
+        -
+        3
+  line
+    26
+  la:
+    long
+    std::abs long
+      :
+        -
+        L
+        4
+  line
+    27
+  fa:
+    double
+    std::abs double
+      :
+        -
+        0x1.4p+1
+  line
+    28
+  e:
+    char
+    * pointer
+    cast
+      char
+      * pointer
+    malloc
+      8
+  line
+    29
+  memset
+    e
+    120
+    7
+  line
+    30
+  e
+    7
+  =
+  0
+  line
+    31
+  printf
+    cast
+      char
+      * pointer
+    %s %d %s %d %d %d %d %d %d %d %d %d %s %d\n
+    buf
+    cast
+      int
+    n
+    q
+    d
+      quot
+    d
+      rem'
+    cast
+      int
+    ld'
+      quot
+    cast
+      int
+    ld'
+      rem'
+    cast
+      int
+    lld
+      quot
+    cast
+      int
+    lld
+      rem'
+    a
+    cast
+      int
+    la
+    cast
+      int
+    :
+      fa
+      *
+      cast
+        double
+      10
+    e
+    cast
+      int
+    text::count
+      buf
+      97
+  line
+    33
+  free
+    e
+  line
+    34
+  return
+    strcmp
+      buf
+      cast
+        char
+        * pointer
+      nameSpaces
+    !=
+    0
+strchr cstdlib.ii:
+  char
+  * pointer
+  __s:
+    char
+    * pointer
+  __c:
+    int
+  comment
+    glibc-2.44 cstdlib.ii
+  line
+    /home/nico/.cache/ttp/build/progs/glibc/sysroot/usr/include/string.h
+    254
+  line
+    256
+  return
+    strchr
+      __s
+      __c
+std::div long, long:
+  ldiv_t
+  __i:
+    long
+  __j:
+    long
+  comment
+    glibc-2.44 cstdlib.ii
+  line
+    /nix/store/0khrgal7m7pq3z73r4fmk3gg9p59prxd-riscv64-unknown-linux-gnu-gcc-16.2.0/include/c++/16.2.0/cstdlib
+    187
+  return
+    ldiv
+      __i
+      __j
+__gnu_cxx::div:
+  lldiv_t
+  __n:
+    i64
+  __d:
+    i64
+  comment
+    glibc-2.44 cstdlib.ii
+  line
+    /nix/store/0khrgal7m7pq3z73r4fmk3gg9p59prxd-riscv64-unknown-linux-gnu-gcc-16.2.0/include/c++/16.2.0/cstdlib
+    225
+  line
+    226
+  __q:
+    lldiv_t
+  __q
+    quot
+  =
+  __n
+  /
+  __d
+  __q
+    rem'
+  =
+  __n
+  %
+  __d
+  return
+    __q
+std::abs long:
+  long
+  __i:
+    long
+  comment
+    glibc-2.44 cstdlib.ii
+  line
+    /nix/store/0khrgal7m7pq3z73r4fmk3gg9p59prxd-riscv64-unknown-linux-gnu-gcc-16.2.0/include/c++/16.2.0/bits/std_abs.h
+    62
+  return
+    labs
+      __i
+std::abs double:
+  constexpr
+  double
+  __x:
+    double
+  comment
+    glibc-2.44 cstdlib.ii
+  line
+    /nix/store/0khrgal7m7pq3z73r4fmk3gg9p59prxd-riscv64-unknown-linux-gnu-gcc-16.2.0/include/c++/16.2.0/bits/std_abs.h
+    77
+  line
+    78
+  return
+    __builtin_fabs
+      __x
+text::count:
+  u64
+  s:
+    char
+    * pointer
+  c:
+    char
+  comment
+    glibc-2.44 cstdlib.ii
+  line
+    tests/m1/cstdlib.cc
+    7
+  line
+    9
+  n:
+    u64
+    0
+  line
+    10
+  for
+    p:
+      char
+      * pointer
+      :
+        strchr cstdlib.ii
+          :
+            s
+          :
+            c
+    p
+    p
+    =
+    :
+      strchr cstdlib.ii
+        :
+          p
+          +
+          1
+        :
+          c
+    n
+    ++
+  line
+    11
+  return
+    n

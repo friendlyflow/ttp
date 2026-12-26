@@ -1,0 +1,8 @@
+exit 6
+11 201 -56 -1 -1
+[Some(Nop), Some(Pop), None, Some(Halt)] true [Zero, Pos]
+4 4 4 4 1 1 1 1
+[None, Some(7)] [None, Some(None), Some(Some(true))] Some('B') 8
+true false Some(Ok(5)) Err(4)
+['r', 'r', 'r', 'r', 'd', 'd'] Done("[6, 4, 2]") Fail(1)
+["neg ok", "digit same", "big", "none lower", "none digit", "err", "other"]

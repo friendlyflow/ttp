@@ -59,6 +59,27 @@ pub struct Cap {
     pub whole: bool,   // the whole variable, not a part of it
     pub by_ref: bool,  // captured by reference
     pub name: String,  // its field's name
+    pub proj: Vec<Proj>, // the place from the variable: derefs and fields
+}
+
+// a step of a captured place (a capture has no other kind)
+#[derive(Clone, PartialEq)]
+pub enum Proj {
+    Deref,
+    Field(u32, u32), // the field, the variant
+}
+
+// a captured place's steps
+pub fn projs(p: &rustc_middle::hir::place::Place<'_>) -> Vec<Proj> {
+    use rustc_middle::hir::place::ProjectionKind as K;
+    p.projections
+        .iter()
+        .map(|x| match x.kind {
+            K::Deref => Proj::Deref,
+            K::Field(f, v) => Proj::Field(f.as_u32(), v.as_u32()),
+            _ => Proj::Field(u32::MAX, u32::MAX),
+        })
+        .collect()
 }
 
 // ---- the writer
@@ -134,6 +155,13 @@ impl<'tcx> TyEncoder<'tcx> for Enc<'tcx> {
     }
 }
 
+// a local body's temporary scopes, by ExprId (rustc's temporary_scope of
+// each expression's temp_scope_id)
+pub fn temp_scopes<'tcx>(tcx: TyCtxt<'tcx>, def: LocalDefId, thir: &Thir<'tcx>) -> Vec<Option<region::Scope>> {
+    let tree = tcx.region_scope_tree(def);
+    thir.exprs.iter().map(|x| tree.temporary_scope(x.temp_scope_id).temp_lifetime).collect()
+}
+
 pub fn store_name(tcx: TyCtxt<'_>, c: CrateNum) -> String {
     format!("{}-{:016x}.thir", tcx.crate_name(c), tcx.stable_crate_id(c).as_u64())
 }
@@ -169,6 +197,7 @@ pub fn write_crate(tcx: TyCtxt<'_>, dir: &Path) -> Result<PathBuf, String> {
                     whole: c.place.projections.is_empty(),
                     by_ref: c.is_by_ref(),
                     name: c.to_string(tcx),
+                    proj: projs(&c.place),
                 })
                 .collect();
             caps.push((h, c));
@@ -181,6 +210,11 @@ pub fn write_crate(tcx: TyCtxt<'_>, dir: &Path) -> Result<PathBuf, String> {
         e.unsupported = None;
         thir.e(&mut e);
         root.e(&mut e);
+        // each expression's temporary scope (rustc's region tree is the
+        // local crate's only): where a temporary made for it is dropped
+        for t in temp_scopes(tcx, def, &thir) {
+            t.e(&mut e);
+        }
         index.push((h, match e.unsupported {
             None => Ok(pos),
             Some(r) => Err(r.to_string()),
@@ -230,6 +264,17 @@ pub fn write_crate(tcx: TyCtxt<'_>, dir: &Path) -> Result<PathBuf, String> {
             e.emit_bool(c.whole);
             e.emit_bool(c.by_ref);
             e.emit_str(&c.name);
+            e.emit_usize(c.proj.len());
+            for p in &c.proj {
+                match p {
+                    Proj::Deref => e.emit_u8(0),
+                    Proj::Field(f, v) => {
+                        e.emit_u8(1);
+                        e.emit_u32(*f);
+                        e.emit_u32(*v);
+                    }
+                }
+            }
         }
     }
     e.emit_raw_bytes(&tables.to_le_bytes());
@@ -368,6 +413,12 @@ impl<'tcx> Store<'tcx> {
                 d.read_u8();
                 d.read_u8();
                 d.read_str();
+                for _ in 0..d.read_usize() {
+                    if d.read_u8() != 0 {
+                        d.read_u32();
+                        d.read_u32();
+                    }
+                }
             }
         }
         Ok(Store {
@@ -418,7 +469,7 @@ impl<'tcx> Stores<'tcx> {
 
     // a body of another crate: its THIR, its root expression, its spans'
     // Locations (a span's lo is its number in them, from 1)
-    pub fn body(&mut self, d: DefId) -> Result<(Thir<'tcx>, ExprId, Rc<Vec<Loc>>), String> {
+    pub fn body(&mut self, d: DefId) -> Result<(Thir<'tcx>, ExprId, Rc<Vec<Loc>>, Vec<Option<region::Scope>>), String> {
         let st = self.store(d.krate)?;
         let h = self.tcx.def_path_hash(d);
         let pos = match st.index.get(&h) {
@@ -429,7 +480,8 @@ impl<'tcx> Stores<'tcx> {
         let mut dec = st.dec(self.tcx, pos);
         let thir = Thir::d(&mut dec);
         let root = ExprId::d(&mut dec);
-        Ok((thir, root, st.locs.clone()))
+        let temps = (0..thir.exprs.len()).map(|_| S::d(&mut dec)).collect();
+        Ok((thir, root, st.locs.clone(), temps))
     }
 
     pub fn captures(&mut self, d: DefId) -> Result<Vec<Cap>, String> {
@@ -443,7 +495,17 @@ impl<'tcx> Stores<'tcx> {
             let whole = dec.read_bool();
             let by_ref = dec.read_bool();
             let name = dec.read_str().to_string();
-            v.push(Cap { var, whole, by_ref, name });
+            let mut proj = Vec::new();
+            for _ in 0..dec.read_usize() {
+                proj.push(match dec.read_u8() {
+                    0 => Proj::Deref,
+                    _ => {
+                        let f = dec.read_u32();
+                        Proj::Field(f, dec.read_u32())
+                    }
+                });
+            }
+            v.push(Cap { var, whole, by_ref, name, proj });
         }
         Ok(v)
     }
@@ -510,7 +572,7 @@ macro_rules! opt {
     )* };
 }
 
-opt!('tcx; ExprId, BlockId, Box<Pat<'tcx>>, Span, HirId, hir::ImplicitSelfKind, hir::Movability);
+opt!('tcx; region::Scope, ExprId, BlockId, Box<Pat<'tcx>>, Span, HirId, hir::ImplicitSelfKind, hir::Movability);
 
 macro_rules! boxed {
     ($l:lifetime; $($t:ty),* $(,)?) => { $(

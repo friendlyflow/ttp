@@ -1,0 +1,23 @@
+# 1 "m1.cc"
+struct S {
+  int n;
+  int m = 3;
+  int get () const { return n + this->m; }
+  void add (int k);
+  S (int k) : n (k), m { 4 } { }
+  ~S () { }
+};
+void S::add (int k) { n += k; }
+S::S (int k, int j) : n (k) { m = j; }
+S::~S () { n = 0; }
+S make (int k) { return S (k); }
+int use (S *p)
+{
+  S s (1);
+  S t = 2;
+  S u { 3 };
+  int v (4);
+  s.add (1);
+  p->add (2);
+  return s.get () + p->get () + make (5).get () + v;
+}

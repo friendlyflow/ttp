@@ -90,7 +90,13 @@ static void cl_typenames (struct node *n)
       long k = 1;
       r->kind = kind;
       r->f = alloc ((n->count + 1) * sizeof (struct cl_wf *));
-      while (k < n->count) { if (cl_ends_colon (cl_txt (n->kids[k]))) { r->f[r->nf] = cl_field (n->kids[k]); r->nf = r->nf + 1; } k++; }
+      /* (C++: of a class with methods, static members or nested types, its fields alone, Q16) */
+      int cls = cl_val (&C->recfld, name) != 0;
+      while (k < n->count) {
+        char *kt = cl_txt (n->kids[k]);
+        if (cl_ends_colon (kt) && (!cls || cl_val (&C->recfld, cl_cat3 (name, "|", kt)))) { r->f[r->nf] = cl_field (n->kids[k]); r->nf = r->nf + 1; }
+        k++;
+      }
       cl_put (&C->recw, name, r);
     }
   }
@@ -100,7 +106,23 @@ static int cl_word (char *s) { return cl_val (&C->word, s) != 0; }
 static struct cl_list *cl_newnode (struct node *n, int ctx);
 static void cl_newlist (struct cl_list *l, int ctx, struct cl_list *o);
 enum { CX_NONE, CX_PAGE, CX_FN, CX_REC };
-static int cl_is_prefix (struct node *n) { return (cl_leaf (n) && cl_suffix_type (cl_txt (n))) || (cl_is (n, "cast") && !cl_leaf (n)); }
+static int cl_is_castw (struct node *n) { return !cl_leaf (n) && (cl_is (n, "cast") || cl_is (n, "static cast") || cl_is (n, "const cast") || cl_is (n, "reinterpret cast")); }
+static int cl_is_prefix (struct node *n) { return (cl_leaf (n) && cl_suffix_type (cl_txt (n))) || cl_is_castw (n); }
+/* (C++'s cast by name, Q11: the first cast node in *p or under it, in order, renamed nw (a new node); 1 if there was one) */
+static int cl_cast_named (struct node **p, char *nw)
+{
+  struct node *h = *p;
+  long q = 0;
+  if (cl_leaf (h)) return 0;
+  if (cl_is (h, "cast")) {
+    struct cl_list *y = cl_l ();
+    while (q < h->count) { cl_push (y, h->kids[q]); q++; }
+    *p = cl_nl (nw, y);
+    return 1;
+  }
+  while (q < h->count) { if (cl_cast_named (&h->kids[q], nw)) return 1; q++; }
+  return 0;
+}
 static int cl_is_post (struct node *n) { return n && cl_leaf (n) && (cl_is (n, C->w_ptr) || cl_is (n, C->w_addr)); }
 static long cl_lit_end (struct cl_list *l, long i);
 static long cl_item_end (struct cl_list *l, long i, int lit)
@@ -204,6 +226,12 @@ static struct cl_list *cl_newrun (struct cl_list *l, long i, long *j)
     *j = i + 1;
     return in;
   }
+  if (cl_eq (w, C->w_lref) || cl_eq (w, C->w_rref)) {
+    struct cl_list *in = cl_newrun (l, i + 1, j);
+    if (!in) cl_fail ("words: a reference without its type", 0);
+    cl_push (in, cl_n (w));
+    return in;
+  }
   if (cl_eq (w, "fs")) {
     struct cl_list *in = cl_newrun (l, i + 1, j);
     if (!in) return 0;
@@ -279,12 +307,30 @@ static long cl_dot_at (struct cl_list *k)
   return 0 - 1;
 }
 /* the shapes with_path takes */
-enum { WP_CONTENT, WP_ADDRESS, WP_CASTA, WP_CAST, WP_WORD, WP_REC, WP_ARR };
+enum { WP_CONTENT, WP_ADDRESS, WP_CASTA, WP_CAST, WP_WORD, WP_REC, WP_ARR, WP_CTOR };
 static void cl_new_lit (struct cl_list *ty, struct cl_list *old, int depth, struct cl_list *o);
+/* (C++, Q11: an old form cast by name holding its type run alone, written before the value it casts) */
+static int cl_ncast_bare (struct node *n)
+{
+  long j;
+  struct cl_list *k;
+  if (!(cl_is (n, "static cast:") || cl_is (n, "const cast:") || cl_is (n, "reinterpret cast:"))) return 0;
+  k = cl_sub (n, 0);
+  return cl_newrun (k, 0, &j) && j == k->n;
+}
 static void cl_wp_body (int how, struct cl_list *v, struct cl_list *ty, struct cl_list *o)
 {
   if (how == WP_CONTENT) { cl_w_operand (0, v, o); cl_push (o, cl_n (C->w_ptr)); return; }
-  if (how == WP_ADDRESS) { cl_w_operand (0, v, o); cl_push (o, cl_n (C->w_addr)); return; }
+  if (how == WP_ADDRESS) {
+    /* (C++, Q11's 3b: a cast by name before the object bound, static cast / Buf / && moved, then a / & address: the word first,
+       the object's address after it) */
+    long s = 0;
+    while (s + 1 < v->n && cl_ncast_bare (v->v[s])) { cl_append (o, cl_newnode (v->v[s], CX_FN)); s++; }
+    if (s) v = cl_slice (v, s, v->n);
+    cl_w_operand (0, v, o);
+    cl_push (o, cl_n (C->w_addr));
+    return;
+  }
   if (how == WP_CASTA) {
     if (!v->n) cl_fail ("words: address of a type without a value", 0);
     cl_push (o, cl_nl ("cast", ty));
@@ -303,6 +349,8 @@ static void cl_wp_body (int how, struct cl_list *v, struct cl_list *ty, struct c
     cl_w_operand (1, v, o);
     return;
   }
+  /* (C++: a temporary its constructor builds, the class's name, then the constructor's arguments, Q2) */
+  if (how == WP_CTOR) { cl_append (o, ty); cl_newlist (v, CX_FN, o); return; }
   cl_new_lit (ty, v, 0, o);
 }
 static void cl_with_path (int how, struct cl_list *k, struct cl_list *ty, struct cl_list *o)
@@ -388,6 +436,20 @@ static struct cl_list *cl_newnode1 (struct node *n, int ctx)
     cl_with_path (WP_CAST, cl_slice (k, j, k->n), r, o);
     return o;
   }
+  /* (C++'s casts by name, Q11: as cast:, with their own word; one with no value (before a class value or a move's object,
+     the value after it) the word and the type run alone) */
+  if (cl_eq (w, "static cast:") || cl_eq (w, "const cast:") || cl_eq (w, "reinterpret cast:")) {
+    struct cl_list *k = cl_sub (n, 0), *r = cl_newrun (k, 0, &j), *x = cl_l ();
+    char *nw = cl_copy ((unsigned char *) w, cstrlen (w) - 1);
+    long i = 0;
+    if (!r) cl_fail ("words: a cast by name without a type", 0);
+    if (j == k->n) { cl_push (o, cl_nl (nw, r)); return o; }
+    cl_with_path (WP_CAST, cl_slice (k, j, k->n), r, x);
+    while (i < x->n && !cl_cast_named (&x->v[i], nw)) i++;
+    if (i == x->n) cl_fail ("words: a cast by name lost its cast", w);
+    cl_append (o, x);
+    return o;
+  }
   if (cl_suffix_type (w) && n->count == 1 && cl_leaf (n->kids[0]) && cl_is_num (cl_txt (n->kids[0]))) {
     cl_push (o, cl_n (w));
     cl_push (o, n->kids[0]);
@@ -406,6 +468,12 @@ static struct cl_list *cl_newnode1 (struct node *n, int ctx)
     ty = cl_l ();
     cl_push (ty, cl_n (w));
     cl_with_path (WP_WORD, cl_sub (n, 0), ty, o);
+    return o;
+  }
+  if (cl_eq (w, "construct")) {
+    struct cl_list *ty = cl_l ();
+    cl_push (ty, n->kids[0]);
+    cl_with_path (WP_CTOR, cl_slice (cl_sub (n, 0), 1, n->count), ty, o);
     return o;
   }
   if (cl_has (&C->recw, w)) {
@@ -460,13 +528,14 @@ static void cl_newlist (struct cl_list *l, int ctx, struct cl_list *o)
   while (i < l->n) {
     struct node *n = l->v[i];
     struct cl_list *r;
-    if (cl_leaf (n) && (cl_is (n, "address") || cl_is (n, "array") || cl_is (n, "vector"))) {
+    /* (a reference's word starts a run too: a method's type run after its marks, implicit, default, delete, explicit, const) */
+    if (cl_leaf (n) && (cl_is (n, "address") || cl_is (n, "array") || cl_is (n, "vector") || cl_is (n, C->w_lref) || cl_is (n, C->w_rref))) {
       long j;
       struct cl_list *run = cl_newrun (l, i, &j);
       if (run) { cl_append (o, run); i = j; continue; }
     }
     r = cl_newnode (n, ctx);
-    if (r->n > 1 && !cl_leaf (n) && (cl_is (n, "array") || cl_is (n, "vector") || cl_has (&C->recw, cl_txt (n)))
+    if (r->n > 1 && !cl_leaf (n) && (cl_is (n, "array") || cl_is (n, "vector") || cl_is (n, "construct") || cl_has (&C->recw, cl_txt (n)))
         && ((i > 0 && cl_w_isop (l->v[i - 1])) || (i + 1 < l->n && cl_w_isop (l->v[i + 1])))) {
       struct node *h = cl_nl (":", r);
       r = cl_l ();
@@ -700,7 +769,7 @@ static void cl_regroup (struct node *n, int ctx)
     long m = cl_marks (k);
     if (m < k->n && cl_is_typeword (k->v[m]) && !(cl_leaf (k->v[0]) && (cl_is (k->v[0], "struct") || cl_is (k->v[0], "union") || cl_is (k->v[0], "enum")))) {
       long j = m + 1;
-      while (j < k->n && (cl_isleaf (k->v[j], C->w_ptr) || cl_isleaf (k->v[j], "fs"))) j++;
+      while (j < k->n && (cl_isleaf (k->v[j], C->w_ptr) || cl_isleaf (k->v[j], "fs") || cl_isleaf (k->v[j], C->w_lref) || cl_isleaf (k->v[j], C->w_rref))) j++;
       if (j < k->n && (cl_named_colon (cl_txt (k->v[j])) || cl_is (k->v[j], "...") || cl_is (k->v[j], "comment") || cl_is (k->v[j], "return") || cl_is (k->v[j], "if") || cl_is (k->v[j], "while") || cl_is (k->v[j], "for") || cl_is (k->v[j], "do while") || cl_is (k->v[j], "switch") || cl_is (k->v[j], "goto"))) {
         while (j < k->n && (cl_named_colon (cl_txt (k->v[j])) || cl_is (k->v[j], "...") || cl_is (k->v[j], "comment")) && !cl_is_layer (cl_txt (k->v[j]))) j++;
         fnhead = j;

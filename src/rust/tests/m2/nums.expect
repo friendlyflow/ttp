@@ -1,0 +1,15 @@
+exit 14
+V2 { x: -2, y: -14 } V2 { x: 3, y: -4 } true
+10 10.5
+["Even(4)", "7 is odd"] 300 true
+Ok(6) Err(Parse("x")) Err(Range(2000)) Err(Empty)
+Some(24) None
+Ok(8) -1 None 5
+none | one 7 | two 1 2 | ring 3 | first 1 then 3
+(6, 7) 321 11
+55340232221128654846 -7905747460161236406 2fffffffffffffffe 747032015
+None Some(240) 4 255 (4, true) -128
+[2147483647, -2147483648, 0, 3, -3] [255, 0, 0, 3, 0] 2.5
+24 0 5 3486784401 -1023 0x1000000f
+11 6
+5 4.75 24 8

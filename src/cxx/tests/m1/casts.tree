@@ -1,0 +1,457 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Fd:
+  struct
+  fd:
+    int
+  Fd:
+    f:
+      int
+    comment
+      glibc-2.44 casts.ii
+    line
+      tests/m1/casts.cc
+      7
+    fd
+    =
+    f
+  operator int:
+    explicit
+    const
+    int
+    comment
+      glibc-2.44 casts.ii
+    line
+      tests/m1/casts.cc
+      8
+    return
+      fd
+Buf:
+  struct
+  n:
+    int
+  Buf int:
+    k:
+      int
+    comment
+      glibc-2.44 casts.ii
+    line
+      tests/m1/casts.cc
+      11
+    n
+    =
+    k
+  Buf Buf && moved:
+    o:
+      Buf
+      && moved
+    comment
+      glibc-2.44 casts.ii
+    line
+      tests/m1/casts.cc
+      11
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    :
+      o
+      * pointer
+      .
+      n
+    =
+    0
+Color:
+  enum
+  Red:
+  Green:
+    4
+main:
+  int
+  comment
+    glibc-2.44 casts.ii
+  line
+    tests/m1/casts.cc
+    17
+  line
+    19
+  d:
+    double
+    0x1.ep+1
+  line
+    20
+  i:
+    int
+    static cast
+      int
+    d
+  line
+    21
+  c:
+    Color
+    static cast
+      Color
+    4
+  line
+    22
+  v:
+    void
+    * pointer
+    i
+    & address
+  line
+    23
+  pi:
+    int
+    * pointer
+    static cast
+      int
+      * pointer
+    v
+  line
+    24
+  s:
+    char
+    * pointer
+    :
+      cast
+        char
+        * pointer
+      abc
+  line
+    25
+  w:
+    char
+    * pointer
+    const cast
+      char
+      * pointer
+    :
+      s
+  line
+    26
+  u:
+    u64
+    reinterpret cast
+      u64
+    pi
+  line
+    27
+  back:
+    int
+    * pointer
+    reinterpret cast
+      int
+      * pointer
+    u
+  line
+    28
+  f:
+    Fd
+    static cast
+      Fd
+    Fd
+    7
+  line
+    29
+  n:
+    int
+    static cast
+      int
+    f
+      operator int
+      .
+  line
+    30
+  m:
+    int
+    cast
+      int
+    d
+    +
+    cast
+      int
+    d
+  line
+    31
+  a:
+    Buf
+  a
+    Buf int
+    5
+  line
+    32
+  b:
+    Buf
+  b
+    Buf Buf && moved
+    static cast
+      Buf
+      && moved
+    a
+    & address
+  line
+    33
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %c %d %d %d %d %d %d\n
+    i
+    c
+    pi
+    * pointer
+    w
+      1
+    back
+    * pointer
+    ==
+    i
+    f
+      fd
+    n
+    m
+    a
+      n
+    b
+      n
+  line
+    35
+  uc:
+    u8
+    static cast
+      u8
+    300
+  line
+    36
+  sc:
+    i8
+    static cast
+      i8
+    200
+  line
+    37
+  bp:
+    u8
+    static cast
+      u8
+    :
+      pi
+      !=
+      0
+  bz:
+    u8
+    static cast
+      u8
+    :
+      0x0p+0
+      !=
+      0x0p+0
+  line
+    38
+  static cast
+    void
+  bz
+  line
+    39
+  lc:
+    long
+    static cast
+      long
+    c
+    *
+    3
+  line
+    40
+  sz:
+    u64
+    cast
+      u64
+    i
+    +
+    cast
+      u32
+    2
+    +
+    cast
+      long
+    c
+  line
+    41
+  dd:
+    double
+    cast
+      double
+    7
+    /
+    cast
+      double
+    2
+  line
+    42
+  cpi:
+    int
+    * pointer
+    const cast
+      int
+      * pointer
+    pi
+  line
+    43
+  x:
+    int
+    16909060
+  line
+    44
+  bytes:
+    u8
+    * pointer
+    reinterpret cast
+      u8
+      * pointer
+    :
+      x
+      & address
+  line
+    45
+  sl:
+    long
+    static cast
+      int
+    f
+      operator int
+      .
+    +
+    static cast
+      int
+    :
+      static cast
+        double
+      9
+      /
+      cast
+        double
+      2
+  line
+    46
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %ld %zu %.1f %d %d %ld %.1f %d %ld\n
+    uc
+    sc
+    bp
+    bz
+    lc
+    sz
+    dd
+    cpi
+    * pointer
+    bytes
+      0
+    sl
+    half casts.ii
+      5
+    g
+    gl
+  line
+    47
+  t:
+    int
+    take
+      static cast
+        Buf
+        && moved
+      b
+      & address
+  line
+    48
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d\n
+    fdof
+      static cast
+        Fd
+      Fd
+      9
+    t
+    b
+      n
+  line
+    49
+  return
+    0
+half casts.ii:
+  double
+  k:
+    int
+  comment
+    glibc-2.44 casts.ii
+  line
+    tests/m1/casts.cc
+    16
+  return
+    static cast
+      double
+    k
+    /
+    cast
+      double
+    2
+g:
+  int
+  static cast
+    int
+  0x1.6p+1
+gl:
+  long
+  static cast
+    long
+  Green
+take:
+  int
+  b:
+    Buf
+    && moved
+  comment
+    glibc-2.44 casts.ii
+  line
+    tests/m1/casts.cc
+    15
+  k:
+    int
+    :
+      b
+      * pointer
+      .
+      n
+  :
+    b
+    * pointer
+    .
+    n
+  =
+  0
+  return
+    k
+fdof:
+  int
+  f:
+    Fd
+  comment
+    glibc-2.44 casts.ii
+  line
+    tests/m1/casts.cc
+    14
+  return
+    f
+      fd

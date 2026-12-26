@@ -1,0 +1,213 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+io::Buf:
+  struct
+  n:
+    int
+  size:
+    const
+    int
+    comment
+      glibc-2.44 namespaces.ii
+    line
+      tests/m1/namespaces.cc
+      9
+    return
+      n
+main:
+  int
+  comment
+    glibc-2.44 namespaces.ii
+  line
+    tests/m1/namespaces.cc
+    31
+  line
+    33
+  a:
+    int
+    io::put
+      1
+    +
+    net::put
+      2
+    +
+    io::fmt::put
+      3
+  line
+    34
+  b:
+    int
+    put
+      4
+    +
+    io::twice
+      5
+    +
+    io::fmt::put
+      1
+  line
+    35
+  line
+    36
+  x:
+    io::Buf
+    7
+  line
+    37
+  c:
+    int
+    io::len
+      x
+      & address
+    +
+    x
+      size
+      .
+  line
+    38
+  :
+    line
+      39
+    line
+      40
+    c
+    +=
+    io::fmt::width
+  line
+    42
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d %d %d %d\n
+    a
+    b
+    c
+    io::count
+    io::fmt::width
+    hidden
+    v2::version
+    v2::version
+    +
+    c_put
+      0
+  line
+    43
+  return
+    0
+io::put:
+  int
+  v:
+    int
+  comment
+    glibc-2.44 namespaces.ii
+  line
+    tests/m1/namespaces.cc
+    8
+  io::count
+  ++
+  return
+    v
+net::put:
+  int
+  v:
+    int
+  comment
+    glibc-2.44 namespaces.ii
+  line
+    tests/m1/namespaces.cc
+    16
+  return
+    v
+    +
+    100
+io::fmt::put:
+  int
+  v:
+    int
+  comment
+    glibc-2.44 namespaces.ii
+  line
+    tests/m1/namespaces.cc
+    12
+  return
+    v
+    *
+    10
+put:
+  int
+  v:
+    int
+  comment
+    glibc-2.44 namespaces.ii
+  line
+    tests/m1/namespaces.cc
+    29
+  return
+    :
+      -
+      v
+io::twice:
+  int
+  v:
+    int
+  comment
+    glibc-2.44 namespaces.ii
+  line
+    tests/m1/namespaces.cc
+    19
+  return
+    io::put
+      v
+    *
+    2
+io::len:
+  int
+  b:
+    io::Buf
+    & reference
+  comment
+    glibc-2.44 namespaces.ii
+  line
+    tests/m1/namespaces.cc
+    10
+  return
+    :
+      b
+      * pointer
+      .
+      n
+io::fmt::width:
+  int
+  8
+io::count:
+  int
+  0
+hidden:
+  int
+  5
+v2::version:
+  int
+  comment
+    glibc-2.44 namespaces.ii
+  line
+    tests/m1/namespaces.cc
+    26
+  return
+    2
+c_put:
+  int
+  v:
+    int
+  comment
+    glibc-2.44 namespaces.ii
+  line
+    tests/m1/namespaces.cc
+    30
+  return
+    v
+    +
+    1

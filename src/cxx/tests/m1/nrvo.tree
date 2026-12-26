@@ -1,0 +1,2404 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+H:
+  struct
+  b:
+    B
+  H:
+    k:
+      int
+    comment
+      glibc-2.44 nrvo.ii
+    line
+      tests/m1/nrvo.cc
+      12
+    b
+      B int
+      k
+  ~H:
+    implicit
+    comment
+      glibc-2.44 nrvo.ii
+    line
+      tests/m1/nrvo.cc
+      12
+    b
+      ~B
+      .
+D:
+  struct
+  n:
+    int
+  D:
+    k:
+      int
+    comment
+      glibc-2.44 nrvo.ii
+    line
+      tests/m1/nrvo.cc
+      10
+    n
+    =
+    k
+  ~D:
+    comment
+      glibc-2.44 nrvo.ii
+    line
+      tests/m1/nrvo.cc
+      10
+    dt
+    +=
+    10
+B:
+  struct
+  n:
+    int
+  B int:
+    k:
+      int
+    comment
+      glibc-2.44 nrvo.ii
+    line
+      tests/m1/nrvo.cc
+      8
+    n
+    =
+    k
+  B const B & reference:
+    o:
+      B
+      & reference
+    comment
+      glibc-2.44 nrvo.ii
+    line
+      tests/m1/nrvo.cc
+      8
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    cp nrvo.ii
+    ++
+  B B && moved:
+    o:
+      B
+      && moved
+    comment
+      glibc-2.44 nrvo.ii
+    line
+      tests/m1/nrvo.cc
+      8
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    mv
+    ++
+  ~B:
+    comment
+      glibc-2.44 nrvo.ii
+    line
+      tests/m1/nrvo.cc
+      8
+    dt
+    ++
+f1':
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    13
+  t:
+    B
+  t
+    B int
+    k
+  return
+    t
+f2':
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    14
+  t:
+    B
+  t
+    B int
+    k
+  if
+    k
+    >
+    3
+    return
+      t
+  t
+    n
+  ++
+  return
+    t
+f3':
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    15
+  t:
+    B
+  t
+    B int
+    k
+  u:
+    B
+  u
+    B int
+    k
+    +
+    1
+  if
+    k
+    >
+    3
+    returned:
+      B
+      B B && moved
+      t
+      & address
+    u
+      ~B
+      .
+    t
+      ~B
+      .
+    return
+      returned
+  returned 2:
+    B
+    B B && moved
+    u
+    & address
+  u
+    ~B
+    .
+  t
+    ~B
+    .
+  return
+    returned 2
+f4':
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    16
+  t:
+    B
+  t
+    B int
+    k
+  if
+    k
+    >
+    3
+    returned:
+      B
+      B B && moved
+      t
+      & address
+    t
+      ~B
+      .
+    return
+      returned
+  returned 2:
+    B
+    B int
+    9
+  t
+    ~B
+    .
+  return
+    returned 2
+f5':
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    17
+  if
+    k
+    >
+    3
+    t:
+      B
+    t
+      B int
+      k
+    return
+      t
+  u:
+    B
+  u
+    B int
+    2
+  returned:
+    B
+    B B && moved
+    u
+    & address
+  u
+    ~B
+    .
+  return
+    returned
+f6':
+  B
+  p:
+    B
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    18
+  return
+    B B && moved
+    p
+    & address
+cp nrvo.ii:
+  int
+  0
+mv:
+  int
+  0
+dt:
+  int
+  0
+main:
+  int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    40
+  line
+    42
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f1'
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f1 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f2'
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f2 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f2'
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f2 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f3'
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f3 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f3'
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f3 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f4'
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f4 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f4'
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f4 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f5'
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f5 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f5'
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f5 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  line
+    43
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f6'
+          B int
+          4
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f6 (B (4))
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f7'
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f7 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f8'
+          1
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f8 (1)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f9'
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f9 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f9'
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f9 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f10'
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f10 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        f10'
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        f10 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  line
+    44
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g1
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g1 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g1
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g1 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g2
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g2 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g2
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g2 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g2
+          1
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g2 (1)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g3
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g3 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g3
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g3 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g4
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g4 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g4
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g4 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  line
+    45
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g5
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g5 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g5
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g5 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g6
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g6 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        g6
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        g6 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        h1
+          3
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        h1 (3)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        h2
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        h2 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        h2
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        h2 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        h3
+          6
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        h3 (6)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  line
+    46
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        c1
+          3
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        c1 (3)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        c2
+          3
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        c2 (3)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        c3
+          3
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        c3 (3)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        c4
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        c4 (5)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        B
+        c4
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d mv=%d cp=%d dt=%d\n
+        cast
+          char
+          * pointer
+        c4 (2)
+        r
+          n
+        mv
+        cp nrvo.ii
+        dt
+      r
+        ~B
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  line
+    47
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        D
+        d1
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d dt=%d\n
+        cast
+          char
+          * pointer
+        d1 (5)
+        r
+          n
+        dt
+      r
+        ~D
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        D
+        d2
+          5
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d dt=%d\n
+        cast
+          char
+          * pointer
+        d2 (5)
+        r
+          n
+        dt
+      r
+        ~D
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  :
+    mv
+    =
+    cp nrvo.ii
+    =
+    dt
+    =
+    0
+    :
+      r:
+        D
+        d2
+          2
+      printf
+        cast
+          char
+          * pointer
+        %s n=%d dt=%d\n
+        cast
+          char
+          * pointer
+        d2 (2)
+        r
+          n
+        dt
+      r
+        ~D
+        .
+    printf
+      cast
+        char
+        * pointer
+      \x20 dt=%d\n
+      dt
+  line
+    48
+  return
+    0
+f7':
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    19
+  t:
+    B
+  t
+    B int
+    k
+  x:
+    B
+  x
+    B int
+    1
+  x
+    ~B
+    .
+  return
+    t
+f8':
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    20
+  for
+    i:
+      int
+      0
+    i
+    <
+    3
+    i
+    ++
+    t:
+      B
+    t
+      B int
+      k
+      +
+      i
+    if
+      i
+      ==
+      k
+      return
+        t
+    t
+      ~B
+      .
+  return
+    B int
+    0
+f9':
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    21
+  t:
+    B
+  t
+    B int
+    k
+  :
+    u:
+      B
+    u
+      B int
+      k
+      +
+      1
+    if
+      k
+      >
+      3
+      t
+        ~B
+        .
+      return
+        u
+    u
+      ~B
+      .
+  returned:
+    B
+    B B && moved
+    t
+    & address
+  t
+    ~B
+    .
+  return
+    returned
+f10':
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    22
+  if
+    k
+    >
+    3
+    t:
+      B
+    t
+      B int
+      k
+    return
+      t
+  return
+    B int
+    7
+g1:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    23
+  if
+    k
+    >
+    3
+    return
+      B int
+      1
+  t:
+    B
+  t
+    B int
+    k
+  returned:
+    B
+    B B && moved
+    t
+    & address
+  t
+    ~B
+    .
+  return
+    returned
+g2:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    24
+  t:
+    B
+  t
+    B int
+    k
+  if
+    k
+    >
+    3
+    returned:
+      B
+      B B && moved
+      t
+      & address
+    t
+      ~B
+      .
+    return
+      returned
+  :
+    u:
+      B
+    u
+      B int
+      k
+      +
+      1
+    if
+      k
+      >
+      1
+      returned 2:
+        B
+        B B && moved
+        u
+        & address
+      u
+        ~B
+        .
+      t
+        ~B
+        .
+      return
+        returned 2
+    u
+      ~B
+      .
+  returned 3:
+    B
+    B B && moved
+    t
+    & address
+  t
+    ~B
+    .
+  return
+    returned 3
+g3:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    25
+  t:
+    B
+  t
+    B int
+    k
+  if
+    k
+    >
+    3
+    return
+      :
+        t
+  return
+    t
+g4:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    26
+  t:
+    B
+  t
+    B int
+    k
+  r:
+    B
+    & reference
+    t
+    & address
+  if
+    k
+    >
+    3
+    returned:
+      B
+      B const B & reference
+      r
+      * pointer
+      & address
+    t
+      ~B
+      .
+    return
+      returned
+  returned 2:
+    B
+    B B && moved
+    t
+    & address
+  t
+    ~B
+    .
+  return
+    returned 2
+g5:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    27
+  :
+    u:
+      B
+    u
+      B int
+      k
+      +
+      1
+    if
+      k
+      >
+      4
+      return
+        u
+    u
+      ~B
+      .
+  t:
+    B
+  t
+    B int
+    k
+  returned:
+    B
+    B B && moved
+    t
+    & address
+  t
+    ~B
+    .
+  return
+    returned
+g6:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    28
+  if
+    k
+    >
+    3
+    t:
+      B
+    t
+      B int
+      k
+    return
+      t
+  else
+    u:
+      B
+    u
+      B int
+      2
+    returned:
+      B
+      B B && moved
+      u
+      & address
+    u
+      ~B
+      .
+    return
+      returned
+h1:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    29
+  t:
+    B
+  t
+    B int
+    k
+  returned:
+    B
+    B B && moved
+    t
+    & address
+  t
+    ~B
+    .
+  return
+    returned
+h2:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    30
+  if
+    k
+    >
+    3
+    return
+      B const B & reference
+      glob
+      & address
+  t:
+    B
+  t
+    B int
+    k
+  returned:
+    B
+    B B && moved
+    t
+    & address
+  t
+    ~B
+    .
+  return
+    returned
+h3:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    31
+  h:
+    H
+  h
+    H
+    k
+  returned:
+    B
+    B const B & reference
+    h
+      b
+    & address
+  h
+    ~H
+    .
+  return
+    returned
+c1:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    32
+  return
+    f1'
+      k
+c2:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    33
+  t:
+    B
+    f1'
+      k
+  t
+    n
+  ++
+  return
+    t
+c3:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    34
+  t:
+    B
+  t
+    B int
+    k
+  returned:
+    B
+    B int
+    t
+      n
+    +
+    1
+  t
+    ~B
+    .
+  return
+    returned
+c4:
+  B
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    35
+  t:
+    B
+  t
+    B int
+    k
+  if
+    k
+    >
+    3
+    returned:
+      B
+      f1'
+        k
+        +
+        1
+    t
+      ~B
+      .
+    return
+      returned
+  returned 2:
+    B
+    B B && moved
+    t
+    & address
+  t
+    ~B
+    .
+  return
+    returned 2
+d1:
+  D
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    36
+  t:
+    D
+  t
+    D
+    k
+  return
+    t
+d2:
+  D
+  k:
+    int
+  comment
+    glibc-2.44 nrvo.ii
+  line
+    tests/m1/nrvo.cc
+    37
+  t:
+    D
+  t
+    D
+    k
+  u:
+    D
+  u
+    D
+    k
+    +
+    1
+  if
+    k
+    >
+    3
+    returned:
+      D
+      t
+    u
+      ~D
+      .
+    t
+      ~D
+      .
+    return
+      returned
+  returned 2:
+    D
+    u
+  u
+    ~D
+    .
+  t
+    ~D
+    .
+  return
+    returned 2
+glob:
+  B int
+  40

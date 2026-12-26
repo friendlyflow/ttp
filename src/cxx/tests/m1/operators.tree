@@ -1,0 +1,973 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+W:
+  struct
+  n:
+    int
+  W:
+    k:
+      int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      40
+    n
+    =
+    k
+    printf
+      cast
+        char
+        * pointer
+      W %d\n
+      n
+  ~W:
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      41
+    printf
+      cast
+        char
+        * pointer
+      ~W %d\n
+      n
+  operator+ const W & reference const:
+    const
+    W
+    o:
+      W
+      & reference
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      42
+    return
+      W
+      n
+      +
+      :
+        o
+        * pointer
+        .
+        n
+  operator+ int const:
+    const
+    W
+    k:
+      int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      43
+    return
+      W
+      n
+      +
+      k
+  operator[] int const:
+    const
+    int
+    i:
+      int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      44
+    return
+      n
+      +
+      i
+  operator[] int:
+    int
+    & reference
+    i:
+      int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      45
+    return
+      n
+      & address
+  operator() const:
+    const
+    int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      46
+    return
+      n
+  operator() int, int const:
+    const
+    int
+    a:
+      int
+    b:
+      int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      47
+    return
+      n
+      *
+      a
+      +
+      b
+  operator--:
+    W
+    & reference
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      48
+    n
+    --
+    return
+      this
+      * pointer
+      & address
+  operator-- int:
+    W
+    p1:
+      int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      49
+    n
+    --
+    return
+      W
+      n
+      +
+      1
+  operator!:
+    const
+    u8
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      50
+    return
+      :
+        n
+        ==
+        0
+        !=
+        0
+  operator~:
+    const
+    int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      51
+    return
+      :
+        -
+        n
+  operator=:
+    W
+    & reference
+    k:
+      int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      52
+    n
+    =
+    k
+    return
+      this
+      * pointer
+      & address
+  twice:
+    const
+    int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      53
+    return
+      operator+ const W & reference const
+        this
+        * pointer
+        & address
+        .
+        n
+  same:
+    const
+    u8
+    o:
+      W
+      & reference
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      54
+    return
+      :
+        !
+        :
+          operator!=
+            this
+            * pointer
+            & address
+            o
+            * pointer
+            & address
+        !=
+        0
+  plus:
+    const
+    int
+    o:
+      W
+      & reference
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      55
+    return
+      operator+ const W & reference const
+        o
+        * pointer
+        & address
+        .
+        n
+      +
+      :
+        this
+        * pointer
+        .
+        operator[] int const
+        1
+V struct prog:
+  struct
+  x:
+    int
+  y:
+    int
+  V struct prog:
+    a:
+      int
+    b:
+      int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      9
+    x
+    =
+    a
+    y
+    =
+    b
+  operator+:
+    const
+    V struct prog
+    o:
+      V struct prog
+      & reference
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      10
+    return
+      V struct prog
+      x
+      +
+      :
+        o
+        * pointer
+        .
+        x
+      y
+      +
+      :
+        o
+        * pointer
+        .
+        y
+  operator+=:
+    V struct prog
+    & reference
+    o:
+      V struct prog
+      & reference
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      11
+    x
+    +=
+    :
+      o
+      * pointer
+      .
+      x
+    y
+    +=
+    :
+      o
+      * pointer
+      .
+      y
+    return
+      this
+      * pointer
+      & address
+  operator==:
+    const
+    u8
+    o:
+      V struct prog
+      & reference
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      12
+    return
+      :
+        :
+          x
+          ==
+          :
+            o
+            * pointer
+            .
+            x
+          &&
+          y
+          ==
+          :
+            o
+            * pointer
+            .
+            y
+        !=
+        0
+  operator[]:
+    int
+    & reference
+    i:
+      int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      13
+    return
+      i
+      ?
+      y
+      & address
+      :
+      x
+      & address
+  operator():
+    const
+    int
+    k:
+      int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      14
+    return
+      x
+      *
+      k
+      +
+      y
+  operator-:
+    const
+    V struct prog
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      15
+    return
+      V struct prog
+      :
+        -
+        x
+      :
+        -
+        y
+  operator++:
+    V struct prog
+    & reference
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      16
+    x
+    ++
+    return
+      this
+      * pointer
+      & address
+  operator++ int:
+    V struct prog
+    p1:
+      int
+    comment
+      glibc-2.44 operators.ii
+    line
+      tests/m1/operators.cc
+      17
+    old:
+      V struct prog
+    old
+      V struct prog
+      x
+      y
+    x
+    ++
+    return
+      old
+E enum prog:
+  enum
+  E1:
+    1
+  E2:
+    2
+  E4:
+    4
+main:
+  int
+  comment
+    glibc-2.44 operators.ii
+  line
+    tests/m1/operators.cc
+    90
+  line
+    92
+  a:
+    V struct prog
+  a
+    V struct prog
+    1
+    2
+  b:
+    V struct prog
+  b
+    V struct prog
+    3
+    4
+  line
+    93
+  printf
+    cast
+      char
+      * pointer
+    use %d\n
+    use
+      a
+      b
+  line
+    94
+  printf
+    cast
+      char
+      * pointer
+    more %d\n
+    more
+  line
+    95
+  return
+    0
+use:
+  int
+  a:
+    V struct prog
+  b:
+    V struct prog
+  comment
+    glibc-2.44 operators.ii
+  line
+    tests/m1/operators.cc
+    22
+  line
+    24
+  c:
+    V struct prog
+    a
+      operator+
+      b
+      & address
+  line
+    25
+  c
+    operator+=
+    a
+    & address
+  * pointer
+  line
+    26
+  d:
+    V struct prog
+    operator*
+      2
+      c
+      & address
+  line
+    27
+  d
+    operator[]
+    1
+  * pointer
+  =
+  7
+  line
+    28
+  n:
+    int
+    d
+      operator()
+      3
+  line
+    29
+  d
+    operator++
+    .
+  * pointer
+  line
+    30
+  d
+    operator++ int
+    0
+  line
+    31
+  return
+    :
+      c
+        operator==
+        d
+        & address
+    +
+    :
+      operator<
+        a
+        & address
+        b
+        & address
+    +
+    n
+    +
+    a
+      operator-
+      .
+      x
+    +
+    a
+      operator+
+      b
+      & address
+      .
+      y
+    +
+    :
+      1
+      +
+      2
+more:
+  int
+  comment
+    glibc-2.44 operators.ii
+  line
+    tests/m1/operators.cc
+    63
+  line
+    65
+  p:
+    W
+  p
+    W
+    10
+  q:
+    W
+  q
+    W
+    3
+  line
+    66
+  cq:
+    W
+    & reference
+    q
+    & address
+  line
+    67
+  r:
+    int
+    p
+      operator+ const W & reference const
+      q
+      & address
+      .
+      n
+  line
+    68
+  r
+  +=
+  p
+    operator+ int const
+    5
+    .
+    n
+  line
+    69
+  :
+    line
+      70
+    s:
+      W
+      p
+        operator+ const W & reference const
+        q
+        & address
+    line
+      71
+    t:
+      W
+      W
+      s
+        n
+      +
+      1
+    line
+      72
+    printf
+      cast
+        char
+        * pointer
+      s %d, t %d\n
+      s
+        n
+      t
+        n
+    line
+      69
+    t
+      ~W
+      .
+    s
+      ~W
+      .
+  line
+    74
+  printf
+    cast
+      char
+      * pointer
+    r %d, [] %d %d, () %d %d\n
+    r
+    :
+      cq
+      * pointer
+      .
+      operator[] int const
+      2
+    p
+      operator[] int
+      0
+    * pointer
+    p
+      operator() const
+      .
+    p
+      operator() int, int const
+      2
+      1
+  line
+    75
+  p
+    operator[] int
+    0
+  * pointer
+  =
+  20
+  line
+    76
+  p
+    operator--
+    .
+  * pointer
+  line
+    77
+  p
+    operator-- int
+    0
+  line
+    78
+  operator-=
+    p
+    & address
+    q
+    & address
+  * pointer
+  line
+    79
+  printf
+    cast
+      char
+      * pointer
+    p %d, ! %d %d, ~ %d, != %d\n
+    p
+      n
+    p
+      operator!
+      .
+    :
+      W
+      0
+      .
+      operator!
+      .
+    p
+      operator~
+      .
+    operator!=
+      p
+      & address
+      q
+      & address
+  line
+    80
+  p
+    operator=
+    4
+  * pointer
+  line
+    81
+  tw:
+    int
+    p
+      twice
+      .
+  line
+    82
+  pl:
+    int
+    p
+      plus
+      q
+      & address
+  line
+    83
+  printf
+    cast
+      char
+      * pointer
+    p %d, twice %d, plus %d, same %d\n
+    p
+      n
+    tw
+    pl
+    p
+      same
+      q
+      & address
+  line
+    84
+  e:
+    E enum prog
+    operator|
+      E1
+      E4
+  line
+    85
+  i:
+    int
+    E1
+    +
+    E2
+  line
+    86
+  printf
+    cast
+      char
+      * pointer
+    e %d, i %d\n
+    e
+    i
+  line
+    87
+  returned:
+    int
+    p
+      n
+  q
+    ~W
+    .
+  p
+    ~W
+    .
+  return
+    returned
+operator*:
+  V struct prog
+  k:
+    int
+  v:
+    V struct prog
+    & reference
+  comment
+    glibc-2.44 operators.ii
+  line
+    tests/m1/operators.cc
+    19
+  return
+    V struct prog
+    k
+    *
+    :
+      v
+      * pointer
+      .
+      x
+    k
+    *
+    :
+      v
+      * pointer
+      .
+      y
+operator<:
+  u8
+  a:
+    V struct prog
+    & reference
+  b:
+    V struct prog
+    & reference
+  comment
+    glibc-2.44 operators.ii
+  line
+    tests/m1/operators.cc
+    20
+  return
+    :
+      :
+        a
+        * pointer
+        .
+        x
+      <
+      :
+        b
+        * pointer
+        .
+        x
+      !=
+      0
+operator-=:
+  W
+  & reference
+  a:
+    W
+    & reference
+  b:
+    W
+    & reference
+  comment
+    glibc-2.44 operators.ii
+  line
+    tests/m1/operators.cc
+    57
+  :
+    a
+    * pointer
+    .
+    n
+  -=
+  :
+    b
+    * pointer
+    .
+    n
+  return
+    a
+    * pointer
+    & address
+operator!=:
+  u8
+  a:
+    W
+    & reference
+  b:
+    W
+    & reference
+  comment
+    glibc-2.44 operators.ii
+  line
+    tests/m1/operators.cc
+    58
+  return
+    :
+      :
+        a
+        * pointer
+        .
+        n
+      !=
+      :
+        b
+        * pointer
+        .
+        n
+      !=
+      0
+operator|:
+  E enum prog
+  a:
+    E enum prog
+  b:
+    E enum prog
+  comment
+    glibc-2.44 operators.ii
+  line
+    tests/m1/operators.cc
+    61
+  return
+    cast
+      E enum prog
+    :
+      cast
+        int
+      a
+      |
+      cast
+        int
+      b

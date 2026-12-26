@@ -1,0 +1,30 @@
+# 1 "m0.cc"
+extern "C" {
+  int printf (const char *, ...) noexcept (true);
+  extern "C++" int thrice (int x) throw ();
+  struct stat { long st_size; };
+  int stat (const char *, struct stat *) noexcept;
+}
+extern "C" int twice (int);
+extern "C" typedef int unop (int);
+extern "C" static int helper (void) { return 1; }
+struct pair { int a, b; };
+enum color { red, blue };
+typedef struct node { int v; } node;
+pair p = { 1, 2 };
+color c = blue;
+node nd = { 3 };
+static int none () { return 42; }
+int find (int);
+int main ()
+{
+  int *np = nullptr;
+  bool t = true, f = false;
+  struct stat st;
+  if (int at = find (5)) printf ("%d\n", at); else printf ("none\n");
+  switch (int k = find (1)) { case 0: break; default: k++; }
+  while (int left = find (2)) printf ("%d\n", left);
+  { struct pair { int x; }; pair q = { 7 }; }
+  pair r = { 3, 4 };
+  return stat ("x", &st) + none () + (np == nullptr) + t + f + r.a;
+}

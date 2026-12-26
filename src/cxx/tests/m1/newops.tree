@@ -1,0 +1,507 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+geo::P:
+  struct
+  x:
+    int
+  geo::P int:
+    a:
+      int
+    comment
+      glibc-2.44 newops.ii
+    line
+      tests/m1/newops.cc
+      31
+    x
+    =
+    a
+    printf
+      cast
+        char
+        * pointer
+      geo::P %d\n
+      x
+  geo::P int, int:
+    a:
+      int
+    b:
+      int
+    comment
+      glibc-2.44 newops.ii
+    line
+      tests/m1/newops.cc
+      32
+    x
+    =
+    a
+    +
+    b
+    printf
+      cast
+        char
+        * pointer
+      geo::P %d\n
+      x
+  ~geo::P:
+    comment
+      glibc-2.44 newops.ii
+    line
+      tests/m1/newops.cc
+      33
+    printf
+      cast
+        char
+        * pointer
+      ~geo::P %d\n
+      x
+Tw:
+  struct
+  a:
+    short
+  b:
+    short
+  Tw:
+    comment
+      glibc-2.44 newops.ii
+    line
+      tests/m1/newops.cc
+      26
+    a
+    =
+    3
+    b
+    =
+    4
+Pt:
+  struct
+  x:
+    int
+  y:
+    int
+Pool:
+  struct
+  v:
+    array
+      int
+      2
+  ~Pool:
+    comment
+      glibc-2.44 newops.ii
+    line
+      tests/m1/newops.cc
+      17
+    printf
+      cast
+        char
+        * pointer
+      ~Pool %d\n
+      v
+        0
+One:
+  struct
+  n:
+    long
+  One:
+    k:
+      long
+    comment
+      glibc-2.44 newops.ii
+    line
+      tests/m1/newops.cc
+      22
+    n
+    =
+    k
+    *
+    2
+main:
+  int
+  comment
+    glibc-2.44 newops.ii
+  line
+    tests/m1/newops.cc
+    42
+  line
+    44
+  i:
+    int
+    * pointer
+    new
+      int
+  line
+    45
+  sink
+  =
+  i
+  line
+    46
+  i
+  * pointer
+  =
+  4
+  line
+    47
+  p:
+    Pt
+    * pointer
+    new
+      Pt
+  line
+    48
+  sink
+  =
+  p
+  line
+    49
+  p
+    y
+  =
+  3
+  line
+    50
+  q:
+    Pool
+    * pointer
+    new array
+      Pool
+      2
+  line
+    51
+  q
+    0
+    v
+    0
+  =
+  1
+  line
+    52
+  q
+    1
+    v
+    0
+  =
+  2
+  line
+    53
+  d:
+    double
+    * pointer
+    new array
+      double
+      3
+      0x1.8p+0
+  line
+    54
+  sink
+  =
+  d
+  line
+    55
+  o:
+    One
+    * pointer
+    new
+      One
+      21
+  line
+    56
+  sink
+  =
+  o
+  line
+    57
+  t:
+    Tw
+    * pointer
+    new array
+      Tw
+      3
+  line
+    58
+  sink
+  =
+  t
+  line
+    59
+  g:
+    geo::P
+    * pointer
+    new
+      geo::P int, int
+      1
+      2
+  line
+    60
+  sink
+  =
+  g
+  line
+    61
+  ga:
+    geo::P
+    * pointer
+    new array
+      geo::P
+      2
+      geo::P int
+      5
+      geo::P int
+      6
+  line
+    62
+  sink
+  =
+  ga
+  line
+    63
+  c:
+    char
+    * pointer
+    new array
+      char
+      5
+      97
+      98
+  line
+    64
+  sink
+  =
+  c
+  line
+    65
+  printf
+    cast
+      char
+      * pointer
+    %d %d %g %g %ld %ld %d %d%d%d\n
+    i
+    * pointer
+    p
+      y
+    d
+      0
+    d
+      2
+    o
+      n
+    sum
+      t
+      3
+    g
+      x
+    +
+    ga
+      1
+      x
+    c
+      1
+    c
+      2
+    c
+      4
+  line
+    66
+  delete
+    i
+  line
+    67
+  delete
+    p
+  line
+    68
+  delete array
+    q
+  line
+    69
+  delete array
+    d
+  line
+    70
+  delete
+    o
+  line
+    71
+  delete array
+    t
+  line
+    72
+  delete
+    g
+  line
+    73
+  delete array
+    ga
+  line
+    74
+  delete array
+    c
+  line
+    75
+  none':
+    geo::P
+    * pointer
+    0
+  line
+    76
+  delete
+    none'
+  line
+    77
+  delete array
+    none'
+  line
+    78
+  printf
+    cast
+      char
+      * pointer
+    %d %d\n
+    news
+    >
+    0
+    deletes
+  line
+    79
+  return
+    0
+operator new:
+  void
+  * pointer
+  n:
+    u64
+  comment
+    glibc-2.44 newops.ii
+  line
+    tests/m1/newops.cc
+    11
+  news
+  ++
+  return
+    malloc
+      n
+sink:
+  void
+  * pointer
+Pool::operator new[]:
+  void
+  * pointer
+  sz:
+    u64
+  comment
+    glibc-2.44 newops.ii
+  line
+    tests/m1/newops.cc
+    15
+  printf
+    cast
+      char
+      * pointer
+    Pool new[] %d\n
+    cast
+      int
+    sz
+  return
+    malloc
+      sz
+operator new[]:
+  void
+  * pointer
+  __n:
+    u64
+  comment
+    glibc-2.44 newops.ii
+  return
+    operator new
+      __n
+sum:
+  long
+  t:
+    Tw
+    * pointer
+  k:
+    int
+  comment
+    glibc-2.44 newops.ii
+  line
+    tests/m1/newops.cc
+    36
+  line
+    38
+  s:
+    long
+    0
+  line
+    39
+  for
+    i:
+      int
+      0
+    i
+    <
+    k
+    i
+    ++
+    s
+    +=
+    t
+      :
+        i
+      a
+    *
+    10
+    +
+    t
+      :
+        i
+      b
+  line
+    40
+  return
+    s
+operator delete:
+  void
+  p:
+    void
+    * pointer
+  comment
+    glibc-2.44 newops.ii
+  line
+    tests/m1/newops.cc
+    12
+  deletes
+  ++
+  free
+    p
+Pool::operator delete[]:
+  void
+  p:
+    void
+    * pointer
+  comment
+    glibc-2.44 newops.ii
+  line
+    tests/m1/newops.cc
+    16
+  printf
+    cast
+      char
+      * pointer
+    Pool delete[]\n
+  free
+    p
+operator delete[]:
+  void
+  __p:
+    void
+    * pointer
+  comment
+    glibc-2.44 newops.ii
+  operator delete
+    __p
+news:
+  int
+deletes:
+  int

@@ -1,0 +1,383 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+fn182:
+  function
+  int
+  p1:
+    int
+main:
+  int
+  comment
+    glibc-2.44 autos.ii
+  line
+    tests/m1/autos.cc
+    14
+  line
+    16
+  a:
+    auto
+    7
+  line
+    17
+  b:
+    auto
+    0x1.4p+1
+  line
+    18
+  c:
+    auto
+    cast
+      char
+    120
+  line
+    19
+  d:
+    auto
+    ULL
+    1
+    <<
+    40
+  line
+    20
+  e:
+    auto
+    cast
+      u8
+    :
+      a
+      <
+      10
+  line
+    21
+  f:
+    auto
+    cast
+      u8
+    :
+      !
+      a
+  line
+    22
+  g:
+    auto
+    a
+    *
+    3
+  line
+    23
+  arr:
+    array
+      int
+      3
+    4
+    5
+    6
+  line
+    24
+  p:
+    auto
+    arr
+  line
+    25
+  q:
+    auto
+    arr
+      1
+    & address
+  line
+    26
+  s:
+    auto
+    :
+      cast
+        char
+        * pointer
+      abc
+  line
+    27
+  fn:
+    auto
+    sq
+    & address
+  line
+    28
+  u:
+    auto
+    cast
+      u16
+    65535
+  line
+    29
+  v:
+    auto
+    u
+    +
+    1
+  line
+    30
+  w:
+    auto
+    sizeof
+      array
+        int
+        3
+  line
+    31
+  x:
+    auto
+    add'
+      a
+      1
+  line
+    32
+  n:
+    int
+    0
+  line
+    33
+  nothing
+    n
+    & address
+  line
+    34
+  stop
+    n
+    & address
+  line
+    35
+  printf
+    cast
+      char
+      * pointer
+    %d %.1f %c %llu %d %d %d %d %d %s %d %u %d %zu\n
+    a
+    b
+    c
+    d
+    e
+    f
+    g
+    p
+      2
+    q
+    * pointer
+    s
+    fn
+      5
+    u
+    v
+    w
+  line
+    36
+  printf
+    cast
+      char
+      * pointer
+    %ld %.2f %u %c %d %d %ld %d %zu %zu %zu %zu\n
+    x
+    ratio
+      1
+      4
+    pick
+      1
+    first
+      cast
+        char
+        * pointer
+      hey
+    less
+      1
+      2
+    n
+    fact
+      5
+    down
+      4
+    sizeof
+      char
+    sizeof
+      u64
+    sizeof
+      u8
+    sizeof
+      long
+  line
+    38
+  return
+    0
+sq:
+  int
+  x:
+    int
+  comment
+    glibc-2.44 autos.ii
+  line
+    tests/m1/autos.cc
+    4
+  return
+    x
+    *
+    x
+add':
+  auto
+  a:
+    long
+  b:
+    int
+  comment
+    glibc-2.44 autos.ii
+  line
+    tests/m1/autos.cc
+    5
+  return
+    a
+    +
+    b
+nothing:
+  auto
+  p:
+    int
+    * pointer
+  comment
+    glibc-2.44 autos.ii
+  line
+    tests/m1/autos.cc
+    10
+  p
+  * pointer
+  +=
+  1
+stop:
+  auto
+  p:
+    int
+    * pointer
+  comment
+    glibc-2.44 autos.ii
+  line
+    tests/m1/autos.cc
+    11
+  if
+    p
+    * pointer
+    >
+    5
+    return
+  p
+  * pointer
+  =
+  5
+ratio:
+  auto
+  a:
+    int
+  b:
+    int
+  comment
+    glibc-2.44 autos.ii
+  line
+    tests/m1/autos.cc
+    6
+  return
+    cast
+      double
+    a
+    /
+    cast
+      double
+    b
+pick:
+  auto
+  big:
+    u8
+  comment
+    glibc-2.44 autos.ii
+  line
+    tests/m1/autos.cc
+    7
+  if
+    big
+    return
+      U
+      10
+  return
+    U
+    3
+first:
+  auto
+  s:
+    char
+    * pointer
+  comment
+    glibc-2.44 autos.ii
+  line
+    tests/m1/autos.cc
+    8
+  return
+    s
+      0
+less:
+  auto
+  a:
+    int
+  b:
+    int
+  comment
+    glibc-2.44 autos.ii
+  line
+    tests/m1/autos.cc
+    9
+  return
+    cast
+      u8
+    :
+      a
+      <
+      b
+fact:
+  long
+  n:
+    int
+  comment
+    glibc-2.44 autos.ii
+  line
+    tests/m1/autos.cc
+    12
+  return
+    n
+    <
+    2
+    ?
+    1
+    :
+    n
+    *
+    fact
+      n
+      -
+      1
+down:
+  auto
+  n:
+    int
+  comment
+    glibc-2.44 autos.ii
+  line
+    tests/m1/autos.cc
+    13
+  if
+    n
+    <=
+    0
+    return
+      0
+  return
+    down
+      n
+      -
+      1
+    +
+    1

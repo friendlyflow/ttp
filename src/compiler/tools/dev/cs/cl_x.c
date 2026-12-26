@@ -22,7 +22,172 @@ static struct cs_ex *cl_k (struct cs_ex *e, long i) { e->kid[i] = cl_p (e->kid[i
 static struct cs_ex *cl_strip (struct cs_ex *n) { while (n->k == E_ICE || n->k == E_CONST) n = cl_k (n, 0); return n; }
 static int cl_name_is (struct cs_ex *e, char *s) { return e->name && same (e->name, e->nlen, s); }
 static char *cl_name_of (struct cs_ex *e) { return cl_copy (e->name, e->nlen); }
+/* (C++: a constructor's name, its class's as written (F struct prog), a destructor's ~ and that) */
+static char *cl_structor_name (struct cs_decl *d)
+{
+  struct cl_list *t = cl_ct (cs_rec_ty (d->cls));
+  char *c = cl_copy (t->v[0]->text, t->v[0]->len);
+  if (d->mkind == 3) return cl_cat ("~", c);
+  return c;
+}
+/* ---- C++: overloads' names (Q5, the user's choices of 2026-12-11) ---- */
+static char *cl_txt (struct node *n);
+/* a parameter's type words in a variant's name (the user's, 2026-12-11): the tree's type run's, joined by spaces, but an
+   integer type's C++ words (unsigned long, long long, signed char: the same on every target), bool C++'s word; const a
+   word before its base type; a function's type its result's words, then its parameters' in parentheses, a comma between
+   two, nested as they come (apply int (int, int) * pointer, int); a typedef as its type; the parameter's own const is
+   none of them */
+static char *cl_vwords (struct cs_ty *t);
+static char *cl_vbase (struct cs_ty *c)
+{
+  static char *iw[] = { "bool", "char", "signed char", "unsigned char", "short", "unsigned short", "int", "unsigned int", "long", "unsigned long", "long long", "unsigned long long", "__int128", "unsigned __int128" };
+  struct cl_list *old;
+  if (c->k >= TY_BOOL && c->k <= TY_UINT128) return iw[c->k - TY_BOOL];
+  if (c->k == TY_FUNC) {
+    char *s;
+    long i = 0;
+    s = cl_cat (cl_vwords (c->to), " (");
+    while (i < c->np) { s = cl_cat3 (s, i ? ", " : "", cl_vwords (c->ps[i])); i++; }
+    if (c->var) s = cl_cat (s, c->np ? ", ..." : "...");
+    return cl_cat (s, ")");
+  }
+  old = cl_ct (c);
+  if (old->n != 1 || old->v[0]->count) cl_fail ("an overload's parameter of that type:", cl_txt (old->v[0]));
+  return cl_txt (old->v[0]);
+}
+static char *cl_vwords (struct cs_ty *t)
+{
+  struct cs_ty *c = cs_canon (cs_unqual (t)), *b = c;
+  char *s, *post = "";
+  int cnst = 0;
+  while (b->k == TY_PTR) {
+    struct cs_ty *to = cs_canon (b->to);
+    int q = cs_quals (b->to) & (Q_CONST | Q_VOLATILE);
+    if (q & Q_VOLATILE) cl_fail ("an overload with a parameter of a volatile type", 0);
+    if (q && to->k == TY_PTR) cl_fail ("an overload with a parameter of a const address under an address", 0);
+    post = cl_cat3 (" ", b->ref == 1 ? C->w_lref : b->ref == 2 ? C->w_rref : C->w_ptr, post);
+    cnst = q & Q_CONST;
+    b = to;
+  }
+  if (b == c && (cs_quals (c) & (Q_CONST | Q_VOLATILE))) cl_fail ("an overload's parameter of a qualified type", 0);
+  if (b->k == TY_ARRAY) cl_fail ("an overload's parameter of an address of an array", 0);
+  s = cl_vbase (cs_canon (cs_unqual (b)));
+  if (cnst) s = cl_cat ("const ", s);
+  return cl_cat (s, post);
+}
+/* a method's own name: a conversion operator's is operator and its type's words (operator bool, operator const char *
+   pointer: the user's 2a of Q7, 2026-12-13) */
+static char *cl_mbase (struct cs_decl *d)
+{
+  if (d->conv) return cl_cat ("operator ", cl_vwords (cs_canon (d->t)->to));
+  return cl_copy (d->name, d->nlen);
+}
+/* a variant's name: base, then each parameter's type words, a comma between two (the user's, 2026-12-11: f long, long
+   is not f long long), ... for more arguments, const for a const method */
+static char *cl_vfull (char *base, struct cs_decl *d)
+{
+  struct cs_ty *f = cs_canon (d->t);
+  char *s = base;
+  long i = 0;
+  while (i < f->np) { s = cl_cat3 (s, i ? ", " : " ", cl_vwords (f->ps[i])); i++; }
+  if (f->var) s = cl_cat (s, f->np ? ", ..." : " ...");
+  if (d->mconst) s = cl_cat (s, " const");
+  if (cstrlen (s) > 255) cl_fail ("a name of an overload over 255 bytes:", s);
+  /* (two overloads whose types have the same words on this target: unsigned long and unsigned long long are u64) */
+  {
+    char *at = cl_cat3 (d->cls ? cl_copy (d->cls->tag, d->cls->tlen) : "", "\t", s), *k = cl_get (&C->vtaken, at);
+    if (k && !cl_eq (k, d->mkey)) cl_fail ("two overloads of one name whose types' words are the same on this target:", s);
+    cl_put (&C->vtaken, at, d->mkey);
+  }
+  return s;
+}
+/* a free function's name of its key: with its types where its scope has other functions of its name (a static's
+   unit, cl_v_unit took the key of a lone one; an external's program, its C++ units' declarations), else plain */
+static char *cl_vfree (struct cs_decl *d)
+{
+  char *base = cl_copy (d->name, d->nlen);
+  if (d->sc != SC_STATIC && !cl_val (&C->vmany, base) && !cl_val (&C->vplain, base)) return cl_ffname (base);
+  return cl_vfull (base, d);
+}
+/* a method's or constructor's name, as a child of its struct and in a path: its own, with its types where its class has
+   overloads of it (not the one without parameters) */
+static char *cl_vmeth (struct cs_decl *d)
+{
+  char *base = d->mkind >= 2 ? cl_structor_name (d) : cl_mbase (d);
+  if (!cx_named_by_types (d)) return d->mkind >= 2 ? base : cl_ffname (base);
+  return cl_vfull (base, d);
+}
+/* a static data member's own name (Q13): its full name's, after its class's and :: */
+static char *cl_sown (struct cs_decl *d)
+{
+  return cl_ffname (cl_copy (d->name + d->cls->tlen + 2, d->nlen - d->cls->tlen - 2));
+}
+/* the name written for a key of cx_vkey (and what follows it: a unit's name of a static), 0 for another name */
+static char *cl_vname_key (char *k)
+{
+  long i = 0, e;
+  char *pre, *w;
+  struct cs_decl *d;
+  while (k[i] && k[i] != 1) i++;
+  if (!k[i]) return 0;
+  e = i;
+  while (k[e] && k[e] != 2) e++;
+  if (!k[e]) return 0;
+  pre = cl_copy ((unsigned char *) k, e + 1);
+  w = cl_get (&C->vname, pre);
+  if (!w) {
+    d = cl_get (&C->vdecl, pre);
+    if (!d) cl_fail ("a function's key of no declaration:", cl_copy ((unsigned char *) k, i));
+    if (d->cls) w = cl_cat3 (cl_copy (d->cls->tag, d->cls->tlen), "::", cx_named_by_types (d) ? cl_vfull (cl_mbase (d), d) : cl_mbase (d));
+    else w = cl_vfree (d);
+    cl_put (&C->vname, pre, w);
+  }
+  if (k[e + 1]) return cl_cat (w, k + e + 1);
+  return w;
+}
+/* (C++: a class's destructor wanted, where an object of it is made, and the constructor c (0: the class's only one)) */
+static void cl_want_structors (struct cs_ty *t, struct cs_decl *c)
+{
+  struct cs_rec *r = cx_class_with (t, 0);
+  if (!r) return;
+  if (!c) {
+    long i = 0, n = 0;
+    while (i < r->nmeth) { if (r->meth[i]->mkind == 2) { c = r->meth[i]; n++; } i++; }
+    if (n != 1) c = 0;
+  }
+  if (c) cl_want (c->mkey);
+  c = cx_structor_of (r, 3);
+  if (c) cl_want (c->mkey);
+}
+/* (C++, Q8's step C: a class a function takes or returns by value: its destructor and copy and move constructors in the
+   tree, its fields' classes' too, so that ttpc tells a class not trivial for calls as g++ does, gen/patches/cxxabi.pl) */
+static void cl_want_abi (struct cs_ty *t, int depth)
+{
+  struct cs_ty *c = cs_canon (t);
+  struct cs_rec *r;
+  struct cs_field *f;
+  long i = 0;
+  while (c->k == TY_ARRAY) c = cs_canon (c->to);
+  if (!(c->k == TY_STRUCT || c->k == TY_UNION) || !c->rec || depth > 32) return;
+  r = c->rec;
+  while (i < r->nmeth) {
+    struct cs_decl *m = r->meth[i];
+    if (!m->mdel && m->mkey && m->body && (m->mkind == 3 || cx_is_copy_ctor (m, r))) cl_want (m->mkey);
+    i++;
+  }
+  f = r->first;
+  while (f) { cl_want_abi (f->t, depth + 1); f = f->nxt; }
+}
 static void cl_expr (struct cs_ex *n, struct cl_list *o);
+/* 1 if e is a method's call (C++: its callee a method named on an object, not a constructor's) */
+static int cl_mcall (struct cs_ex *e)
+{
+  struct cs_ex *f;
+  if (e->k != E_CALL || !e->nk) return 0;
+  f = e->kid[0];
+  while ((f->k == E_ICE || f->k == E_PAREN) && f->nk) f = f->kid[0];
+  return f->k == E_MEM && f->d && f->d->cls && f->d->mkind == 1;
+}
 static void cl_body (struct cs_st *cs, struct cl_list *o);
 static void cl_stmt (struct cs_st *n, struct cl_list *o);
 static struct node *cl_decl (struct cs_decl *v, int global, char *name);
@@ -751,7 +916,7 @@ static struct node *cl_cast_node (struct cl_list *t, struct cl_list *v)
 {
   struct cl_list *x = cl_l ();
   char *j = cl_join (t);
-  if ((cl_eq (j, "address char") || cl_eq (j, "address u8")) && v->n == 1 && (!v->v[0]->count || cl_is (v->v[0], "content") || cl_is (v->v[0], "address"))) {
+  if (cl_textj (j) && v->n == 1 && (!v->v[0]->count || cl_is (v->v[0], "content") || cl_is (v->v[0], "address"))) {
     struct node *h = cl_nl (":", v);
     v = cl_l ();
     cl_push (v, h);
@@ -885,6 +1050,8 @@ static char *cl_lname (char *n)
 {
   char *f = cl_ffname (n);
   if (cl_ends (f, "'")) return f;
+  /* (C++: returned is csema's own local of a return's value, cx_locals: a local of that name is returned') */
+  if (T->cxx && cl_eq (f, "returned")) return cl_cat (f, "'");
   if (cl_has (&C->rec, cl_cat ("struct ", n)) || cl_has (&C->rec, cl_cat ("union ", n)) || cl_has (&C->enumd, cl_cat ("enum ", n))
       || cl_val (&C->typedefs, n) || cl_tree_type (f)) return cl_cat (f, "'");
   return f;
@@ -1806,8 +1973,14 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   }
   if (c->k == E_MEM || c->k == E_IDX) {
     struct cl_list *p = cl_ex (c);
-    if (p->n != 1 || !p->v[0]->count) cl_fail ("a call through a path that is not one node", 0);
+    int barem = c->k == E_MEM && c->bare && c->d && c->d->cls;
+    if (p->n != 1 || (!p->v[0]->count && !barem)) cl_fail ("a call through a path that is not one node", 0);
+    /* (C++: a method of this object named alone: its arguments its children, without them the leaf, as a
+       function without parameters) */
+    if (barem) { if (na) cl_add_all (p->v[0], cl_args (n, 1)); cl_append (o, p); return; }
     if (na) cl_add_all (p->v[0], cl_args (n, 1));
+    /* (C++: a method's call keeps Q1's path shape, make / 4 / . / get / .) */
+    else if (c->k == E_MEM && c->d && c->d->cls) nd_add (p->v[0], cl_n ("."));
     else {
       /* (without arguments, a path from a value, : / x / . / f, the field read in a : of its own and then called,
          : / (: / x / . / f) / .: its own . after the path's, OpenSSL's (&s->ssl)->method->get_timeout (), ttpc "a leaf of
@@ -1896,7 +2069,9 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
 
   if (cl_starts (name, "__builtin_")) {
     char *b = name + 10;
-    if (cl_starts (b, "mem") || cl_starts (b, "str") || cl_starts (b, "stp") || cl_eq (b, "free") || cl_eq (b, "malloc")) name = b;
+    /* (and libstdc++'s std::abs's and glibc's C++ index and rindex: labs, llabs, index, rindex) */
+    if (cl_starts (b, "mem") || cl_starts (b, "str") || cl_starts (b, "stp") || cl_eq (b, "free") || cl_eq (b, "malloc")
+        || cl_eq (b, "labs") || cl_eq (b, "llabs") || cl_eq (b, "index") || cl_eq (b, "rindex")) name = b;
   }
 
   /* (C's fabs and copysign as gcc's builtins, but where the unit defines the function itself: its own, as gcc
@@ -2074,7 +2249,11 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     struct cs_decl *fd = cl_get (&C->fn, cl_own (name));
     struct cs_st *r = fd ? cl_only_return (fd) : 0;
     struct cs_ex *inlv = r ? r->e : fd ? cl_inl_body (fd) : 0;
+    struct cl_inl *w = cl_inl_now;
     long a = 1;
+    /* (a wrapper's call of its own name inside it, inlined: the external's; C++'s glibc strchr (const char *, int), whose
+       __builtin_strchr is strchr) */
+    while (w) { if (w->fd == fd) inlv = 0; w = w->up; }
     if (inlv) {
       struct cl_inl in;
       struct cl_list *v = cl_l ();
@@ -2095,7 +2274,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
             struct cl_list *it = cl_l ();
             char *tj = cl_join (cl_ct (cl_k (n, a)->t));
             cl_itemx (cl_k (n, a), it);
-            if ((cl_eq (tj, "address char") || cl_eq (tj, "address u8")) && it->n
+            if (cl_textj (tj) && it->n
                 && (!it->v[0]->count || cl_is (it->v[0], "content") || cl_is (it->v[0], "address"))) cl_push (x, cl_nl (":", it));
             else cl_append (x, it);
           }
@@ -2125,6 +2304,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     if (c->d->k == DK_VAR && c->d->global) sn = c->d->global;
     /* (a parameter's or a local's name as cl_lname writes it: tsearch's trecurse calls its parameter action,
        which another unit has as a type's name: the call was of action, the parameter action') */
+    if (!sn && c->bare && c->d->cls && c->d->mstatic) sn = cl_vmeth (c->d);
     if (!sn) sn = c->d->k == DK_PARAM || (c->d->k == DK_VAR && c->d->local) ? cl_dlname (c->d, name) : cl_ffname (name);
     if (c->d->k == DK_FUNC && cl_wref (cl_dn (c->d))) cl_push (o, cl_n1 ("weak", cl_call_node (sn, n)));
     else {
@@ -2608,9 +2788,38 @@ static void cl_testx (struct cs_ex *e, struct cl_list *o)
   while (s->k == E_PAREN) s = cl_k (s, 0);
   if (cl_cx_is (s->t)) cl_cx_truth (s, o); else cl_itemx (e, o);
 }
+/* C++ (Q11): a cast by name's word, static cast, const cast or reinterpret cast (n->ncast), in the old form name: holding
+   the type run, as cast: (the words pass writes the name, then the type's words): in the place of the cast: C's cast
+   writes (cl_expr0 wrote one node cast:), else around what it wrote, the value converted already (a conversion to bool
+   written as a comparison); before a value that is no C conversion, a class value or a move's object (1b, 3b) */
+static char *cl_ncast_w[] = { "cast:", "static cast:", "const cast:", "reinterpret cast:" };
+static void cl_expr0 (struct cs_ex *n, struct cl_list *o);
 static void cl_expr (struct cs_ex *n, struct cl_list *o)
 {
+  int c = n->ncast;
+  struct cl_list *x, *t;
+  if (!c) { cl_expr0 (n, o); return; }
+  if (n->k != E_CAST) { cl_push (o, cl_nl (cl_ncast_w[c], cl_ct (n->ncty))); cl_expr0 (n, o); return; }
+  n->ncast = 0;
+  x = cl_ex (n);
+  n->ncast = c;
+  if (x->n == 1 && cl_is (x->v[0], "cast:") && x->v[0]->count) {
+    struct node *h = x->v[0];
+    long i = 0;
+    t = cl_l ();
+    while (i < h->count) { cl_push (t, h->kids[i]); i++; }
+    cl_push (o, cl_nl (cl_ncast_w[c], t));
+    return;
+  }
+  t = cl_ct (n->t);
+  cl_append (t, x);
+  cl_push (o, cl_nl (cl_ncast_w[c], t));
+}
+static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
+{
   int k = n->k;
+  /* (C++: a name of overloads that is not called means one by the type it goes to: Q5 has no choice of it yet) */
+  if (k == E_REF && n->ovl) cl_fail ("the name of overloaded functions not called (its address):", cl_name_of (n));
   /* (C's complex values: their conversions and operators of their parts) */
   if ((k == E_ICE || k == E_CAST) && cl_cx_conv (n, o)) return;
   if (k == E_UN && cl_name_is (n, "!") && cl_cx_is (cl_k (n, 0)->t)) { cl_push (o, cl_n ("!")); cl_cx_truth (cl_k (n, 0), o); return; }
@@ -2946,12 +3155,24 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
     char *nm = cl_dn (d);
     if (d->k == DK_ENUMC) { char *tag = cl_get (&C->enumof, nm); if (tag) cl_set (&C->wanttag, tag); }
     if (d->k == DK_VAR && d->global) { cl_push (o, cl_n (d->global)); return; }
+    /* (C++, Q13: a static member named alone in a method of its class: its own name, ttpc's by the method's class) */
+    if (n->bare && d->cls && d->mstatic) {
+      cl_want (cl_own (nm));
+      cl_push (o, cl_n (d->k == DK_FUNC ? cl_vmeth (d) : cl_sown (d)));
+      return;
+    }
     if (d->k == DK_VAR && !d->local && cl_has (&C->regvar, nm)) { cl_push (o, cl_n (cl_get (&C->regvar, nm))); return; }
     if (d->k == DK_FUNC || (d->k == DK_VAR && !d->local)) {
       char *g = cl_own (nm);
       cl_want (g);
       if (cl_wref (nm)) { cl_push (o, cl_n1 ("weak", cl_n (cl_ffname (g)))); return; }
       cl_push (o, cl_n (cl_ffname (g)));
+      return;
+    }
+    /* (a global's item that is a constant of a one-byte enum named alone, C23's or C++'s enum E : u8: its value, as ttpc
+       reads a word in a byte array as its text; a scoped enum's E::c is no text, Q14) */
+    if (d->k == DK_ENUMC && C->in_global && cs_kind (d->t) == TY_ENUM && cs_canon (d->t)->rec->fixed && !cs_canon (d->t)->rec->scoped && !cs_canon (d->t)->rec->outer && cs_ty_size (d->t) == 1) {
+      if (d->uns) cl_push (o, cl_n (cl_unum ((unsigned long long) d->val))); else cl_push (o, cl_num_node (d->val));
       return;
     }
     if (d->k == DK_ENUMC) {
@@ -2967,7 +3188,7 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
        also an array, apply_irel's __rela_iplt_start and __rela_iplt_end: ttpc's weak / name of an array is its address, where
        ttpc places it, else 0, fault 28) */
     if (d->k == DK_VAR && d->sc == SC_EXTERN && cl_wref (nm)) { cl_push (o, cl_n1 ("weak", cl_n (cl_ffname (nm)))); return; }
-    cl_push (o, cl_n (d->k == DK_PARAM || (d->k == DK_VAR && d->local) ? cl_dlname (d, nm) : cl_ffname (nm)));
+    cl_push (o, cl_n (d->cxdone == 2 ? nm : d->k == DK_PARAM || (d->k == DK_VAR && d->local) ? cl_dlname (d, nm) : cl_ffname (nm)));
     return;
   }
   if (k == E_OFFSETOF) { cl_offsetof (n, o); return; }
@@ -3055,10 +3276,15 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
   if (k == E_IDX || k == E_MEM) {
     struct cl_list *path = cl_l ();
     struct cs_ex *base = n;
+    int bare = 0;
     for (;;) {
       if (base->k == E_MEM) {
         struct cs_ex *from = cl_strip (cl_k (base, 0));
-        if (base->nlen) { struct cl_list *one = cl_l (); cl_push (one, cl_n (cl_ffname (cl_name_of (base)))); cl_unshift (path, one); }
+        if (base->nlen) { struct cl_list *one = cl_l (); cl_push (one, cl_n (base->d && base->d->cls ? cl_vmeth (base->d) : cl_ffname (cl_name_of (base)))); cl_unshift (path, one); }
+        /* (C++: a method named on an object is written by its name, the method itself wanted; a member named
+           alone in a method is written alone, the path from it as its children: n, a / x) */
+        if (base->d && base->d->cls) cl_want (base->d->mkey);
+        if (base->bare) { bare = 1; break; }
         /* (-> on an array is its first element's field, arr->f: written arr / 0 / f, as a leaf after an
            array could be an index, a local of that name: fault 41's other side) */
         if (base->arrow && from->t && cs_canon (from->t)->k == TY_ARRAY) { struct cl_list *z = cl_l (); cl_push (z, cl_n ("0")); cl_unshift (path, z); }
@@ -3086,6 +3312,13 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
       }
       break;
     }
+    if (bare) {
+      struct node *h = path->v[0];
+      long q = 1;
+      while (q < path->n) { nd_add (h, path->v[q]); q++; }
+      cl_push (o, h);
+      return;
+    }
     while (base->k == E_PAREN) base = cl_strip (cl_k (base, 0));
     if (base->k == E_REF && path->n) {
       struct cl_list *b = cl_ex (base);
@@ -3098,6 +3331,16 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
       struct node *h;
       if (b->n > 1) { struct node *w = cl_nl (":", b); b = cl_l (); cl_push (b, w); }
       h = b->v[0];
+      /* (C++: a method's call, its path written (a / g / ., : / o * pointer . g ., : / o * pointer . m 5), then the
+         path from its value goes on in the same node: its own . ends the call (one added after arguments), then the
+         fields, as cxxmeth.pl reads a / f / . / g / . / n; gap 6a) */
+      if (cl_mcall (base)) {
+        struct node *z = h->count ? h->kids[h->count - 1] : 0;
+        if (!(z && !z->count && cl_is (z, "."))) nd_add (h, cl_n ("."));
+        cl_add_all (h, path);
+        cl_append (o, b);
+        return;
+      }
       /* (a call without arguments through a pointer, x / . (OpenSSL's pmeth_func_cmp, ((**b) ())->pkey_id: b / * pointer / .):
          the call one node in a :, then the path, : / (x / .) / . / f; its own . and the path's side by side were the
          variable's path, ttpc "unknown name: pkey_id") */
@@ -3173,6 +3416,49 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
       cl_body (n->st, x);
       cl_push (o, cl_nl (":", x));
     }
+    return;
+  }
+  if (k == E_CONSTRUCT) {
+    /* (C++: a temporary of a class its constructor builds, F / fd, Q2's value form) */
+    struct cl_list *a = cl_l ();
+    long q = 0;
+    while (q < n->nk) { cl_arg (cl_k (n, q), a); q++; }
+    cl_want_structors (n->t, n->d);
+    { struct cl_list *one = cl_l (); cl_push (one, cl_n (cl_vmeth (n->d))); cl_unshift (a, one); }
+    cl_push (o, cl_nl ("construct", a));
+    return;
+  }
+  if (k == E_NEW || k == E_DELETE) {
+    /* (C++, Q10: new / Buf int / 7, new / int / 5, new array / Buf / 3 / items, new in / place / Buf int / 9, delete / b,
+       delete array / a: ttpc makes the calls; the operator function, constructors and destructor they call are wanted
+       here, so that the tree has them) */
+    struct cl_list *a = cl_l ();
+    struct cs_rec *r = cx_class_with (n->resty, 0);
+    long q = 0;
+    char *w = k == E_NEW ? cs_pick (n->op == 1, "new array", cs_pick (n->op == 2, "new in", "new")) : cs_pick (n->op == 1, "delete array", "delete");
+    if (n->d) cl_want (cl_own (cl_dn (n->d)));
+    if (r) {
+      struct cs_decl *x = cx_structor_of (r, 3);
+      if (x) cl_want (x->mkey);
+    }
+    if (k == E_DELETE) { cl_arg (cl_k (n, 0), a); cl_push (o, cl_nl (w, a)); return; }
+    if (n->op == 2) { cl_arg (cl_k (n, 0), a); q = 1; }
+    if (n->op == 1) {
+      cl_append (a, cl_ct (n->resty));
+      cl_arg (cl_k (n, 0), a);
+      q = 1;
+      /* (a class's items each built by a constructor, the one without parameters where they are fewer than the count:
+         wanted) */
+      if (cx_class_with (n->resty, 2)) {
+        long i = 0;
+        struct cs_rec *rc = cx_class_with (n->resty, 2);
+        while (i < rc->nmeth) { if (rc->meth[i]->mkind == 2 && rc->meth[i]->np == 0) cl_want (rc->meth[i]->mkey); i++; }
+      }
+    }
+    /* (the type, but where its item is a class value, which names it: new / Buf int / 7) */
+    else if (!(q < n->nk && cl_k (n, q)->k == E_CONSTRUCT)) cl_append (a, cl_ct (n->resty));
+    while (q < n->nk) { cl_arg (cl_k (n, q), a); q++; }
+    cl_push (o, cl_nl (w, a));
     return;
   }
   if (k == E_CLIT) {
@@ -3458,7 +3744,7 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
   struct cs_ex *init = 0;
   char *j, *nm;
   struct cs_ty *vc = cs_canon (v->t);
-  if (name) nm = name; else nm = global ? cl_ffname (cl_dn (v)) : cl_dlname (v, cl_dn (v));
+  if (name) nm = name; else if (v->cxdone == 2) nm = cl_dn (v); else nm = global ? cl_ffname (cl_dn (v)) : cl_dlname (v, cl_dn (v));
   long long vcv;
   if (!global && vc->k == TY_ARRAY && vc->n == -2 && vc->count && !cl_vla_const (vc, &vcv)) {
     struct cl_list *c = cl_l (), *x = cl_l ();
@@ -3471,11 +3757,35 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
   }
   t = cl_ct (v->t);
   j = cl_join (t);
+  /* (C++: a global built by one of overloaded constructors: the variant where the type is, g: / Fd int / 5, the user's
+     choice of 2026-12-14) */
+  if (global && v->ctor && cx_named_by_types (v->ctor)) {
+    if (t->n != 1) cl_fail ("not yet: a global of a class whose type is more than its name, built by one of overloaded constructors:", nm);
+    t->v[0] = cl_n (cl_vmeth (v->ctor));
+  }
   if (v->init) { v->init = cl_p (v->init); init = v->init; }
   C->in_global = global;
   if (init) cl_init (init, i);
+  /* (C++, Q17's follow-ups: a constexpr object its constructor built while csema compiled: the mark fields, then its
+     fields' values, origin: / constexpr / Pt / fields / 2 / 2) */
+  if (v->cfields) { struct cl_list *f = cl_l (); cl_push (f, cl_n ("fields")); cl_append (f, i); i = f; }
+  /* (C++: a variable of a class with a constructor: the constructor's arguments its items, f: / F / 3) */
+  /* (a global's argument that is more than a leaf, or a call, in a :, run at program start: g: / F / (: / make / 1), the user's choice) */
+  if (v->ctor) {
+    long q = 0;
+    while (q < v->ncargs) {
+      struct cl_list *a = cl_l ();
+      cl_arg (v->cargs[q], a);
+      if (global && (a->n > 1 || a->v[0]->count || cl_strip (v->cargs[q])->k == E_CALL)) { struct node *h = cl_nl (":", a); a = cl_l (); cl_push (a, h); }
+      cl_append (i, a);
+      q++;
+    }
+  }
+  cl_want_structors (v->t, v->ctor);
+  /* (C++: a class's local is built and destroyed by the calls cx_locals writes, Q5's 1B) */
+  if (!global && v->local && v->sc != SC_STATIC && v->sc != SC_EXTERN && cx_class_with (v->t, 0) && !v->cxdone) cl_fail ("not yet: a local of a class with a constructor or destructor here (in a statement expression?):", nm);
   if (!global && !i->n && init && cl_strip (init)->k == E_INIT) cl_push (i, cl_n (":"));
-  if (global && i->n > 1 && cl_strip (init)->k != E_INIT && !cl_bare_string (init)) {
+  if (global && i->n > 1 && init && cl_strip (init)->k != E_INIT && !cl_bare_string (init)) {
     struct node *h = cl_nl (":", i);
     i = cl_l ();
     cl_push (i, h);
@@ -3492,7 +3802,7 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
       k++;
     }
   }
-  if ((cl_eq (j, "address char") || cl_eq (j, "address u8")) && i->n && (!i->v[0]->count || cl_is (i->v[0], "content") || cl_is (i->v[0], "address")) && !cl_bare_string (init)) {
+  if (cl_textj (j) && i->n && (!i->v[0]->count || cl_is (i->v[0], "content") || cl_is (i->v[0], "address")) && !cl_bare_string (init)) {
     struct node *h = cl_nl (":", i);
     i = cl_l ();
     cl_push (i, h);
@@ -3509,9 +3819,20 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
     if (global && v->sp->section && cl_section_name_ok (v->sp->section)) { cl_push (tls, cl_n ("section")); cl_push (tls, cl_n (v->sp->section)); }
   }
   if (global && v->tls) cl_push (tls, cl_n ("thread local"));
+  /* (C++, Q17: constexpr first under the name (3b); a local written with auto has the word auto for its type run (1b)) */
+  if (v->cexpr) cl_push (all, cl_n ("constexpr"));
+  if (v->cxauto) {
+    /* (Q17's follow-ups: auto under *, & or &&, its words in the order of before (address auto: auto / * pointer); auto
+       a word of a type run then, as a C++ program only has it) */
+    long q = v->cxak;
+    t = cl_l ();
+    if (q) cl_make (&C->word, "auto")->num = 1;
+    while (q > 0) { q--; cl_push (t, cl_n (v->cxaw[q] == 1 ? "address" : v->cxaw[q] == 2 ? C->w_lref : C->w_rref)); }
+    cl_push (t, cl_n ("auto"));
+  }
   cl_append (all, tls);
   cl_append (all, t);
-  cl_grouped (255 - t->n - tls->n, i, all);
+  cl_grouped (255 - all->n, i, all);
   return cl_nl (cl_cat (nm, ":"), all);
 }
 
@@ -3824,7 +4145,9 @@ static void cl_decl_stmt (struct cs_st *n, struct cl_list *o)
   struct cs_dl *x = n->dl;
   while (x) {
     struct cs_decl *d = x->d;
-    if (x->kind == 1) cl_static_assert (x, o);
+    /* (C++, Q17's 2a: a static_assert leaves nothing, csema checked it) */
+    if (x->kind == 1 && T->cxx) ;
+    else if (x->kind == 1) cl_static_assert (x, o);
     else if (x->kind == 2) cl_set (&C->typedefs, cl_dn (d));
     else if (d->sc == SC_EXTERN) {
       if (d->sp && d->sp->err) d->errfn = 1;
@@ -4624,13 +4947,21 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   long nst = 0;
   struct cl_list **sts;
   C->cur_fn = name;
-  cl_ctype (f->to, head);
+  /* (C++: a constructor or destructor has no type run, Q2) */
+  /* (C++, Q17's 1b: a result written auto is the word auto, ttpc finds its type from the returns; the type is still noted) */
+  if (d->mkind < 2 && d->cxauto) { struct cl_list *unused = cl_l (); cl_ctype (f->to, unused); cl_push (head, cl_n ("auto")); }
+  else if (d->mkind < 2) cl_ctype (f->to, head);
+  cl_want_abi (f->to, 0);
+  { long q = 0; while (q < d->np) { cl_want_abi (d->ps[q].t, 0); q++; } }
   while (i < d->np) {
     char *pn;
     struct cl_list *t;
     if (d->ps[i].name && d->ps[i].nlen) pn = cl_copy (d->ps[i].name, d->ps[i].nlen);
     else pn = cl_cat ("p", cl_num (i + 1));
     t = cl_ct (d->ps[i].t);
+    /* (C++: a parameter's default, the word default and its value after the type run, documentation only: every call
+       writes its arguments out; the user's (c) and q12b (1) of 2026-12-17) */
+    if (cx_dflt_written (d, i)) { cl_push (t, cl_n ("default")); cl_itemx (cl_p (cx_dflt_written (d, i)), t); }
     cl_push (head, cl_nl (cl_cat (cl_lname (pn), ":"), t));
     i++;
   }
@@ -4695,7 +5026,19 @@ static struct node *cl_function (char *name, struct cs_decl *d)
     }
   }
   C->cur_fn = saved_fn;
+  /* (C++: a method under its struct by its own name, explicit first (Q7's 3a), then const) */
+  /* (a member C++ makes, implicit, or one = default, default: first, Q8's 2a, 3) */
+  /* (a static method, static first: Q13 (b), as const) */
+  /* (Q15 (b): a member that is not public, private or protected first, before static) */
+  if (d->cls && d->macc) cl_push (ps, cl_n (d->macc == 1 ? "protected" : "private"));
+  if (d->cls && d->mstatic) cl_push (ps, cl_n ("static"));
+  /* (Q17's 3b: constexpr, after static) */
+  if (d->cexpr) cl_push (ps, cl_n ("constexpr"));
+  if (d->cls && d->mimpl) cl_push (ps, cl_n (d->mimpl == 2 ? "default" : "implicit"));
+  if (d->cls && d->mexpl) cl_push (ps, cl_n ("explicit"));
+  if (d->cls && d->mconst) cl_push (ps, cl_n ("const"));
   cl_append (ps, head);
   cl_append (ps, st);
+  if (d->cls) return cl_nl (cl_cat (cl_vmeth (d), ":"), ps);
   return cl_nl (cl_cat (cl_ffname (name), ":"), ps);
 }

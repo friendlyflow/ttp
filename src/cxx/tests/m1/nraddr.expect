@@ -1,0 +1,14 @@
+exit 0
+m1 (1) n=1 self=1 this=1 moves=0
+m2 (2) n=3 self=1 this=1 moves=0
+m3 (3) n=4 self=1 this=1 moves=0
+m4 (4) n=6 self=1 this=1 moves=0
+m5 (5) n=105 self=1 this=1 moves=1
+m5 (2) n=103 self=1 this=1 moves=1
+m6 (1) n=2 self=1 this=1 moves=0
+m6 (7) n=0 self=1 this=1 moves=0
+Me (9) n=9 self=1 this=1 moves=0
+a n=18 self=1 this=1 moves=0
+(Me &&) a n=108 self=1 this=1 moves=1
+take 3 3
+bad 0

@@ -1,0 +1,2076 @@
+license
+  GPL-3.0-or-later
+  ffrx's tree of the crate memconst
+include
+  glibc
+&str:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+memconst::Unit:
+  struct
+  name:
+    &str
+  factor:
+    u32
+&[memconst::Unit]:
+  struct
+  ptr:
+    memconst::Unit
+    * pointer
+  len:
+    u64
+memconst::mini::Location:
+  struct
+  file:
+    &str
+  line':
+    u32
+  col:
+    u32
+memconst::Step Add:
+  struct
+  tag:
+    u32
+  _0:
+    u32
+memconst::Step Neg:
+  struct
+  tag:
+    u32
+  pad 0:
+    array
+      u8
+      4
+memconst::Step:
+  union
+  tag:
+    u32
+  Add:
+    memconst::Step Add
+  Neg:
+    memconst::Step Neg
+memconst::STEPS alloc 1 bytes:
+  struct
+  align
+    4
+  at 0:
+    array
+      u8
+      24
+memconst::Pt:
+  struct
+  x:
+    double
+  y:
+    float
+fn(u32) -> u32:
+  function
+  u32
+  a0:
+    u32
+&dyn memconst::Speak:
+  struct
+  data:
+    void
+    * pointer
+  vtable:
+    memconst::Speak vtable
+    * pointer
+memconst::Dog:
+  struct
+  _0:
+    u32
+<memconst::Speak>::n fn:
+  function
+  u32
+  self:
+    void
+    * pointer
+memconst::Speak vtable:
+  struct
+  drop:
+    void
+    * pointer
+  size:
+    u64
+  align':
+    u64
+  n':
+    <memconst::Speak>::n fn
+    * pointer
+&[u8]:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+memconst::mini::Raw:
+  struct
+  ptr:
+    u8
+    * pointer
+  len:
+    u64
+memconst::UNITS alloc 2:
+  array
+    memconst::Unit
+    2
+  :
+    :
+      cast
+        u8
+        * pointer
+      kilo
+      4
+    1000
+  :
+    :
+      cast
+        u8
+        * pointer
+      mega
+      4
+    1000000
+memconst::UNITS alloc 1:
+  &[memconst::Unit]
+  :
+    memconst::UNITS alloc 2
+    & address
+  2
+main loc 1:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/memconst.rs
+    20
+  67
+  11
+main loc 2:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/memconst.rs
+    20
+  67
+  49
+main loc 3:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/memconst.rs
+    20
+  68
+  11
+main loc 4:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/memconst.rs
+    20
+  68
+  49
+memconst::STEPS alloc 1:
+  memconst::STEPS alloc 1 bytes
+  :
+    0
+    0
+    0
+    0
+    4
+    0
+    0
+    0
+    1
+    0
+    0
+    0
+    0
+    0
+    0
+    0
+    0
+    0
+    0
+    0
+    30
+    0
+    0
+    0
+memconst::COUNTER:
+  u32
+  5
+memconst::TABLE:
+  array
+    u8
+    300
+  items
+    0
+    7
+    14
+    21
+    28
+    35
+    42
+    49
+    56
+    63
+    70
+    77
+    84
+    91
+    98
+    105
+    112
+    119
+    126
+    133
+    140
+    147
+    154
+    161
+    168
+    175
+    182
+    189
+    196
+    203
+    210
+    217
+    224
+    231
+    238
+    245
+    252
+    3
+    10
+    17
+    24
+    31
+    38
+    45
+    52
+    59
+    66
+    73
+    80
+    87
+    94
+    101
+    108
+    115
+    122
+    129
+    136
+    143
+    150
+    157
+    164
+    171
+    178
+    185
+    192
+    199
+    206
+    213
+    220
+    227
+    234
+    241
+    248
+    255
+    6
+    13
+    20
+    27
+    34
+    41
+    48
+    55
+    62
+    69
+    76
+    83
+    90
+    97
+    104
+    111
+    118
+    125
+    132
+    139
+    146
+    153
+    160
+    167
+    174
+    181
+    188
+    195
+    202
+    209
+    216
+    223
+    230
+    237
+    244
+    251
+    2
+    9
+    16
+    23
+    30
+    37
+    44
+    51
+    58
+    65
+    72
+    79
+    86
+    93
+    100
+    107
+    114
+    121
+    128
+    135
+    142
+    149
+    156
+    163
+    170
+    177
+    184
+    191
+    198
+    205
+    212
+    219
+    226
+    233
+    240
+    247
+    254
+    5
+    12
+    19
+    26
+    33
+    40
+    47
+    54
+    61
+    68
+    75
+    82
+    89
+    96
+    103
+    110
+    117
+    124
+    131
+    138
+    145
+    152
+    159
+    166
+    173
+    180
+    187
+    194
+    201
+    208
+    215
+    222
+    229
+    236
+    243
+    250
+    1
+    8
+    15
+    22
+    29
+    36
+    43
+    50
+    57
+    64
+    71
+    78
+    85
+    92
+    99
+    106
+    113
+    120
+    127
+    134
+    141
+    148
+    155
+    162
+    169
+    176
+    183
+    190
+    197
+    204
+    211
+    218
+    225
+    232
+    239
+    246
+    253
+    4
+    11
+    18
+    25
+    32
+    39
+    46
+    53
+    60
+    67
+    74
+    81
+    88
+    95
+    102
+    109
+    116
+    123
+    130
+    137
+    144
+    151
+    158
+    165
+    172
+    179
+    186
+    193
+    200
+    207
+    214
+    221
+    228
+    235
+    242
+  items
+    249
+    0
+    7
+    14
+    21
+    28
+    35
+    42
+    49
+    56
+    63
+    70
+    77
+    84
+    91
+    98
+    105
+    112
+    119
+    126
+    133
+    140
+    147
+    154
+    161
+    168
+    175
+    182
+    189
+    196
+    203
+    210
+    217
+    224
+    231
+    238
+    245
+    252
+    3
+    10
+    17
+    24
+    31
+    38
+    45
+main loc 5:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/memconst.rs
+    20
+  74
+  19
+main loc 6:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/memconst.rs
+    20
+  74
+  39
+memconst::UNITS alloc 2 + 24:
+  alias
+  memconst::UNITS alloc 2
+  24
+memconst::PICK:
+  memconst::Unit
+  * pointer
+  :
+    memconst::UNITS alloc 2 + 24
+    & address
+memconst::P alloc 1:
+  memconst::Pt
+  0x1.8p+0
+  :
+    -
+    0x1.2p+1f
+memconst::OPS alloc 1:
+  array
+    fn(u32) -> u32
+    * pointer
+    2
+  :
+    memconst::dbl
+    & address
+  :
+    memconst::inc
+    & address
+main loc 7:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/memconst.rs
+    20
+  81
+  18
+main loc 8:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/memconst.rs
+    20
+  81
+  30
+memconst::SOME alloc 1:
+  u32
+  7
+memconst::D alloc 2:
+  memconst::Dog
+  9
+<memconst::Dog as memconst::Speak> vtable:
+  memconst::Speak vtable
+  0
+  4
+  4
+  :
+    <memconst::Dog as memconst::Speak>::n
+    & address
+memconst::D alloc 1:
+  &dyn memconst::Speak
+  :
+    memconst::D alloc 2
+    & address
+  :
+    <memconst::Dog as memconst::Speak> vtable
+    & address
+memconst::LONG alloc 1:
+  array
+    u8
+    300
+  items
+    97
+    98
+    99
+    100
+    101
+    102
+    103
+    104
+    105
+    106
+    107
+    108
+    109
+    110
+    111
+    112
+    113
+    114
+    115
+    116
+    117
+    118
+    119
+    120
+    121
+    122
+    97
+    98
+    99
+    100
+    101
+    102
+    103
+    104
+    105
+    106
+    107
+    108
+    109
+    110
+    111
+    112
+    113
+    114
+    115
+    116
+    117
+    118
+    119
+    120
+    121
+    122
+    97
+    98
+    99
+    100
+    101
+    102
+    103
+    104
+    105
+    106
+    107
+    108
+    109
+    110
+    111
+    112
+    113
+    114
+    115
+    116
+    117
+    118
+    119
+    120
+    121
+    122
+    97
+    98
+    99
+    100
+    101
+    102
+    103
+    104
+    105
+    106
+    107
+    108
+    109
+    110
+    111
+    112
+    113
+    114
+    115
+    116
+    117
+    118
+    119
+    120
+    121
+    122
+    97
+    98
+    99
+    100
+    101
+    102
+    103
+    104
+    105
+    106
+    107
+    108
+    109
+    110
+    111
+    112
+    113
+    114
+    115
+    116
+    117
+    118
+    119
+    120
+    121
+    122
+    97
+    98
+    99
+    100
+    101
+    102
+    103
+    104
+    105
+    106
+    107
+    108
+    109
+    110
+    111
+    112
+    113
+    114
+    115
+    116
+    117
+    118
+    119
+    120
+    121
+    122
+    97
+    98
+    99
+    100
+    101
+    102
+    103
+    104
+    105
+    106
+    107
+    108
+    109
+    110
+    111
+    112
+    113
+    114
+    115
+    116
+    117
+    118
+    119
+    120
+    121
+    122
+    97
+    98
+    99
+    100
+    101
+    102
+    103
+    104
+    105
+    106
+    107
+    108
+    109
+    110
+    111
+    112
+    113
+    114
+    115
+    116
+    117
+    118
+    119
+    120
+    121
+    122
+    97
+    98
+    99
+    100
+    101
+    102
+    103
+    104
+    105
+    106
+    107
+    108
+    109
+    110
+    111
+    112
+    113
+    114
+    115
+    116
+    117
+    118
+    119
+    120
+    121
+    122
+    97
+    98
+    99
+    100
+    101
+    102
+    103
+    104
+    105
+    106
+    107
+    108
+    109
+    110
+    111
+    112
+    113
+    114
+    115
+    116
+    117
+  items
+    118
+    119
+    120
+    121
+    122
+    97
+    98
+    99
+    100
+    101
+    102
+    103
+    104
+    105
+    106
+    107
+    108
+    109
+    110
+    111
+    112
+    113
+    114
+    115
+    116
+    117
+    118
+    119
+    120
+    121
+    122
+    97
+    98
+    99
+    100
+    101
+    102
+    103
+    104
+    105
+    106
+    107
+    108
+    109
+    110
+memconst::BYTES alloc 2:
+  array
+    u8
+    3
+  97
+  0
+  98
+memconst::BYTES alloc 1:
+  &[u8]
+  :
+    memconst::BYTES alloc 2
+    & address
+  3
+main loc 9:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/memconst.rs
+    20
+  85
+  19
+main loc 10:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/memconst.rs
+    20
+  85
+  37
+main loc 11:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/memconst.rs
+    20
+  85
+  55
+memconst::mini::print_u64 loc 1:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/../mini/core.rs
+    24
+  128
+  9
+memconst::mini::print_u64 loc 2:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/../mini/core.rs
+    24
+  135
+  28
+memconst::run loc 1:
+  memconst::mini::Location
+  :
+    cast
+      u8
+      * pointer
+    tests/m1/memconst.rs
+    20
+  56
+  15
+memconst::Step variant:
+  u64
+  e:
+    memconst::Step
+    * pointer
+  return
+    cast
+      u64
+    e
+      tag
+memconst::Maybe variant:
+  u64
+  e:
+    u32
+    * pointer
+    * pointer
+  if
+    e
+    * pointer
+    ==
+    0
+    return
+      1
+  return
+    0
+main:
+  i32
+  _argc:
+    i32
+  _argv:
+    u8
+    * pointer
+    * pointer
+  t 1:
+    &[memconst::Unit]
+    memconst::UNITS alloc 1
+  if
+    0
+    >=
+    t 1
+      len
+    memconst::mini::panic_bounds_check
+      0
+      t 1
+        len
+      :
+        main loc 1
+        & address
+  memconst::mini::print
+    t 1
+      ptr
+      0
+      name
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20
+    1
+  memconst::mini::print
+    t 2
+  t 3:
+    &[memconst::Unit]
+    memconst::UNITS alloc 1
+  if
+    0
+    >=
+    t 3
+      len
+    memconst::mini::panic_bounds_check
+      0
+      t 3
+        len
+      :
+        main loc 2
+        & address
+  memconst::mini::print_u64
+    :
+      cast
+        u64
+      t 3
+        ptr
+        0
+        factor
+  t 4:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  memconst::mini::print
+    t 4
+  t 5:
+    &[memconst::Unit]
+    memconst::UNITS alloc 1
+  if
+    1
+    >=
+    t 5
+      len
+    memconst::mini::panic_bounds_check
+      1
+      t 5
+        len
+      :
+        main loc 3
+        & address
+  memconst::mini::print
+    t 5
+      ptr
+      1
+      name
+  t 6:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20
+    1
+  memconst::mini::print
+    t 6
+  t 7:
+    &[memconst::Unit]
+    memconst::UNITS alloc 1
+  if
+    1
+    >=
+    t 7
+      len
+    memconst::mini::panic_bounds_check
+      1
+      t 7
+        len
+      :
+        main loc 4
+        & address
+  memconst::mini::print_u64
+    :
+      cast
+        u64
+      t 7
+        ptr
+        1
+        factor
+  t 8:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  memconst::mini::print
+    t 8
+  t 9:
+    array
+      memconst::Step
+      3
+    :
+  memcpy
+    :
+      t 9
+      & address
+    :
+      cast
+        array
+          memconst::Step
+          3
+        * pointer
+      :
+        memconst::STEPS alloc 1
+        & address
+    24
+  s:
+    array
+      memconst::Step
+      3
+    :
+  memcpy
+    :
+      s
+      & address
+    :
+      t 9
+      & address
+    24
+  memconst::mini::print_i64
+    memconst::run
+      :
+        s
+        & address
+      10
+  t 10:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  memconst::mini::print
+    t 10
+  t 11:
+    array
+      memconst::Step
+      3
+    :
+  memcpy
+    :
+      t 11
+      & address
+    :
+      cast
+        array
+          memconst::Step
+          3
+        * pointer
+      :
+        memconst::STEPS alloc 1
+        & address
+    24
+  memconst::mini::print_i64
+    memconst::run
+      :
+        t 11
+        & address
+      1
+  t 12:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  memconst::mini::print
+    t 12
+  :
+    cast
+      u32
+      * pointer
+    :
+      memconst::COUNTER
+      & address
+  * pointer
+  +=
+  1
+  t 13:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      counter
+    7
+  memconst::line
+    t 13
+    :
+      cast
+        u64
+      :
+        cast
+          u32
+          * pointer
+        :
+          memconst::COUNTER
+          & address
+      * pointer
+  t 14:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      table
+    5
+  if
+    299
+    >=
+    300
+    memconst::mini::panic_bounds_check
+      299
+      300
+      :
+        main loc 5
+        & address
+  if
+    1
+    >=
+    300
+    memconst::mini::panic_bounds_check
+      1
+      300
+      :
+        main loc 6
+        & address
+  memconst::line
+    t 14
+    :
+      :
+        cast
+          u64
+        :
+          :
+            cast
+              array
+                u8
+                300
+              * pointer
+            :
+              memconst::TABLE
+              & address
+          * pointer
+          .
+          299
+      +
+      :
+        cast
+          u64
+        :
+          :
+            cast
+              array
+                u8
+                300
+              * pointer
+            :
+              memconst::TABLE
+              & address
+          * pointer
+          .
+          1
+  t 15:
+    &str
+    :
+      :
+        cast
+          memconst::Unit
+          * pointer
+          * pointer
+        :
+          memconst::PICK
+          & address
+      * pointer
+      .
+      name
+  memconst::mini::print
+    t 15
+  t 16:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  memconst::mini::print
+    t 16
+  p':
+    memconst::Pt
+    memconst::P alloc 1
+  h:
+    double
+    0x1p-1
+  t 17:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      pt x
+    4
+  memconst::line
+    t 17
+    :
+      :
+        cast
+          u64
+          * pointer
+        p'
+          x
+        & address
+      * pointer
+  t 18:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      pt y
+    4
+  memconst::line
+    t 18
+    :
+      cast
+        u64
+      :
+        cast
+          u32
+          * pointer
+        p'
+          y
+        & address
+      * pointer
+  t 19:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      half
+    4
+  memconst::line
+    t 19
+    :
+      :
+        cast
+          u64
+          * pointer
+        h
+        & address
+      * pointer
+  t 20:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      ops
+    3
+  t 21:
+    array
+      fn(u32) -> u32
+      * pointer
+      2
+    :
+  memcpy
+    :
+      t 21
+      & address
+    :
+      cast
+        array
+          fn(u32) -> u32
+          * pointer
+          2
+        * pointer
+      :
+        memconst::OPS alloc 1
+        & address
+    16
+  if
+    0
+    >=
+    2
+    memconst::mini::panic_bounds_check
+      0
+      2
+      :
+        main loc 7
+        & address
+  t 22:
+    fn(u32) -> u32
+    * pointer
+    t 21
+      0
+  t 23:
+    array
+      fn(u32) -> u32
+      * pointer
+      2
+    :
+  memcpy
+    :
+      t 23
+      & address
+    :
+      cast
+        array
+          fn(u32) -> u32
+          * pointer
+          2
+        * pointer
+      :
+        memconst::OPS alloc 1
+        & address
+    16
+  if
+    1
+    >=
+    2
+    memconst::mini::panic_bounds_check
+      1
+      2
+      :
+        main loc 8
+        & address
+  t 24:
+    fn(u32) -> u32
+    * pointer
+    t 23
+      1
+  memconst::line
+    t 20
+    :
+      cast
+        u64
+      :
+        t 22
+          5
+        +
+        t 24
+          5
+  t 25:
+    u32
+    * pointer
+    :
+      cast
+        u32
+        * pointer
+      :
+        memconst::SOME alloc 1
+        & address
+  switch
+    memconst::Maybe variant
+      t 25
+      & address
+    case
+      0
+      r:
+        u32
+        * pointer
+        t 25
+      t 26:
+        &str
+        :
+          cast
+            u8
+            * pointer
+          some
+        4
+      memconst::line
+        t 26
+        :
+          cast
+            u64
+          r
+          * pointer
+      break
+    case
+      1
+      t 27:
+        &str
+        :
+          cast
+            u8
+            * pointer
+          none
+        4
+      memconst::line
+        t 27
+        0
+      break
+  t 28:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      dyn
+    3
+  t 29:
+    &dyn memconst::Speak
+    memconst::D alloc 1
+  method:
+    <memconst::Speak>::n fn
+    * pointer
+    t 29
+      vtable
+      n'
+  memconst::line
+    t 28
+    :
+      cast
+        u64
+      method
+        t 29
+          data
+  t 30:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      long
+    4
+  t 31:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+        memconst::LONG alloc 1
+        & address
+    300
+  memconst::line
+    t 30
+    :
+      cast
+        u64
+      memconst::mini::len
+        t 31
+  t 32:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      bytes
+    5
+  t 33:
+    &[u8]
+    memconst::BYTES alloc 1
+  if
+    0
+    >=
+    t 33
+      len
+    memconst::mini::panic_bounds_check
+      0
+      t 33
+        len
+      :
+        main loc 9
+        & address
+  t 34:
+    &[u8]
+    memconst::BYTES alloc 1
+  if
+    1
+    >=
+    t 34
+      len
+    memconst::mini::panic_bounds_check
+      1
+      t 34
+        len
+      :
+        main loc 10
+        & address
+  t 35:
+    &[u8]
+    memconst::BYTES alloc 1
+  if
+    2
+    >=
+    t 35
+      len
+    memconst::mini::panic_bounds_check
+      2
+      t 35
+        len
+      :
+        main loc 11
+        & address
+  memconst::line
+    t 32
+    :
+      :
+        :
+          cast
+            u64
+          t 33
+            ptr
+            0
+        +
+        :
+          cast
+            u64
+          t 34
+            ptr
+            1
+      +
+      :
+        cast
+          u64
+        t 35
+          ptr
+          2
+  return
+    cast
+      i32
+    :
+      cast
+        u32
+        * pointer
+      :
+        memconst::COUNTER
+        & address
+    * pointer
+memconst::mini::panic_bounds_check:
+  void
+  index:
+    u64
+  len:
+    u64
+  caller location:
+    memconst::mini::Location
+    * pointer
+  l:
+    memconst::mini::Location
+    * pointer
+    caller location
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      panicked at\x20
+    12
+  memconst::mini::print
+    t 1
+  memconst::mini::print
+    l
+      file
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+    1
+  memconst::mini::print
+    t 2
+  memconst::mini::print_u64
+    :
+      cast
+        u64
+      l
+        line'
+  t 3:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :
+    1
+  memconst::mini::print
+    t 3
+  memconst::mini::print_u64
+    :
+      cast
+        u64
+      l
+        col
+  t 4:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      :\nindex out of bounds: the len is\x20
+    34
+  memconst::mini::print
+    t 4
+  memconst::mini::print_u64
+    :
+      cast
+        u64
+      len
+  t 5:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20but the index is\x20
+    18
+  memconst::mini::print
+    t 5
+  memconst::mini::print_u64
+    :
+      cast
+        u64
+      index
+  t 6:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  memconst::mini::print
+    t 6
+  exit
+    101
+memconst::mini::print:
+  void
+  s:
+    &str
+  write
+    1
+    :
+      cast
+        u8
+        * pointer
+      s
+        ptr
+    memconst::mini::len
+      s
+  return
+memconst::mini::print_u64:
+  void
+  n':
+    u64
+  buf:
+    array
+      u8
+      20
+    :
+  i:
+    u64
+    0
+  while
+    1
+    if
+      i
+      >=
+      20
+      memconst::mini::panic_bounds_check
+        i
+        20
+        :
+          memconst::mini::print_u64 loc 1
+          & address
+    buf
+      i
+    =
+    :
+      cast
+        u8
+      :
+        48
+        +
+        :
+          cast
+            u8
+          :
+            n'
+            %
+            10
+    i
+    +=
+    1
+    n'
+    =
+    :
+      n'
+      /
+      10
+    if
+      :
+        n'
+        ==
+        0
+      break
+  while
+    1
+    if
+      :
+        i
+        >
+        0
+      i
+      -=
+      1
+      if
+        i
+        >=
+        20
+        memconst::mini::panic_bounds_check
+          i
+          20
+          :
+            memconst::mini::print_u64 loc 2
+            & address
+      write
+        1
+        :
+          buf
+            i
+          & address
+        1
+    else
+      break
+  return
+memconst::run:
+  i64
+  steps:
+    array
+      memconst::Step
+      3
+    * pointer
+  v:
+    i64
+  i:
+    u64
+    0
+  while
+    1
+    if
+      :
+        i
+        <
+        3
+      if
+        i
+        >=
+        3
+        memconst::mini::panic_bounds_check
+          i
+          3
+          :
+            memconst::run loc 1
+            & address
+      switch
+        memconst::Step variant
+          :
+            steps
+            * pointer
+            .
+            i
+          & address
+        case
+          0
+          k:
+            u32
+            :
+              :
+                steps
+                * pointer
+                .
+                i
+              & address
+              .
+              Add
+              _0
+          v
+          =
+          :
+            v
+            +
+            :
+              cast
+                i64
+              k
+          break
+        case
+          1
+          v
+          =
+          :
+            0
+            -
+            v
+          break
+      i
+      +=
+      1
+    else
+      break
+  return
+    v
+memconst::mini::print_i64:
+  void
+  n':
+    i64
+  if
+    :
+      n'
+      <
+      0
+    t 1:
+      &str
+      :
+        cast
+          u8
+          * pointer
+        -
+      1
+    memconst::mini::print
+      t 1
+    memconst::mini::print_u64
+      :
+        cast
+          u64
+        :
+          0
+          -
+          n'
+  else
+    memconst::mini::print_u64
+      :
+        cast
+          u64
+        n'
+  return
+memconst::line:
+  void
+  s:
+    &str
+  n':
+    u64
+  memconst::mini::print
+    s
+  t 1:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \x20
+    1
+  memconst::mini::print
+    t 1
+  memconst::mini::print_u64
+    n'
+  t 2:
+    &str
+    :
+      cast
+        u8
+        * pointer
+      \n
+    1
+  memconst::mini::print
+    t 2
+  return
+memconst::dbl:
+  u32
+  n':
+    u32
+  return
+    n'
+    *
+    2
+memconst::inc:
+  u32
+  n':
+    u32
+  return
+    n'
+    +
+    1
+<memconst::Dog as memconst::Speak>::n:
+  u32
+  self:
+    memconst::Dog
+    * pointer
+  return
+    self
+      _0
+    *
+    3
+memconst::mini::len:
+  u64
+  s:
+    &str
+  return
+    :
+      :
+        cast
+          memconst::mini::Raw
+          * pointer
+        s
+        & address
+      .
+      len

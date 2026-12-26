@@ -1,0 +1,177 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+F:
+  struct
+  m_fd:
+    int
+  F:
+    fd:
+      int
+    comment
+      glibc-2.44 condtemps.ii
+    line
+      tests/m1/condtemps.cc
+      7
+    m_fd
+    =
+    fd
+    printf
+      cast
+        char
+        * pointer
+      F %d\n
+      fd
+  ~F:
+    comment
+      glibc-2.44 condtemps.ii
+    line
+      tests/m1/condtemps.cc
+      8
+    printf
+      cast
+        char
+        * pointer
+      ~F %d\n
+      m_fd
+  get:
+    const
+    int
+    comment
+      glibc-2.44 condtemps.ii
+    line
+      tests/m1/condtemps.cc
+      9
+    return
+      m_fd
+main:
+  int
+  comment
+    glibc-2.44 condtemps.ii
+  line
+    tests/m1/condtemps.cc
+    13
+  line
+    15
+  i:
+    int
+    0
+  j:
+    int
+  k:
+    int
+    0
+  line
+    16
+  if
+    make
+      1
+      .
+      get
+      .
+    ==
+    1
+    printf
+      cast
+        char
+        * pointer
+      if body\n
+  line
+    17
+  while
+    make
+      10
+      +
+      i
+      .
+      get
+      .
+    <
+    12
+    printf
+      cast
+        char
+        * pointer
+      while body %d\n
+      i
+    i
+    ++
+  line
+    18
+  for
+    j
+    =
+    0
+    make
+      20
+      +
+      j
+      .
+      get
+      .
+    <
+    21
+    j
+    ++
+    printf
+      cast
+        char
+        * pointer
+      for body %d\n
+      j
+  line
+    19
+  do while
+    make
+      30
+      +
+      k
+      .
+      get
+      .
+    <
+    32
+    printf
+      cast
+        char
+        * pointer
+      do body %d\n
+      k
+    k
+    ++
+  line
+    20
+  switch
+    make
+      40
+      .
+      get
+      .
+    case
+      40
+      printf
+        cast
+          char
+          * pointer
+        case 40\n
+      break
+    default
+      break
+  line
+    21
+  return
+    0
+make:
+  F
+  fd:
+    int
+  comment
+    glibc-2.44 condtemps.ii
+  line
+    tests/m1/condtemps.cc
+    11
+  return
+    F
+    fd

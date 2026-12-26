@@ -1,0 +1,11 @@
+exit 0
+take 1006
+keep 30 a 0
+give 4
+small 6
+sv 6
+pt 708
+many 209036
+counts 2 2 319
+calls 833595364
+counts 4 4 738

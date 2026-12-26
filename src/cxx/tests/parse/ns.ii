@@ -1,0 +1,23 @@
+# 1 "ns.cc"
+namespace io {
+  int count = 0;
+  int put (int v);
+  struct Buf { int n; int size () const; };
+  namespace fmt { typedef int width_t; }
+}
+namespace io::fmt { width_t width = 8; }
+inline namespace v2 { int version () { return 2; } }
+namespace { int hidden = 5; }
+namespace f = io::fmt;
+namespace net { extern "C" int c_put (int v) { return v + 1; } }
+int io::put (int v) { count++; return v; }
+int io::Buf::size () const { return n; }
+f::width_t twice (io::fmt::width_t w) { return w * 2; }
+int use ()
+{
+  using io::Buf;
+  using namespace io::fmt;
+  Buf b = { 3 };
+  width_t w = width;
+  return io::put (b.size ()) + ::twice (w) + f::width + v2::version () + hidden;
+}

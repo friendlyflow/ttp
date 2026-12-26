@@ -40,6 +40,7 @@ struct cl_state {
   struct cl_map ifasm, ifdecl, ifasm_def;   /* asm-form ifuncs: the names of a .type NAME, %gnu_indirect_function; each function's first declaration without a body */
   struct cl_map withfn;   /* --with FN=NAME: FN's definition places NAME with it (a list of NAME nodes) */
   struct cl_map rec, enumd, anon_tag, anon_name, tagname, wanttag, tdone, enumof, enumval, enumref, enumused;
+  struct cl_map textenum;      /* (Q14) the tree names of enums of a type ttpc reads a leaf after a pointer to as text (char, u8) */
   struct cl_map treefile, treepage;
   struct cl_map extown;         /* a program's external that a name of the tree (a static of glibc's) made take its unit's name: that name in every unit */
   struct cl_map lastdecl, typedefs, localname, fieldname, own, done, fntype, reserved, treetypes, renamed, text_item, asmfn, asmsig, ctor, pragma_weak, left_out;
@@ -89,9 +90,21 @@ struct cl_state {
   int began, keep_going;
   long *jb;                    /* where a failure goes back to, with -k */
   /* words */
-  char *w_ptr, *w_addr;   /* (made, not written: gen/Words.pm takes a text of these for a tree in the words of now) */
+  char *w_ptr, *w_addr, *w_lref, *w_rref;   /* (made, not written: gen/Words.pm takes a text of these for a tree in the words of now) */
   struct cl_map word, recw;
   int scoped;
+  /* C++'s overloads (Q5): a variant's key (cx_vkey) to its declaration and to its name written; the names of free functions
+     with keys (vfirst: the first key; vmany: two keys or more) and with the plain name (vplain), over every unit; vready: the
+     units read, the names can be written */
+  struct cl_map vdecl, vname, vfirst, vmany, vplain, vtaken;
+  int vready;
+  /* C++'s friends (Q15): the records with friends and their nodes, a node friend added to each when the page is known */
+  struct cs_rec **frrec; struct node **frnode; long nfr, roomfr;
+  /* C++'s nested types (Q16): the nested records and enums of the records written, each placed under its class's node
+     at the end (cl_nest_types); recfld: of a class with methods, static members or nested types, its name and name|field
+     for each of its fields (a literal's items are its fields alone) */
+  struct cs_rec **nest; long nnest, roomnest;
+  struct cl_map recfld;
 };
 static struct cl_state *C;
 static void cl_fail (char *what, char *more)

@@ -1,0 +1,9 @@
+exit 10
+["hello en/HELLO EN", "hallo wereld/HALLO WERELD"]
+21 4
+[4, 16, 36, 64, 100, 144, 196, 256, 324, 400] [400, 361, 324] [400, 324, 256] 20
+true false false true 20
+M(-5) 2 M10 M24 M4 M4|M-9
+Bag(['e', 'h', 'l', 'l', 'o', 'w', 'r', 'd']) 8 Some('e')
+7 49 3
+4 6 true false

@@ -1,0 +1,55 @@
+exit 0
+F 1
+F 2
+F 10
+~F 10
+~D 7
+~F 2
+~F 1
+pick 0: 1013
+F 1
+F 2
+F 10
+F 20
+case 0
+~F 20
+after switch 0
+~F 10
+F 11
+~F 11
+F 12
+~F 12
+~D 7
+~F 2
+~F 1
+pick 2: 1015
+F 1
+F 2
+F 10
+F 20
+case 0
+~F 20
+after switch 0
+~F 10
+F 11
+~F 11
+~D 7
+~F 2
+~F 1
+pick 6: 1001
+F 1
+F 2
+F 10
+F 20
+case 0
+~F 20
+after switch 0
+~F 10
+F 11
+~F 11
+F 12
+~F 12
+~D 7
+~F 2
+~F 1
+pick 9: 1001

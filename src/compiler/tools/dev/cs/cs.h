@@ -22,6 +22,8 @@ struct cs_ty {
   struct node *count;   /* a variable-length array's count as cparse has it */
   struct cs_ex *countx; /* and as an expression, where its names are looked up */
   int pcs;              /* a function type's pcs ("aapcs") */
+  int ref;              /* C++: a TY_PTR that is a reference, 1 T &, 2 T && (question 4: an address underneath) */
+  int isauto;           /* C++ (Q17): auto's place, a type not yet found (an int underneath): a variable's or a function's */
 };
 struct cs_field {
   unsigned char *name; long nlen;
@@ -33,7 +35,12 @@ struct cs_field {
   struct cs_field *nxt;
   long long alnmax; int hasaln;   /* its aligned attribute's largest */
   int anon;             /* C11's anonymous member */
+  struct node *dmi;     /* C++: its default member initializer (the = or { } of the class) */
+  int acc;              /* C++ (Q15): its access: 0 public, 1 protected, 2 private */
 };
+/* C++ (Q15): a class's friend: k 1 a function (its full name and type; d its declaration, def its definition in the class),
+   2 a class (r), 3 a method of a class r (its own name and type) */
+struct cs_friend { int k; unsigned char *name; long nlen; struct cs_ty *t; struct cs_rec *r; struct cs_decl *d; struct node *def; struct cs_friend *nxt; };
 /* a record's members and the records and enums defined in it, in their order (T3c) */
 struct cs_inner { struct cs_rec *r; struct cs_field *f; struct cs_inner *nxt; };
 struct cs_rec {
@@ -53,6 +60,29 @@ struct cs_rec {
   unsigned char *dtext; long dlen;   /* its definition's text */
   struct cs_decl *infn;    /* the function it is defined in */
   long nfn;
+  /* C++ (lane A-cxx): its methods, constructors and destructor, in their order */
+  struct cs_decl **meth; long nmeth, roommeth;
+  /* C++ (the master's ruling of 2026-12-14): it declares a move constructor or move assignment, so C++ deletes the copy
+     constructor (1) and the copy assignment (2) it does not declare, a trivial = default one too (cx_class_done) */
+  int delcopy;
+  int mdone;               /* its methods' bodies read (cx_class_done): a member C++ makes later gets its body at once */
+  struct cs_nsp *nsp;      /* C++ (Q9): the namespace it is declared in (its methods' names are looked up there) */
+  struct cs_decl *ops[4];  /* C++ (Q10): its own operator new, delete, new[], delete[] (functions of the page, S::operator new) */
+  /* C++ (Q13): its static data members, in their order (their declarations in the class) */
+  struct cs_decl **sdat; long nsdat, roomsdat;
+  /* (Q14, the user's 1b 2a 3a) an enum: scoped (enum class, its constants named Color::red), its underlying type as the
+     source writes it (enum E : short, C23's too), 0 where none is written */
+  int scoped; struct cs_ty *fixed;
+  /* C++ (Q15, the user's (b) of 2026-12-18): written with class (its members private until a label), the access of the
+     members its body declares now, 1 if a field is not public (no aggregate), its friends in their order; hfr: it has a
+     friend function first declared in it, found only through an argument of this class (argument-dependent lookup) */
+  int iscls, acc, nonpub, hfr; struct cs_friend *fr1, *frl;
+  /* C++ (Q16, the user's "b 2" of 2026-12-18): a nested type's class (its full name its class's, ::, its own: List::Node),
+     its access there; hasnest: the class has nested types, member types or enumerators (bound by their full names);
+     inlisted: noted among its class's members (cs_inner) where its class declares it */
+  struct cs_rec *outer; int racc, hasnest, inlisted;
+  /* (cl) where it goes among its class's node's children (their count before it), and that node's count */
+  long nestat, clkids;
 };
 struct cs_decl {
   int k;                /* DK_ */
@@ -76,6 +106,47 @@ struct cs_decl {
   struct cs_rec **tags; long ntags, roomtags;   /* the records and enums its body defines */
   struct cl_unit *unit;    /* the unit it is reached from */
   unsigned char *dtext; long dlen;   /* its definition's text, as clang's range (c2ff's def_text): from its specifiers to its last token */
+  /* C++ (lane A-cxx): a method's class, kind (1 a method, 2 a constructor, 3 the destructor), const,
+     its definition's node, its this; its key among the C layer's functions (S::get); its tree node, written */
+  struct cs_rec *cls; int mkind, mconst; struct node *mdef; struct cs_decl *thisd; char *mkey; void *mnode;
+  /* C++: a variable of a class with a constructor: the constructor it runs and its arguments (F f (3), G g) */
+  struct cs_decl *ctor; struct cs_ex **cargs; long ncargs;
+  /* C++: a local of a class with a constructor or destructor whose calls cx_locals wrote (Q5's 1B): 1; 2 cx_locals' own
+     local of a return's value (returned, never renamed) */
+  int cxdone;
+  /* C++: a function of C's linkage (extern "C", an asm label, main, a builtin): its plain name, no overloads' (Q5) */
+  int clink;
+  /* C++: explicit (a constructor's or a conversion operator's), a conversion operator (its name operator, byte 3 and its
+     result's signature: cl names it by its type, Q7) */
+  int mexpl, conv;
+  /* C++: = delete (Q8: a call of it stops csema, as g++) */
+  int mdel;
+  /* C++ (Q8's 2a, 3): a member C++ makes (1, the mark implicit) or one = default (2, the mark default), its body made */
+  int mimpl;
+  /* C++ (the user's answer of 2026-12-14 to 2(b)): a member = default, read when its class is complete: its kind as
+     cx_impl_node's, where it is declared */
+  int mdk; struct node *mdwhere;
+  /* C++ (Q10): the C++ runtime's operator new, delete, new[] or delete[] of the prelude (csema_main.c): a program's own
+     definition of that function replaces it (cl_t.c) */
+  int rtop;
+  /* C++ (Q9): a using-declaration's own declaration of a function in a set of overloads it joins: the function it is */
+  struct cs_decl *ualias;
+  /* C++ (Q12): its parameters' default arguments (np of them, 0 where none), read where each declaration gives them and
+     shared by its redeclarations; a call that leaves arguments out gets copies of them (cx_dflt_fill) */
+  struct cs_ex **dfl;
+  /* C++ (Q13): a static member (1): a method without this, or a variable of the page named by its class (Pool::count,
+     its own name after the class's and ::); a static variable's place among its class's fields (how many come before) */
+  int mstatic; long mfpos;
+  /* C++ (Q15): a member's access (0 public, 1 protected, 2 private) */
+  int macc;
+  /* C++ (Q17, the user's "1b 2a 3b 4a"): written with auto (a local's type, a function's result: the tree has the word
+     auto there, ttpc finds the type from the value); constexpr (the mark constexpr first under its name) */
+  int cxauto, cexpr;
+  /* C++ (Q17's follow-ups, the user's (a) of 2026-12-20): a variable's auto under *, & or && (cxaw: their words from auto
+     out, 1 * pointer, 2 & reference, 3 && moved, cxak of them); a constexpr object its constructor built while csema
+     compiled (cfields: the mark fields before its items, no constructor's call) */
+  int cxak, cfields;
+  unsigned char cxaw[8];
   int hdrq;             /* a local header, its list's first child: header' (header: there is the log of auto free) */
 };
 struct cs_ex {
@@ -95,7 +166,13 @@ struct cs_ex {
   int paren;            /* the parentheses around it */
   struct cs_st *st;     /* a statement expression's block */
   long lk;              /* && of a label: as cs_st's */
+  int bare;             /* C++: a member named alone in a method (n for this->n) */
   struct cs_ty **tys;   /* _Generic: each association's type, 0 for its default; val the one selected, its kids x and then their values */
+  int ovl;              /* C++: a function's name that has overloads, not yet called (cs_call picks one) */
+  int xv;               /* C++: an object cast to its class's && ((T &&) x): no lvalue, but bound as one (Q8) */
+  int ncast;            /* C++ (Q11): a cast by name made it: 1 static_cast, 2 const_cast, 3 reinterpret_cast (its word in the
+                           tree: static cast, const cast, reinterpret cast, where C's cast stands or before the value) */
+  struct cs_ty *ncty;   /* C++ (Q11): that cast's type, as written (T &&) */
 };
 /* a statement (T3c) */
 enum { S_BLOCK, S_EXPR, S_IF, S_WHILE, S_DO, S_FOR, S_SWITCH, S_CASE, S_DEFAULT, S_LABEL, S_GOTO, S_IGOTO, S_RETURN, S_ASM, S_BREAK, S_CONTINUE, S_NULL, S_DECL };
@@ -111,6 +188,8 @@ struct cs_st {
   struct cs_dl *dl, *dlast;
   struct cs_ex **ops; long nops;   /* an asm statement's operands, the outputs first */
   struct node *src;
+  int objret;           /* C++ (Q8's 4a): a return of an object of a class with copy members or a destructor: cx_locals builds
+                           it in the result's place (the named return value) or writes its copy or move */
 };
 /* the unit's declarations, in their order (T3c) */
 enum { TOP_VAR, TOP_FN, TOP_TYPEDEF, TOP_REC, TOP_ENUM, TOP_ASM, TOP_WEAK };

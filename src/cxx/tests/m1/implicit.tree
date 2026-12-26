@@ -1,0 +1,882 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Wrap:
+  struct
+  w:
+    Buf
+  z:
+    int
+  Wrap:
+    implicit
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      23
+    w
+      Buf int
+      7
+  ~Wrap:
+    implicit
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      23
+    w
+      ~Buf
+      .
+Triv:
+  struct
+  x:
+    int
+  y:
+    int
+  Triv:
+    a:
+      int
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      34
+    x
+    =
+    a
+    y
+    =
+    a
+    +
+    1
+Pt:
+  struct
+  x:
+    int
+  y:
+    int
+  Pt:
+    implicit
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      22
+    x
+    =
+    1
+    y
+    =
+    2
+Pair:
+  struct
+  a:
+    Buf
+  b:
+    Buf
+  k:
+    int
+  Pair int:
+    x:
+      int
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      21
+    a
+      Buf int
+      x
+    b
+      Buf int
+      x
+      +
+      1
+    k
+    =
+    x
+    *
+    10
+  ~Pair:
+    implicit
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      21
+    b
+      ~Buf
+      .
+    a
+      ~Buf
+      .
+  Pair const Pair & reference:
+    implicit
+    other:
+      Pair
+      & reference
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      21
+    a
+      Buf const Buf & reference
+      :
+        other
+        * pointer
+        .
+        a
+      & address
+    b
+      Buf const Buf & reference
+      :
+        other
+        * pointer
+        .
+        b
+      & address
+    k
+    =
+    :
+      other
+      * pointer
+      .
+      k
+  Pair Pair && moved:
+    implicit
+    other:
+      Pair
+      && moved
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      21
+    a
+      Buf Buf && moved
+      :
+        other
+        * pointer
+        .
+        a
+      & address
+    b
+      Buf Buf && moved
+      :
+        other
+        * pointer
+        .
+        b
+      & address
+    k
+    =
+    :
+      other
+      * pointer
+      .
+      k
+  operator= const Pair & reference:
+    implicit
+    Pair
+    & reference
+    other:
+      Pair
+      & reference
+    comment
+      glibc-2.44 implicit.ii
+    a
+      operator= const Buf & reference
+      :
+        other
+        * pointer
+        .
+        a
+      & address
+    * pointer
+    b
+      operator= const Buf & reference
+      :
+        other
+        * pointer
+        .
+        b
+      & address
+    * pointer
+    k
+    =
+    :
+      other
+      * pointer
+      .
+      k
+    return
+      this
+      * pointer
+      & address
+  operator= Pair && moved:
+    implicit
+    Pair
+    & reference
+    other:
+      Pair
+      && moved
+    comment
+      glibc-2.44 implicit.ii
+    a
+      operator= Buf && moved
+      :
+        other
+        * pointer
+        .
+        a
+      & address
+    * pointer
+    b
+      operator= Buf && moved
+      :
+        other
+        * pointer
+        .
+        b
+      & address
+    * pointer
+    k
+    =
+    :
+      other
+      * pointer
+      .
+      k
+    return
+      this
+      * pointer
+      & address
+Once:
+  struct
+  v:
+    int
+  Once int:
+    k:
+      int
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      48
+    v
+    =
+    k
+  Once const Once & reference:
+    delete
+    p1:
+      Once
+      & reference
+  operator=:
+    delete
+    Once
+    & reference
+    p1:
+      Once
+      & reference
+Mv:
+  struct
+  v:
+    int
+  Mv:
+    k:
+      int
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      41
+    v
+    =
+    k
+Dflt:
+  struct
+  d:
+    Buf
+  v:
+    int
+  Dflt int:
+    k:
+      int
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      27
+    d
+      Buf int
+      k
+    v
+    =
+    k
+  Dflt const Dflt & reference:
+    default
+    other:
+      Dflt
+      & reference
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      24
+    line
+      25
+    d
+      Buf const Buf & reference
+      :
+        other
+        * pointer
+        .
+        d
+      & address
+    line
+      26
+    v
+    =
+    :
+      other
+      * pointer
+      .
+      v
+  operator=:
+    default
+    Dflt
+    & reference
+    other:
+      Dflt
+      & reference
+    comment
+      glibc-2.44 implicit.ii
+    d
+      operator= const Buf & reference
+      :
+        other
+        * pointer
+        .
+        d
+      & address
+    * pointer
+    v
+    =
+    :
+      other
+      * pointer
+      .
+      v
+    return
+      this
+      * pointer
+      & address
+  ~Dflt:
+    default
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      24
+    d
+      ~Buf
+      .
+Buf:
+  struct
+  p:
+    char
+    * pointer
+  n:
+    int
+  Buf int:
+    k:
+      int
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      14
+    p
+    =
+    cast
+      char
+      * pointer
+    malloc
+      k
+    n
+    =
+    k
+    log_
+      nlog
+      ++
+    =
+    k
+  Buf const Buf & reference:
+    o:
+      Buf
+      & reference
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      15
+    p
+    =
+    cast
+      char
+      * pointer
+    malloc
+      :
+        o
+        * pointer
+        .
+        n
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    memcpy
+      p
+      :
+        o
+        * pointer
+        .
+        p
+      n
+    log_
+      nlog
+      ++
+    =
+    100
+    +
+    n
+  Buf Buf && moved:
+    o:
+      Buf
+      && moved
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      16
+    p
+    =
+    :
+      o
+      * pointer
+      .
+      p
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    :
+      o
+      * pointer
+      .
+      p
+    =
+    0
+    :
+      o
+      * pointer
+      .
+      n
+    =
+    0
+    log_
+      nlog
+      ++
+    =
+    200
+    +
+    n
+  operator= const Buf & reference:
+    Buf
+    & reference
+    o:
+      Buf
+      & reference
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      17
+    if
+      this
+      !=
+      o
+      * pointer
+      & address
+      free
+        p
+      p
+      =
+      cast
+        char
+        * pointer
+      malloc
+        :
+          o
+          * pointer
+          .
+          n
+      n
+      =
+      :
+        o
+        * pointer
+        .
+        n
+      memcpy
+        p
+        :
+          o
+          * pointer
+          .
+          p
+        n
+    log_
+      nlog
+      ++
+    =
+    300
+    +
+    n
+    return
+      this
+      * pointer
+      & address
+  operator= Buf && moved:
+    Buf
+    & reference
+    o:
+      Buf
+      && moved
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      18
+    free
+      p
+    p
+    =
+    :
+      o
+      * pointer
+      .
+      p
+    n
+    =
+    :
+      o
+      * pointer
+      .
+      n
+    :
+      o
+      * pointer
+      .
+      p
+    =
+    0
+    :
+      o
+      * pointer
+      .
+      n
+    =
+    0
+    log_
+      nlog
+      ++
+    =
+    400
+    +
+    n
+    return
+      this
+      * pointer
+      & address
+  ~Buf:
+    comment
+      glibc-2.44 implicit.ii
+    line
+      tests/m1/implicit.cc
+      19
+    free
+      p
+    log_
+      nlog
+      ++
+    =
+    500
+    +
+    n
+main:
+  int
+  comment
+    glibc-2.44 implicit.ii
+  line
+    tests/m1/implicit.cc
+    54
+  line
+    56
+  :
+    line
+      57
+    p:
+      Pair
+    p
+      Pair int
+      2
+    q:
+      Pair
+    q
+      Pair const Pair & reference
+      p
+      & address
+    line
+      58
+    q
+      operator= const Pair & reference
+      p
+      & address
+    * pointer
+    line
+      59
+    r:
+      Pair
+    r
+      Pair Pair && moved
+      q
+      & address
+    line
+      60
+    p
+      operator= Pair && moved
+      r
+      & address
+    * pointer
+    line
+      61
+    t:
+      Pt
+    t
+      Pt
+      .
+    line
+      62
+    w:
+      Wrap
+    w
+      Wrap
+      .
+    line
+      63
+    d:
+      Dflt
+    d
+      Dflt int
+      4
+    e:
+      Dflt
+    e
+      Dflt const Dflt & reference
+      d
+      & address
+    line
+      64
+    e
+      operator=
+      d
+      & address
+    * pointer
+    line
+      65
+    o:
+      Once
+    o
+      Once int
+      twice int
+        3
+    line
+      66
+    m1:
+      Mv
+    m1
+      Mv
+      30
+    m2:
+      Mv
+      m1
+    m3:
+      Mv
+      mkmv
+        31
+    line
+      67
+    m3
+    =
+    m2
+    line
+      68
+    t1':
+      Triv
+    t1'
+      Triv
+      8
+    t2':
+      Triv
+      t1'
+    line
+      69
+    t1'
+      x
+    =
+    20
+    line
+      70
+    t2'
+    =
+    t1'
+    line
+      71
+    printf
+      cast
+        char
+        * pointer
+      %d %d %d %d %d %d %d %d %d %d %d %d\n
+      p
+        a
+        n
+      p
+        b
+        n
+      p
+        k
+      q
+        a
+        n
+      r
+        a
+        n
+      t
+        x
+      +
+      t
+        y
+      w
+        w
+        n
+      e
+        d
+        n
+      e
+        v
+      o
+        v
+      t2'
+        x
+      t2'
+        y
+      +
+      m3
+        v
+    line
+      56
+    e
+      ~Dflt
+      .
+    d
+      ~Dflt
+      .
+    w
+      ~Wrap
+      .
+    r
+      ~Pair
+      .
+    q
+      ~Pair
+      .
+    p
+      ~Pair
+      .
+  line
+    73
+  i:
+    int
+    0
+  line
+    74
+  while
+    i
+    <
+    nlog
+    printf
+      cast
+        char
+        * pointer
+      %d\x20
+      log_
+        i
+    i
+    ++
+  line
+    75
+  printf
+    cast
+      char
+      * pointer
+    \n
+  line
+    76
+  return
+    0
+twice int:
+  int
+  k:
+    int
+  comment
+    glibc-2.44 implicit.ii
+  line
+    tests/m1/implicit.cc
+    52
+  return
+    2
+    *
+    k
+mkmv:
+  Mv
+  k:
+    int
+  comment
+    glibc-2.44 implicit.ii
+  line
+    tests/m1/implicit.cc
+    45
+  m:
+    Mv
+  m
+    Mv
+    k
+  return
+    m
+nlog:
+  int
+  0
+log_:
+  array
+    int
+    64
