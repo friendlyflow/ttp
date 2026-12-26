@@ -104,10 +104,12 @@ LIBFLAGS := --edition 2024 --crate-type rlib -Cpanic=abort -Coverflow-checks=off
 TESTS := $(filter-out mini/% lib/%,$(patsubst tests/%.rs,%,$(sort $(wildcard tests/*/*.rs))))
 M := m0
 MTESTS = $(filter $(M)/%,$(TESTS))
-# tests that wait for a ttpc fix in ports, out of ff-check until then (their
-# rustc programs stay in ref-check): F-35, ttpc does not look its runtime
-# functions (__udivti3, __divti3 of u128/i128 division) up in a lazy
-# library's index; take these two back in when F-35 is in ports
+# tests that wait for a fix in ports, out of ff-check until then (their
+# rustc programs stay in ref-check): m2/arrays and m2/nums divide u128s;
+# since F-35 ttpc looks __udivti3, __divti3, __umodti3 and __modti3 up in
+# glibc's index, but glibc in ff's libgcc.ff has none of them yet ("ttpc:
+# no definition of the runtime function __udivti3"); take these two back
+# in when it has
 FF_WAITING := m2/arrays m2/nums
 FFTESTS = $(filter-out $(FF_WAITING),$(MTESTS))
 
@@ -198,7 +200,7 @@ $(B)/%.prog: $(B)/%.ff $(SHARED) $(wildcard $(TTPC)) $(wildcard $(GFF)/glibc/ind
 $(B)/%.prog.out: $(B)/%.prog
 	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
 ff-check: $(FFTESTS:%=$(B)/%.prog.out)
-	@for t in $(filter $(FF_WAITING),$(MTESTS)); do echo "ff-check: $$t ($(GTARGET)): not run, it waits for a ttpc fix (FF_WAITING)"; done
+	@for t in $(filter $(FF_WAITING),$(MTESTS)); do echo "ff-check: $$t ($(GTARGET)): not run, it waits for a fix in ports (FF_WAITING)"; done
 	@bad=0; for t in $(FFTESTS); do \
 	    e=$$(ls tests/$$t.$(GTARGET).expect 2> /dev/null || echo tests/$$t.expect); \
 	    { tail -n 1 $(B)/$$t.prog.out; sed '$$d' $(B)/$$t.prog.out; } > $(B)/$$t.prog.got; \
