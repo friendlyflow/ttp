@@ -27,13 +27,38 @@ pub fn show<T: std::fmt::Display>(t: T) -> String {
     unlife(with_resolve_crate_name!(with_no_trimmed_paths!(with_no_visible_paths!(format!("{}", t)))))
 }
 
-pub fn path_str(tcx: TyCtxt<'_>, def: DefId) -> String {
+fn path_str0(tcx: TyCtxt<'_>, def: DefId) -> String {
     unlife(with_resolve_crate_name!(with_no_trimmed_paths!(with_no_visible_paths!(tcx.def_path_str(def)))))
+}
+
+pub fn path_str(tcx: TyCtxt<'_>, def: DefId) -> String {
+    numbered(tcx, def, path_str0(tcx, def))
 }
 
 pub fn path_args_str<'tcx>(tcx: TyCtxt<'tcx>, def: DefId, args: ty::GenericArgsRef<'tcx>) -> String {
     let args = tcx.erase_and_anonymize_regions(args);
-    unlife(with_resolve_crate_name!(with_no_trimmed_paths!(with_no_visible_paths!(tcx.def_path_str_with_args(def, args)))))
+    let s = unlife(with_resolve_crate_name!(with_no_trimmed_paths!(with_no_visible_paths!(tcx.def_path_str_with_args(def, args)))));
+    numbered(tcx, def, s)
+}
+
+// q9 (a): a named segment of the path (an item, not a closure or an impl)
+// whose disambiguator N is over 0 is written name#N: two fn do_panic in one
+// function's blocks print the same path, rustc keeps them apart by N
+fn numbered(tcx: TyCtxt<'_>, def: DefId, mut s: String) -> String {
+    let mut d = Some(def);
+    // the deepest first: an insertion there leaves the shallower prefixes as they are
+    while let Some(id) = d {
+        let key = tcx.def_key(id);
+        let dd = key.disambiguated_data;
+        if dd.disambiguator > 0 && dd.data.get_opt_name().is_some() && !matches!(dd.data, rustc_hir::definitions::DefPathData::Closure) {
+            let pre = path_str0(tcx, id);
+            if s.starts_with(&pre) && !s[pre.len()..].starts_with('#') {
+                s.insert_str(pre.len(), &format!("#{}", dd.disambiguator));
+            }
+        }
+        d = key.parent.map(|p| DefId { krate: id.krate, index: p });
+    }
+    s
 }
 
 // erased lifetimes say nothing in a name: Location<'_> is Location; a
@@ -196,6 +221,7 @@ impl<'tcx> Types<'tcx> {
                     whole: c.place.projections.is_empty(),
                     by_ref: c.is_by_ref(),
                     name: c.to_string(tcx),
+                    proj: crate::store::projs(&c.place),
                 })
                 .collect()),
             None => self.store.captures(def),
@@ -243,6 +269,8 @@ impl<'tcx> Types<'tcx> {
                 let n = self.fn_type(t)?;
                 vec![leaf(n), leaf("* pointer")]
             }
+            // an uninhabited type (an empty enum): never a value, as !
+            ty::Adt(..) | ty::Tuple(..) if matches!(self.layout(t)?.variants, Variants::Empty) => vec![leaf("void")],
             ty::Adt(..) | ty::Tuple(..) | ty::Closure(..) => {
                 let n = self.aggregate(t)?;
                 if let Some(EnumRepr::NullPtr { data_variant, .. }) = self.enums.get(&t).cloned() {
@@ -252,7 +280,12 @@ impl<'tcx> Types<'tcx> {
                 }
                 vec![leaf(n)]
             }
-            _ => return Err(format!("not yet: the type {}", show(t))),
+            _ => {
+                if std::env::var("FFRX_BT").is_ok() {
+                    eprintln!("{}", std::backtrace::Backtrace::force_capture());
+                }
+                return Err(format!("not yet: the type {}", show(t)));
+            }
         })
     }
 
@@ -271,7 +304,7 @@ impl<'tcx> Types<'tcx> {
             if self.is_zst(*a) {
                 continue;
             }
-            kids.push(node(format!("a{}:", i), self.run(*a)?));
+            kids.push(node(format!("a{}:", i), self.pass_run(*a)?));
             i += 1;
         }
         self.names.insert(t, name.clone());
@@ -280,7 +313,30 @@ impl<'tcx> Types<'tcx> {
     }
 
     pub fn ret_run(&mut self, t: Ty<'tcx>) -> Res<Vec<Node>> {
-        if self.is_zst(t) { Ok(vec![leaf("void")]) } else { self.run(t) }
+        if self.is_zst(t) { Ok(vec![leaf("void")]) } else { self.pass_run(t) }
+    }
+
+    // a parameter's or a result's type run: an array crosses a call as a
+    // struct of it (q8 a), every other type as itself
+    pub fn pass_run(&mut self, t: Ty<'tcx>) -> Res<Vec<Node>> {
+        if matches!(t.kind(), ty::Array(..)) && !self.is_zst(t) {
+            return Ok(vec![leaf(self.arr_struct(t)?)]);
+        }
+        self.run(t)
+    }
+
+    // the struct an array type crosses a call as (q8 a): named as Rust
+    // writes the type, its one field _0 the array
+    pub fn arr_struct(&mut self, t: Ty<'tcx>) -> Res<String> {
+        let t = unpat(self.tcx.erase_and_anonymize_regions(t));
+        if let Some(n) = self.names.get(&t) {
+            return Ok(n.clone());
+        }
+        let name = fit_name(&show(t));
+        let run = self.run(t)?;
+        self.names.insert(t, name.clone());
+        self.defs.push(node(format!("{}:", name), vec![leaf("struct"), node("_0:", run)]));
+        Ok(name)
     }
 
     // the struct of a fat pointer to an unsized pointee: &[T], &str, &dyn T
@@ -312,11 +368,21 @@ impl<'tcx> Types<'tcx> {
                     ],
                 )
             }
+            ty::Adt(..) if matches!(self.dst_tail(pointee).kind(), ty::Slice(_) | ty::Str) => {
+                // a custom DST: its struct's address and the tail's length
+                let s = self.aggregate(pointee)?;
+                node(format!("{}:", name), vec![leaf("struct"), node("ptr:", vec![leaf(s), leaf("* pointer")]), node("len:", vec![leaf(w)])])
+            }
             _ => return Err(format!("not yet: a pointer to {}", show(pointee))),
         };
         self.names.insert(key, name.clone());
         self.defs.push(def);
         Ok(name)
+    }
+
+    // the unsized tail of a type (a slice, str, dyn), or the type
+    pub fn dst_tail(&self, t: Ty<'tcx>) -> Ty<'tcx> {
+        self.tcx.struct_tail_for_codegen(t, self.env)
     }
 
     pub fn vtable_struct_name(&self, dyn_ty: Ty<'tcx>) -> String {
@@ -334,7 +400,11 @@ impl<'tcx> Types<'tcx> {
         let l = self.layout(t)?;
         match l.variants {
             Variants::Multiple { .. } => self.define_enum(t, &name, l)?,
-            Variants::Empty => return Err(format!("not yet: the uninhabited {}", show(t))),
+            Variants::Empty => {
+                // uninhabited: never a value, as ! (void)
+                self.names.insert(t, "void".to_string());
+                return Ok("void".to_string());
+            }
             Variants::Single { index } => {
                 let is_union = matches!(t.kind(), ty::Adt(adt, _) if adt.is_union());
                 let fl = self.variant_fields(t, l, index)?;
@@ -373,7 +443,7 @@ impl<'tcx> Types<'tcx> {
         };
         for (i, fty) in tys.iter().enumerate() {
             let fty = unpat(self.tcx.normalize_erasing_regions(self.env, ty::Unnormalized::new_wip(*fty)));
-            if self.is_zst(fty) {
+            if fty.is_sized(self.tcx, self.env) && self.is_zst(fty) {
                 continue;
             }
             let n = &names[i];
@@ -395,6 +465,15 @@ impl<'tcx> Types<'tcx> {
         let mut npad = 0;
         for f in fl {
             let (fs, fa, run) = match f.ty {
+                // a custom DST's slice or str tail: an array without a count (C's flexible array)
+                Some(t) if !t.is_sized(self.tcx, self.env) => {
+                    let e = match t.kind() {
+                        ty::Slice(e) => *e,
+                        ty::Str => self.tcx.types.u8,
+                        _ => return Err(format!("not yet: the unsized field {} of {}", show(t), name)),
+                    };
+                    (0, self.layout(e)?.align.abi.bytes(), vec![node("array", self.run(e)?)])
+                }
                 Some(t) => {
                     let l = self.layout(t)?;
                     (l.size.bytes(), l.align.abi.bytes(), self.run(t)?)
@@ -425,6 +504,26 @@ impl<'tcx> Types<'tcx> {
         }
         kids.extend(body);
         Ok(node(format!("{}:", name), kids))
+    }
+
+    // for each field (in memory order), whether struct_def puts a pad
+    // member before it
+    pub fn pads(&mut self, fl: &[Field<'tcx>]) -> Res<Vec<bool>> {
+        let mut off = 0u64;
+        let mut out = Vec::new();
+        for f in fl {
+            let (fs, fa) = match f.ty {
+                Some(t) => {
+                    let l = self.layout(t)?;
+                    (l.size.bytes(), l.align.abi.bytes())
+                }
+                None => (0, 1),
+            };
+            let at = (off + fa - 1) / fa * fa;
+            out.push(at < f.offset);
+            off = f.offset + fs;
+        }
+        Ok(out)
     }
 
     // a Rust union: name: / union / [align / n] / its fields, all at 0, and a
@@ -461,6 +560,13 @@ impl<'tcx> Types<'tcx> {
         self.aggregate(t)?;
         if let Some(f) = self.fields.get(&(t, v)) {
             return Ok(f.clone());
+        }
+        // a variant rustc's layout has not (an enum of one inhabited variant,
+        // Result<T, Infallible>'s Err): no fields, it is never there
+        match self.layout(t)?.variants {
+            Variants::Single { index } if index.as_usize() != v => return Ok(vec![]),
+            Variants::Empty => return Ok(vec![]),
+            _ => {}
         }
         Err(format!("no fields of {} variant {}", show(t), v))
     }
@@ -499,7 +605,7 @@ impl<'tcx> Types<'tcx> {
         let ty::Adt(adt, _) = t.kind() else { return Err(format!("not yet: {}", show(t))) };
         let (toff, tword, bits, enc) = self.tag(t)?;
         let nv = adt.variants().len();
-        let variant_fn = format!("{} variant", name);
+        let variant_fn = fit_name(&format!("{} variant", name));
         // a thin pointer's niche that fills the value: the pointer alone
         if let TagEncoding::Niche { untagged_variant, ref niche_variants, niche_start } = enc {
             if toff == 0 && l.size.bytes() == self.word && niche_start == 0 && nv == 2 {

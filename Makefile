@@ -53,6 +53,13 @@
 #   make rust-m1c   the same of src/rust/tests/m1c: #![no_std] programs on
 #                   core, compiled from the pinned source by ffrx (its rlib
 #                   and THIR store first, per target)
+#   make rust-m2    the same of src/rust/tests/m2: programs on alloc (Vec,
+#                   String, format!, ...) and core, alloc compiled by ffrx too,
+#                   on RUST_M2_TARGETS (not arm yet, below)
+#     RUST_FLAGS="..." to src/rust's make of each: BUILD=<folder>,
+#                   GLIBC_FROM=<a ports sysroot and glibc in ff> or
+#                   GLIBC_BUILD=<a glibc BUILD> (ports-check's rust step:
+#                   its own folder and glibc)
 #   make clean      remove ./build
 
 BUILD := $(CURDIR)/build
@@ -183,13 +190,14 @@ PCJOBS ?= 3
 GBUILD ?= $(HOME)/.cache/ttp/build/$(notdir $(CURDIR))/glibc
 GLIBC_REF := $(HOME)/.cache/ttp/glibc-gcc16
 PC_SLOT := sh src/compiler/gen/slot.sh -v 8000000 -t 3600
-# (compiler-check a cap of its own, 9000 s: it was at 3132 s before T5 and
+# (compiler-check a cap of its own, 14400 s: it was at 3132 s before T5 and
 # grows with the tools: x86gnu's 30,911 forms, each target's s2ff on
 # x86_64's samples with the 30 MB gnu tree, under qemu 5-7 s a run; 5400 s
 # until 2026-11-26, which load alone took it past in three checks: 4811 to
 # 7495 s measured with other lanes running, while the cache shortens it
-# only when the tools and trees are unchanged)
-PC_SLOT_CC := sh src/compiler/gen/slot.sh -v 8000000 -t 9000
+# only when the tools and trees are unchanged; 9000 s until 2026-12-24,
+# which load took it past in 706ece7f's check, S5's needing 8847 s)
+PC_SLOT_CC := sh src/compiler/gen/slot.sh -v 8000000 -t 14400
 PC_MS := $(shell sed -n 's/^MILESTONES := //p' src/glibc/Makefile)
 # (src/glibc runs the tools the tools step made, this BUILD's: mki, cpp, s2ff,
 # csema; every step that runs src/glibc waits for that step, through
@@ -247,10 +255,21 @@ pc-bootstrap:
 	@grep -q '^PASS' $(CHECKLOG)/bootstrap.result
 # Rust in ff, M0 on riscv64 (src/rust, lane A-rust): ffrx (the flake's
 # rustc 1.99.1, RUST_FFRX: the check runs in nix develop), rustc's programs
-# and ttpc's (bootstrap's stage2, the progs build's glibc, only read) of
-# tests/m0, and tree-check; its commands take slots themselves
-pc-rust-m0-riscv64: pc-bootstrap
-	$(call pc_step,rust-m0-riscv64,$(MAKE) --no-print-directory rust-m0 RUST_TARGETS=riscv64)
+# and ttpc's of tests/m0, and tree-check. ttpc: bootstrap's own build of it
+# for this machine (x86_64/cross, which bootstrap compares with x86_64's
+# stage1; on riscv64 boot's stage2), run natively: no ttpc there, the step
+# fails. The step takes one slot for all its commands (-j1): on 2026-12-24
+# its commands, each in a slot of its own, waited 5850 s of its 7949 s for
+# slots, and stage2 under qemu took 2071 s. All of it built afresh in a folder of the check's
+# own, PC_RUST (emptied first: ffrx, the libraries, every test), with this
+# check's glibc (GBUILD's: glibc in ff from whole-riscv64's reachall-check,
+# the C library of rustc's programs from its obj), only read
+PC_RUST := $(BUILD)/pc-rust
+PC_RUST_TTPC = $(BUILD)/compiler/$(if $(filter x86_64,$(PC_HOST)),x86_64/cross,boot/stage2)
+PC_SLOT_RUST := sh src/compiler/gen/slot.sh -v 8000000 -t 5400
+pc-rust-m0-riscv64: pc-bootstrap pc-whole-riscv64
+	@rm -rf $(PC_RUST)
+	$(call pc_step,rust-m0-riscv64,$(PC_SLOT_RUST) $(MAKE) -j1 --no-print-directory rust-m0 RUST_TARGETS=riscv64 RUST_FLAGS="BUILD=$(PC_RUST) GLIBC_BUILD=$(GBUILD) TTPC=$(PC_RUST_TTPC) TTPC_HOST=$(PC_HOST)")
 pc-compiler-check: pc-bootstrap pc-tools
 	$(call pc_step,compiler-check,$(PC_SLOT_CC) $(MAKE) -j1 compiler-check)
 # -O's check build (src/compiler's check-Ol): every C program of check-O
@@ -517,17 +536,27 @@ $(PORTS:%=ports-%): ports-%:
 	    else echo "FAIL $* $$t, log $(CHECKLOG)/$*-$$t.log"; ok=; fi; \
 	done; test -n "$$ok"
 RUST_TARGETS ?= riscv64 x86_64 aarch64 arm
+# RUST_FLAGS: to src/rust's make (BUILD=..., GLIBC_FROM=..., GLIBC_BUILD=...)
+RUST_FLAGS ?=
 .PHONY: rust-m0
 rust-m0:
-	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust GTARGET=$$t M=m0 ref-check ff-check || exit 1; done
-	@$(MAKE) --no-print-directory -C src/rust tree-check
+	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust $(RUST_FLAGS) GTARGET=$$t M=m0 ref-check ff-check || exit 1; done
+	@$(MAKE) --no-print-directory -C src/rust $(RUST_FLAGS) tree-check
 .PHONY: rust-m1
 rust-m1:
-	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust GTARGET=$$t M=m1 ref-check ff-check || exit 1; done
-	@$(MAKE) --no-print-directory -C src/rust tree-check
+	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust $(RUST_FLAGS) GTARGET=$$t M=m1 ref-check ff-check || exit 1; done
+	@$(MAKE) --no-print-directory -C src/rust $(RUST_FLAGS) tree-check
 .PHONY: rust-m1c
 rust-m1c:
-	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust GTARGET=$$t M=m1c ref-check ff-check || exit 1; done
+	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust $(RUST_FLAGS) GTARGET=$$t M=m1c ref-check ff-check || exit 1; done
+.PHONY: rust-m2
+# rust-m2 not on arm yet: ttpc has no 128-bit integers on a target of
+# 4-byte words, and core::fmt prints a u64 there through u128
+# (carrying_mul_add); ffrx's lowering of i128 and u128 on arm, a {lo, hi}
+# u64 pair and helper functions of its own, is planned for M3
+RUST_M2_TARGETS ?= $(filter-out arm,$(RUST_TARGETS))
+rust-m2:
+	@for t in $(RUST_M2_TARGETS); do $(MAKE) --no-print-directory -C src/rust $(RUST_FLAGS) GTARGET=$$t M=m2 ref-check ff-check || exit 1; done
 clean:
 	$(MAKE) -C src/os BUILD=$(BUILD)/os clean
 	$(MAKE) -C src/compiler BUILD=$(BUILD)/compiler clean

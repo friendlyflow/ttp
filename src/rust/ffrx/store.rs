@@ -59,6 +59,27 @@ pub struct Cap {
     pub whole: bool,   // the whole variable, not a part of it
     pub by_ref: bool,  // captured by reference
     pub name: String,  // its field's name
+    pub proj: Vec<Proj>, // the place from the variable: derefs and fields
+}
+
+// a step of a captured place (a capture has no other kind)
+#[derive(Clone, PartialEq)]
+pub enum Proj {
+    Deref,
+    Field(u32, u32), // the field, the variant
+}
+
+// a captured place's steps
+pub fn projs(p: &rustc_middle::hir::place::Place<'_>) -> Vec<Proj> {
+    use rustc_middle::hir::place::ProjectionKind as K;
+    p.projections
+        .iter()
+        .map(|x| match x.kind {
+            K::Deref => Proj::Deref,
+            K::Field(f, v) => Proj::Field(f.as_u32(), v.as_u32()),
+            _ => Proj::Field(u32::MAX, u32::MAX),
+        })
+        .collect()
 }
 
 // ---- the writer
@@ -169,6 +190,7 @@ pub fn write_crate(tcx: TyCtxt<'_>, dir: &Path) -> Result<PathBuf, String> {
                     whole: c.place.projections.is_empty(),
                     by_ref: c.is_by_ref(),
                     name: c.to_string(tcx),
+                    proj: projs(&c.place),
                 })
                 .collect();
             caps.push((h, c));
@@ -230,6 +252,17 @@ pub fn write_crate(tcx: TyCtxt<'_>, dir: &Path) -> Result<PathBuf, String> {
             e.emit_bool(c.whole);
             e.emit_bool(c.by_ref);
             e.emit_str(&c.name);
+            e.emit_usize(c.proj.len());
+            for p in &c.proj {
+                match p {
+                    Proj::Deref => e.emit_u8(0),
+                    Proj::Field(f, v) => {
+                        e.emit_u8(1);
+                        e.emit_u32(*f);
+                        e.emit_u32(*v);
+                    }
+                }
+            }
         }
     }
     e.emit_raw_bytes(&tables.to_le_bytes());
@@ -368,6 +401,12 @@ impl<'tcx> Store<'tcx> {
                 d.read_u8();
                 d.read_u8();
                 d.read_str();
+                for _ in 0..d.read_usize() {
+                    if d.read_u8() != 0 {
+                        d.read_u32();
+                        d.read_u32();
+                    }
+                }
             }
         }
         Ok(Store {
@@ -443,7 +482,17 @@ impl<'tcx> Stores<'tcx> {
             let whole = dec.read_bool();
             let by_ref = dec.read_bool();
             let name = dec.read_str().to_string();
-            v.push(Cap { var, whole, by_ref, name });
+            let mut proj = Vec::new();
+            for _ in 0..dec.read_usize() {
+                proj.push(match dec.read_u8() {
+                    0 => Proj::Deref,
+                    _ => {
+                        let f = dec.read_u32();
+                        Proj::Field(f, dec.read_u32())
+                    }
+                });
+            }
+            v.push(Cap { var, whole, by_ref, name, proj });
         }
         Ok(v)
     }

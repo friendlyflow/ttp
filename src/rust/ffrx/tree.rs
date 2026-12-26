@@ -9,14 +9,47 @@
 pub struct Node {
     pub content: Vec<u8>,
     pub kids: Vec<Node>,
+    pub text: bool, // a text ffrx means as one (see wrap_values)
 }
 
 pub fn leaf(s: impl AsRef<[u8]>) -> Node {
-    Node { content: s.as_ref().to_vec(), kids: Vec::new() }
+    Node { content: s.as_ref().to_vec(), kids: Vec::new(), text: false }
 }
 
 pub fn node(s: impl AsRef<[u8]>, kids: Vec<Node>) -> Node {
-    Node { content: s.as_ref().to_vec(), kids }
+    Node { content: s.as_ref().to_vec(), kids, text: false }
+}
+
+// a text leaf: under char / u8 / i8 * pointer it is the text's address
+pub fn text_leaf(s: impl AsRef<[u8]>) -> Node {
+    Node { content: s.as_ref().to_vec(), kids: Vec::new(), text: true }
+}
+
+// the C layer reads a leaf after a cast to char / u8 / i8 * pointer, and a
+// declaration's leaf item under one, as a text (language.ff.txt, text): a
+// value ffrx means there that is no text goes in a : of its own
+pub fn wrap_values(n: &mut Node) {
+    fn charp(k: &[Node]) -> bool {
+        k.len() == 2 && (k[0].is("u8") || k[0].is("i8") || k[0].is("char")) && k[1].is("* pointer")
+    }
+    // a declaration: name: / the type / its one item (a function of that
+    // result has more, or a statement)
+    let decl = n.content.last() == Some(&b':') && n.kids.len() == 3 && charp(&n.kids[..2]) && n.kids[0].kids.is_empty();
+    if decl {
+        let k = &n.kids[2];
+        if k.kids.is_empty() && !k.text && !(k.is(":") || k.is("* pointer") || k.is("return") || k.is("break") || k.is("continue")) {
+            n.kids[2] = node(":", vec![k.clone()]);
+        }
+    }
+    for i in 0..n.kids.len() {
+        if i + 1 < n.kids.len() && n.kids[i].is("cast") && charp(&n.kids[i].kids) {
+            let v = &n.kids[i + 1];
+            if v.kids.is_empty() && !v.text {
+                n.kids[i + 1] = node(":", vec![v.clone()]);
+            }
+        }
+        wrap_values(&mut n.kids[i]);
+    }
 }
 
 impl Node {
@@ -136,9 +169,10 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
 }
 
 // q1 (a): a name over 255 bytes keeps its first 236 bytes (on a UTF-8
-// boundary), then " #" and 16 hex digits of the sha256 of the whole name.
+// boundary), then " #" and 16 hex digits of the sha256 of the whole name;
+// 255 bytes is one over too: its definition, name:, would be 256
 pub fn fit_name(s: &str) -> String {
-    if s.len() <= 255 {
+    if s.len() <= 254 {
         return s.to_string();
     }
     let mut cut = 236;
