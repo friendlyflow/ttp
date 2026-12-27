@@ -35,6 +35,7 @@ use rustc_middle::ty::adjustment::PointerCoercion;
 use rustc_middle::ty::{self, EarlyBinder, Instance, InstanceKind, Ty, TyCtxt};
 use rustc_span::{RemapPathScopeComponents, Span};
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 
 #[path = "consts.rs"]
 mod consts;
@@ -132,7 +133,7 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
     }
     while let Some(i) = p.queue.pop_front() {
         let f = p.function(i)?;
-        p.funcs.push(f);
+        p.funcs.push(nest_body(f));
     }
     p.check_with_collector();
     let crate_name = tcx.crate_name(rustc_span::def_id::LOCAL_CRATE).to_string();
@@ -161,6 +162,44 @@ pub fn span_loc(tcx: TyCtxt<'_>, span: Span) -> (String, u32, u32) {
     let c = tcx.sess.source_map().lookup_char_pos(topmost.lo());
     let file = c.file.name.display(RemapPathScopeComponents::MACRO).to_string_lossy().to_string();
     (file, c.line as u32, c.col_display as u32 + 1)
+}
+
+// a function of more than 255 children: its statements past the first 200
+// in blocks (: of statements), each the last statement of the one before,
+// so each sees the locals before it. Not layers: ttpc runs no statement of
+// a function's layer past the first (ttpc fault F-29)
+fn nest_body(f: Node) -> Node {
+    if f.kids.len() <= 255 {
+        return f;
+    }
+    // a cut between statements, at or before k: not next to an operator of
+    // the C layer's infix forms (a = b, i ++, x += y: siblings)
+    fn cut(v: &[Node], k: usize) -> usize {
+        const OPS: &[&str] = &[
+            "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", "++", "--", "==", "!=", "<", ">", "<=", ">=",
+            "&&", "||", "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "!", "* pointer", "& address",
+        ];
+        let op = |n: &Node| n.kids.is_empty() && OPS.contains(&n.content_str().as_str());
+        let mut k = k;
+        while k > 1 && (op(&v[k]) || op(&v[k - 1])) {
+            k -= 1;
+        }
+        k
+    }
+    fn nested(v: &[Node]) -> Vec<Node> {
+        if v.len() <= 254 {
+            return v.to_vec();
+        }
+        let c = cut(v, 253);
+        let mut k = v[..c].to_vec();
+        let rest = nested(&v[c..]);
+        k.push(node(":", rest));
+        k
+    }
+    let c = cut(&f.kids, 200);
+    let mut kids = f.kids[..c].to_vec();
+    kids.push(node(":", nested(&f.kids[c..])));
+    node(f.content_str(), kids)
 }
 
 pub struct Prog<'tcx> {
@@ -236,8 +275,17 @@ impl<'tcx> Prog<'tcx> {
 
     // an instance that the program calls or takes the address of
     pub fn want(&mut self, i: Instance<'tcx>) -> Res<String> {
-        let n = self.inst_name(i)?;
         let d = i.def_id();
+        // core's ptr::drop_in_place::<T> only calls the drop_glue lang item:
+        // for a T with glue, the glue itself, which has its name (two
+        // functions of one name: ttpc took the later, which called itself)
+        if matches!(i.def, InstanceKind::Item(_)) && self.tcx.is_diagnostic_item(rustc_span::Symbol::intern("ptr_drop_in_place"), d) {
+            let t = i.args.type_at(0);
+            if self.ty.needs_drop(t) {
+                return self.glue(t);
+            }
+        }
+        let n = self.inst_name(i)?;
         if matches!(i.def, InstanceKind::Item(_)) && !self.tcx.is_foreign_item(d) && self.wanted.insert(i) {
             self.queue.push_back(i);
         }
@@ -262,6 +310,17 @@ impl<'tcx> Prog<'tcx> {
     }
 
     // drop_in_place::<T>: Drop::drop of T, then its fields' glue
+    // <T as Drop>::drop of a type that has its own Drop (a Box's: the
+    // deallocation, without its contents' drop)
+    pub fn drop_impl(&mut self, t: Ty<'tcx>) -> Res<String> {
+        let tcx = self.tcx;
+        let dt = tcx.lang_items().drop_trait().ok_or("no Drop lang item")?;
+        let m = tcx.associated_item_def_ids(dt)[0];
+        let args = tcx.mk_args(&[t.into()]);
+        let i = Instance::try_resolve(tcx, self.ty.env, m, args).map_err(|_| "resolve".to_string())?.ok_or_else(|| format!("no Drop::drop of {}", show(t)))?;
+        self.want(i)
+    }
+
     pub fn glue(&mut self, t: Ty<'tcx>) -> Res<String> {
         if let Some(n) = self.glue.get(&t) {
             return Ok(n.clone());
@@ -349,6 +408,16 @@ impl<'tcx> Prog<'tcx> {
                         cases.push(node("case", c));
                     }
                 }
+                if !cases.is_empty() && repr.is_none() {
+                    // one variant inhabited (Result<Infallible, E>): a struct
+                    // of its fields, their drops without a switch
+                    if let rustc_abi::Variants::Single { .. } = self.ty.layout(t)?.variants {
+                        for c in cases.iter() {
+                            body.extend(c.kids[1..c.kids.len() - 1].iter().cloned());
+                        }
+                        cases.clear();
+                    }
+                }
                 if !cases.is_empty() {
                     let vf = match &repr {
                         Some(EnumRepr::Union { variant_fn, .. }) | Some(EnumRepr::NullPtr { variant_fn, .. }) => variant_fn.clone(),
@@ -373,6 +442,13 @@ impl<'tcx> Prog<'tcx> {
             ty::Array(e, _) if self.ty.needs_drop(*e) => {
                 let n = self.ty.layout(t)?.fields.count();
                 let g = self.glue(*e)?;
+                // its elements through q, a pointer to the first (a path
+                // takes no * pointer in it)
+                let mut et = self.ty.run(*e)?;
+                et.push(leaf("* pointer"));
+                let mut q = et.clone();
+                q.push(node(":", vec![node("cast", et), leaf("p")]));
+                body.push(node("q:", q));
                 body.push(node("i:", vec![leaf(int_word(self.ty.word * 8, false)), leaf("0")]));
                 body.push(node(
                     "while",
@@ -380,7 +456,7 @@ impl<'tcx> Prog<'tcx> {
                         leaf("i"),
                         leaf("<"),
                         leaf(n.to_string()),
-                        node(g, vec![node("p", vec![leaf("* pointer"), leaf("i")]), leaf("& address")]),
+                        node(g, vec![node("q", vec![leaf("i")]), leaf("& address")]),
                         leaf("i"),
                         leaf("++"),
                     ],
@@ -400,6 +476,15 @@ impl<'tcx> Prog<'tcx> {
                         leaf("++"),
                     ],
                 ));
+            }
+            ty::Dynamic(..) => {
+                // a dyn (Rc<dyn T>'s value): its vtable's drop, of its data
+                let ft = "dyn drop fn".to_string();
+                if self.vtstructs.insert(ft.clone()) {
+                    self.ty.defs.push(node(format!("{}:", ft), vec![leaf("function"), leaf("void"), node("self:", vec![leaf("void"), leaf("* pointer")])]));
+                }
+                body.push(node("d:", vec![leaf(ft.clone()), leaf("* pointer"), node(":", vec![node("cast", vec![leaf(ft), leaf("* pointer")]), node("p", vec![leaf("vtable"), leaf("drop")])])]));
+                body.push(node("if", vec![node(":", vec![leaf("d"), leaf("!="), leaf("0")]), node("d", vec![node("p", vec![leaf("data")])])]));
             }
             _ if !t.is_sized(tcx, self.ty.env) => return Err(format!("not yet: the drop of {}", show(t))),
             _ => {}
@@ -527,6 +612,45 @@ impl<'tcx> Prog<'tcx> {
         Ok(gname)
     }
 
+    // the vtable struct of a dyn type without a vtable of one type (an
+    // upcast's target, dyn Super: Self the dyn itself for the entries)
+    fn vtable_struct(&mut self, dyn_ty: Ty<'tcx>) -> Res<String> {
+        let sname = self.ty.vtable_struct_name(dyn_ty);
+        if self.vtstructs.contains(&sname) {
+            return Ok(sname);
+        }
+        let tcx = self.tcx;
+        let ty::Dynamic(preds, _) = dyn_ty.kind() else { return Err("vtable".into()) };
+        let princ = preds.principal().ok_or("not yet: a dyn without a trait")?;
+        let tr = tcx.instantiate_bound_regions_with_erased(princ).with_self_ty(tcx, dyn_ty);
+        let entries = tcx.vtable_entries(tr);
+        let w = int_word(self.ty.word * 8, false);
+        let mut fields = vec![leaf("struct")];
+        let mut nvac = 0;
+        let names = self.vtable_method_names(dyn_ty);
+        for (k, e) in entries.iter().enumerate() {
+            match e {
+                ty::VtblEntry::MetadataDropInPlace => fields.push(node("drop:", vec![leaf("void"), leaf("* pointer")])),
+                ty::VtblEntry::MetadataSize => fields.push(node("size:", vec![leaf(w.clone())])),
+                ty::VtblEntry::MetadataAlign => fields.push(node("align':", vec![leaf(w.clone())])),
+                ty::VtblEntry::Vacant => {
+                    fields.push(node(format!("vacant {}:", nvac), vec![leaf("void"), leaf("* pointer")]));
+                    nvac += 1;
+                }
+                ty::VtblEntry::Method(i) => {
+                    let (m, margs) = names.get(&k).copied().ok_or("not yet: a vtable slot of no method")?;
+                    let mname = self.ty.safe(&tcx.item_name(m).to_string());
+                    let ft = self.method_fn_type(dyn_ty, m, margs, *i)?;
+                    fields.push(node(format!("{}:", mname), vec![leaf(ft), leaf("* pointer")]));
+                }
+                ty::VtblEntry::TraitVPtr(_) => return Err("not yet: a vtable of supertraits".into()),
+            }
+        }
+        self.vtstructs.insert(sname.clone());
+        self.ty.defs.push(node(format!("{}:", sname), fields));
+        Ok(sname)
+    }
+
     // the vtable's slots of methods: their trait methods (the principal's and
     // its supertraits'), as rustc numbers them (InstanceKind::Virtual's index)
     fn vtable_method_names(&self, dyn_ty: Ty<'tcx>) -> HashMap<usize, (DefId, ty::GenericArgsRef<'tcx>)> {
@@ -651,23 +775,30 @@ impl<'tcx> Prog<'tcx> {
             let kids = cx.ctor_body(sig).map_err(|e| format!("{}: {}", name, e))?;
             return Ok(node(format!("{}:", name), kids));
         }
-        let (thir, root) = match d.as_local() {
+        let (thir, root, temps) = match d.as_local() {
             Some(local) => {
                 self.cur_locs = None;
-                crate::thir_of(tcx, local).ok_or_else(|| format!("no THIR of {}", show(inst)))?
+                let (t, r) = crate::thir_of(tcx, local).ok_or_else(|| format!("no THIR of {}", show(inst)))?;
+                let temps = crate::store::temp_scopes(tcx, local, &t);
+                (t, r, temps)
             }
             None => {
-                let (t, r, l) = self.ty.store.body(d).map_err(|e| format!("{}: {}", show(inst), e))?;
+                let (t, r, l, temps) = self.ty.store.body(d).map_err(|e| format!("{}: {}", show(inst), e))?;
                 self.cur_locs = Some(l);
-                (t, r)
+                (t, r, temps)
             }
         };
+        let temps = Rc::new(temps);
         let name = self.inst_name(inst)?;
         let mut moved = HashSet::new();
         let mut cx = FnCx::new(self, &thir, inst, name.clone(), HashSet::new());
+        cx.temps = temps.clone();
         cx.body(root).map_err(|e| format!("{}: {}", name, e))?;
         moved.extend(cx.moved.drain());
+        let parts: HashSet<_> = cx.parts_moved.drain().collect();
         let mut cx = FnCx::new(self, &thir, inst, name.clone(), moved);
+        cx.will_part = parts;
+        cx.temps = temps;
         let kids = cx.body(root).map_err(|e| format!("{}: {}", name, e))?;
         Ok(node(format!("{}:", name), kids))
     }
@@ -687,11 +818,21 @@ enum Place {
     Deref(Vec<Node>), // *v, v a value (an address)
 }
 
+// a step of a part moved out of a local: a field (variant, field), a Box's deref
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+enum PProj {
+    Field(u32, u32),
+    Box,
+}
+
+#[derive(Clone)]
 struct Drop1<'tcx> {
     name: String,
     ty: Ty<'tcx>,
     flag: Option<String>,
     gone: bool, // moved on the way here: nothing to drop
+    shell: bool, // a Box whose contents were moved out (*b): its Drop only (the deallocation)
+    parts: Vec<(Vec<PProj>, Option<String>)>, // parts moved out (c.next of a Box<Cell> c): not dropped; a part's live flag when moved in a branch
 }
 
 struct Scope<'tcx> {
@@ -700,6 +841,16 @@ struct Scope<'tcx> {
     is_loop: bool,
     end: Option<String>,  // the label after it, when a break goes there by goto
     next: Option<String>, // a loop's label at its body's end, when a continue goes there by goto
+}
+
+// a THIR scope entered (temporaries' drops): its drops go to scopes[at],
+// or (a let's initializer: no Scope of its own, the bindings are the
+// block's) to pending, dropped at the let's end
+struct TFrame<'tcx> {
+    sc: rustc_middle::middle::region::Scope,
+    at: Option<usize>,
+    depth: usize,
+    pending: Vec<Drop1<'tcx>>,
 }
 
 struct FnCx<'a, 'p, 'tcx> {
@@ -714,6 +865,8 @@ struct FnCx<'a, 'p, 'tcx> {
     used: HashSet<String>,
     moved: HashSet<LocalVarId>,
     will_move: HashSet<LocalVarId>,
+    parts_moved: HashSet<(LocalVarId, Vec<PProj>)>, // parts moved in a branch or a loop (first pass)
+    will_part: HashSet<(LocalVarId, Vec<PProj>)>,  // those: a live flag each (second pass)
     depth: usize,                          // how deep in branches and loops the code is
     decl_depth: HashMap<LocalVarId, usize>, // a droppable local's depth at its declaration
     env: Option<String>,        // a closure's self
@@ -723,7 +876,11 @@ struct FnCx<'a, 'p, 'tcx> {
     arr_vars: HashSet<LocalVarId>, // array parameters: a struct, the array its _0 (q8 a)
     rv_temps: HashSet<String>, // temps that hold a value made for its place (a call's scrutinee): no one else owns them
     arr_names: HashSet<String>,    // the locals that hold such a struct
-    fill: Option<(Node, usize)>,   // a repeat's value and count, for the array declared next
+    fill: Option<(Node, usize, Option<u64>)>, // a repeat's value, count (and an array element's size: memcpy), for the array declared next
+    fill_els: Vec<(usize, Node, u64)>, // an array of arrays' elements (index, address, size): memcpy after its declaration
+    arr_temps: HashMap<String, Ty<'tcx>>, // the temps of an array type (put_dest)
+    temps: Rc<Vec<Option<rustc_middle::middle::region::Scope>>>, // each expression's temporary scope (rustc's), by ExprId
+    tframes: Vec<TFrame<'tcx>>, // the THIR scopes entered, innermost last
 }
 
 // a pattern's kind by name: its Debug would show HirIds, and a stored
@@ -794,6 +951,8 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             used,
             moved: HashSet::new(),
             will_move,
+            parts_moved: HashSet::new(),
+            will_part: HashSet::new(),
             depth: 0,
             decl_depth: HashMap::new(),
             env: None,
@@ -804,6 +963,10 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             rv_temps: HashSet::new(),
             arr_names: HashSet::new(),
             fill: None,
+            fill_els: Vec::new(),
+            arr_temps: HashMap::new(),
+            temps: Rc::new(Vec::new()),
+            tframes: Vec::new(),
         }
     }
 
@@ -885,24 +1048,37 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             }
             (ty::Adt(..), ty::Adt(..)) if matches!(self.p.ty.dst_tail(tp).kind(), ty::Slice(_) | ty::Str) => {
                 // S<[T; N]> to the custom DST S<[T]>: its address, N
-                let ty::Array(_, _) = self.p.ty.dst_tail(sp).kind() else { return Err(format!("not yet: unsizing {} to {}", show(st), show(t))) };
-                let len = self.p.ty.layout(self.p.ty.dst_tail(sp))?.fields.count();
+                let (stail, _) = self.tcx().struct_lockstep_tails_for_codegen(sp, tp, self.p.ty.env);
+                let ty::Array(_, _) = stail.kind() else { return Err(format!("not yet: unsizing {} to {}", show(st), show(t))) };
+                let len = self.p.ty.layout(stail)?.fields.count();
                 let mut c = vec![node("cast", { let mut r = self.p.ty.run(tp)?; r.push(leaf("* pointer")); r })];
                 c.extend(one(v));
                 k.push(node(":", c));
                 k.push(leaf(len.to_string()));
             }
+            (ty::Adt(..), ty::Adt(..)) if matches!(self.p.ty.dst_tail(tp).kind(), ty::Dynamic(..)) => {
+                // S<T> to the custom DST S<dyn Tr>: its address, T's vtable
+                let (stail, ttail) = self.tcx().struct_lockstep_tails_for_codegen(sp, tp, self.p.ty.env);
+                let vt = self.p.vtable(stail, ttail)?;
+                let mut c = vec![node("cast", { let mut r = self.p.ty.run(tp)?; r.push(leaf("* pointer")); r })];
+                c.extend(one(v));
+                k.push(node(":", c));
+                k.push(node(":", vec![leaf(vt), leaf("& address")]));
+            }
             (ty::Dynamic(sx, _), ty::Dynamic(tx, _)) => {
                 // dyn T + auto traits to dyn T: the same data, the same vtable
-                if sx.principal_def_id() != tx.principal_def_id() {
-                    return Err(format!("not yet: upcasting {} to {}", show(st), show(t)));
+                // dyn Sub to dyn Super (upcasting): the supertrait's vtable is
+                // the start of the sub's (rustc's vtable layout) unless rustc
+                // keeps a pointer to it in a slot (a TraitVPtr entry)
+                if sx.principal_def_id() != tx.principal_def_id() && self.tcx().supertrait_vtable_slot((sp, tp)).is_some() {
+                    return Err(format!("not yet: upcasting {} to {} through a vtable's TraitVPtr", show(st), show(t)));
                 }
                 let v = match v.as_slice() {
                     [x] if self.is_path(x) => v,
                     _ => vec![leaf(self.decl_temp(st, Some(v))?)],
                 };
                 k.extend(one(self.field_of_value(v.clone(), "data", st)?));
-                let vt = self.p.ty.vtable_struct_name(tp);
+                let vt = self.p.vtable_struct(tp)?;
                 let mut c = vec![node("cast", vec![leaf(vt), leaf("* pointer")])];
                 c.extend(one(self.field_of_value(v, "vtable", st)?));
                 k.push(node(":", c));
@@ -920,6 +1096,40 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         Ok(vec![leaf(n)])
     }
 
+    // CoerceUnsized of a struct (as rustc's codegen): each field of the
+    // same type copied, the one that differs coerced (down to a pointer
+    // made fat)
+    fn coerce_unsized(&mut self, src: Place, st: Ty<'tcx>, t: Ty<'tcx>) -> Res<Vec<Node>> {
+        let tcx = self.tcx();
+        match (st.kind(), t.kind()) {
+            (ty::Ref(_, sp, _) | ty::RawPtr(sp, _), ty::Ref(_, tp, _) | ty::RawPtr(tp, _)) => {
+                let v = self.pval(src);
+                self.unsize_ptr(v, st, *sp, *tp, t)
+            }
+            (ty::Adt(sa, sargs), ty::Adt(ta, targs)) if sa.did() == ta.did() && sa.is_struct() => {
+                let n = self.decl_temp(t, None)?;
+                let env = self.p.ty.env;
+                let norm = |x| crate::types::unpat(tcx.normalize_erasing_regions(env, x));
+                let fields: Vec<(FieldIdx, Ty<'tcx>, Ty<'tcx>)> =
+                    sa.non_enum_variant().fields.iter_enumerated().map(|(i, fd)| (i, norm(fd.ty(tcx, sargs)), norm(fd.ty(tcx, targs)))).collect();
+                for (i, sft, tft) in fields {
+                    if self.p.ty.is_zst(tft) {
+                        continue;
+                    }
+                    let spl = self.field_place(src.clone(), st, VariantIdx::from_u32(0), i)?.ok_or("coerce: a field of no place")?;
+                    let tpl = self.field_place(Place::Path(n.clone(), vec![]), t, VariantIdx::from_u32(0), i)?.ok_or("coerce: a field of no place")?;
+                    let val = if sft == tft { self.pval(spl) } else { self.coerce_unsized(spl, sft, tft)? };
+                    let mut a = self.pval(tpl);
+                    a.push(leaf("="));
+                    a.extend(one(val));
+                    self.emit_all(a);
+                }
+                Ok(vec![leaf(n)])
+            }
+            _ => Err(format!("not yet: unsizing {} to {}", show(st), show(t))),
+        }
+    }
+
     // a Box's pointer: Box(Unique(NonNull(*const T)), A), field 0 down
     fn box_ptr(&mut self, mut pl: Place, bt: Ty<'tcx>) -> Res<Place> {
         let tcx = self.tcx();
@@ -935,8 +1145,15 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
 
     fn decl_temp(&mut self, t: Ty<'tcx>, v: Option<Vec<Node>>) -> Res<String> {
         let n = self.temp();
+        if matches!(t.kind(), ty::Array(..)) {
+            self.arr_temps.insert(n.clone(), t);
+        }
         let mut k = self.p.ty.run(t)?;
         match v {
+            // after an array type (a pointer to an array) a value of more
+            // than one item in a group: ttpc took `self / _0`, `& address`
+            // after it for no value ("cannot compile")
+            Some(v) if v.len() > 1 && k.first().is_some_and(|x| x.is("array")) => k.push(node(":", v)),
             Some(v) => k.extend(v),
             None => k.push(self.zero(t)),
         }
@@ -1095,6 +1312,120 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         Ok(kids)
     }
 
+    // a THIR scope: the temporaries whose scope it is (rustc's
+    // temporary_scope) are dropped at its end, after its value is kept
+    fn in_frame<F: FnOnce(&mut Self) -> Res<Option<Vec<Node>>>>(&mut self, sc: rustc_middle::middle::region::Scope, t: Ty<'tcx>, f: F) -> Res<Option<Vec<Node>>> {
+        self.scopes.push(Scope { drops: vec![], lp: None, is_loop: false, end: None, next: None });
+        self.tframes.push(TFrame { sc, at: Some(self.scopes.len() - 1), depth: self.depth, pending: vec![] });
+        let r = f(self);
+        self.tframes.pop();
+        let frame = self.scopes.pop().unwrap();
+        let mut v = r?;
+        self.frame_end(&frame.drops, &mut v, t)?;
+        Ok(v)
+    }
+
+    // a let's initializer scope: its temporaries dropped after the bindings
+    fn in_let_frame<F: FnOnce(&mut Self) -> Res<()>>(&mut self, sc: rustc_middle::middle::region::Scope, f: F) -> Res<()> {
+        self.tframes.push(TFrame { sc, at: None, depth: self.depth, pending: vec![] });
+        let r = f(self);
+        let frame = self.tframes.pop().unwrap();
+        r?;
+        let mut v = None;
+        self.frame_end(&frame.pending, &mut v, self.tcx().types.unit)
+    }
+
+    fn frame_end(&mut self, drops: &[Drop1<'tcx>], v: &mut Option<Vec<Node>>, t: Ty<'tcx>) -> Res<()> {
+        if drops.iter().any(|d| !d.gone) {
+            if let Some(val) = v.take() {
+                if t.is_never() || self.p.ty.is_zst(t) {
+                    if !(val.len() == 1 && val[0].kids.is_empty()) {
+                        self.emit_all(val);
+                    }
+                } else {
+                    let n = self.decl_temp(t, Some(val))?;
+                    *v = Some(vec![leaf(n)]);
+                }
+            }
+            let ds = self.drop_stmts(drops)?;
+            self.emit_all(ds);
+            // (a frame in a loop: made again in the next round, or not)
+            for d in drops.iter().filter(|d| !d.gone) {
+                if let Some(f) = &d.flag {
+                    self.emit_all(vec![leaf(f.clone()), leaf("="), leaf("0")]);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // a temporary made for a place (a.borrow_mut().push(x)'s RefMut): dropped
+    // at the end of its temporary scope, if that scope is one entered here
+    // (else not at all, as before); made deeper than that scope's start: a
+    // live flag, declared at the function's top
+    fn temp_drop(&mut self, e: ExprId, n: &str, t: Ty<'tcx>) -> Res<()> {
+        if !self.p.ty.needs_drop(t) {
+            return Ok(());
+        }
+        if std::env::var_os("FFRX_TEMPS").is_some() {
+            eprintln!("ffrx temps: {} {} of {}: {:?} frames {:?}", self.name, n, self.temps.len(), self.temps.get(e.as_usize()), self.tframes.iter().map(|f| f.sc).collect::<Vec<_>>());
+        }
+        let Some(Some(sc)) = self.temps.get(e.as_usize()).copied() else { return Ok(()) };
+        let Some(fi) = self.tframes.iter().rposition(|f| f.sc == sc) else { return Ok(()) };
+        let flag = if self.depth > self.tframes[fi].depth {
+            let f = self.fresh(&format!("{} live", n));
+            self.stmts[0].insert(0, node(format!("{}:", f), vec![leaf("u8"), leaf("0")]));
+            self.emit_all(vec![leaf(f.clone()), leaf("="), leaf("1")]);
+            Some(f)
+        } else {
+            None
+        };
+        let d = Drop1 { name: n.to_string(), ty: t, flag, gone: false, shell: false, parts: vec![] };
+        match self.tframes[fi].at {
+            Some(i) => self.scopes[i].drops.push(d),
+            None => self.tframes[fi].pending.push(d),
+        }
+        Ok(())
+    }
+
+    // a temporary moved out of (into a binding, or a field of it read by
+    // value): not dropped
+    fn temp_moved(&mut self, n: &str) {
+        let in_pending = self.tframes.iter().any(|f| f.pending.iter().any(|d| d.name == n));
+        let d = if in_pending {
+            self.tframes.iter_mut().rev().flat_map(|f| f.pending.iter_mut()).find(|d| d.name == n)
+        } else {
+            self.drop_entry(n)
+        };
+        let f = match d {
+            Some(d) => match d.flag.clone() {
+                Some(f) => f,
+                None => {
+                    d.gone = true;
+                    return;
+                }
+            },
+            None => return,
+        };
+        self.emit_all(vec![leaf(f), leaf("="), leaf("0")]);
+    }
+
+    // *b moved out of a Box local b (let x = *b; call_once(*self, ..)): b
+    // keeps only its deallocation
+    fn box_moved(&mut self, e: ExprId) {
+        let ex = strip_scope(self.thir, e);
+        let ExprKind::Deref { arg } = self.thir[ex].kind else { return };
+        let a = strip_scope(self.thir, arg);
+        let ExprKind::VarRef { id } = self.thir[a].kind else { return };
+        let t = self.ety(ex);
+        if !self.ety(a).is_box() || !self.p.ty.needs_drop(t) || (t.is_sized(self.tcx(), self.p.ty.env) && self.tcx().type_is_copy_modulo_regions(self.p.ty.env, t)) {
+            return;
+        }
+        if let Some(n) = self.locals.get(&id).cloned() && let Some(d) = self.drop_entry(&n) {
+            d.shell = true;
+        }
+    }
+
     // a local that holds a value needing a drop: dropped at its scope's end
     fn own(&mut self, var: LocalVarId, name: String, t: Ty<'tcx>) {
         if !self.p.ty.needs_drop(t) {
@@ -1109,7 +1440,16 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             None
         };
         self.decl_depth.insert(var, self.depth);
-        self.scopes.last_mut().unwrap().drops.push(Drop1 { name, ty: t, flag, gone: false });
+        // a part moved in a branch or a loop: its live flag
+        let mut wp: Vec<Vec<PProj>> = self.will_part.iter().filter(|(v, _)| *v == var).map(|(_, p)| p.clone()).collect();
+        wp.sort_by_key(|p| format!("{:?}", p));
+        let mut parts = Vec::new();
+        for pp in wp {
+            let f = self.fresh(&format!("{} live", name));
+            self.emit(node(format!("{}:", f), vec![leaf("u8"), leaf("1")]));
+            parts.push((pp, Some(f)));
+        }
+        self.scopes.last_mut().unwrap().drops.push(Drop1 { name, ty: t, flag, gone: false, shell: false, parts });
     }
 
     fn drop_entry(&mut self, name: &str) -> Option<&mut Drop1<'tcx>> {
@@ -1122,14 +1462,149 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             if x.gone {
                 continue;
             }
-            let g = self.p.glue(x.ty)?;
-            let call = node(g, vec![leaf(x.name.clone()), leaf("& address")]);
+            let calls = if !x.parts.is_empty() {
+                self.part_drop(Place::Path(x.name.clone(), vec![]), x.ty, &x.parts)?
+            } else {
+                let g = if x.shell { self.p.drop_impl(x.ty)? } else { self.p.glue(x.ty)? };
+                vec![node(g, vec![leaf(x.name.clone()), leaf("& address")])]
+            };
             match &x.flag {
-                Some(f) => out.push(node("if", vec![leaf(f.clone()), call])),
-                None => out.push(call),
+                Some(f) => {
+                    if !calls.is_empty() {
+                        let mut k = vec![leaf(f.clone())];
+                        k.extend(calls);
+                        out.push(node("if", k));
+                    }
+                }
+                None => out.extend(calls),
             }
         }
         Ok(out)
+    }
+
+    // the drop of a local some of whose parts were moved out: the other
+    // parts' (a Box's deallocation after its contents'), as rustc's
+    // elaborated drops; a part moved in a branch behind its live flag
+    fn part_drop(&mut self, pl: Place, t: Ty<'tcx>, parts: &[(Vec<PProj>, Option<String>)]) -> Res<Vec<Node>> {
+        let mut whole: Vec<Option<String>> = parts.iter().filter(|(p, _)| p.is_empty()).map(|(_, f)| f.clone()).collect();
+        if whole.iter().any(|f| f.is_none()) || !self.p.ty.needs_drop(t) {
+            return Ok(vec![]);
+        }
+        let rest: Vec<(Vec<PProj>, Option<String>)> = parts.iter().filter(|(p, _)| !p.is_empty()).cloned().collect();
+        let mut out = Vec::new();
+        if rest.is_empty() {
+            out.push(node(self.p.glue(t)?, self.addr(pl.clone())));
+        } else if t.is_box() {
+            let inner: Vec<(Vec<PProj>, Option<String>)> = rest.iter().filter(|(p, _)| p[0] == PProj::Box).map(|(p, f)| (p[1..].to_vec(), f.clone())).collect();
+            if inner.len() != rest.len() {
+                return Err("not yet: a part of a Box moved, not its contents'".into());
+            }
+            let bt = t.boxed_ty().ok_or("a box without its type")?;
+            let dpl = self.box_deref(pl.clone(), t)?;
+            out.extend(self.part_drop(dpl, bt, &inner)?);
+            out.push(node(self.p.drop_impl(t)?, self.addr(pl.clone())));
+        } else {
+            let ok = match t.kind() {
+                ty::Adt(adt, _) => adt.is_struct() && !adt.has_dtor(self.tcx()),
+                ty::Tuple(..) | ty::Closure(..) => true,
+                _ => false,
+            };
+            if !ok {
+                return Err(format!("not yet: a part moved out of {}", show(t)));
+            }
+            let fl = self.p.ty.fields(t, 0)?;
+            for f in fl.iter() {
+                let (Some(ft), Some(i)) = (f.ty, f.idx) else { continue };
+                if !self.p.ty.needs_drop(ft) {
+                    continue;
+                }
+                let sub: Vec<(Vec<PProj>, Option<String>)> = rest.iter().filter(|(p, _)| p[0] == PProj::Field(0, i as u32)).map(|(p, f)| (p[1..].to_vec(), f.clone())).collect();
+                let Some(fpl) = self.field_place(pl.clone(), t, VariantIdx::from_u32(0), FieldIdx::from_usize(i))? else { continue };
+                if sub.is_empty() {
+                    out.push(node(self.p.glue(ft)?, self.addr(fpl)));
+                } else {
+                    out.extend(self.part_drop(fpl, ft, &sub)?);
+                }
+            }
+        }
+        // the whole moved in a branch: all of it behind that flag
+        if let Some(Some(f)) = whole.pop() {
+            if out.is_empty() {
+                return Ok(out);
+            }
+            let mut k = vec![leaf(f)];
+            k.extend(out);
+            return Ok(vec![node("if", k)]);
+        }
+        Ok(out)
+    }
+
+    // *b of a Box b's place: its pointer, field 0 down to the raw pointer
+    // (Box(Unique(NonNull(*const T)), A))
+    fn box_deref(&mut self, mut pl: Place, at: Ty<'tcx>) -> Res<Place> {
+        let tcx = self.tcx();
+        let mut t = at;
+        while let ty::Adt(adt, args) = t.kind() {
+            let ft = adt.non_enum_variant().fields[FieldIdx::from_u32(0)].ty(tcx, args);
+            let ft = crate::types::unpat(tcx.normalize_erasing_regions(self.p.ty.env, ft));
+            pl = self.field_place(pl, t, VariantIdx::from_u32(0), FieldIdx::from_u32(0))?.ok_or("a box without a pointer")?;
+            t = ft;
+        }
+        let v = self.pval(pl);
+        if self.p.ty.is_fat_ptr(t) {
+            let n = match v.as_slice() {
+                [x] if self.is_path(x) => v,
+                _ => vec![leaf(self.decl_temp(t, Some(v))?)],
+            };
+            return Ok(Place::Deref(n));
+        }
+        Ok(Place::Deref(v))
+    }
+
+    // a place expression that is a part of a local (fields, a Box's
+    // deref): the local and the steps
+    fn part_path(&self, e: ExprId) -> Option<(LocalVarId, Vec<PProj>)> {
+        let mut steps = Vec::new();
+        let mut x = e;
+        let id = loop {
+            match &self.thir[x].kind {
+                ExprKind::Scope { value, .. } => x = *value,
+                ExprKind::Field { lhs, variant_index, name } => {
+                    steps.push(PProj::Field(variant_index.as_u32(), name.as_u32()));
+                    x = *lhs;
+                }
+                ExprKind::Deref { arg } if self.ety(*arg).is_box() => {
+                    steps.push(PProj::Box);
+                    x = *arg;
+                }
+                ExprKind::VarRef { id } => break *id,
+                _ => return None,
+            }
+        };
+        steps.reverse();
+        Some((id, steps))
+    }
+
+    // a part of a local moved out (let n = c.next; c a Box<Cell>): left out
+    // of the local's drop; moved in a branch: its live flag cleared
+    fn part_moved(&mut self, e: ExprId) -> Res<()> {
+        let Some((id, steps)) = self.part_path(e) else { return Ok(()) };
+        if steps.is_empty() || steps == [PProj::Box] {
+            return Ok(()); // the local itself, or *b (box_moved)
+        }
+        let Some(n) = self.locals.get(&id).cloned() else { return Ok(()) };
+        let straight = self.decl_depth.get(&id).map(|d| *d == self.depth).unwrap_or(false);
+        if !straight {
+            self.parts_moved.insert((id, steps.clone()));
+        }
+        let Some(d) = self.drop_entry(&n) else { return Ok(()) };
+        match d.parts.iter().find(|(p, _)| *p == steps).map(|(_, f)| f.clone()) {
+            Some(Some(f)) => self.emit_all(vec![leaf(f), leaf("="), leaf("0")]),
+            Some(None) => {}
+            None if straight => d.parts.push((steps, None)),
+            None => {}
+        }
+        Ok(())
     }
 
     // return v: v first into returned, then the drops of every scope
@@ -1137,7 +1612,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         let all: Vec<Drop1<'tcx>> = self
             .scopes
             .iter()
-            .flat_map(|s| s.drops.iter().map(|d| Drop1 { name: d.name.clone(), ty: d.ty, flag: d.flag.clone(), gone: d.gone }))
+            .flat_map(|s| s.drops.iter().cloned())
             .collect();
         let drops = self.drop_stmts(&all)?;
         let rt = self.rt.ok_or("a return outside a body")?;
@@ -1176,6 +1651,18 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
 
     // an expression as a statement: its value goes
     fn stmt_expr(&mut self, e: ExprId) -> Res<()> {
+        let t = self.ety(e);
+        let is_call = matches!(self.thir[strip_scope(self.thir, e)].kind, ExprKind::Call { .. });
+        if is_call && !self.p.ty.is_zst(t) && self.p.ty.needs_drop(t) {
+            // a call's value no one takes (String's Drain drop: self_vec.drain(a..b);
+            // let _ = f()): dropped at once, as rustc's
+            if let Some(v) = self.value(e)? {
+                let n = self.decl_temp(t, Some(v))?;
+                let ds = self.drop_stmts(&[Drop1 { name: n, ty: t, flag: None, gone: false, shell: false, parts: vec![] }])?;
+                self.emit_all(ds);
+            }
+            return Ok(());
+        }
         if let Some(v) = self.value(e)? {
             // a lone name or number does nothing
             if v.len() == 1 && v[0].kids.is_empty() && !self.is_call_leaf(&v[0]) {
@@ -1191,6 +1678,20 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
     }
 
     // statements lowered into their own list (a branch, a loop's body)
+    // a scope of its own in nested statements (a match arm's, an if let's
+    // then): the bindings' drops at its end, in its C block
+    fn scoped<F: FnOnce(&mut Self) -> Res<()>>(&mut self, f: F) -> Res<Vec<Node>> {
+        self.nested(|s| {
+            s.scopes.push(Scope { drops: vec![], lp: None, is_loop: false, end: None, next: None });
+            let r = f(s);
+            let sc = s.scopes.pop().unwrap();
+            r?;
+            let ds = s.drop_stmts(&sc.drops)?;
+            s.emit_all(ds);
+            Ok(())
+        })
+    }
+
     fn nested<F: FnOnce(&mut Self) -> Res<()>>(&mut self, f: F) -> Res<Vec<Node>> {
         self.stmts.push(vec![]);
         self.depth += 1;
@@ -1202,6 +1703,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
 
     fn block(&mut self, b: BlockId, dest: Option<&str>) -> Res<Option<Vec<Node>>> {
         let blk = &self.thir[b];
+        let nframes = self.tframes.len();
         self.scopes.push(Scope { drops: vec![], lp: None, is_loop: false, end: None, next: None });
         for s in blk.stmts.iter() {
             self.stmt(*s)?;
@@ -1219,11 +1721,11 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         }
         if let Some(d) = dest {
             if let Some(val) = v.take() {
-                self.emit_all(vec![leaf(d), leaf("=")]);
-                self.emit_all(one(val));
+                self.put_dest(d, val)?;
             }
         }
         let sc = self.scopes.pop().unwrap();
+        self.tframes.truncate(nframes);
         let ds = self.drop_stmts(&sc.drops)?;
         self.emit_all(ds);
         Ok(v)
@@ -1231,7 +1733,25 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
 
     fn stmt(&mut self, s: StmtId) -> Res<()> {
         match &self.thir[s].kind {
-            StmtKind::Expr { expr, .. } => self.stmt_expr(*expr),
+            StmtKind::Expr { expr, scope } => {
+                let expr = *expr;
+                let unit = self.tcx().types.unit;
+                self.in_frame(*scope, unit, |s| s.stmt_expr(expr).map(|_| None)).map(|_| ())
+            }
+            StmtKind::Let { init_scope, remainder_scope, .. } => {
+                // the temporaries of its initializer: dropped at its end, or
+                // (extended: let r = &make();) at the block's
+                let (init_scope, remainder_scope) = (*init_scope, *remainder_scope);
+                let at = self.scopes.len() - 1;
+                self.tframes.push(TFrame { sc: remainder_scope, at: Some(at), depth: self.depth, pending: vec![] });
+                self.in_let_frame(init_scope, |x| x.let_stmt(s))
+            }
+        }
+    }
+
+    fn let_stmt(&mut self, s: StmtId) -> Res<()> {
+        match &self.thir[s].kind {
+            StmtKind::Expr { .. } => Err("a let of no let".into()),
             StmtKind::Let { pattern, initializer, else_block, .. } => {
                 let pattern: &Pat<'tcx> = pattern;
                 if let Some(eb) = else_block {
@@ -1312,13 +1832,20 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         self.emit(node(format!("{}:", f), vec![leaf("u8"), leaf("0")]));
                         self.flags.insert(*var, f.clone());
                         self.decl_depth.insert(*var, self.depth);
-                        self.scopes.last_mut().unwrap().drops.push(Drop1 { name: n, ty: t, flag: Some(f), gone: false });
+                        self.scopes.last_mut().unwrap().drops.push(Drop1 { name: n, ty: t, flag: Some(f), gone: false, shell: false, parts: vec![] });
                     }
                     return Ok(());
                 }
                 if matches!(pattern.kind, PatKind::Wild) {
                     if let Some(i) = initializer {
-                        self.stmt_expr(*i)?;
+                        // let _ = a: a place is not moved (a stays, dropped at
+                        // its scope's end); a value (let _ = f()) is dropped now
+                        let k = &self.thir[strip_scope(self.thir, *i)].kind;
+                        if matches!(k, ExprKind::VarRef { .. } | ExprKind::UpvarRef { .. } | ExprKind::Field { .. } | ExprKind::Deref { .. } | ExprKind::Index { .. }) {
+                            let _ = self.place(*i)?;
+                        } else {
+                            self.stmt_expr(*i)?;
+                        }
                     }
                     return Ok(());
                 }
@@ -1352,7 +1879,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     self.emit(node(format!("{}:", f), vec![leaf("u8"), leaf("0")]));
                     self.flags.insert(*var, f.clone());
                     self.decl_depth.insert(*var, self.depth);
-                    self.scopes.last_mut().unwrap().drops.push(Drop1 { name: n, ty: t, flag: Some(f), gone: false });
+                    self.scopes.last_mut().unwrap().drops.push(Drop1 { name: n, ty: t, flag: Some(f), gone: false, shell: false, parts: vec![] });
                 }
                 Ok(())
             }
@@ -1396,7 +1923,10 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         // a move out of a temp made for its place (for's
                         // `mut iter` of the iterator): the binding owns it
                         match &pl {
-                            Place::Path(r, _) if self.rv_temps.contains(r) => self.own(*var, n.clone(), t),
+                            Place::Path(r, _) if self.rv_temps.contains(r) => {
+                                self.own(*var, n.clone(), t);
+                                self.temp_moved(&r.clone());
+                            }
                             // out of a local (Option::unwrap's match self { Some(val) .. }):
                             // the binding owns it, the local is moved (its live
                             // flag cleared; one on the straight way: nothing left
@@ -1417,7 +1947,10 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                                 }
                                 self.own(*var, n.clone(), t);
                             }
-                            _ => return Err("not yet: a binding that moves out of a place".into()),
+                            _ => {
+                                let what = match &pl { Place::Path(r, _) => format!("path {}", r), Place::Deref(v) => format!("deref {:?}", v.first().map(|x| x.content_str())) };
+                                return Err(format!("not yet: a binding ({}) that moves out of a place ({})", name, what));
+                            }
                         }
                     }
                 }
@@ -1435,9 +1968,10 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let _ = adt_def;
                 for fp in subpatterns {
                     let fpl = self.field_place(pl.clone(), t, *variant_index, fp.field)?;
-                    if let Some(fpl) = fpl {
-                        self.bind(&fp.pattern, fpl)?;
-                    }
+                    // a ZST field has no place: a by-ref binding of it
+                    // (derive(Debug)'s Err(__self_0) of an Err(())) a dangling one
+                    let fpl = match fpl { Some(p) => p, None => Place::Deref(self.dangling(self.mono(fp.pattern.ty))?) };
+                    self.bind(&fp.pattern, fpl)?;
                 }
                 Ok(())
             }
@@ -1445,13 +1979,73 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let t = self.mono(pat.ty);
                 for fp in subpatterns {
                     let fpl = self.field_place(pl.clone(), t, VariantIdx::from_u32(0), fp.field)?;
-                    if let Some(fpl) = fpl {
-                        self.bind(&fp.pattern, fpl)?;
-                    }
+                    // a ZST field has no place: a by-ref binding of it
+                    // (derive(Debug)'s Err(__self_0) of an Err(())) a dangling one
+                    let fpl = match fpl { Some(p) => p, None => Place::Deref(self.dangling(self.mono(fp.pattern.ty))?) };
+                    self.bind(&fp.pattern, fpl)?;
                 }
                 Ok(())
             }
-            PatKind::Or { .. } => Ok(()),
+            PatKind::Or { pats } => {
+                // the bindings of an or-pattern (A(x) | B(x)): declared once,
+                // zeroed; each alternative's test, and if it is the first that
+                // matches, its bindings into them (the body names the first
+                // alternative's)
+                let mut names = Vec::new();
+                pats[0].walk_always(|p| {
+                    if let PatKind::Binding { name, var, ty, .. } = &p.kind {
+                        names.push((*name, *var, *ty));
+                    }
+                });
+                if names.is_empty() {
+                    return Ok(());
+                }
+                let mut shared: HashMap<rustc_span::Symbol, String> = HashMap::new();
+                for (name, var, ty) in &names {
+                    let t = self.mono(*ty);
+                    if self.p.ty.is_zst(t) {
+                        continue;
+                    }
+                    if self.p.ty.needs_drop(t) || matches!(t.kind(), ty::Array(..)) {
+                        return Err("not yet: an or-pattern's binding that needs a drop or is an array".into());
+                    }
+                    let n = self.decl_temp(t, None)?;
+                    shared.insert(*name, n.clone());
+                    self.locals.insert(*var, n);
+                }
+                let done = self.decl_temp(self.tcx().types.u8, None)?;
+                for p in pats.iter() {
+                    let c = self.test(p, pl.clone())?;
+                    let pl2 = pl.clone();
+                    let stm = self.nested(|s| {
+                        s.bind(p, pl2)?;
+                        let mut alt = Vec::new();
+                        p.walk_always(|q| {
+                            if let PatKind::Binding { name, var, .. } = &q.kind {
+                                alt.push((*name, *var));
+                            }
+                        });
+                        for (name, var) in alt {
+                            if let Some(n) = shared.get(&name) {
+                                if let Some(x) = s.locals.get(&var).cloned() && &x != n {
+                                    s.emit_all(vec![leaf(n.clone()), leaf("="), leaf(x)]);
+                                }
+                                s.locals.insert(var, n.clone());
+                            }
+                        }
+                        s.emit_all(vec![leaf(done.clone()), leaf("="), leaf("1")]);
+                        Ok(())
+                    })?;
+                    let mut k = vec![leaf("!"), leaf(done.clone())];
+                    if let Some(c) = c {
+                        k.push(leaf("&&"));
+                        k.extend(one(c));
+                    }
+                    k.extend(stm);
+                    self.emit(node("if", k));
+                }
+                Ok(())
+            }
             PatKind::Slice { prefix, slice, suffix } | PatKind::Array { prefix, slice, suffix } => {
                 let t = self.mono(pat.ty);
                 if let Some(sp) = slice.as_deref() && !matches!(sp.kind, PatKind::Wild) {
@@ -1499,12 +2093,53 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             }
             PatKind::Constant { value } => {
                 let t = self.mono(pat.ty);
+                let tcx = self.tcx();
+                let bytes_ty = |t: Ty<'tcx>| t.is_str() || matches!(t.kind(), ty::Slice(e) if *e == tcx.types.u8);
+                let by_ref = matches!(t.kind(), ty::Ref(_, inner, _) if bytes_ty(*inner));
+                if by_ref || bytes_ty(t) {
+                    // "push" => ..: its len, then its bytes by memcmp; a str
+                    // place (a string deref pattern) is a fat pointer's pointee
+                    // (raw bytes are read of a &str's or &[u8]'s value: a str's as one)
+                    let rv = if by_ref { *value } else { ty::Value { ty: Ty::new_imm_ref(tcx, tcx.lifetimes.re_static, t), valtree: value.valtree } };
+                    let b = rv.try_to_raw_bytes(tcx).ok_or_else(|| format!("not yet: the bytes of a constant pattern of {}", show(t)))?;
+                    let fv = if by_ref {
+                        self.pval(pl)
+                    } else {
+                        match pl {
+                            Place::Deref(fv) => fv,
+                            _ => return Err(format!("not yet: a {} pattern not behind an address", show(t))),
+                        }
+                    };
+                    let ft = if by_ref { t } else { Ty::new_imm_ptr(tcx, t) };
+                    let fat = match fv.as_slice() {
+                        [x] if self.is_path(x) => x.clone(),
+                        _ => leaf(self.decl_temp(ft, Some(fv.clone()))?),
+                    };
+                    let mut l = fat.clone();
+                    l.kids.push(leaf("len"));
+                    let mut c = vec![l, leaf("=="), leaf(b.len().to_string())];
+                    if !b.is_empty() {
+                        let mut p = fat;
+                        p.kids.push(leaf("ptr"));
+                        let lit = match std::str::from_utf8(b) {
+                            Ok(s) if s.len() <= 255 && !s.contains('\0') => node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), text_leaf(s)]),
+                            _ => {
+                                let g = self.p.lit_global(&self.name.clone(), b)?;
+                                node(":", vec![leaf(g), leaf("& address")])
+                            }
+                        };
+                        let vp = |x: Node| node(":", vec![node("cast", vec![leaf("void"), leaf("* pointer")]), x]);
+                        c.push(leaf("&&"));
+                        c.push(node(":", vec![node("memcmp", vec![vp(p), vp(lit), leaf(b.len().to_string())]), leaf("=="), leaf("0")]));
+                    }
+                    return Ok(Some(c));
+                }
                 let bits = value
                     .try_to_bits(self.tcx(), self.p.ty.env)
                     .ok_or_else(|| format!("not yet: the constant pattern of {}", show(t)))?;
                 let mut v = one(self.pval(pl));
                 v.push(leaf("=="));
-                v.push(leaf(self.int_lit(bits, t)));
+                v.push(self.int_node(bits, t));
                 Some(v)
             }
             PatKind::Range(r) => {
@@ -1514,14 +2149,14 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     let b = lo.to_leaf().to_bits_unchecked();
                     let mut v = one(self.pval(pl.clone()));
                     v.push(leaf(">="));
-                    v.push(leaf(self.int_lit(b, t)));
+                    v.push(self.int_node(b, t));
                     c = Some(v);
                 }
                 if let Some(hi) = r.hi.as_finite() {
                     let b = hi.to_leaf().to_bits_unchecked();
                     let mut v = one(self.pval(pl));
                     v.push(leaf(if r.end == rustc_hir::RangeEnd::Included { "<=" } else { "<" }));
-                    v.push(leaf(self.int_lit(b, t)));
+                    v.push(self.int_node(b, t));
                     c = and(c, Some(v));
                 }
                 c
@@ -1575,7 +2210,9 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         }
                     }
                 }
-                c
+                // one item: an && after it (a tuple's next field) must not
+                // bind tighter than this ||
+                c.map(|v| if v.len() > 1 { vec![node(":", v)] } else { v })
             }
             PatKind::Slice { prefix, slice, suffix } | PatKind::Array { prefix, slice, suffix } => {
                 let t = self.mono(pat.ty);
@@ -1638,12 +2275,12 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     16 => self.tcx().types.u128,
                     _ => return Err(format!("not yet: a scalar const of {} bytes {}", size, show(t))),
                 };
-                let src = self.decl_temp(it, Some(vec![leaf(self.int_lit(i.to_bits_unchecked(), it))]))?;
+                let src = self.decl_temp(it, Some(vec![self.int_node(i.to_bits_unchecked(), it)]))?;
                 let dn = self.decl_temp(t, None)?;
                 self.emit(node("memcpy", vec![node(":", vec![leaf(dn.clone()), leaf("& address")]), node(":", vec![leaf(src), leaf("& address")]), leaf(size.to_string())]));
                 Ok(Some(vec![leaf(dn)]))
             }
-            ConstValue::Scalar(Scalar::Int(i)) => Ok(Some(vec![leaf(self.int_lit(i.to_bits_unchecked(), t))])),
+            ConstValue::Scalar(Scalar::Int(i)) => Ok(Some(vec![self.int_node(i.to_bits_unchecked(), t)])),
             ConstValue::Slice { alloc_id, meta }
                 if matches!(t.kind(), ty::Ref(_, s, _) if s.is_str())
                     && meta > 0
@@ -1720,13 +2357,45 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         Ok(node(":", vec![node("cast", pr), a]))
     }
 
+    // an int literal as a node: ttpc takes a hex literal of 64 bits whose
+    // value as an i64 fits an int (0xffffffff80000000 up) as that int, and
+    // holds no literal past 64 bits (ttpc faults F-28): such a number of a 64-bit type
+    // a cast of it, of a 128-bit type made of its two halves
+    fn int_node(&self, bits: u128, t: Ty<'tcx>) -> Node {
+        let size = self.p.ty.layout(t).map(|l| l.size.bits()).unwrap_or(64);
+        let cast = |ty: &str, v: Node| node(":", vec![node("cast", vec![leaf(ty)]), v]);
+        let risky = |x: u64| x >= 0xffff_ffff_8000_0000;
+        if size == 128 {
+            let signed = matches!(t.kind(), ty::Int(_));
+            if signed && (bits as i128) >= i64::MIN as i128 && (bits as i128) <= i32::MAX as i128 {
+                return leaf(self.int_lit(bits, t));
+            }
+            if bits <= i32::MAX as u128 {
+                return leaf(lit_u(bits));
+            }
+            let half = |x: u64| cast("u128", cast("u64", leaf(lit_u(x as u128))));
+            let (hi, lo) = ((bits >> 64) as u64, bits as u64);
+            let mut v = half(lo);
+            if hi != 0 {
+                v = node(":", vec![node(":", vec![half(hi), leaf("<<"), leaf("64")]), leaf("|"), v]);
+            }
+            return if signed { cast("i128", v) } else { v };
+        }
+        if size == 64 && !matches!(t.kind(), ty::Int(_)) && risky(bits as u64) {
+            return cast("u64", leaf(lit_u(bits)));
+        }
+        leaf(self.int_lit(bits, t))
+    }
+
     fn int_lit(&self, bits: u128, t: Ty<'tcx>) -> String {
         let signed = matches!(t.kind(), ty::Int(_));
         if signed {
             let size = self.p.ty.layout(t).map(|l| l.size.bits()).unwrap_or(64);
             let v = if size < 128 { ((bits << (128 - size)) as i128) >> (128 - size) } else { bits as i128 };
             if v < 0 {
-                if v >= i32::MIN as i128 { format!("-{}", -v) } else { format!("0x{:x}", bits & ((1u128 << size) - 1)) }
+                // (a negative leaf is a number of its own, signed: a hex one
+                // of 64 bits would be unsigned long, 0 > i64::MIN false)
+                if v >= i64::MIN as i128 { format!("-{}", -v) } else { format!("0x{:x}", bits & ((1u128 << size) - 1)) }
             } else {
                 lit_u(v as u128)
             }
@@ -1757,12 +2426,28 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 }
             };
             let thin = self.field_of_value(fat.clone(), "ptr", t)?;
-            let fpl = self.extend(Place::Deref(thin), vec![leaf(fname)]);
             let ft = match t.kind() {
                 ty::Adt(adt, args) => adt.variant(v).fields[f].ty(self.tcx(), args),
                 _ => return Err(format!("not yet: the fields of {}", show(t))),
             };
             let ft = crate::types::unpat(self.tcx().normalize_erasing_regions(self.p.ty.env, ft));
+            if let ty::Dynamic(..) = ft.kind() {
+                // a dyn tail: at its static offset rounded up to the
+                // vtable's align (rustc's), with the vtable
+                let off = self.p.ty.layout(t)?.fields.offset(f.as_usize()).bytes();
+                let mut al = fat[0].clone();
+                al.kids.extend([leaf("vtable"), leaf("align'")]);
+                let up = node(":", vec![node(":", vec![node(":", vec![leaf(off.to_string()), leaf("+"), al.clone(), leaf("-"), leaf("1")]), leaf("/"), al.clone()]), leaf("*"), al]);
+                let mut c = vec![node("cast", vec![leaf("u8"), leaf("* pointer")])];
+                c.extend(one(thin));
+                let data = node(":", vec![node("cast", vec![leaf("void"), leaf("* pointer")]), node(":", vec![node(":", c), leaf("+"), up])]);
+                let mut k = vec![data];
+                k.extend(self.field_of_value(fat, "vtable", t)?);
+                let pt = Ty::new_imm_ptr(self.tcx(), ft);
+                let n = self.decl_temp(pt, Some(k))?;
+                return Ok(Some(Place::Deref(vec![leaf(n)])));
+            }
+            let fpl = self.extend(Place::Deref(thin), vec![leaf(fname)]);
             if ft.is_sized(self.tcx(), self.p.ty.env) {
                 return Ok(Some(fpl));
             }
@@ -1972,26 +2657,8 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             ExprKind::Deref { arg } => {
                 let at = self.ety(*arg);
                 if at.is_box() {
-                    // *b of a Box: its pointer, field 0 down to the raw pointer
-                    // (Box(Unique(NonNull(*const T)), A))
-                    let tcx = self.tcx();
-                    let mut pl = self.place(*arg)?;
-                    let mut t = at;
-                    while let ty::Adt(adt, args) = t.kind() {
-                        let ft = adt.non_enum_variant().fields[FieldIdx::from_u32(0)].ty(tcx, args);
-                        let ft = crate::types::unpat(tcx.normalize_erasing_regions(self.p.ty.env, ft));
-                        pl = self.field_place(pl, t, VariantIdx::from_u32(0), FieldIdx::from_u32(0))?.ok_or("a box without a pointer")?;
-                        t = ft;
-                    }
-                    let v = self.pval(pl);
-                    if self.p.ty.is_fat_ptr(t) {
-                        let n = match v.as_slice() {
-                            [x] if self.is_path(x) => v,
-                            _ => vec![leaf(self.decl_temp(t, Some(v))?)],
-                        };
-                        return Ok(Place::Deref(n));
-                    }
-                    return Ok(Place::Deref(v));
+                    let pl = self.place(*arg)?;
+                    return self.box_deref(pl, at);
                 }
                 if !matches!(at.kind(), ty::Ref(..) | ty::RawPtr(..)) {
                     return Err(format!("not yet: a deref of {}", show(at)));
@@ -2059,7 +2726,17 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let v = v.ok_or("a place of nothing")?;
                 if let [x] = v.as_slice() {
                     if self.is_path(x) {
-                        return Ok(Place::Path(x.content_str(), x.kids.clone()));
+                        // a temp the value is in (a call's, a block's, a
+                        // match's): made for this value, its owner, as one
+                        // made here
+                        let r = x.content_str();
+                        if r.strip_prefix("t ").is_some_and(|k| k.parse::<u32>().is_ok()) && !self.rv_temps.contains(&r) {
+                            self.rv_temps.insert(r.clone());
+                            if x.kids.is_empty() {
+                                self.temp_drop(e, &r, t)?;
+                            }
+                        }
+                        return Ok(Place::Path(r, x.kids.clone()));
                     }
                 }
                 if matches!(t.kind(), ty::Array(..)) {
@@ -2074,6 +2751,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 }
                 let n = self.decl_temp(t, Some(v))?;
                 self.rv_temps.insert(n.clone());
+                self.temp_drop(e, &n, t)?;
                 Ok(Place::Path(n, vec![]))
             }
         }
@@ -2181,7 +2859,8 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         return self.labeled_block(self.thir[block].region_scope, block, self.ety(*value));
                     }
                 }
-                return self.value(*value);
+                let value = *value;
+                return self.in_frame(*region_scope, t, |s| s.value(value));
             }
             ExprKind::Use { source } | ExprKind::PlaceTypeAscription { source, .. } | ExprKind::ValueTypeAscription { source, .. } => {
                 return self.value(*source)
@@ -2195,7 +2874,8 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             ExprKind::Literal { lit, neg } => match lit.node {
                 LitKind::Int(v, _) => {
                     let v = v.get();
-                    Some(vec![leaf(if *neg { if v <= 1 << 31 { format!("-{}", v) } else { format!("0x{:x}", v.wrapping_neg() & self.mask(t)) } } else { lit_u(v) })])
+                    let bits = if *neg { v.wrapping_neg() & self.mask(t) } else { v };
+                    Some(vec![self.int_node(bits, t)])
                 }
                 LitKind::Bool(b) => Some(vec![leaf(if b { "1" } else { "0" })]),
                 LitKind::Char(c) => Some(vec![leaf((c as u32).to_string())]),
@@ -2230,6 +2910,8 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         Ok(s) if s.len() <= 255 && !s.contains('\0') && !s.is_empty() => {
                             k.push(node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), text_leaf(s)]));
                         }
+                        // b"": no bytes, a dangling address (u8's alignment)
+                        _ if b.is_empty() => k.push(leaf("1")),
                         // no text of the C layer: its bytes, a global (q7's)
                         _ => {
                             let g = self.p.lit_global(&self.name.clone(), b)?;
@@ -2252,7 +2934,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 }
                 ref k => return Err(format!("not yet: the literal {:?}", k)),
             },
-            ExprKind::NonHirLiteral { lit, .. } => Some(vec![leaf(self.int_lit(lit.to_bits_unchecked(), t))]),
+            ExprKind::NonHirLiteral { lit, .. } => Some(vec![self.int_node(lit.to_bits_unchecked(), t)]),
             ExprKind::NamedConst { def_id, args, .. } => {
                 // a const: rustc works it out; a number, nothing, or a text
                 let args = self.inst.instantiate_mir_and_normalize_erasing_regions(tcx, self.p.ty.env, EarlyBinder::bind(tcx, *args));
@@ -2286,7 +2968,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 // a const generic: the instance's argument (a number, a bool, a char)
                 let c = self.inst.args.const_at(param.index as usize);
                 let leafv = c.try_to_leaf().ok_or_else(|| format!("not yet: the const parameter {}", show(c)))?;
-                Some(vec![leaf(self.int_lit(leafv.to_bits_unchecked(), t))])
+                Some(vec![self.int_node(leafv.to_bits_unchecked(), t)])
             }
             ExprKind::ZstLiteral { .. } => None,
             ExprKind::VarRef { .. } | ExprKind::UpvarRef { .. } | ExprKind::Field { .. } | ExprKind::Index { .. } | ExprKind::Deref { .. } => {
@@ -2314,7 +2996,18 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         }
                     }
                 }
+                self.box_moved(e);
+                if self.p.ty.needs_drop(t) && !tcx.type_is_copy_modulo_regions(self.p.ty.env, t) {
+                    self.part_moved(e)?;
+                }
                 let pl = self.place(e)?;
+                if let Place::Path(r, _) = &pl {
+                    if self.rv_temps.contains(r) && self.p.ty.needs_drop(t) && !tcx.type_is_copy_modulo_regions(self.p.ty.env, t) {
+                        // a move out of a temporary (make().field): it is
+                        // not dropped (the rest of it leaks, as a partial move)
+                        self.temp_moved(&r.clone());
+                    }
+                }
                 Some(self.pval(pl))
             }
             ExprKind::Borrow { arg, .. } | ExprKind::RawBorrow { arg, .. } => {
@@ -2436,6 +3129,51 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     k.push(leaf(tv));
                     return Ok(Some(k));
                 }
+                if st.is_floating_point() && t.is_integral() {
+                    // Rust's as: saturating, a NaN 0 (C's cast is not
+                    // defined out of the range): the bounds are powers of
+                    // two, exact in the float
+                    let bits = self.p.ty.size_align(t)?.0 * 8;
+                    let signed = t.is_signed();
+                    let x = match v.as_slice() {
+                        [x] if self.is_path(x) => x.clone(),
+                        _ => leaf(self.decl_temp(st, Some(v))?),
+                    };
+                    let f = |e: u64| {
+                        let mut l = format!("0x1p+{}", e);
+                        if self.p.ty.size_align(st).map(|z| z.0) == Ok(4) { l.push('f'); }
+                        l
+                    };
+                    let (lo, hi) = if signed { (node(":", vec![leaf("-"), leaf(f(bits - 1))]), leaf(f(bits - 1))) } else { (leaf("0"), leaf(f(bits))) };
+                    let mask = if bits == 128 { u128::MAX } else { (1u128 << bits) - 1 };
+                    let (min, max): (Vec<Node>, Vec<Node>) = if signed {
+                        (vec![self.int_node(1u128 << (bits - 1), t)], vec![self.int_node((1u128 << (bits - 1)) - 1, t)])
+                    } else {
+                        (vec![leaf("0")], vec![self.int_node(mask, t)])
+                    };
+                    let r = self.decl_temp(t, Some(vec![leaf("0")]))?;
+                    let set = |val: Vec<Node>, tr: &[Node]| {
+                        let mut k = vec![leaf(r.clone()), leaf("=")];
+                        let mut c = vec![node("cast", tr.to_vec())];
+                        c.extend(val);
+                        k.push(node(":", c));
+                        k
+                    };
+                    let tr = self.p.ty.run(t)?;
+                    let mut inner = vec![node(":", vec![x.clone(), leaf("<="), lo])];
+                    inner.extend(set(min, &tr));
+                    let mut hi_if = vec![node(":", vec![x.clone(), leaf(">="), hi])];
+                    hi_if.extend(set(max, &tr));
+                    let mut cx = vec![node("cast", tr.clone())];
+                    cx.push(x.clone());
+                    let mut last = vec![leaf(r.clone()), leaf("=")];
+                    last.push(node(":", cx));
+                    let body = vec![node("if", inner), node("else", vec![node("if", hi_if), node("else", last)])];
+                    let mut k = vec![node(":", vec![x.clone(), leaf("=="), x])];
+                    k.extend(body);
+                    self.emit(node("if", k));
+                    return Ok(Some(vec![leaf(r)]));
+                }
                 let mut k = vec![node("cast", self.p.ty.run(t)?)];
                 k.extend(one(v));
                 Some(k)
@@ -2477,6 +3215,14 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                             self.emit_all(a);
                             return Ok(Some(vec![leaf(n)]));
                         }
+                        if let (ty::Adt(..), ty::Adt(..)) = (st.kind(), t.kind()) {
+                            // Rc<T> to Rc<dyn Tr>, Arc<[T; N]> to Arc<[T]>, ...
+                            let sn = match v.as_slice() {
+                                [x] if self.is_path(x) => x.content_str(),
+                                _ => self.decl_temp(st, Some(v))?,
+                            };
+                            return Ok(Some(self.coerce_unsized(Place::Path(sn, vec![]), st, t)?));
+                        }
                         let (ty::Ref(_, sp, _) | ty::RawPtr(sp, _)) = st.kind() else { return Err(format!("not yet: unsizing {} to {}", show(st), show(t))) };
                         let (ty::Ref(_, tp, _) | ty::RawPtr(tp, _)) = t.kind() else { return Err("unsize".into()) };
                         Some(self.unsize_ptr(v, st, *sp, *tp, t)?)
@@ -2499,10 +3245,55 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         ExprKind::VarRef { id } => Some(id),
                         _ => None,
                     };
+                    // a part moved out before (c.next = prev after c.next
+                    // was moved): nothing to drop, it is the part's again
+                    if let Some((pid, steps)) = self.part_path(*lhs) && !steps.is_empty() && let Some(n) = self.locals.get(&pid).cloned() {
+                        let straight = self.decl_depth.get(&pid).map(|d| *d == self.depth).unwrap_or(false);
+                        let found = self.drop_entry(&n).and_then(|d| d.parts.iter().position(|(p, _)| *p == steps).map(|k| (k, d.parts[k].1.clone())));
+                        if let Some((k, f)) = found {
+                            let tn = self.decl_temp(lt, Some(r))?;
+                            let pl = self.place(*lhs)?;
+                            match f {
+                                Some(f) => {
+                                    let g = self.p.glue(lt)?;
+                                    let ad = self.addr(pl.clone());
+                                    self.emit(node("if", vec![leaf(f.clone()), node(g, ad)]));
+                                    let mut a = self.pval(pl);
+                                    a.extend([leaf("="), leaf(tn)]);
+                                    self.emit_all(a);
+                                    self.emit_all(vec![leaf(f), leaf("="), leaf("1")]);
+                                }
+                                None => {
+                                    let mut a = self.pval(pl);
+                                    a.extend([leaf("="), leaf(tn)]);
+                                    self.emit_all(a);
+                                    if straight {
+                                        self.drop_entry(&n).unwrap().parts.remove(k);
+                                    }
+                                }
+                            }
+                            return Ok(None);
+                        }
+                    }
                     let tn = self.decl_temp(lt, Some(r))?;
                     let pl = self.place(*lhs)?;
                     let g = self.p.glue(lt)?;
-                    let call = node(g, self.addr(pl.clone()));
+                    let mut calls = vec![node(g, self.addr(pl.clone()))];
+                    // a local some of whose parts were moved out: the others'
+                    // drop; on the straight way it is whole again after this
+                    let mut post = Vec::new();
+                    if let Some(n) = id.and_then(|i| self.locals.get(&i).cloned()) {
+                        let parts = self.drop_entry(&n).map(|d| d.parts.clone()).unwrap_or_default();
+                        if !parts.is_empty() {
+                            calls = self.part_drop(pl.clone(), lt, &parts)?;
+                            let straight = self.decl_depth.get(&id.unwrap()).map(|d| *d == self.depth).unwrap_or(false);
+                            if straight {
+                                let d = self.drop_entry(&n).unwrap();
+                                d.parts.retain(|(_, f)| f.is_some());
+                                post = d.parts.iter().filter_map(|(_, f)| f.clone()).collect();
+                            }
+                        }
+                    }
                     let gone = id.and_then(|i| self.locals.get(&i).cloned()).and_then(|n| self.drop_entry(&n).map(|d| d.gone)).unwrap_or(false);
                     if gone {
                         let mut a = self.pval(pl);
@@ -2514,18 +3305,25 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     }
                     match id.and_then(|i| self.flags.get(&i).cloned()) {
                         Some(f) => {
-                            self.emit(node("if", vec![leaf(f.clone()), call]));
+                            if !calls.is_empty() {
+                                let mut k = vec![leaf(f.clone())];
+                                k.extend(calls);
+                                self.emit(node("if", k));
+                            }
                             let mut a = self.pval(pl);
                             a.extend([leaf("="), leaf(tn)]);
                             self.emit_all(a);
                             self.emit_all(vec![leaf(f), leaf("="), leaf("1")]);
                         }
                         None => {
-                            self.emit(call);
+                            self.emit_all(calls);
                             let mut a = self.pval(pl);
                             a.extend([leaf("="), leaf(tn)]);
                             self.emit_all(a);
                         }
+                    }
+                    for f in post {
+                        self.emit_all(vec![leaf(f), leaf("="), leaf("1")]);
                     }
                     return Ok(None);
                 }
@@ -2552,6 +3350,9 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let r = self.value(*rhs)?.ok_or("an operand of nothing")?;
                 let pl = self.place(*lhs)?;
                 let op: BinOp = (*op).into();
+                if op == BinOp::Rem && lt.is_floating_point() {
+                    return Err(format!("not yet: %= of {} (fmod)", show(lt)));
+                }
                 if matches!(op, BinOp::Div | BinOp::Rem) && lt.is_integral() {
                     self.div_check(&r, lt, span)?;
                 }
@@ -2572,8 +3373,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 if let Some(v) = value {
                     let val = self.value(*v)?;
                     if let (Some(d), Some(val)) = (dest, val) {
-                        self.emit_all(vec![leaf(d), leaf("=")]);
-                        self.emit_all(one(val));
+                        self.put_dest(&d, val)?;
                     }
                 }
                 let ds = self.drops_above(depth)?;
@@ -2678,20 +3478,23 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
 
     // a repeat's loop after its array's declaration: each element a copy
     fn emit_fill(&mut self, arr: &str) {
-        let Some((v, n)) = self.fill.take() else { return };
+        for (i, src, size) in std::mem::take(&mut self.fill_els) {
+            let dst = node(":", vec![node(arr.to_string(), vec![leaf(i.to_string())]), leaf("& address")]);
+            self.emit(node("memcpy", vec![dst, src, leaf(size.to_string())]));
+        }
+        let Some((v, n, el)) = self.fill.take() else { return };
         let i = self.fresh("i");
         self.emit(node(format!("{}:", i), vec![leaf("u64"), leaf("0")]));
-        self.emit(node(
-            "while",
-            vec![
-                node(":", vec![leaf(i.clone()), leaf("<"), leaf(n.to_string())]),
-                node(arr.to_string(), vec![leaf(i.clone())]),
-                leaf("="),
-                v,
-                leaf(i),
-                leaf("++"),
-            ],
-        ));
+        let mut body = vec![node(":", vec![leaf(i.clone()), leaf("<"), leaf(n.to_string())])];
+        match el {
+            Some(size) => body.push(node(
+                "memcpy",
+                vec![node(":", vec![node(arr.to_string(), vec![leaf(i.clone())]), leaf("& address")]), node(":", vec![v, leaf("& address")]), leaf(size.to_string())],
+            )),
+            None => body.extend([node(arr.to_string(), vec![leaf(i.clone())]), leaf("="), v]),
+        }
+        body.extend([leaf(i), leaf("++")]);
+        self.emit(node("while", body));
     }
 
     // an array's items, as a declaration takes them
@@ -2700,9 +3503,32 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         let mut k = vec![];
         match &self.thir[e].kind {
             ExprKind::Array { fields } => {
-                for f in fields.iter() {
-                    let v = self.value(*f)?.ok_or("an element of nothing")?;
-                    k.extend(one(v));
+                let et = match t.kind() { ty::Array(et, _) => Some(*et), _ => None };
+                if let Some(et) = et && (matches!(et.kind(), ty::Array(..)) || self.is_c_union(et)) {
+                    // C arrays of arrays (or of unions: an enum of variants)
+                    // take no array (union) variable as an item past the
+                    // first: zero, then each element by memcpy (emit_fill)
+                    let size = self.p.ty.size_align(et)?.0;
+                    // each element moves in: its value (a local's move, a
+                    // temp's), not its place (a place's temp was dropped at
+                    // the statement's end: [Tok::Word(s), ..] freed s)
+                    let mut els = Vec::new();
+                    for (i, f) in fields.iter().enumerate() {
+                        let v = self.value(*f)?.ok_or("an element of nothing")?;
+                        let a = match v.as_slice() {
+                            [x] if self.is_path(x) => vec![x.clone(), leaf("& address")],
+                            [y, s] if s.is("* pointer") => vec![y.clone()],
+                            _ => vec![leaf(self.decl_temp(et, Some(v))?), leaf("& address")],
+                        };
+                        els.push((i, wrap(a), size));
+                    }
+                    k.push(node(":", vec![]));
+                    self.fill_els = els;
+                } else {
+                    for f in fields.iter() {
+                        let v = self.value(*f)?.ok_or("an element of nothing")?;
+                        k.extend(one(v));
+                    }
                 }
             }
             ExprKind::Repeat { value, .. } => {
@@ -2724,7 +3550,8 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 } else {
                     // zero, then a loop (a struct's or a union's copies, or many)
                     k.push(node(":", vec![]));
-                    self.fill = Some((wrap(v), n));
+                    let el = if matches!(et.kind(), ty::Array(..)) { Some(self.p.ty.size_align(et)?.0) } else { None };
+                    self.fill = Some((wrap(v), n, el));
                 }
             }
             _ => return Err("array items".into()),
@@ -2796,6 +3623,10 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
     }
 
     fn binop(&mut self, op: BinOp, l: Vec<Node>, r: Vec<Node>, lt: Ty<'tcx>, t: Ty<'tcx>, span: Span) -> Res<Vec<Node>> {
+        if op == BinOp::Rem && lt.is_floating_point() {
+            // the C layer's % takes no floats (ttpc: "cannot compile: "); rustc's is libm's fmod
+            return Err(format!("not yet: % of {} (fmod)", show(lt)));
+        }
         if matches!(op, BinOp::Div | BinOp::Rem) && lt.is_integral() {
             let rr = match r.as_slice() {
                 [x] if x.kids.is_empty() => r.clone(),
@@ -2973,6 +3804,19 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         Ok(())
     }
 
+    // a type the C layer holds as a union: a Rust union, an enum of
+    // variants (not one that is a thin pointer)
+    fn is_c_union(&mut self, t: Ty<'tcx>) -> bool {
+        match t.kind() {
+            ty::Adt(adt, _) if adt.is_union() => true,
+            ty::Adt(adt, _) if adt.is_enum() => {
+                matches!(self.p.ty.layout(t).map(|l| matches!(l.variants, rustc_abi::Variants::Multiple { .. })), Ok(true))
+                    && !matches!(self.p.ty.enum_repr(t), Ok(Some(EnumRepr::NullPtr { .. })))
+            }
+            _ => false,
+        }
+    }
+
     // a type the C layer holds as a struct, union or array (not a scalar,
     // not an address)
     fn is_agg(&mut self, t: Ty<'tcx>) -> bool {
@@ -3070,6 +3914,14 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 }
                 continue;
             }
+            if k == 0 && matches!(at.kind(), ty::Dynamic(..)) {
+                // a dyn moved as self (Box<dyn FnOnce>'s call_once(*self, ..)):
+                // its address, which the vtable's shim takes
+                self.box_moved(*a);
+                let pl = self.place(*a)?;
+                avals.push(wrap(self.addr(pl)));
+                continue;
+            }
             if let Some(v) = self.value(*a)? {
                 let v = if matches!(at.kind(), ty::Array(..)) { self.arr_out(v, at)? } else { v };
                 avals.push(wrap(v));
@@ -3087,18 +3939,18 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 InstanceKind::Virtual(d, _) => {
                     // through the vtable: s / vtable / method / s's data / ...
                     let recv = avals.remove(0);
+                    let rt0 = self.ety(args[0]);
                     let r = if recv.kids.is_empty() || self.is_path(&recv) {
                         recv
                     } else {
-                        let at = self.ety(args[0]);
+                        let at = if rt0.is_sized(tcx, self.p.ty.env) { rt0 } else { Ty::new_mut_ptr(tcx, rt0) };
                         leaf(self.decl_temp(at, Some(vec![recv]))?)
                     };
                     let mname = self.p.ty.safe(&tcx.item_name(d).to_string());
                     // the method's address in a local first: ttpc's treserve keeps
                     // no room for a struct result of a call through a path's
                     // function pointer (s / vtable / method / ...)
-                    let rt0 = self.ety(args[0]);
-                    let dyn_ty = rt0.builtin_deref(true).ok_or("not yet: a virtual call on a receiver that is no pointer")?;
+                    let dyn_ty = if rt0.is_sized(tcx, self.p.ty.env) { rt0.builtin_deref(true).ok_or("not yet: a virtual call on a receiver that is no pointer")? } else { rt0 };
                     let tn = show(dyn_ty).trim_start_matches("dyn ").to_string();
                     let ft = fit_name(&format!("<{}>::{} fn", tn, tcx.item_name(d)));
                     let mut fpath = r.kids.clone();
@@ -3479,6 +4331,28 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     "atomic_xor" => "fetch_xor",
                     "atomic_nand" => "fetch_nand",
                     "atomic_cxchg" | "atomic_cxchgweak" => "compare_exchange",
+                    "atomic_max" | "atomic_umax" | "atomic_min" | "atomic_umin" => {
+                        // C has no fetch_max: a compare-exchange loop on the
+                        // old value (its type's own comparison: signed for
+                        // max/min, unsigned for umax/umin); its old value
+                        let ld = back(self, node(format!("__atomic_load_{}", size), vec![node(":", ptr(&v[0])), leaf("0")]))?;
+                        let old = self.decl_temp(vt, Some(ld))?;
+                        let x = self.decl_temp(vt, Some(v[1].clone()))?;
+                        let nw = self.temp();
+                        let cmp = if n.ends_with("max") { ">" } else { "<" };
+                        let cas = node(
+                            format!("__atomic_compare_exchange_{}", size),
+                            vec![node(":", ptr(&v[0])), node(":", vec![leaf(old.clone()), leaf("& address")]), node(":", as_u(&vec![leaf(nw.clone())])), leaf("0"), leaf(cord(nargs - 1)?), leaf("0")],
+                        );
+                        let mut body = vec![leaf("1")];
+                        let mut d = self.p.ty.run(vt)?;
+                        d.push(leaf(old.clone()));
+                        body.push(node(format!("{}:", nw), d));
+                        body.push(node("if", vec![node(":", vec![leaf(x.clone()), leaf(cmp), leaf(old.clone())]), leaf(nw.clone()), leaf("="), leaf(x)]));
+                        body.push(node("if", vec![node(":", vec![cas]), leaf("break")]));
+                        self.emit(node("while", body));
+                        return Ok(Some(Some(vec![leaf(old)])));
+                    }
                     _ => return Err(format!("not yet: the intrinsic {}", n)),
                 };
                 let f = format!("__atomic_{}_{}", op, size);
@@ -3517,6 +4391,32 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             "ctpop" | "ctlz" | "cttz" | "ctlz_nonzero" | "cttz_nonzero" => {
                 let it = ta(0);
                 let bits = self.p.ty.size_align(it)?.0 * 8;
+                if bits == 128 {
+                    // two u64 halves: lo, hi
+                    let v = self.arg_vals(args)?;
+                    let x = self.decl_temp(tcx.types.u128, Some(vec![node("cast", vec![leaf("u128")]), wrap(v[0].clone())]))?;
+                    let lo = self.decl_temp(tcx.types.u64, Some(vec![node("cast", vec![leaf("u64")]), leaf(x.clone())]))?;
+                    let hi = self.decl_temp(tcx.types.u64, Some(vec![node("cast", vec![leaf("u64")]), node(":", vec![leaf(x), leaf(">>"), leaf("64")])]))?;
+                    let b = |f: &str, x: &str| node(":", vec![node("cast", vec![leaf("u32")]), node(":", vec![node(f.to_string(), vec![leaf(x.to_string())])])]);
+                    let base = name.trim_end_matches("_nonzero");
+                    if base == "ctpop" {
+                        let n = self.decl_temp(t, Some(vec![b("__builtin_popcountll", &lo), leaf("+"), b("__builtin_popcountll", &hi)]))?;
+                        return Ok(Some(Some(vec![leaf(n)])));
+                    }
+                    // ctlz: hi's, or 64 + lo's; cttz: lo's, or 64 + hi's; 128 for 0
+                    let (f, first, second) = if base == "ctlz" { ("__builtin_clzll", &hi, &lo) } else { ("__builtin_ctzll", &lo, &hi) };
+                    let n = self.decl_temp(t, Some(vec![leaf("128")]))?;
+                    let k1 = vec![node(":", vec![leaf(first.clone()), leaf("!="), leaf("0")]), leaf(n.clone()), leaf("="), b(f, first)];
+                    self.emit(node("if", k1));
+                    let k2 = vec![
+                        node(":", vec![node(":", vec![leaf(first.clone()), leaf("=="), leaf("0")]), leaf("&&"), node(":", vec![leaf(second.clone()), leaf("!="), leaf("0")])]),
+                        leaf(n.clone()),
+                        leaf("="),
+                        node(":", vec![leaf("64"), leaf("+"), b(f, second)]),
+                    ];
+                    self.emit(node("if", k2));
+                    return Ok(Some(Some(vec![leaf(n)])));
+                }
                 if bits > 64 {
                     return Err(format!("not yet: {} of {}", name, show(it)));
                 }
@@ -3541,6 +4441,13 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 Some(vec![leaf(n)])
             }
             // memcmp's sign, as glibc's
+            "raw_eq" => {
+                // raw_eq(&a, &b): their bytes the same (T has no padding)
+                let size = self.p.ty.size_align(ta(0))?.0;
+                let v = self.arg_vals(args)?;
+                let vp = |x: &Vec<Node>| { let mut c = vec![node("cast", vec![leaf("void"), leaf("* pointer")])]; c.extend(one(x.clone())); node(":", c) };
+                Some(vec![node(":", vec![node("memcmp", vec![vp(&v[0]), vp(&v[1]), leaf(size.to_string())]), leaf("=="), leaf("0")])])
+            }
             "compare_bytes" => {
                 let v = self.arg_vals(args)?;
                 Some(vec![node("memcmp", vec![wrap(v[0].clone()), wrap(v[1].clone()), wrap(v[2].clone())])])
@@ -3559,6 +4466,30 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let f = format!("__builtin_bswap{}", bits);
                 let c = node(f, vec![node(":", vec![node("cast", vec![leaf(uw)]), wrap(v[0].clone())])]);
                 Some(vec![node("cast", self.p.ty.run(t)?), node(":", vec![c])])
+            }
+            "bitreverse" => {
+                // swap bits by 1, 2 and 4 within each byte, then the bytes
+                let it = ta(0);
+                let bits = self.p.ty.size_align(it)?.0 * 8;
+                if bits > 64 {
+                    return Err(format!("not yet: bitreverse of {}", show(it)));
+                }
+                let v = self.arg_vals(args)?;
+                let ut = match bits { 8 => tcx.types.u8, 16 => tcx.types.u16, 32 => tcx.types.u32, _ => tcx.types.u64 };
+                let uw = int_word(bits, false);
+                let x = self.decl_temp(ut, Some(vec![node("cast", vec![leaf(uw)]), wrap(v[0].clone())]))?;
+                let all = if bits == 64 { u64::MAX } else { (1u64 << bits) - 1 };
+                for (s, m) in [(1, 0x5555_5555_5555_5555u64), (2, 0x3333_3333_3333_3333), (4, 0x0f0f_0f0f_0f0f_0f0f)] {
+                    let mn = self.int_node((m & all) as u128, ut);
+                    let hi = node(":", vec![node(":", vec![leaf(x.clone()), leaf(">>"), leaf(s.to_string())]), leaf("&"), mn.clone()]);
+                    let lo = node(":", vec![node(":", vec![leaf(x.clone()), leaf("&"), mn]), leaf("<<"), leaf(s.to_string())]);
+                    self.emit_all(vec![leaf(x.clone()), leaf("="), node(":", vec![hi, leaf("|"), lo])]);
+                }
+                if bits > 8 {
+                    let c = node(format!("__builtin_bswap{}", bits), vec![leaf(x.clone())]);
+                    self.emit_all(vec![leaf(x.clone()), leaf("="), node("cast", vec![leaf(uw)]), node(":", vec![c])]);
+                }
+                Some(vec![node("cast", self.p.ty.run(t)?), node(":", vec![leaf(x)])])
             }
             "three_way_compare" => {
                 // Ordering (repr i8, its tag alone): (a > b) - (a < b)
@@ -3590,7 +4521,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                             Some(k)
                         } else {
                             let vn = self.decl_temp(tcx.types.u64, Some(vec![vi]))?;
-                            let d = self.decl_temp(t, Some(vec![leaf(self.int_lit(ds[0], t))]))?;
+                            let d = self.decl_temp(t, Some(vec![self.int_node(ds[0], t)]))?;
                             for (i, dv) in ds.iter().enumerate().skip(1) {
                                 let lit = self.int_lit(*dv, t);
                                 self.emit(node("if", vec![node(":", vec![leaf(vn.clone()), leaf("=="), leaf(i.to_string())]), leaf(d.clone()), leaf("="), leaf(lit)]));
@@ -3636,6 +4567,46 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             // run time: no UB checks (as -Copt-level=2 without debug
             // assertions), nothing known while compiling
             "ub_checks" | "contract_checks" | "overflow_checks" | "is_val_statically_known" => Some(vec![leaf("0")]),
+            "size_of_val" | "align_of_val" if matches!(ta(0).kind(), ty::Adt(..)) && !ta(0).is_sized(tcx, self.p.ty.env) => {
+                // a custom DST's (rustc's size_and_align_of_dst): the tail at
+                // its offset rounded to its align, the whole to the larger align
+                let st = ta(0);
+                let ty::Adt(adt, aa) = st.kind() else { unreachable!() };
+                let last = adt.non_enum_variant().fields.len() - 1;
+                let tt = crate::types::unpat(tcx.normalize_erasing_regions(self.p.ty.env, adt.non_enum_variant().fields[FieldIdx::from_usize(last)].ty(tcx, aa)));
+                let l = self.p.ty.layout(st)?;
+                let off = l.fields.offset(last).bytes();
+                let sa = l.align.abi.bytes();
+                let at = self.ety(args[0]);
+                let v = self.value(args[0])?.ok_or("a size of nothing")?;
+                let n = match v.as_slice() {
+                    [x] if self.is_path(x) => x.clone(),
+                    _ => leaf(self.decl_temp(at, Some(v))?),
+                };
+                let mut path = |f: &[&str]| { let mut x = n.clone(); x.kids.extend(f.iter().map(|s| leaf(*s))); x };
+                let (tsz, tal): (Vec<Node>, Vec<Node>) = match tt.kind() {
+                    ty::Dynamic(..) => (vec![path(&["vtable", "size"])], vec![path(&["vtable", "align'"])]),
+                    ty::Slice(_) | ty::Str => {
+                        let et = match tt.kind() { ty::Slice(e) => *e, _ => tcx.types.u8 };
+                        let el = self.p.ty.layout(et)?;
+                        (vec![path(&["len"]), leaf("*"), leaf(el.size.bytes().to_string())], vec![leaf(el.align.abi.bytes().to_string())])
+                    }
+                    _ => return Err(format!("not yet: {} of {}", name, show(st))),
+                };
+                let u = tcx.types.usize;
+                let a = self.decl_temp(u, Some(tal))?;
+                let fa = self.decl_temp(u, Some(vec![leaf(sa.to_string())]))?;
+                self.emit(node("if", vec![node(":", vec![leaf(a.clone()), leaf(">"), leaf(fa.clone())]), leaf(fa.clone()), leaf("="), leaf(a.clone())]));
+                if name == "align_of_val" {
+                    Some(vec![leaf(fa)])
+                } else {
+                    let o = self.decl_temp(u, Some(vec![node(":", vec![node(":", vec![leaf(off.to_string()), leaf("+"), leaf(a.clone()), leaf("-"), leaf("1")]), leaf("/"), leaf(a.clone())]), leaf("*"), leaf(a)]))?;
+                    let mut e = vec![leaf(o), leaf("+")];
+                    e.push(node(":", tsz));
+                    let s = self.decl_temp(u, Some(e))?;
+                    Some(vec![node(":", vec![node(":", vec![leaf(s), leaf("+"), leaf(fa.clone()), leaf("-"), leaf("1")]), leaf("/"), leaf(fa.clone())]), leaf("*"), leaf(fa)])
+                }
+            }
             "size_of_val" | "align_of_val" if !matches!(ta(0).kind(), ty::Slice(_) | ty::Str | ty::Dynamic(..)) => {
                 self.arg_vals(args)?;
                 let l = self.p.ty.layout(ta(0))?;
@@ -3741,9 +4712,134 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     Some(vec![c])
                 }
             }
+            n if n.starts_with("simd_") => self.simd(n, args, t)?,
             _ => return Ok(None),
         };
         Ok(Some(r))
+    }
+
+    // a repr(simd) type's lanes: the element type, the count, the array field
+    fn simd_lanes(&mut self, t: Ty<'tcx>) -> Res<(Ty<'tcx>, u64, String)> {
+        let tcx = self.tcx();
+        let ty::Adt(adt, args) = t.kind() else { return Err(format!("not yet: a SIMD value of {}", show(t))) };
+        let ft = adt.non_enum_variant().fields[FieldIdx::from_u32(0)].ty(tcx, args);
+        let ft = crate::types::unpat(tcx.normalize_erasing_regions(self.p.ty.env, ft));
+        let ty::Array(e, _) = ft.kind() else { return Err(format!("not yet: a SIMD type of no array, {}", show(t))) };
+        let n = self.p.ty.layout(ft)?.fields.count() as u64;
+        let f = self.p.ty.field_name(t, 0, 0)?.ok_or("a SIMD type without its array")?;
+        Ok((*e, n, f))
+    }
+
+    // core::simd's intrinsics (str::contains' simd_contains on x86_64 and
+    // aarch64): each a loop over the lanes, on the vectors' arrays
+    fn simd(&mut self, name: &str, args: &[ExprId], t: Ty<'tcx>) -> Res<Option<Vec<Node>>> {
+        let tcx = self.tcx();
+        let v = self.arg_vals(args)?;
+        // each vector argument in a temp of its own: its lanes by path
+        let mut vs = Vec::new();
+        for (k, a) in args.iter().enumerate() {
+            let at = self.ety(*a);
+            let n = match v[k].as_slice() {
+                [x] if self.is_path(x) && x.kids.is_empty() => x.text(),
+                _ => self.decl_temp(at, Some(v[k].clone()))?,
+            };
+            vs.push((n, at));
+        }
+        let lane = |n: &str, f: &str, i: &str| node(n.to_string(), vec![leaf(f.to_string()), leaf(i.to_string())]);
+        let i = self.fresh("lane");
+        let lp = |me: &mut Self, count: u64, body: Vec<Node>| {
+            me.emit(node(format!("{}:", i), vec![leaf("u64"), leaf("0")]));
+            let mut k = vec![node(":", vec![leaf(i.clone()), leaf("<"), leaf(count.to_string())])];
+            k.extend(body);
+            k.extend([leaf(i.clone()), leaf("++")]);
+            me.emit(node("while", k));
+        };
+        let bin = match name {
+            "simd_eq" => Some(("==", true)),
+            "simd_ne" => Some(("!=", true)),
+            "simd_lt" => Some(("<", true)),
+            "simd_le" => Some(("<=", true)),
+            "simd_gt" => Some((">", true)),
+            "simd_ge" => Some((">=", true)),
+            "simd_and" => Some(("&", false)),
+            "simd_or" => Some(("|", false)),
+            "simd_xor" => Some(("^", false)),
+            "simd_add" => Some(("+", false)),
+            "simd_sub" => Some(("-", false)),
+            "simd_mul" => Some(("*", false)),
+            _ => None,
+        };
+        if let Some((op, cmp)) = bin {
+            // a comparison's lane: -1 (all ones) where it holds, else 0
+            let (et, n, f) = self.simd_lanes(t)?;
+            let (_, _, fa) = self.simd_lanes(vs[0].1)?;
+            let o = self.decl_temp(t, None)?;
+            let ex = node(":", vec![lane(&vs[0].0, &fa, &i), leaf(op), lane(&vs[1].0, &fa, &i)]);
+            let ex = if cmp { node(":", vec![leaf("0"), leaf("-"), ex]) } else { ex };
+            let mut c = vec![node("cast", self.p.ty.run(et)?)];
+            c.push(ex);
+            lp(self, n, vec![lane(&o, &f, &i), leaf("="), node(":", c)]);
+            return Ok(Some(vec![leaf(o)]));
+        }
+        match name {
+            "simd_splat" => {
+                let (_, n, f) = self.simd_lanes(t)?;
+                let o = self.decl_temp(t, None)?;
+                lp(self, n, vec![lane(&o, &f, &i), leaf("="), leaf(vs[0].0.clone())]);
+                Ok(Some(vec![leaf(o)]))
+            }
+            "simd_reduce_all" | "simd_reduce_any" => {
+                let (_, n, f) = self.simd_lanes(vs[0].1)?;
+                let all = name == "simd_reduce_all";
+                let r = self.decl_temp(t, Some(vec![leaf(if all { "1" } else { "0" })]))?;
+                let test = node(":", vec![lane(&vs[0].0, &f, &i), leaf(if all { "==" } else { "!=" }), leaf("0")]);
+                lp(self, n, vec![node("if", vec![test, leaf(r.clone()), leaf("="), leaf(if all { "0" } else { "1" })])]);
+                Ok(Some(vec![leaf(r)]))
+            }
+            "simd_bitmask" => {
+                // bit i: lane i (little endian, as all four targets)
+                let (_, n, f) = self.simd_lanes(vs[0].1)?;
+                if !t.is_integral() {
+                    return Err(format!("not yet: simd_bitmask to {}", show(t)));
+                }
+                let r = self.decl_temp(t, Some(vec![leaf("0")]))?;
+                let mut one = vec![node("cast", self.p.ty.run(t)?)];
+                one.push(leaf("1"));
+                let bit = node(":", vec![node(":", one), leaf("<<"), leaf(i.clone())]);
+                let test = node(":", vec![lane(&vs[0].0, &f, &i), leaf("!="), leaf("0")]);
+                lp(self, n, vec![node("if", vec![test, leaf(r.clone()), leaf("="), node(":", vec![leaf(r.clone()), leaf("|"), bit])])]);
+                Ok(Some(vec![leaf(r)]))
+            }
+            "simd_shuffle" => {
+                // out lane i: lane idx[i] of a, then b's
+                let (_, n, f) = self.simd_lanes(t)?;
+                let (_, m, fa) = self.simd_lanes(vs[0].1)?;
+                let (_, _, fi) = self.simd_lanes(vs[2].1)?;
+                let o = self.decl_temp(t, None)?;
+                let k = self.decl_temp(tcx.types.u64, Some(vec![leaf("0")]))?;
+                let body = vec![
+                    leaf(k.clone()),
+                    leaf("="),
+                    node(":", vec![node("cast", vec![leaf("u64")]), lane(&vs[2].0, &fi, &i)]),
+                    node("if", vec![node(":", vec![leaf(k.clone()), leaf("<"), leaf(m.to_string())]), lane(&o, &f, &i), leaf("="), lane(&vs[0].0, &fa, &k)]),
+                    node(
+                        "if",
+                        vec![
+                            node(":", vec![leaf(k.clone()), leaf(">="), leaf(m.to_string())]),
+                            leaf(k.clone()),
+                            leaf("="),
+                            node(":", vec![leaf(k.clone()), leaf("-"), leaf(m.to_string())]),
+                            lane(&o, &f, &i),
+                            leaf("="),
+                            lane(&vs[1].0, &fa, &k),
+                        ],
+                    ),
+                ];
+                lp(self, n, body);
+                Ok(Some(vec![leaf(o)]))
+            }
+            _ => Err(format!("not yet: the intrinsic {}", name)),
+        }
     }
 
     // a let chain's conditions (`if let A = a && b && let C = c`), in order
@@ -3774,7 +4870,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         } else {
             (self.value(c)?.ok_or("a condition of nothing")?, None)
         };
-        let tb = self.nested(|s| {
+        let tb = self.scoped(|s| {
             if let Some((pat, pl)) = &binds {
                 s.bind(pat, pl.clone())?;
             }
@@ -3823,7 +4919,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             return Ok(dest.map(|d| vec![leaf(d)]));
         }
         let d2 = dest.clone();
-        let tb = self.nested(|s| {
+        let tb = self.scoped(|s| {
             if let Some((pat, pl)) = &binds {
                 s.bind(pat, pl.clone())?;
             }
@@ -3851,27 +4947,43 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         }
         let v = self.value(e)?;
         if let (Some(d), Some(v)) = (dest, v) {
+            self.put_dest(d, v)?;
+        }
+        Ok(())
+    }
+
+    // a value into a branch's or a break's destination temp: an array's
+    // by memcpy (a C array takes no =)
+    fn put_dest(&mut self, d: &str, v: Vec<Node>) -> Res<()> {
+        let Some(t) = self.arr_temps.get(d).copied() else {
             self.emit_all(vec![leaf(d), leaf("=")]);
             self.emit_all(one(v));
-        }
+            return Ok(());
+        };
+        let src = match v.as_slice() {
+            [x] if self.is_path(x) => self.addr(Place::Path(x.content_str(), x.kids.clone())),
+            [.., l] if l.is("* pointer") => v[..v.len() - 1].to_vec(),
+            _ => {
+                let n = self.decl_temp(t, Some(v))?;
+                self.addr(Place::Path(n, vec![]))
+            }
+        };
+        let size = self.p.ty.size_align(t)?.0;
+        self.emit(node("memcpy", vec![node(":", vec![leaf(d), leaf("& address")]), wrap(src), leaf(size.to_string())]));
         Ok(())
     }
 
     fn mtch(&mut self, scrut: ExprId, arms: &[ArmId], t: Ty<'tcx>) -> Res<Option<Vec<Node>>> {
         let dest = if self.p.ty.is_zst(t) || t.is_never() { None } else { Some(self.decl_temp(t, None)?) };
         let mut pl = self.place(scrut)?;
+        // (the if chain below tests the patterns as they are: on this place)
+        let pl0 = pl.clone();
         let st = self.ety(scrut);
         // a switch: every arm a variant of the enum (behind as many derefs)
         // with fields that always match, no guard, no break or continue in it
         let pats: Vec<&Pat<'tcx>> = arms.iter().map(|a| &*self.thir[*a].pattern).collect();
         let mut peeled: Vec<&Pat<'tcx>> = pats.clone();
         let mut et = st;
-        // (the switch takes the peeled patterns on the peeled place; the if
-        // chain below the arms' own patterns on the scrutinee's place: with
-        // the peeled one a Deref pattern dereferenced twice, and the variant
-        // call got the enum by value, which only riscv64's and aarch64's ABI
-        // pass by reference)
-        let pl0 = pl.clone();
         while peeled.iter().all(|p| matches!(p.kind, PatKind::Deref { .. } | PatKind::Wild)) && peeled.iter().any(|p| matches!(p.kind, PatKind::Deref { .. })) {
             peeled = peeled.iter().map(|p| if let PatKind::Deref { subpattern, .. } = &p.kind { &**subpattern } else { *p }).collect();
             let v = self.pval(pl);
@@ -3916,7 +5028,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let body = arm.body;
                 let d = dest.clone();
                 let pl2 = pl.clone();
-                let stm = self.nested(|s| {
+                let stm = self.scoped(|s| {
                     s.bind(p, pl2)?;
                     s.branch(body, d.as_deref())
                 })?;
@@ -3938,10 +5050,10 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             return Ok(dest.map(|d| vec![leaf(d)]));
         }
         // an if chain; with a guard a matched flag
-        let pl = pl0;
         let guards = arms.iter().any(|a| self.thir[*a].guard.is_some());
         let flag = if guards { Some(self.decl_temp(self.tcx().types.u8, None)?) } else { None };
         let mut chain: Vec<(Option<Vec<Node>>, Vec<Node>)> = vec![];
+        let pl = pl0;
         for a in arms.iter() {
             let arm = &self.thir[*a];
             let (pat, guard, body) = (arm.pattern.clone(), arm.guard, arm.body);
@@ -3949,9 +5061,20 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             let d = dest.clone();
             let pl2 = pl.clone();
             let f2 = flag.clone();
-            let stm = self.nested(|s| {
+            let stm = self.scoped(|s| {
                 s.bind(&pat, pl2)?;
                 match guard {
+                    // an if-let guard (None if let Some(v) = f(x) => ..): as a let
+                    // chain's ifs, its bindings in the body
+                    Some(g) if {
+                        let mut cs = Vec::new();
+                        s.chain_conds(g, &mut cs);
+                        cs.iter().any(|c| matches!(s.thir[*c].kind, ExprKind::Let { .. }))
+                    } => {
+                        let mut cs = Vec::new();
+                        s.chain_conds(g, &mut cs);
+                        s.chain_if(&cs, body, d.as_deref(), f2.as_deref())
+                    }
                     Some(g) => {
                         let gv = s.value(g)?.ok_or("a guard of nothing")?;
                         let inner = s.nested(|s2| {
@@ -4068,7 +5191,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
     fn drops_above(&mut self, depth: usize) -> Res<Vec<Node>> {
         let ds: Vec<Drop1<'tcx>> = self.scopes[depth..]
             .iter()
-            .flat_map(|s| s.drops.iter().map(|d| Drop1 { name: d.name.clone(), ty: d.ty, flag: d.flag.clone(), gone: d.gone }))
+            .flat_map(|s| s.drops.iter().cloned())
             .collect();
         self.drop_stmts(&ds)
     }

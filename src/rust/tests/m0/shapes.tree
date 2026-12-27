@@ -193,9 +193,34 @@ main:
     array
       shapes::Shape
       3
-    t 3
-    t 4
-    t 5
+    :
+  memcpy
+    :
+      shapes
+        0
+      & address
+    :
+      t 3
+      & address
+    12
+  memcpy
+    :
+      shapes
+        1
+      & address
+    :
+      t 4
+      & address
+    12
+  memcpy
+    :
+      shapes
+        2
+      & address
+    :
+      t 5
+      & address
+    12
   total:
     u32
     0
