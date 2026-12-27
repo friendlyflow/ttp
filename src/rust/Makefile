@@ -91,26 +91,33 @@ CORELIBS = $(LIBDIR)/libcore.rlib $(LIBDIR)/libcompiler_builtins.rlib
 ALLOCLIBS = $(LIBDIR)/liballoc.rlib $(CORELIBS)
 # M1c's tests (tests/m1c) take core, M2's (tests/m2) alloc and core; the
 # others the libs of tests/lib
-RLIBS = $(if $(filter m1c,$(M)),$(CORELIBS),$(if $(filter m2,$(M)),$(ALLOCLIBS),$(LIBS:%=$(LIBDIR)/lib%.rlib)))
+# std (M3) and its crates, from the same source and its library/vendor, as
+# cargo -Zbuild-std=std,panic_abort with no std features builds them
+# (backtrace off: no addr2line, gimli, object, miniz_oxide); std first, the
+# order gcc links the rustc programs' archives in
+STDCRATES := std panic_abort unwind std_detect hashbrown rustc_demangle cfg_if libc rustc_std_workspace_alloc rustc_std_workspace_core
+STDLIBS = $(STDCRATES:%=$(LIBDIR)/lib%.rlib) $(ALLOCLIBS)
+RLIBS = $(if $(filter m1c,$(M)),$(CORELIBS),$(if $(filter m2,$(M)),$(ALLOCLIBS),$(if $(filter m3,$(M)),$(STDLIBS),$(LIBS:%=$(LIBDIR)/lib%.rlib))))
 # and only those: the flake's rustc has x86_64's own core in its sysroot,
 # a second candidate beside LIBDIR's (E0464): an empty sysroot for them
 NOSYSROOT := $(BUILD)/nosysroot
-SYSFLAGS = $(if $(filter m1c m2,$(M)),--sysroot $(NOSYSROOT))
+SYSFLAGS = $(if $(filter m1c m2 m3,$(M)),--sysroot $(NOSYSROOT))
 # rustc's programs with alloc: the allocator shim rustc writes only when it
 # links (it does not here: gcc does), as C, its names from liballoc's
-SHIM = $(if $(filter m2,$(M)),$(B)/shim/allocshim.o)
+SHIM = $(if $(filter m2,$(M)),$(B)/shim/allocshim.o,$(if $(filter m3,$(M)),$(B)/shim/stdshim.o))
 LIBFLAGS := --edition 2024 --crate-type rlib -Cpanic=abort -Coverflow-checks=off -Copt-level=2 -Crelocation-model=static
 
 TESTS := $(filter-out mini/% lib/%,$(patsubst tests/%.rs,%,$(sort $(wildcard tests/*/*.rs))))
 M := m0
 MTESTS = $(filter $(M)/%,$(TESTS))
 # tests that wait for a fix in ports, out of ff-check until then (their
-# rustc programs stay in ref-check): m2/arrays and m2/nums divide u128s;
-# since F-35 ttpc looks __udivti3, __divti3, __umodti3 and __modti3 up in
-# glibc's index, but glibc in ff's libgcc.ff has none of them yet ("ttpc:
-# no definition of the runtime function __udivti3"); take these two back
-# in when it has
-FF_WAITING := m2/arrays m2/nums
+# rustc programs stay in ref-check): on the 64-bit targets m2/arrays and
+# m2/nums divide u128s; since F-35 ttpc looks __udivti3, __divti3,
+# __umodti3 and __modti3 up in glibc's index, but glibc in ff's libgcc.ff
+# has none of them yet ("ttpc: no definition of the runtime function
+# __udivti3"); take these two back in when it has (F-35b). On arm ffrx's
+# u128 pair divides by its own helpers (ffrx/pair.rs)
+FF_WAITING := $(if $(filter arm,$(GTARGET)),,m2/arrays m2/nums)
 FFTESTS = $(filter-out $(FF_WAITING),$(MTESTS))
 
 all: ref-check
@@ -118,7 +125,7 @@ all: ref-check
 .PHONY: all ffrx ref-check all-ref-check expect ff-check all-ff-check tree-check
 
 ffrx: $(FFRX)
-$(FFRX): ffrx/main.rs ffrx/lower.rs ffrx/consts.rs ffrx/types.rs ffrx/tree.rs ffrx/store.rs ffrx/build.sh
+$(FFRX): ffrx/main.rs ffrx/lower.rs ffrx/consts.rs ffrx/types.rs ffrx/tree.rs ffrx/store.rs ffrx/pair.rs ffrx/build.sh
 	@test -n "$(RUST_FFRX)" || { echo "ffrx: RUST_FFRX is not set: run it in nix develop"; exit 1; }
 	@mkdir -p $(dir $@)
 	$(SLOT) -v 6000000 -t 900 sh ffrx/build.sh $@
@@ -133,6 +140,30 @@ $(LIBDIR)/liballoc.rlib: $(CORELIBS) $(FFRX)
 	@mkdir -p $(dir $@) $(NOSYSROOT)
 	RUSTC_BOOTSTRAP=1 FFRX_STORE_DIR=$(LIBDIR) $(SLOT) -v 8000000 -t 1800 $(FFRX) --target $(RTRIPLE) $(LIBFLAGS) \
 	    --sysroot $(NOSYSROOT) --crate-name alloc -L $(LIBDIR) $(RUST_LIBSRC)/alloc/src/lib.rs -o $@ 2> $@.err || { tail -5 $@.err; exit 1; }
+# a crate of std's: name, source (under RUST_LIBSRC), edition, cfgs, and
+# its --extern NAME=CRATE (cargo's, from its -v); std's build script also
+# sets STD_ENV_ARCH, the target's arch (GTARGET's name)
+STDFLAGS = --crate-type rlib -Cpanic=abort -Coverflow-checks=off -Copt-level=2 -Crelocation-model=static \
+    -Zforce-unstable-if-unmarked --sysroot $(NOSYSROOT) -L $(LIBDIR)
+stdext = $(foreach e,$(1),--extern $(firstword $(subst =, ,$(e)))=$(LIBDIR)/lib$(lastword $(subst =, ,$(e))).rlib)
+define stdcrate
+$(LIBDIR)/lib$(1).rlib: $(FFRX) $(foreach e,$(5),$(LIBDIR)/lib$(lastword $(subst =, ,$(e))).rlib)
+	@test -n "$(RUST_FFRX)" || { echo "libs: RUST_FFRX is not set: run it in nix develop"; exit 1; }
+	@mkdir -p $$(dir $$@) $(NOSYSROOT)
+	RUSTC_BOOTSTRAP=1 STD_ENV_ARCH=$(GTARGET) FFRX_STORE_DIR=$(LIBDIR) $(SLOT) -v 8000000 -t 1800 $(FFRX) --target $(RTRIPLE) --edition $(3) $(STDFLAGS) \
+	    --crate-name $(1) $(4) $$(call stdext,$(5)) $(RUST_LIBSRC)/$(2) -o $$@ 2> $$@.err || { tail -5 $$@.err; exit 1; }
+endef
+V := vendor
+$(eval $(call stdcrate,rustc_std_workspace_core,rustc-std-workspace-core/lib.rs,2024,,compiler_builtins=compiler_builtins core=core))
+$(eval $(call stdcrate,rustc_std_workspace_alloc,rustc-std-workspace-alloc/lib.rs,2024,,alloc=alloc))
+$(eval $(call stdcrate,libc,$(V)/libc-0.2.189/src/lib.rs,2021,--cfg 'feature="align"' --cfg 'feature="rustc-dep-of-std"' --cfg 'feature="rustc-std-workspace-core"' --cfg freebsd12,rustc_std_workspace_core=rustc_std_workspace_core))
+$(eval $(call stdcrate,cfg_if,$(V)/cfg-if-1.0.4/src/lib.rs,2018,--cfg 'feature="core"' --cfg 'feature="rustc-dep-of-std"',core=rustc_std_workspace_core))
+$(eval $(call stdcrate,rustc_demangle,$(V)/rustc-demangle-0.1.28/src/lib.rs,2015,--cfg 'feature="core"' --cfg 'feature="rustc-dep-of-std"',core=rustc_std_workspace_core))
+$(eval $(call stdcrate,hashbrown,$(V)/hashbrown-0.17.1/src/lib.rs,2024,--cfg 'feature="alloc"' --cfg 'feature="core"' --cfg 'feature="nightly"' --cfg 'feature="rustc-dep-of-std"' --cfg 'feature="rustc-internal-api"',alloc=rustc_std_workspace_alloc core=rustc_std_workspace_core))
+$(eval $(call stdcrate,std_detect,std_detect/src/lib.rs,2024,,libc=libc alloc=rustc_std_workspace_alloc core=rustc_std_workspace_core))
+$(eval $(call stdcrate,unwind,unwind/src/lib.rs,2024,,libc=libc core=rustc_std_workspace_core))
+$(eval $(call stdcrate,panic_abort,panic_abort/src/lib.rs,2024,,core=rustc_std_workspace_core))
+$(eval $(call stdcrate,std,std/src/lib.rs,2024,--cfg backtrace_in_libstd,alloc=alloc cfg_if=cfg_if core=core hashbrown=hashbrown libc=libc panic_abort=panic_abort rustc_demangle=rustc_demangle std_detect=std_detect unwind=unwind))
 $(LIBDIR)/libcompiler_builtins.rlib: tests/corelib/compiler_builtins.rs $(FFRX)
 	@mkdir -p $(dir $@)
 	RUSTC_BOOTSTRAP=1 FFRX_STORE_DIR=$(LIBDIR) $(RUN) -t 300 $(FFRX) --target $(RTRIPLE) $(LIBFLAGS) \
@@ -160,10 +191,29 @@ $(B)/shim/allocshim.o: $(LIBDIR)/liballoc.rlib
 	  echo "void $${p}26___rust_alloc_error_handler(unsigned long s, unsigned long a) { $${p}25___rdl_alloc_error_handler(s, a); }"; \
 	} > $(@:.o=.c)
 	$(RUN) -t 300 $(GCC) -O2 -c $(@:.o=.c) -o $@
+# and with std (M3), no #[global_allocator]: std's __rdl_ functions under
+# alloc's names, from libstd.rlib's (std has its own error handler); and
+# compiler_builtins' __rust_enable_lse, which aarch64's std calls at start
+# (tests/corelib's compiler_builtins is empty: no LSE, the plain atomics)
+$(B)/shim/stdshim.o: $(LIBDIR)/libstd.rlib
+	@mkdir -p $(dir $@)
+	@p=$$($(GCC)-nm $< 2> /dev/null | sed -n 's/.* T \(_R.*\)11___rdl_alloc$$/\1/p' | head -1); \
+	test -n "$$p" || { echo "shim: no __rdl_alloc in $<"; exit 1; }; \
+	{ echo "/* rustc's allocator shim, from $(notdir $<)'s names (make) */"; \
+	  echo "typedef unsigned long u; void *$${p}11___rdl_alloc(u, u); void $${p}13___rdl_dealloc(void *, u, u);"; \
+	  echo "void *$${p}13___rdl_realloc(void *, u, u, u); void *$${p}18___rdl_alloc_zeroed(u, u);"; \
+	  echo "void $${p}35___rust_no_alloc_shim_is_unstable_v2(void) {}"; \
+	  echo "void __rust_enable_lse(void) {}"; \
+	  echo "void *$${p}12___rust_alloc(u s, u a) { return $${p}11___rdl_alloc(s, a); }"; \
+	  echo "void $${p}14___rust_dealloc(void *p, u s, u a) { $${p}13___rdl_dealloc(p, s, a); }"; \
+	  echo "void *$${p}14___rust_realloc(void *p, u o, u a, u n) { return $${p}13___rdl_realloc(p, o, a, n); }"; \
+	  echo "void *$${p}19___rust_alloc_zeroed(u s, u a) { return $${p}18___rdl_alloc_zeroed(s, a); }"; \
+	} > $(@:.o=.c)
+	$(RUN) -t 300 $(GCC) -O2 -c $(@:.o=.c) -o $@
 $(B)/%.ref: $(B)/%.ref.o $(SHIM)
 	$(RUN) -t 300 $(GCC) -static $(LINKDIRS) $< $(SHIM) $(RLIBS) -o $@
 $(B)/%.ref.out: $(B)/%.ref
-	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
+	@s=0; ulimit -c 0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
 ref-check: $(MTESTS:%=$(B)/%.ref.out)
 	@bad=0; for t in $(MTESTS); do \
 	    e=$$(ls tests/$$t.$(GTARGET).expect 2> /dev/null || echo tests/$$t.expect); \
@@ -177,28 +227,33 @@ expect: $(B)/$(T).ref.out
 all-ref-check:
 	@for t in $(TARGETS); do $(MAKE) --no-print-directory GTARGET=$$t ref-check || exit 1; done
 
+# (ulimit -c 0: m3/panic's abort, no qemu core in the folder)
 # the route: ffrx's tree (glibc in ff, GLIBC_FROM's, only read: its folder
 # linked as glibc beside the tree), ttpc, qemu: as its expect
-# a tree is remade when ffrx, the libraries' stores, shared.ff (whose
-# declarations ffrx reads) or fftext.pl change; a program when its tree,
+# a tree is remade when ffrx, the libraries' stores, shared.ff and x86_64's
+# x86_64gnu.ff (whose names no local takes), glibc's index (ffrx calls
+# pause' as glibc's translation names it, not the instruction pause: ttpc:
+# cannot execute: byte) or fftext.pl change; a program when its tree,
 # ttpc, shared.ff (x86_64gnu.ff) or the glibc in ff it takes change (once
 # the tests ran 0 s after a merge of ports' ttpc.ff and shared.ff: nothing
 # was remade)
 FFTEXT := $(TOP)/src/compiler/gen/fftext.pl
-$(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX) $(RLIBS) $(TOP)/src/compiler/shared.ff $(FFTEXT)
+$(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX) $(RLIBS) $(SHARED) $(wildcard $(GFF)/glibc/index.ff) $(FFTEXT)
 	@test -n "$(RUST_FFRX)" || { echo "ff-check: RUST_FFRX is not set: run it in nix develop"; exit 1; }
 	@mkdir -p $(dir $@) $(NOSYSROOT)
 	@test -e $(GFF)/glibc/index.ff || { echo "ff-check: no glibc in ff in $(GFF)"; exit 1; }
 	ln -sfn $(GFF)/glibc $(dir $@)glibc
 	RUSTC_BOOTSTRAP=1 FFRX_OUT=$@.txt FFRX_SHARED=$(B)/shared.ff.txt FFRX_INCLUDE=glibc FFRX_STORES=$(LIBDIR) \
-	    $(RUN) -t 300 sh -c 'perl $(TOP)/src/compiler/gen/fftext.pl txt $(TOP)/src/compiler/shared.ff > $(B)/shared.ff.txt && \
+	    FFRX_INDEX=$(B)/glibc-index.ff.txt \
+	    $(RUN) -t 300 sh -c 'for f in $(SHARED); do perl $(FFTEXT) txt $$f || exit 1; done > $(B)/shared.ff.txt && \
+	    perl $(FFTEXT) txt $(GFF)/glibc/index.ff > $(B)/glibc-index.ff.txt && \
 	    exec $(FFRX) --target $(RTRIPLE) $(RFLAGS) $(SYSFLAGS) -Copt-level=0 -L $(LIBDIR) $< -o /dev/null' 2> $@.err || { tail -5 $@.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $@.txt > $@
 $(B)/%.prog: $(B)/%.ff $(SHARED) $(wildcard $(TTPC)) $(wildcard $(GFF)/glibc/index.ff)
 	@test -x $(TTPC) || { echo "ff-check: no ttpc $(TTPC)"; exit 1; }
 	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
 $(B)/%.prog.out: $(B)/%.prog
-	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
+	@s=0; ulimit -c 0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
 ff-check: $(FFTESTS:%=$(B)/%.prog.out)
 	@for t in $(filter $(FF_WAITING),$(MTESTS)); do echo "ff-check: $$t ($(GTARGET)): not run, it waits for a fix in ports (FF_WAITING)"; done
 	@bad=0; for t in $(FFTESTS); do \
