@@ -1,0 +1,4 @@
+exit 134
+before
+hook: panicked at tests/m3/panic.rs:12:21:
+index out of bounds: the len is 2 but the index is 3

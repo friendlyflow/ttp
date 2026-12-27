@@ -54,8 +54,10 @@
 #                   core, compiled from the pinned source by ffrx (its rlib
 #                   and THIR store first, per target)
 #   make rust-m2    the same of src/rust/tests/m2: programs on alloc (Vec,
-#                   String, format!, ...) and core, alloc compiled by ffrx too,
-#                   on RUST_M2_TARGETS (not arm yet, below)
+#                   String, format!, ...) and core, alloc compiled by ffrx too
+#   make rust-m3    the same of src/rust/tests/m3: programs on std (rustc's
+#                   main, println!, env::args, a panic's abort), std and its
+#                   crates compiled by ffrx from the pinned source
 #     RUST_FLAGS="..." to src/rust's make of each: BUILD=<folder>,
 #                   GLIBC_FROM=<a ports sysroot and glibc in ff> or
 #                   GLIBC_BUILD=<a glibc BUILD> (ports-check's rust step:
@@ -550,13 +552,11 @@ rust-m1:
 rust-m1c:
 	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust $(RUST_FLAGS) GTARGET=$$t M=m1c ref-check ff-check || exit 1; done
 .PHONY: rust-m2
-# rust-m2 not on arm yet: ttpc has no 128-bit integers on a target of
-# 4-byte words, and core::fmt prints a u64 there through u128
-# (carrying_mul_add); ffrx's lowering of i128 and u128 on arm, a {lo, hi}
-# u64 pair and helper functions of its own, is planned for M3
-RUST_M2_TARGETS ?= $(filter-out arm,$(RUST_TARGETS))
 rust-m2:
-	@for t in $(RUST_M2_TARGETS); do $(MAKE) --no-print-directory -C src/rust $(RUST_FLAGS) GTARGET=$$t M=m2 ref-check ff-check || exit 1; done
+	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust $(RUST_FLAGS) GTARGET=$$t M=m2 ref-check ff-check || exit 1; done
+.PHONY: rust-m3
+rust-m3:
+	@for t in $(RUST_TARGETS); do $(MAKE) --no-print-directory -C src/rust $(RUST_FLAGS) GTARGET=$$t M=m3 ref-check ff-check || exit 1; done
 clean:
 	$(MAKE) -C src/os BUILD=$(BUILD)/os clean
 	$(MAKE) -C src/compiler BUILD=$(BUILD)/compiler clean

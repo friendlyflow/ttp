@@ -125,6 +125,12 @@ pub struct Types<'tcx> {
     pub reserved: HashSet<String>,
     pub word: u64, // the pointer size in bytes
     pub store: crate::store::Stores<'tcx>, // the other crates' THIR
+    // the dyn types whose vtable struct a type names (a pointer to a dyn
+    // that no vtable of one type reaches still needs the struct)
+    pub vt_named: std::cell::RefCell<Vec<Ty<'tcx>>>,
+    // arm's u128 pair: whether a type names it, the helpers a value uses
+    pub pair_used: std::cell::Cell<bool>,
+    pub pair_helpers: std::cell::RefCell<std::collections::BTreeSet<String>>,
 }
 
 // a pattern type (core's `*const T is !null`, `u32 is 1..`) is its base
@@ -165,7 +171,23 @@ impl<'tcx> Types<'tcx> {
             reserved,
             word,
             store: crate::store::Stores::new(tcx),
+            vt_named: std::cell::RefCell::new(Vec::new()),
+            pair_used: std::cell::Cell::new(false),
+            pair_helpers: std::cell::RefCell::new(std::collections::BTreeSet::new()),
         }
+    }
+
+    // a u128 or an i128 on a target of 4-byte words: a u128 pair (pair.rs)
+    pub fn is_pair(&self, t: Ty<'tcx>) -> bool {
+        self.word == 4 && matches!(unpat(t).kind(), ty::Int(ty::IntTy::I128) | ty::Uint(ty::UintTy::U128))
+    }
+
+    // a call of the pair helper op (signed: its i128 one) on args
+    pub fn pair_call(&self, op: &str, signed: bool, args: Vec<Node>) -> Node {
+        let n = crate::pair::name(op, signed);
+        self.pair_used.set(true);
+        self.pair_helpers.borrow_mut().insert(n.clone());
+        node(n, args)
     }
 
     pub fn layout(&self, t: Ty<'tcx>) -> Res<TyAndLayout<'tcx>> {
@@ -233,6 +255,10 @@ impl<'tcx> Types<'tcx> {
         Ok(match t.kind() {
             ty::Bool => vec![leaf("u8")],
             ty::Char => vec![leaf("u32")],
+            ty::Int(ty::IntTy::I128) | ty::Uint(ty::UintTy::U128) if self.word == 4 => {
+                self.pair_used.set(true);
+                vec![leaf(crate::pair::TYPE)]
+            }
             ty::Int(i) => vec![leaf(match i {
                 ty::IntTy::Isize => self.usize_word(true),
                 _ => int_word(i.bit_width().unwrap(), true),
@@ -393,6 +419,11 @@ impl<'tcx> Types<'tcx> {
     }
 
     pub fn vtable_struct_name(&self, dyn_ty: Ty<'tcx>) -> String {
+        self.vt_named.borrow_mut().push(dyn_ty);
+        self.vtable_struct_name_quiet(dyn_ty)
+    }
+
+    pub fn vtable_struct_name_quiet(&self, dyn_ty: Ty<'tcx>) -> String {
         fit_name(&format!("{} vtable", show(dyn_ty).trim_start_matches("dyn ")))
     }
 
@@ -473,15 +504,19 @@ impl<'tcx> Types<'tcx> {
         for f in fl {
             // a custom DST's dyn tail: no field (its offset is the vtable's
             // align's; field_place computes it)
-            if let Some(t) = f.ty && matches!(t.kind(), ty::Dynamic(..)) {
+            // (or a struct of one, Request's Tagged<dyn Erased>)
+            if let Some(t) = f.ty && matches!(self.tcx.struct_tail_for_codegen(t, self.env).kind(), ty::Dynamic(..)) {
                 continue;
             }
             let (fs, fa, run) = match f.ty {
                 // a custom DST's slice or str tail: an array without a count (C's flexible array)
                 Some(t) if !t.is_sized(self.tcx, self.env) => {
-                    let e = match t.kind() {
-                        ty::Slice(e) => *e,
-                        ty::Str => self.tcx.types.u8,
+                    // (or a struct of nothing but such a tail, OsStr's Slice:
+                    // the tail's array in its place)
+                    let tail = self.dst_tail(t);
+                    let e = match tail.kind() {
+                        ty::Slice(e) if t == tail || self.layout(t)?.size.bytes() == 0 => *e,
+                        ty::Str if t == tail || self.layout(t)?.size.bytes() == 0 => self.tcx.types.u8,
                         _ => return Err(format!("not yet: the unsized field {} of {}", show(t), name)),
                     };
                     (0, self.layout(e)?.align.abi.bytes(), vec![node("array", self.run(e)?)])

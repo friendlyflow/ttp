@@ -29,6 +29,66 @@ pub(super) struct AllocG<'tcx> {
 }
 
 impl<'tcx> Prog<'tcx> {
+    // the other crates' statics in .init_array (std's ARGV_INIT_ARRAY, its
+    // #[used] function that keeps glibc's argc and argv for env::args, at
+    // .init_array.00099; aarch64's RUST_LSE_INIT at .init_array.90): no use
+    // names them, so each is a constructor here, of the section's priority
+    // (99, 90; the C layer's section mark has none), that calls the static's
+    // function with what glibc's start passes .init_array's (argc, argv,
+    // envp)
+    pub(super) fn init_array_fns(&mut self) -> Res<()> {
+        let tcx = self.tcx;
+        for &c in tcx.crates(()) {
+            for i in 0..tcx.num_extern_def_ids(c) {
+                let d = DefId { krate: c, index: rustc_hir::def_id::DefIndex::from_usize(i) };
+                if !matches!(tcx.def_kind(d), DefKind::Static { .. }) || tcx.is_foreign_item(d) {
+                    continue;
+                }
+                let Some(sec) = tcx.codegen_fn_attrs(d).link_section else { continue };
+                let sec = sec.as_str();
+                let prio = if sec == ".init_array" {
+                    None
+                } else if let Some(n) = sec.strip_prefix(".init_array.") {
+                    Some(n.parse::<u32>().map_err(|_| format!("not yet: the section {} of {}", sec, path_str(tcx, d)))?)
+                } else {
+                    continue;
+                };
+                let t = tcx.type_of(d).instantiate_identity().skip_normalization();
+                let ty::FnPtr(sig_tys, _) = t.kind() else {
+                    return Err(format!("not yet: the .init_array static {} of {}", path_str(tcx, d), show(t)));
+                };
+                let n = sig_tys.skip_binder().inputs().len();
+                let ca = tcx.eval_static_initializer(d).map_err(|_| format!("the static {} does not work out", path_str(tcx, d)))?;
+                let a = ca.inner();
+                let none = || format!("not yet: the .init_array static {} of no function", path_str(tcx, d));
+                let Ok(Scalar::Ptr(ptr, _)) = a.read_scalar(&tcx, alloc_range(Size::ZERO, Size::from_bytes(self.ty.word)), true) else {
+                    return Err(none());
+                };
+                let GlobalAlloc::Function { instance } = tcx.global_alloc(ptr.provenance.alloc_id()) else {
+                    return Err(none());
+                };
+                let f = self.want(Instance::new_raw(instance.def_id(), instance.args))?;
+                let pp = || vec![leaf("u8"), leaf("* pointer"), leaf("* pointer")];
+                let params = [("argc", vec![leaf("i32")]), ("argv", pp()), ("envp", pp())];
+                if n > params.len() {
+                    return Err(format!("not yet: the .init_array function of {} takes {}", path_str(tcx, d), n));
+                }
+                // constructor / 99: the priority its child
+                let mut k = vec![match prio {
+                    Some(q) => node("constructor", vec![leaf(q.to_string())]),
+                    None => leaf("constructor"),
+                }];
+                k.push(leaf("void"));
+                for (q, ty) in &params[..n] {
+                    k.push(node(format!("{}:", q), ty.clone()));
+                }
+                k.push(if n == 0 { leaf(f) } else { node(f, params[..n].iter().map(|(q, _)| leaf(*q)).collect()) });
+                k.push(leaf("return"));
+                self.funcs.push(node(fit_name(&format!("{} init", path_str(tcx, d))) + ":", k));
+            }
+        }
+        Ok(())
+    }
     // the global of a Memory allocation; pointee: the type a pointer to it
     // reads at off (its global is typed as that, or an array of it, if it can)
     pub(super) fn alloc_global(&mut self, id: AllocId, owner: &str, pointee: Option<Ty<'tcx>>, off: u64) -> Res<AllocG<'tcx>> {
@@ -72,12 +132,18 @@ impl<'tcx> Prog<'tcx> {
         if b.is_empty() {
             return Err("not yet: an empty byte text".into());
         }
+        // one global of the same bytes in a function (both of its passes)
+        let key = (owner.to_string(), b.to_vec());
+        if let Some(n) = self.lits.get(&key) {
+            return Ok(n.clone());
+        }
         let k = self.alloc_n.entry(owner.to_string()).or_insert(0);
         *k += 1;
         let name = fit_name(&format!("{} alloc {}", owner, k));
         let mut kids = vec![node("array", vec![leaf("u8"), leaf(b.len().to_string())])];
         kids.extend(groups(b.iter().map(|x| leaf(x.to_string())).collect())?);
         self.globals.push(node(format!("{}:", name), kids));
+        self.lits.insert(key, name.clone());
         Ok(name)
     }
 
@@ -88,11 +154,21 @@ impl<'tcx> Prog<'tcx> {
             return Ok(g.clone());
         }
         let tcx = self.tcx;
-        if tcx.is_thread_local_static(d) {
-            return Err("not yet: a thread-local static".into());
-        }
         let t = tcx.type_of(d).instantiate_identity().skip_normalization();
         let t = tcx.normalize_erasing_regions(self.ty.env, ty::Unnormalized::new_wip(t));
+        if tcx.is_foreign_item(d) && matches!(tcx.codegen_fn_attrs(d).import_linkage, Some(rustc_hir::attrs::Linkage::ExternalWeak)) {
+            // #[linkage = "extern_weak"] static NAME: Option<fn ..> (std's
+            // weak! and syscall!): its value is the symbol's address, in a
+            // global of its own (rustc's _rust_extern_with_linkage_NAME)
+            let ln = self.link_name(d);
+            let name = fit_name(&format!("{} weak", ln));
+            let mut k = self.ty.run(t)?;
+            k.push(node(":", vec![leaf(ln), leaf("& address")]));
+            self.globals.push(node(format!("{}:", name), k));
+            let g = AllocG { name, ty: Some(t) };
+            self.statics.insert(d, g.clone());
+            return Ok(g);
+        }
         if tcx.is_foreign_item(d) {
             let g = AllocG { name: self.link_name(d), ty: Some(t) };
             self.statics.insert(d, g.clone());
@@ -110,6 +186,20 @@ impl<'tcx> Prog<'tcx> {
         let g = AllocG { name: name.clone(), ty: want };
         self.statics.insert(d, g.clone());
         self.write_global(&name, a, want, &name)?;
+        if tcx.is_thread_local_static(d) {
+            // #[thread_local]: the C layer's thread local (TLS; arm's a global)
+            self.globals.last_mut().unwrap().kids.insert(0, leaf("thread local"));
+        }
+        if let Some(sec) = tcx.codegen_fn_attrs(d).link_section {
+            // #[link_section]: the C layer's section; .init_array.00099's
+            // priority dropped (the C layer lays out .init_array, the
+            // startup's, by its whole name)
+            let sec = sec.as_str();
+            let sec = [".preinit_array", ".init_array", ".fini_array"].into_iter().find(|a| sec == *a || sec.starts_with(&format!("{}.", a))).unwrap_or(sec);
+            let k = &mut self.globals.last_mut().unwrap().kids;
+            k.insert(0, leaf(sec));
+            k.insert(0, leaf("section"));
+        }
         Ok(g)
     }
 
@@ -147,6 +237,7 @@ impl<'tcx> Prog<'tcx> {
             Err(_) => false,
         };
         match t.kind() {
+            _ if self.ty.is_pair(t) => false,
             ty::Bool | ty::Char | ty::Int(_) | ty::Uint(_) => plain(a, off, size),
             // a finite float: its exact hex literal
             ty::Float(ty::FloatTy::F32 | ty::FloatTy::F64) => match a.read_scalar(&tcx, alloc_range(Size::from_bytes(off), Size::from_bytes(size)), false) {
@@ -164,6 +255,9 @@ impl<'tcx> Prog<'tcx> {
                     return true;
                 }
                 let es = size / n;
+                if self.ty.is_pair(*e) {
+                    return false;
+                }
                 if matches!(e.kind(), ty::Int(_) | ty::Uint(_) | ty::Bool | ty::Char) {
                     // numbers: all of it initialised, no pointer in it
                     return plain(a, off, size.min(16)) && a.init_mask().is_range_initialized(alloc_range(Size::from_bytes(off), Size::from_bytes(size))).is_ok()
@@ -324,7 +418,8 @@ impl<'tcx> Prog<'tcx> {
         }
         let b = t.inspect_with_uninit_and_ptr_outside_interpreter(0..len as usize);
         let s = std::str::from_utf8(b).ok()?;
-        if s.contains('\0') {
+        // (a text from : ttpc reads as a : group: "::" stopped it)
+        if s.contains('\0') || !crate::tree::plain_text(&s) {
             return None;
         }
         Some(s.to_string())

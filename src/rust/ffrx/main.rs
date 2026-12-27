@@ -37,6 +37,7 @@ extern crate rustc_span;
 extern crate rustc_type_ir;
 
 mod lower;
+mod pair;
 mod store;
 mod tree;
 mod types;
