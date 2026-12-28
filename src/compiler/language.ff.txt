@@ -2114,7 +2114,8 @@ ff, the language ttpc compiles
         the enum has that type's size, alignment and signedness, its constants are of that type (an i64 one is a pair on arm) and its bitfield is signed where the type is
         csema stops on a constant whose value the type has not (enum E : u8 { a = 300 }); an enum without a type stays C's int, and C's output is the same
       ttpc finds a constant by its own name, as C's, and as E::c through its enum E (gen/patches/cxxenum.pl): two enums may both define red:
-        only red alone, where two enums of one scope define it, stops: ttpc: ambiguous: red in Color and Light: write Color::red
+        only red alone, where two enums of one scope define it with different values, stops: ttpc: ambiguous: red in Color and Light: write Color::red
+        with one value it is the first enum's constant: csema's merged C holds an enum once per unit, two names of one enum, enums of equal constants
       in a byte array's items E::c is the constant's value, not text; csema writes a one-byte enum's constant there (C23's, named alone) as its number
       not yet (csema stops): an enum declared without its constants (enum E : int;)
       example

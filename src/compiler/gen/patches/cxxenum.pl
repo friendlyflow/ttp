@@ -19,12 +19,18 @@
 # (enumscope, first in enumconst, and in istext, so that a byte array's
 # item E::c is no text: the name's part before its last :: names an enum
 # of the page). A constant is still found by its own name
-# alone, as C's; a name two enums of one scope define is then an error
-# (enumamb): "ttpc: ambiguous: red in Color and Light: write Color::red"
-# (enumin's walk looks on after a find; the index marks a second enum's
-# entry, enixadd, and enixq stops on the mark). C writes no type run after
-# enum, no :: in a constant's name and no two enums of one constant, so
-# C's output is byte for byte the same.
+# alone, as C's; a name two enums of one scope define with different
+# values is then an error (enumamb): "ttpc: ambiguous: red in Color and
+# Light: write Color::red" (enumconst's walk looks on after a find and
+# compares each further one's value; the index marks a second enum's
+# entry, enixadd, and enixq compares the two values on the mark). Equal
+# values are the first enum's constant, as before: csema's merged C trees
+# hold an enum once per unit (curl's SSL_HRR_NONE), two names of one enum
+# (xz) and enums of equal constants (openssl's OPT_EOF), and it renames a
+# constant whose value differs from another unit's (found by the fault
+# lane, 2026-12-28). The index keeps a name's first two enums only. C
+# writes no type run after enum and no :: in a constant's name, so C's
+# output is byte for byte the same.
 # Tests: progs/cenumty, cenumambfail (ctests), src/cxx tests/m1/scopedenums
 # and enumtypes (ff-check), tests/stop/enum*.
 our ($t, $tf); do "$ENV{PATCHLIB}" or die $@;
@@ -141,7 +147,7 @@ QS9:
     li 0 a0
     leave5
 ", 6)
-. cfn('enumamb', "stops: the name a2 (a3 bytes) is a constant of the enums a0 and a1 of one scope, so it is ambiguous alone", "
+. cfn('enumamb', "stops: the name a2 (a3 bytes) is a constant of the enums a0 and a1 of one scope of different values, so it is ambiguous alone", "
     enter5
     mv a0 s4
     mv a1 s5
@@ -259,12 +265,17 @@ EF1:
     mv s5 a2
     call enumfind
     beqz EF1 a0
+    ld 0 sp t0
+    beq rel:EF1 t0 a1
     ld 8 sp a0
     ld 0 s6 a1
     mv s4 a2
     mv s5 a3
     call enumamb
 EF9:
+    la en_def t0
+    ld 8 sp t1
+    sd 0 t1 t0
     ld 0 sp a1
     addi 16 sp sp
     li 1 a0
@@ -303,10 +314,24 @@ ZA:
     bnez ZB a0
     ld 0 sp a0
 ZB:
-    mv a0 a1
+    sd 8 a0 sp
+    mv s4 a1
+    mv s5 a2
+    call enumfind
+    mv a1 s8
     ld 0 sp a0
+    mv s4 a1
+    mv s5 a2
+    call enumfind
+    beq rel:ZC s8 a1
+    ld 0 sp a0
+    ld 8 sp a1
     mv s4 a2
     mv s5 a3
     call enumamb
+ZC:
+    addi 16 sp sp
+    li 1 a2
+    leave5
 "));
 save();
