@@ -81,11 +81,38 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
         reserved.insert(w.to_string());
     }
     let mut p = Prog::new(tcx, reserved);
+    // the included library's index (its text): a name it has only primed
+    // (pause', which a word of the shared page took) is called so
+    if let Ok(f) = std::env::var("FFRX_INDEX") {
+        let text = std::fs::read_to_string(&f).map_err(|e| format!("cannot read {}: {}", f, e))?;
+        let names: HashSet<&str> = text
+            .lines()
+            .filter(|l| l.starts_with("    ") && !l.starts_with("     ") && l.ends_with(':'))
+            .map(|l| &l[4..l.len() - 1])
+            .collect();
+        for n in &names {
+            if let Some(b) = n.strip_suffix('\'') {
+                if !names.contains(b) {
+                    p.primed.insert(b.to_string());
+                }
+            }
+        }
+    }
     // the names of the crate's foreign functions (glibc's): no local takes one
     for def in tcx.hir_crate_items(()).definitions() {
         let d = def.to_def_id();
         if tcx.is_foreign_item(d) {
             p.ty.reserved.insert(p.link_name(d));
+        }
+    }
+    // and the other crates' (std's gettid, a local of its syscall! too)
+    for &c in tcx.crates(()) {
+        for m in tcx.foreign_modules(c).values() {
+            for &d in &m.foreign_items {
+                if matches!(tcx.def_kind(d), DefKind::Fn | DefKind::Static { .. }) {
+                    p.ty.reserved.insert(p.link_name(d));
+                }
+            }
         }
     }
     // the roots: #[no_mangle] functions and the entry
@@ -104,6 +131,19 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
             p.want(i)?;
         }
     }
+    p.init_array_fns()?;
+    // compiler_builtins' __rust_enable_lse, which aarch64's std calls from
+    // its .init_array (RUST_LSE_INIT) to turn on its LSE atomics: our
+    // compiler_builtins has none (the C layer's atomics), so it does nothing
+    let declared = |n: &str| tcx.crates(()).iter().any(|&c| tcx.foreign_modules(c).values().any(|m| m.foreign_items.iter().any(|&d| tcx.item_name(d).as_str() == n)));
+    if declared("__rust_enable_lse") && crate_sym(tcx, "__rust_enable_lse").is_none() {
+        p.funcs.push(node("__rust_enable_lse:", vec![leaf("void"), leaf("return")]));
+    }
+    // the #[panic_handler] of another crate (std's begin_panic_handler,
+    // rust_begin_unwind): core's panic_impl calls it
+    if let Some(d) = tcx.lang_items().get(rustc_hir::attrs::lang_items::LangItem::PanicImpl) && !d.is_local() && !tcx.is_foreign_item(d) {
+        p.want(Instance::mono(tcx, d))?;
+    }
     // the allocator shim (rustc's codegen makes it): the two functions alloc
     // calls that no item defines
     if tcx.allocator_kind(()).is_some() {
@@ -112,10 +152,12 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
         p.funcs.push(node(format!("{}:", n), vec![leaf("void"), leaf("return")]));
         // __rust_alloc_error_handler(size, align) -> !: alloc's default
         // __rdl_alloc_error_handler (no #[alloc_error_handler] in the program)
-        let rdl = tcx.crates(()).iter().flat_map(|&c| tcx.exported_non_generic_symbols(c).iter()).find_map(|(s, _)| match s {
-            rustc_middle::middle::exported_symbols::ExportedSymbol::NonGeneric(d) if tcx.item_name(*d).as_str() == "__rdl_alloc_error_handler" => Some(*d),
-            _ => None,
-        });
+        // (std has its own: #[alloc_error_handler] rust_oom's)
+        let own = crate_sym(tcx, "__rust_alloc_error_handler");
+        let rdl = if own.is_some() { None } else { crate_sym(tcx, "__rdl_alloc_error_handler") };
+        if let Some(d) = own {
+            p.want(Instance::mono(tcx, d))?;
+        }
         if let Some(d) = rdl {
             let f = p.want(Instance::mono(tcx, d))?;
             let u = p.ty.run(tcx.types.usize)?;
@@ -131,9 +173,95 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
             ));
         }
     }
+    // std's allocator (no #[global_allocator]): the four functions alloc
+    // calls, each std's __rdl_ one (size and align as usize: an Alignment's
+    // bytes read as a usize)
+    if tcx.allocator_kind(()) == Some(rustc_ast::expand::allocator::AllocatorKind::Default) {
+        let u = p.ty.run(tcx.types.usize)?;
+        // align's type: alloc's declaration of __rust_alloc, its second param
+        let ra = tcx.crates(()).iter().flat_map(|&c| tcx.foreign_modules(c).values().flat_map(|m| m.foreign_items.iter().copied()).collect::<Vec<_>>()).find(|&d| tcx.item_name(d).as_str() == "__rust_alloc").ok_or("alloc declares no __rust_alloc")?;
+        let at = tcx.normalize_erasing_late_bound_regions(p.ty.env, tcx.fn_sig(ra).instantiate_identity().skip_normalization()).inputs()[1];
+        let al = p.ty.run(at)?;
+        let ptr = vec![leaf("u8"), leaf("* pointer")];
+        let as_u = |n: &str| node(":", vec![node(":", vec![node("cast", vec![u[0].clone(), leaf("* pointer")]), node(":", vec![leaf(n), leaf("& address")])]), leaf("* pointer")]);
+        for (name, params, ret) in [
+            ("__rust_alloc", vec!["size", "align"], true),
+            ("__rust_dealloc", vec!["ptr", "size", "align"], false),
+            ("__rust_realloc", vec!["ptr", "old_size", "align", "new_size"], true),
+            ("__rust_alloc_zeroed", vec!["size", "align"], true),
+        ] {
+            let rn = name.replace("__rust_", "__rdl_");
+            let d = crate_sym(tcx, &rn).ok_or_else(|| format!("std has no {}", rn))?;
+            let f = p.want(Instance::mono(tcx, d))?;
+            let mut k = if ret { ptr.clone() } else { vec![leaf("void")] };
+            for q in &params {
+                k.push(node(format!("{}:", q), match *q { "ptr" => ptr.clone(), "align" => al.clone(), _ => u.clone() }));
+            }
+            let call = node(f, params.iter().map(|q| if *q == "align" { as_u(q) } else { leaf(*q) }).collect());
+            if ret {
+                k.push(node("return", vec![call]));
+            } else {
+                k.push(call);
+                k.push(leaf("return"));
+            }
+            p.funcs.push(node(format!("{}:", name), k));
+        }
+    }
+    // a program with std's main (fn main, no #![no_main]): rustc's C main,
+    // which calls std's lang_start with the main, argc, argv and sigpipe
+    if let Some((d, rustc_session::config::EntryFnType::Main { sigpipe })) = tcx.entry_fn(()) {
+        let start = tcx.require_lang_item(rustc_hir::attrs::lang_items::LangItem::Start, rustc_span::DUMMY_SP);
+        let ret = tcx.normalize_erasing_late_bound_regions(p.ty.env, tcx.fn_sig(d).instantiate_identity().skip_normalization().output());
+        let si = Instance::try_resolve(tcx, p.ty.env, start, tcx.mk_args(&[ret.into()])).map_err(|_| "resolve".to_string())?.ok_or("no lang_start")?;
+        let sn = p.want(si)?;
+        let mi = Instance::resolve_for_fn_ptr(tcx, p.ty.env, d, ty::GenericArgs::empty()).ok_or("main")?;
+        let mn = p.want(mi)?;
+        let isz = p.ty.run(tcx.types.isize)?;
+        p.funcs.push(node(
+            "main:",
+            vec![
+                leaf("i32"),
+                node("argc:", vec![leaf("i32")]),
+                node("argv:", vec![leaf("u8"), leaf("* pointer"), leaf("* pointer")]),
+                node(
+                    "return",
+                    vec![node(
+                        ":",
+                        vec![
+                            node("cast", vec![leaf("i32")]),
+                            node(
+                                sn,
+                                vec![
+                                    node(":", vec![leaf(mn), leaf("& address")]),
+                                    node(":", vec![node("cast", isz), leaf("argc")]),
+                                    leaf("argv"),
+                                    leaf(sigpipe.to_string()),
+                                ],
+                            ),
+                        ],
+                    )],
+                ),
+            ],
+        ));
+    }
     while let Some(i) = p.queue.pop_front() {
         let f = p.function(i)?;
         p.funcs.push(nest_body(f));
+    }
+    // the vtable structs that types name and no vtable defined
+    loop {
+        let named = std::mem::take(&mut *p.ty.vt_named.borrow_mut());
+        if named.is_empty() {
+            break;
+        }
+        for d in named {
+            let n = p.ty.vtable_struct_name(d);
+            if !p.vtstructs.contains(&n) {
+                p.vtable_struct(d)?;
+            }
+        }
+        // (vtable_struct_name of what is defined: names it again)
+        p.ty.vt_named.borrow_mut().retain(|&d| !p.vtstructs.contains(&p.ty.vtable_struct_name_quiet(d)));
     }
     p.check_with_collector();
     let crate_name = tcx.crate_name(rustc_span::def_id::LOCAL_CRATE).to_string();
@@ -144,16 +272,30 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
     if let Some(inc) = include {
         top.push(node("include", vec![leaf(inc)]));
     }
+    if p.ty.pair_used.get() {
+        // arm's u128 pair, before the types that hold one
+        top.push(crate::pair::struct_def());
+    }
     top.extend(std::mem::take(&mut p.ty.defs));
     top.extend(std::mem::take(&mut p.globals));
     top.extend(std::mem::take(&mut p.ty.fns));
     top.extend(std::mem::take(&mut p.funcs));
+    top.extend(crate::pair::helpers(&p.ty.pair_helpers.borrow())?);
     for n in top.iter_mut() {
         crate::tree::wrap_values(n);
     }
     let mut out = Vec::new();
     crate::tree::write_txt(&top, &mut out);
     Ok(out)
+}
+
+// a function another crate exports under its own name (std's __rdl_alloc,
+// a #[rustc_std_internal_symbol])
+fn crate_sym(tcx: TyCtxt<'_>, name: &str) -> Option<DefId> {
+    tcx.crates(()).iter().flat_map(|&c| tcx.exported_non_generic_symbols(c).iter()).find_map(|(s, _)| match s {
+        rustc_middle::middle::exported_symbols::ExportedSymbol::NonGeneric(d) if tcx.item_name(*d).as_str() == name => Some(*d),
+        _ => None,
+    })
 }
 
 // the Location a span stands for: the file, line and column a panic prints
@@ -217,8 +359,15 @@ pub struct Prog<'tcx> {
     cur_locs: Option<std::rc::Rc<Vec<crate::store::Loc>>>, // the stored body's Locations
     allocs: HashMap<rustc_middle::mir::interpret::AllocId, consts::AllocG<'tcx>>, // q7: the allocations' globals
     alloc_n: HashMap<String, usize>,
+    lits: HashMap<(String, Vec<u8>), String>, // lit_global's, by function and bytes
     statics: HashMap<DefId, consts::AllocG<'tcx>>,
     aliases: HashSet<String>,
+    // the functions other crates export under their own names (std's
+    // __rdl_alloc, panic_abort's __rust_start_panic), by that name
+    upstream: Option<HashMap<String, DefId>>,
+    // the library's names that its translation primed (glibc's pause', as
+    // x86_64's and riscv64's instruction pause): from its index (FFRX_INDEX)
+    primed: HashSet<String>,
 }
 
 impl<'tcx> Prog<'tcx> {
@@ -238,17 +387,21 @@ impl<'tcx> Prog<'tcx> {
             cur_locs: None,
             allocs: HashMap::new(),
             alloc_n: HashMap::new(),
+            lits: HashMap::new(),
             statics: HashMap::new(),
             aliases: HashSet::new(),
+            upstream: None,
+            primed: HashSet::new(),
         }
     }
 
     fn link_name(&self, d: DefId) -> String {
         let a = self.tcx.codegen_fn_attrs(d);
-        if let Some(s) = a.symbol_name {
-            return s.to_string();
-        }
-        self.tcx.item_name(d).to_string()
+        let n = match a.symbol_name {
+            Some(s) => s.to_string(),
+            None => self.tcx.item_name(d).to_string(),
+        };
+        if self.primed.contains(&n) { format!("{}'", n) } else { n }
     }
 
     // the name of an instance's function in the tree
@@ -285,11 +438,73 @@ impl<'tcx> Prog<'tcx> {
                 return self.glue(t);
             }
         }
+        // a foreign function another crate defines (std's extern "Rust"
+        // __rust_start_panic, panic_abort's): that crate's
+        if self.tcx.is_foreign_item(d) && matches!(self.tcx.def_kind(d), DefKind::Fn) {
+            if self.upstream.is_none() {
+                let tcx = self.tcx;
+                let mut m = HashMap::new();
+                for &c in tcx.crates(()) {
+                    for (s, _) in tcx.exported_non_generic_symbols(c) {
+                        if let rustc_middle::middle::exported_symbols::ExportedSymbol::NonGeneric(u) = s
+                            && matches!(tcx.def_kind(*u), DefKind::Fn | DefKind::AssocFn)
+                            && !tcx.is_foreign_item(*u)
+                            && (tcx.codegen_fn_attrs(*u).flags.intersects(CodegenFnAttrFlags::NO_MANGLE | CodegenFnAttrFlags::RUSTC_STD_INTERNAL_SYMBOL)
+                                || tcx.codegen_fn_attrs(*u).symbol_name.is_some())
+                        {
+                            m.insert(self.link_name(*u), *u);
+                        }
+                    }
+                }
+                self.upstream = Some(m);
+            }
+            if let Some(&u) = self.upstream.as_ref().unwrap().get(&self.link_name(d)) {
+                return self.want(Instance::mono(self.tcx, u));
+            }
+        }
         let n = self.inst_name(i)?;
         if matches!(i.def, InstanceKind::Item(_)) && !self.tcx.is_foreign_item(d) && self.wanted.insert(i) {
             self.queue.push_back(i);
         }
+        if matches!(i.def, InstanceKind::Shim(ty::ShimKind::ClosureOnce { .. })) && self.wanted.insert(i) {
+            self.closure_once_fn(i, &n)?;
+        }
         Ok(n)
+    }
+
+    // FnOnce::call_once of an Fn or FnMut closure of no captures, as a
+    // function (a closure made a fn pointer, LocalKey's const): its args
+    // as the fn pointer's, the closure's body with a dangling self
+    fn closure_once_fn(&mut self, i: Instance<'tcx>, name: &str) -> Res<()> {
+        let tcx = self.tcx;
+        let ct = i.args.type_at(0);
+        let ty::Closure(cd, cargs) = ct.kind() else { return Err(format!("not yet: ClosureOnce of {}", show(ct))) };
+        if !self.ty.is_zst(ct) {
+            return Err(format!("not yet: a fn pointer of the closure {}, which captures", show(ct)));
+        }
+        let sig = tcx.normalize_erasing_late_bound_regions(self.ty.env, cargs.as_closure().sig());
+        let ins: Vec<Ty<'tcx>> = match sig.inputs().first().map(|t| t.kind()) {
+            Some(ty::Tuple(ts)) => ts.iter().collect(),
+            _ => sig.inputs().to_vec(),
+        };
+        let body = self.want(Instance::new_raw(*cd, cargs))?;
+        let mut kids = self.ty.ret_run(sig.output())?;
+        let mut call = vec![node(":", vec![node("cast", vec![leaf("void"), leaf("* pointer")]), leaf("1")])];
+        for (n, a) in ins.iter().enumerate() {
+            if self.ty.is_zst(*a) {
+                continue;
+            }
+            kids.push(node(format!("arg {}:", n), self.ty.pass_run(*a)?));
+            call.push(leaf(format!("arg {}", n)));
+        }
+        if self.ty.is_zst(sig.output()) {
+            kids.push(node(body, call));
+            kids.push(leaf("return"));
+        } else {
+            kids.push(node("return", vec![node(body, call)]));
+        }
+        self.funcs.push(node(format!("{}:", name), kids));
+        Ok(())
     }
 
     // rustc's collector, the check: an instance of the crate that rustc
@@ -563,6 +778,7 @@ impl<'tcx> Prog<'tcx> {
         let mut fields = vec![leaf("struct")];
         let mut items = vec![leaf(sname.clone())];
         let mut nvac = 0;
+        let mut nsup = 0;
         let names = self.vtable_method_names(dyn_ty);
         for (k, e) in entries.iter().enumerate() {
             match e {
@@ -600,7 +816,13 @@ impl<'tcx> Prog<'tcx> {
                     };
                     items.push(node(":", vec![leaf(n), leaf("& address")]));
                 }
-                ty::VtblEntry::TraitVPtr(_) => return Err("not yet: a vtable of supertraits".into()),
+                ty::VtblEntry::TraitVPtr(_) => {
+                    // a supertrait's vtable, for upcasting (not yet: an
+                    // upcast through it stops ffrx): its slot, empty
+                    fields.push(node(format!("super {}:", nsup), vec![leaf("void"), leaf("* pointer")]));
+                    nsup += 1;
+                    items.push(leaf("0"));
+                }
             }
         }
         if self.vtstructs.insert(sname.clone()) {
@@ -627,6 +849,7 @@ impl<'tcx> Prog<'tcx> {
         let w = int_word(self.ty.word * 8, false);
         let mut fields = vec![leaf("struct")];
         let mut nvac = 0;
+        let mut nsup = 0;
         let names = self.vtable_method_names(dyn_ty);
         for (k, e) in entries.iter().enumerate() {
             match e {
@@ -643,7 +866,10 @@ impl<'tcx> Prog<'tcx> {
                     let ft = self.method_fn_type(dyn_ty, m, margs, *i)?;
                     fields.push(node(format!("{}:", mname), vec![leaf(ft), leaf("* pointer")]));
                 }
-                ty::VtblEntry::TraitVPtr(_) => return Err("not yet: a vtable of supertraits".into()),
+                ty::VtblEntry::TraitVPtr(_) => {
+                    fields.push(node(format!("super {}:", nsup), vec![leaf("void"), leaf("* pointer")]));
+                    nsup += 1;
+                }
             }
         }
         self.vtstructs.insert(sname.clone());
@@ -1221,10 +1447,17 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     if self.p.ty.is_zst(ft) {
                         continue;
                     }
-                    if matches!(ft.kind(), ty::Array(..)) {
-                        return Err("not yet: an array in a rust-call tuple".into());
-                    }
                     let n = self.fresh(&format!("{} {}", base, j));
+                    if matches!(ft.kind(), ty::Array(..)) {
+                        // an array comes as its struct (q8 a), as every call passes it
+                        if self.p.ty.needs_drop(ft) {
+                            return Err("not yet: an array that needs a drop in a rust-call tuple".into());
+                        }
+                        kids.push(node(format!("{}:", n), self.p.ty.pass_run(ft)?));
+                        self.arr_names.insert(n.clone());
+                        items.push((j, vec![node(n, vec![leaf("_0")])]));
+                        continue;
+                    }
                     kids.push(node(format!("{}:", n), self.p.ty.run(ft)?));
                     items.push((j, vec![leaf(n)]));
                 }
@@ -2122,7 +2355,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         let mut p = fat;
                         p.kids.push(leaf("ptr"));
                         let lit = match std::str::from_utf8(b) {
-                            Ok(s) if s.len() <= 255 && !s.contains('\0') => node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), text_leaf(s)]),
+                            Ok(s) if s.len() <= 255 && !s.contains('\0') && crate::tree::plain_text(s) => node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), text_leaf(s)]),
                             _ => {
                                 let g = self.p.lit_global(&self.name.clone(), b)?;
                                 node(":", vec![leaf(g), leaf("& address")])
@@ -2137,26 +2370,23 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let bits = value
                     .try_to_bits(self.tcx(), self.p.ty.env)
                     .ok_or_else(|| format!("not yet: the constant pattern of {}", show(t)))?;
-                let mut v = one(self.pval(pl));
-                v.push(leaf("=="));
-                v.push(self.int_node(bits, t));
-                Some(v)
+                let n = self.int_node(bits, t);
+                { let pv = self.pval(pl); Some(self.cmp_vals("==", pv, vec![n], t)) }
             }
             PatKind::Range(r) => {
                 let t = self.mono(pat.ty);
                 let mut c = None;
                 if let Some(lo) = r.lo.as_finite() {
                     let b = lo.to_leaf().to_bits_unchecked();
-                    let mut v = one(self.pval(pl.clone()));
-                    v.push(leaf(">="));
-                    v.push(self.int_node(b, t));
-                    c = Some(v);
+                    let n = self.int_node(b, t);
+                    let pv = self.pval(pl.clone());
+                    c = Some(self.cmp_vals(">=", pv, vec![n], t));
                 }
                 if let Some(hi) = r.hi.as_finite() {
                     let b = hi.to_leaf().to_bits_unchecked();
-                    let mut v = one(self.pval(pl));
-                    v.push(leaf(if r.end == rustc_hir::RangeEnd::Included { "<=" } else { "<" }));
-                    v.push(self.int_node(b, t));
+                    let n = self.int_node(b, t);
+                    let pv = self.pval(pl);
+                    let v = self.cmp_vals(if r.end == rustc_hir::RangeEnd::Included { "<=" } else { "<" }, pv, vec![n], t);
                     c = and(c, Some(v));
                 }
                 c
@@ -2285,7 +2515,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 if matches!(t.kind(), ty::Ref(_, s, _) if s.is_str())
                     && meta > 0
                     && meta <= 255
-                    && std::str::from_utf8(self.tcx().global_alloc(alloc_id).unwrap_memory().inner().inspect_with_uninit_and_ptr_outside_interpreter(0..meta as usize)).is_ok_and(|s| !s.contains('\0')) =>
+                    && std::str::from_utf8(self.tcx().global_alloc(alloc_id).unwrap_memory().inner().inspect_with_uninit_and_ptr_outside_interpreter(0..meta as usize)).is_ok_and(|s| !s.contains('\0') && crate::tree::plain_text(s)) =>
             {
                 let a = self.tcx().global_alloc(alloc_id).unwrap_memory();
                 let a = a.inner();
@@ -2330,6 +2560,17 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 Ok(Some(vec![addr, leaf("* pointer")]))
             }
             ConstValue::Scalar(Scalar::Ptr(ptr, _)) => {
+                // a struct of one pointer (LocalKey's fn): its item is the
+                // pointer, of the field's type
+                let mut t = t;
+                while let ty::Adt(adt, _) = t.kind() && adt.is_struct() {
+                    let fl = self.p.ty.fields(t, 0)?;
+                    let nz: Vec<Ty<'tcx>> = fl.iter().filter_map(|f| f.ty).filter(|&ft| !self.p.ty.is_zst(ft)).collect();
+                    match nz.as_slice() {
+                        [ft] => t = *ft,
+                        _ => break,
+                    }
+                }
                 let (prov, at) = ptr.prov_and_relative_offset();
                 let pointee = self.p.thin_pointee(t);
                 let id = prov.alloc_id();
@@ -2365,6 +2606,11 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         let size = self.p.ty.layout(t).map(|l| l.size.bits()).unwrap_or(64);
         let cast = |ty: &str, v: Node| node(":", vec![node("cast", vec![leaf(ty)]), v]);
         let risky = |x: u64| x >= 0xffff_ffff_8000_0000;
+        if size == 128 && self.p.ty.word == 4 {
+            // arm's u128 pair: halves u128 pair (lo, hi)
+            let u = self.tcx().types.u64;
+            return self.p.ty.pair_call("halves", false, vec![self.int_node(bits as u64 as u128, u), self.int_node((bits >> 64) as u64 as u128, u)]);
+        }
         if size == 128 {
             let signed = matches!(t.kind(), ty::Int(_));
             if signed && (bits as i128) >= i64::MIN as i128 && (bits as i128) <= i32::MAX as i128 {
@@ -2431,9 +2677,9 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 _ => return Err(format!("not yet: the fields of {}", show(t))),
             };
             let ft = crate::types::unpat(self.tcx().normalize_erasing_regions(self.p.ty.env, ft));
-            if let ty::Dynamic(..) = ft.kind() {
-                // a dyn tail: at its static offset rounded up to the
-                // vtable's align (rustc's), with the vtable
+            if let ty::Dynamic(..) = self.tcx().struct_tail_for_codegen(ft, self.p.ty.env).kind() {
+                // a dyn tail (or a struct of one): at its static offset
+                // rounded up to the vtable's align (rustc's), with the vtable
                 let off = self.p.ty.layout(t)?.fields.offset(f.as_usize()).bytes();
                 let mut al = fat[0].clone();
                 al.kids.extend([leaf("vtable"), leaf("align'")]);
@@ -2451,13 +2697,16 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             if ft.is_sized(self.tcx(), self.p.ty.env) {
                 return Ok(Some(fpl));
             }
-            let e = match ft.kind() {
-                ty::Slice(e) => *e,
-                ty::Str => self.tcx().types.u8,
+            let ct = match ft.kind() {
+                ty::Slice(e) => self.p.ty.run(*e)?,
+                ty::Str => vec![leaf("u8")],
+                // a struct of a slice or str tail (OsStr's Slice): its fat
+                // pointer's ptr, to the struct
+                ty::Adt(..) if matches!(self.p.ty.dst_tail(ft).kind(), ty::Slice(_) | ty::Str) => vec![leaf(self.p.ty.aggregate(ft)?)],
                 _ => return Err(format!("not yet: the unsized field {}", show(ft))),
             };
             let pt = Ty::new_imm_ptr(self.tcx(), ft);
-            let mut c = vec![node("cast", { let mut r = self.p.ty.run(e)?; r.push(leaf("* pointer")); r })];
+            let mut c = vec![node("cast", { let mut r = ct; r.push(leaf("* pointer")); r })];
             c.extend(one(self.addr(fpl)));
             let mut k = vec![node(":", c)];
             k.extend(self.field_of_value(fat, "len", t)?);
@@ -2570,6 +2819,48 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
     }
 
     // a place's value, and its address
+    // a clone of the value at pl (rustc's clone shim of t): a Copy type's
+    // value, a closure's or tuple's fields each cloned
+    fn clone_of(&mut self, pl: Place, t: Ty<'tcx>) -> Res<Vec<Node>> {
+        let tcx = self.tcx();
+        if tcx.type_is_copy_modulo_regions(self.p.ty.env, t) {
+            return Ok(self.pval(pl));
+        }
+        let fields: Vec<Ty<'tcx>> = match t.kind() {
+            ty::Closure(_, a) => a.as_closure().upvar_tys().iter().collect(),
+            ty::Tuple(ts) => ts.iter().collect(),
+            _ => return Err(format!("not yet: the clone shim of {}", show(t))),
+        };
+        let n = self.decl_temp(t, None)?;
+        for (j, ft) in fields.into_iter().enumerate() {
+            if self.p.ty.is_zst(ft) {
+                continue;
+            }
+            let f = FieldIdx::from_usize(j);
+            let spl = self.field_place(pl.clone(), t, VariantIdx::from_u32(0), f)?.ok_or("clone: a field of no place")?;
+            let tpl = self.field_place(Place::Path(n.clone(), vec![]), t, VariantIdx::from_u32(0), f)?.ok_or("clone: a field of no place")?;
+            let val = if tcx.type_is_copy_modulo_regions(self.p.ty.env, ft) || matches!(ft.kind(), ty::Closure(..) | ty::Tuple(..)) {
+                self.clone_of(spl, ft)?
+            } else {
+                let cd = tcx.require_lang_item(rustc_hir::attrs::lang_items::LangItem::Clone, rustc_span::DUMMY_SP);
+                let m = *tcx.associated_item_def_ids(cd).iter().find(|&&m| tcx.item_name(m).as_str() == "clone").ok_or("Clone has no clone")?;
+                let ci = Instance::try_resolve(tcx, self.p.ty.env, m, tcx.mk_args(&[ft.into()]))
+                    .map_err(|_| "resolve".to_string())?
+                    .ok_or_else(|| format!("no Clone::clone of {}", show(ft)))?;
+                if !matches!(ci.def, InstanceKind::Item(_)) {
+                    return Err(format!("not yet: the clone of {} by {:?}", show(ft), ci.def));
+                }
+                let cn = self.p.want(ci)?;
+                vec![node(cn, vec![wrap(self.addr(spl))])]
+            };
+            let mut a = self.pval(tpl);
+            a.push(leaf("="));
+            a.extend(one(val));
+            self.emit_all(a);
+        }
+        Ok(vec![leaf(n)])
+    }
+
     fn pval(&mut self, pl: Place) -> Vec<Node> {
         match pl {
             Place::Path(r, p) => vec![node(r, p)],
@@ -2880,8 +3171,9 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 LitKind::Bool(b) => Some(vec![leaf(if b { "1" } else { "0" })]),
                 LitKind::Char(c) => Some(vec![leaf((c as u32).to_string())]),
                 LitKind::Byte(b) => Some(vec![leaf(b.to_string())]),
-                LitKind::Str(s, _) if s.as_str().len() > 255 || s.as_str().contains('\0') => {
-                    // no text of the C layer: its bytes, a global (q7's)
+                LitKind::Str(s, _) if s.as_str().len() > 255 || s.as_str().contains('\0') || !crate::tree::plain_text(s.as_str()) => {
+                    // no text of the C layer: its bytes, a global (q7's); a
+                    // text from : ("::") ttpc reads as a : group
                     let s = s.as_str();
                     let g = self.p.lit_global(&self.name.clone(), s.as_bytes())?;
                     let n = self.temp();
@@ -2902,12 +3194,35 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     self.emit(node(format!("{}:", n), k));
                     Some(vec![leaf(n)])
                 }
+                LitKind::CStr(ref b, _) => {
+                    // c"..": a &CStr, its bytes with their NUL and that
+                    // length; a text of the C layer (its NUL after it) when
+                    // it is one, else a global of the bytes
+                    let b = b.as_byte_str();
+                    let ty::Ref(_, cs, _) = t.kind() else { return Err(format!("a C string literal of {}", show(t))) };
+                    let p = vec![leaf(self.p.ty.aggregate(*cs)?), leaf("* pointer")];
+                    let body = &b[..b.len().saturating_sub(1)];
+                    let item = match std::str::from_utf8(body) {
+                        // (a text after a cast to u8 * pointer only: else a name)
+                        Ok(s) if s.len() <= 255 && !s.contains('\0') && !s.is_empty() && crate::tree::plain_text(s) => node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), text_leaf(s)]),
+                        _ => {
+                            let g = self.p.lit_global(&self.name.clone(), b)?;
+                            node(":", vec![leaf(g), leaf("& address")])
+                        }
+                    };
+                    let n = self.temp();
+                    let mut k = self.p.ty.run(t)?;
+                    k.push(node(":", vec![node("cast", p), item]));
+                    k.push(leaf(b.len().to_string()));
+                    self.emit(node(format!("{}:", n), k));
+                    Some(vec![leaf(n)])
+                }
                 LitKind::ByteStr(ref b, _) if !self.p.ty.is_fat_ptr(t) => {
                     // b"..": the address of its bytes, a text (no NUL in it)
                     let b = b.as_byte_str();
                     let mut k = vec![node("cast", self.p.ty.run(t)?)];
                     match std::str::from_utf8(b) {
-                        Ok(s) if s.len() <= 255 && !s.contains('\0') && !s.is_empty() => {
+                        Ok(s) if s.len() <= 255 && !s.contains('\0') && !s.is_empty() && crate::tree::plain_text(s) => {
                             k.push(node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), text_leaf(s)]));
                         }
                         // b"": no bytes, a dangling address (u8's alignment)
@@ -2952,8 +3267,9 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let owner = fit_name(&path_args_str(tcx, *did, args));
                 return self.const_value(v, t, &owner);
             }
-            ExprKind::StaticRef { def_id, .. } => {
-                // a static's address (q7 c): its global, by its path
+            ExprKind::StaticRef { def_id, .. } | ExprKind::ThreadLocalRef(def_id) => {
+                // a static's address (q7 c): its global, by its path (a
+                // thread local's: its thread's)
                 let pointee = match t.kind() {
                     ty::Ref(_, p, _) | ty::RawPtr(p, _) => *p,
                     _ => return Err(format!("a static's address of {}", show(t))),
@@ -3020,6 +3336,13 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let lt = self.ety(*lhs);
                 let l = self.value(*lhs)?.ok_or("an operand of nothing")?;
                 let r = self.value(*rhs)?.ok_or("an operand of nothing")?;
+                let rt = self.ety(*rhs);
+                let shift = matches!(op, BinOp::Shl | BinOp::Shr | BinOp::ShlUnchecked | BinOp::ShrUnchecked);
+                // (arm: a u128 pair's shift amount its lo)
+                let r = if shift && self.p.ty.is_pair(rt) { self.field_of_value(r, "lo", rt)? } else { r };
+                if self.p.ty.is_pair(lt) {
+                    return Ok(Some(self.pair_binop(*op, l, r, lt, span)?));
+                }
                 // a number on the left is C's int: a shift of it, or of two
                 // numbers, of a wider or an unsigned 32-bit Rust type takes a
                 // cast first (1 << 61 of a u64)
@@ -3066,6 +3389,10 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             }
             ExprKind::Unary { op, arg } => {
                 let a = self.value(*arg)?.ok_or("an operand of nothing")?;
+                if self.p.ty.is_pair(t) {
+                    let o = if matches!(op, rustc_middle::mir::UnOp::Neg) { "neg" } else { "not" };
+                    return Ok(Some(vec![self.p.ty.pair_call(o, false, vec![wrap(a)])]));
+                }
                 let o = match op {
                     rustc_middle::mir::UnOp::Not => if t.is_bool() { "!" } else { "~" },
                     rustc_middle::mir::UnOp::Neg => "-",
@@ -3085,6 +3412,45 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     let f = if st.builtin_deref(true).is_some_and(|p| matches!(p.kind(), ty::Dynamic(..))) { "data" } else { "ptr" };
                     k.extend(self.field_of_value(v, f, st)?);
                     return Ok(Some(k));
+                }
+                if self.p.ty.is_fat_ptr(st) && self.p.ty.is_fat_ptr(t) && self.p.ty.run(st)? == self.p.ty.run(t)? {
+                    // (*mut str as *const str: the same struct)
+                    return Ok(Some(v));
+                }
+                if self.p.ty.is_fat_ptr(st) && self.p.ty.is_fat_ptr(t) && self.p.ty.run(st)? != self.p.ty.run(t)? {
+                    // a fat pointer as another (*const OsStr as *const Path):
+                    // its data pointer cast, its length or vtable kept
+                    let tcx = self.tcx();
+                    let parts = |p: Ty<'tcx>| -> (&'static str, &'static str) {
+                        match p.kind() {
+                            ty::Dynamic(..) => ("data", "vtable"),
+                            _ if matches!(tcx.struct_tail_for_codegen(p, ty::TypingEnv::fully_monomorphized()).kind(), ty::Dynamic(..)) => ("ptr", "vtable"),
+                            _ => ("ptr", "len"),
+                        }
+                    };
+                    let sp = st.builtin_deref(true).ok_or("a cast of a fat pointer")?;
+                    let tp = t.builtin_deref(true).ok_or("a cast to a fat pointer")?;
+                    let (sd, sm) = parts(sp);
+                    let (td, tm) = parts(tp);
+                    let mut thin = match tp.kind() {
+                        ty::Slice(e) => if self.p.ty.is_zst(*e) { vec![leaf("void")] } else { self.p.ty.run(*e)? },
+                        ty::Str => vec![leaf("u8")],
+                        ty::Dynamic(..) => vec![leaf("void")],
+                        _ => vec![leaf(self.p.ty.aggregate(tp)?)],
+                    };
+                    thin.push(leaf("* pointer"));
+                    let src = match v.as_slice() {
+                        [x] if self.is_path(x) => x.clone(),
+                        _ => leaf(self.decl_temp(st, Some(v))?),
+                    };
+                    let field = |x: &Node, f: &str| { let mut y = x.clone(); y.kids.push(leaf(f)); y };
+                    let n = self.decl_temp(t, None)?;
+                    self.emit_all(vec![node(n.clone(), vec![leaf(td)]), leaf("="), node(":", vec![node("cast", thin), field(&src, sd)])]);
+                    self.emit_all(vec![node(n.clone(), vec![leaf(tm)]), leaf("="), field(&src, sm)]);
+                    return Ok(Some(vec![leaf(n)]));
+                }
+                if self.p.ty.is_pair(st) || self.p.ty.is_pair(t) {
+                    return Ok(Some(self.pair_cast(v, st, t)?));
                 }
                 if let ty::Adt(adt, _) = st.kind() {
                     // an enum as an int: its discriminant, the tag's bits
@@ -3350,6 +3716,19 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let r = self.value(*rhs)?.ok_or("an operand of nothing")?;
                 let pl = self.place(*lhs)?;
                 let op: BinOp = (*op).into();
+                let rt = self.ety(*rhs);
+                // (arm: a u128 pair's shift amount its lo)
+                let r = if matches!(op, BinOp::Shl | BinOp::Shr) && self.p.ty.is_pair(rt) { self.field_of_value(r, "lo", rt)? } else { r };
+                if self.p.ty.is_pair(lt) {
+                    // arm's u128 pair: x = <op> u128 pair(x, r)
+                    let a = self.pval(pl);
+                    let v = self.pair_binop(op, a.clone(), r, lt, span)?;
+                    let mut k = a;
+                    k.push(leaf("="));
+                    k.extend(v);
+                    self.emit_all(k);
+                    return Ok(None);
+                }
                 if op == BinOp::Rem && lt.is_floating_point() {
                     return Err(format!("not yet: %= of {} (fmod)", show(lt)));
                 }
@@ -3622,7 +4001,222 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         Ok(())
     }
 
+    // a comparison op of two values of type t (arm's u128 pair: its helpers)
+    fn cmp_vals(&self, op: &str, l: Vec<Node>, r: Vec<Node>, t: Ty<'tcx>) -> Vec<Node> {
+        if !self.p.ty.is_pair(t) {
+            let mut v = one(l);
+            v.push(leaf(op));
+            v.extend(one(r));
+            return v;
+        }
+        let s = t.is_signed();
+        let lt = if s { "slt" } else { "ult" };
+        let (a, b) = (wrap(l), wrap(r));
+        let c = |o: &str, x: Node, y: Node| self.p.ty.pair_call(o, s && o == "slt", vec![x, y]);
+        match op {
+            "==" => vec![c("eq", a, b)],
+            "!=" => vec![leaf("!"), c("eq", a, b)],
+            "<" => vec![c(lt, a, b)],
+            ">" => vec![c(lt, b, a)],
+            "<=" => vec![leaf("!"), c(lt, b, a)],
+            _ => vec![leaf("!"), c(lt, a, b)],
+        }
+    }
+
+    // a binary op on arm's u128 pairs (pair.rs): a helper's call
+    fn pair_binop(&mut self, op: BinOp, l: Vec<Node>, r: Vec<Node>, lt: Ty<'tcx>, span: Span) -> Res<Vec<Node>> {
+        let s = lt.is_signed();
+        let call = |me: &Self, o: &str, sg: bool, a: Vec<Node>, b: Vec<Node>| me.p.ty.pair_call(o, sg, vec![wrap(a), wrap(b)]);
+        Ok(match op {
+            BinOp::Add | BinOp::AddUnchecked => vec![call(self, "add", false, l, r)],
+            BinOp::Sub | BinOp::SubUnchecked => vec![call(self, "sub", false, l, r)],
+            BinOp::Mul | BinOp::MulUnchecked => vec![call(self, "mul", false, l, r)],
+            BinOp::BitAnd => vec![call(self, "and", false, l, r)],
+            BinOp::BitOr => vec![call(self, "or", false, l, r)],
+            BinOp::BitXor => vec![call(self, "xor", false, l, r)],
+            BinOp::Shl | BinOp::ShlUnchecked => vec![self.p.ty.pair_call("shl", false, vec![wrap(l), node(":", vec![node("cast", vec![leaf("u32")]), wrap(r)])])],
+            BinOp::Shr | BinOp::ShrUnchecked => {
+                let o = if s { "ashr" } else { "lshr" };
+                vec![self.p.ty.pair_call(o, s, vec![wrap(l), node(":", vec![node("cast", vec![leaf("u32")]), wrap(r)])])]
+            }
+            BinOp::Div | BinOp::Rem => {
+                // b == 0: core's panic, as for the other ints
+                let b = self.decl_temp(lt, Some(r))?;
+                let zero = self.int_node(0, lt);
+                let mut c = vec![self.p.ty.pair_call("eq", false, vec![leaf(b.clone()), zero])];
+                let li = self.tcx().lang_items();
+                let f = li.get(rustc_hir::attrs::lang_items::LangItem::PanicDivZero).ok_or("no panic_const_div_by_zero lang item")?;
+                let i = Instance::mono(self.tcx(), f);
+                let n = self.p.want(i)?;
+                let args = if self.p.ty.needs_track_caller(i) { vec![self.loc_arg(span)?] } else { vec![] };
+                c.push(if args.is_empty() { leaf(n) } else { node(n, args) });
+                self.emit(node("if", c));
+                let o = match (op, s) {
+                    (BinOp::Div, false) => "udiv",
+                    (BinOp::Div, true) => "sdiv",
+                    (_, false) => "urem",
+                    _ => "srem",
+                };
+                vec![call(self, o, s, l, vec![leaf(b)])]
+            }
+            BinOp::Eq => self.cmp_vals("==", l, r, lt),
+            BinOp::Ne => self.cmp_vals("!=", l, r, lt),
+            BinOp::Lt => self.cmp_vals("<", l, r, lt),
+            BinOp::Gt => self.cmp_vals(">", l, r, lt),
+            BinOp::Le => self.cmp_vals("<=", l, r, lt),
+            BinOp::Ge => self.cmp_vals(">=", l, r, lt),
+            _ => return Err(format!("not yet: the operator {:?} of a 128-bit integer on arm", op)),
+        })
+    }
+
+    // a cast from or to arm's u128 pair: to a narrower integer its lo, from
+    // one zero- or sign-extended
+    fn pair_cast(&mut self, v: Vec<Node>, st: Ty<'tcx>, t: Ty<'tcx>) -> Res<Vec<Node>> {
+        let (sp, tp) = (self.p.ty.is_pair(st), self.p.ty.is_pair(t));
+        if sp && tp {
+            return Ok(v);
+        }
+        if sp && (t.is_integral() || t.is_bool() || t.is_char()) {
+            let mut k = vec![node("cast", self.p.ty.run(t)?)];
+            k.extend(self.field_of_value(v, "lo", st)?);
+            return Ok(k);
+        }
+        if tp && (st.is_integral() || st.is_bool() || st.is_char()) {
+            let s = st.is_signed();
+            let w = if s { "i64" } else { "u64" };
+            let x = node(":", vec![node("cast", vec![leaf(w)]), wrap(v)]);
+            return Ok(vec![self.p.ty.pair_call(if s { "from i64" } else { "from u64" }, s, vec![x])]);
+        }
+        Err(format!("not yet: a cast of {} to {} on arm", show(st), show(t)))
+    }
+
+    // the intrinsics of arm's u128 pair (pair.rs) that core's i128 and u128 use
+    fn pair_intrinsic(&mut self, name: &str, it: Ty<'tcx>, args: &[ExprId], t: Ty<'tcx>) -> Res<Option<Vec<Node>>> {
+        let tcx = self.tcx();
+        let s = it.is_signed();
+        let op = match name {
+            "wrapping_add" | "unchecked_add" => "add",
+            "wrapping_sub" | "unchecked_sub" => "sub",
+            "wrapping_mul" | "unchecked_mul" => "mul",
+            "unchecked_div" | "exact_div" => if s { "sdiv" } else { "udiv" },
+            "unchecked_rem" => if s { "srem" } else { "urem" },
+            "unchecked_shl" => "shl",
+            "unchecked_shr" => if s { "ashr" } else { "lshr" },
+            "add_with_overflow" | "sub_with_overflow" => "",
+            "saturating_add" | "saturating_sub" | "three_way_compare" | "rotate_left" | "rotate_right" | "bswap" => "",
+            "ctpop" | "ctlz" | "cttz" | "ctlz_nonzero" | "cttz_nonzero" => "",
+            "mul_with_overflow" | "bitreverse" => return Err(format!("not yet: {} of {} on arm", name, show(it))),
+            _ => return Ok(None),
+        };
+        let mut v = self.arg_vals(args)?;
+        let g = |x: Vec<Node>| node(":", x);
+        let l = |x: &str| leaf(x.to_string());
+        if matches!(name, "ctpop" | "ctlz" | "cttz" | "ctlz_nonzero" | "cttz_nonzero") {
+            // the u64 halves' counts
+            let x = self.decl_temp(it, Some(v[0].clone()))?;
+            let fl = self.field_of_value(vec![l(&x)], "lo", it)?;
+            let lo = self.decl_temp(tcx.types.u64, Some(fl))?;
+            let fh = self.field_of_value(vec![l(&x)], "hi", it)?;
+            let hi = self.decl_temp(tcx.types.u64, Some(fh))?;
+            let b = |f: &str, x: &str| g(vec![node("cast", vec![l("u32")]), g(vec![node(f.to_string(), vec![l(x)])])]);
+            let base = name.trim_end_matches("_nonzero");
+            if base == "ctpop" {
+                let n = self.decl_temp(t, Some(vec![b("__builtin_popcountll", &lo), l("+"), b("__builtin_popcountll", &hi)]))?;
+                return Ok(Some(vec![l(&n)]));
+            }
+            // ctlz: hi's, or 64 + lo's; cttz: lo's, or 64 + hi's; 128 for 0
+            let (f, first, second) = if base == "ctlz" { ("__builtin_clzll", &hi, &lo) } else { ("__builtin_ctzll", &lo, &hi) };
+            let n = self.decl_temp(t, Some(vec![l("128")]))?;
+            self.emit(node("if", vec![g(vec![l(first), l("!="), l("0")]), l(&n), l("="), b(f, first)]));
+            let c = g(vec![g(vec![l(first), l("=="), l("0")]), l("&&"), g(vec![l(second), l("!="), l("0")])]);
+            self.emit(node("if", vec![c, l(&n), l("="), g(vec![l("64"), l("+"), b(f, second)])]));
+            return Ok(Some(vec![l(&n)]));
+        }
+        if name == "bswap" {
+            // the halves swapped, each one's bytes
+            let x = self.decl_temp(it, Some(v[0].clone()))?;
+            let lo = self.field_of_value(vec![l(&x)], "lo", it)?;
+            let hi = self.field_of_value(vec![l(&x)], "hi", it)?;
+            let sw = |h: Vec<Node>| node("__builtin_bswap64", vec![wrap(h)]);
+            return Ok(Some(vec![self.p.ty.pair_call("halves", false, vec![sw(hi), sw(lo)])]));
+        }
+        if name == "rotate_left" || name == "rotate_right" {
+            // x << n | x >> (128 - n), the counts & 127 (n 0: x | x)
+            let x = self.decl_temp(it, Some(v[0].clone()))?;
+            let n = self.decl_temp(tcx.types.u32, Some(vec![g(vec![node("cast", vec![l("u32")]), wrap(v[1].clone())]), l("&"), l("127")]))?;
+            let m = g(vec![g(vec![l("128"), l("-"), l(&n)]), l("&"), l("127")]);
+            let (a, b) = if name == "rotate_left" { ("shl", "lshr") } else { ("lshr", "shl") };
+            let p = self.p.ty.pair_call(a, false, vec![l(&x), l(&n)]);
+            let q = self.p.ty.pair_call(b, false, vec![l(&x), m]);
+            return Ok(Some(vec![self.p.ty.pair_call("or", false, vec![p, q])]));
+        }
+        if name == "three_way_compare" {
+            // Ordering's tag: (b < a) - (a < b)
+            let a = self.decl_temp(it, Some(v[0].clone()))?;
+            let b = self.decl_temp(it, Some(v[1].clone()))?;
+            let lt = if s { "slt" } else { "ult" };
+            let x = self.p.ty.pair_call(lt, s, vec![l(&b), l(&a)]);
+            let y = self.p.ty.pair_call(lt, s, vec![l(&a), l(&b)]);
+            let n = self.decl_temp(t, None)?;
+            let e = vec![g(vec![node("cast", vec![l("i8")]), x]), l("-"), g(vec![node("cast", vec![l("i8")]), y])];
+            self.emit_all(vec![node(n.clone(), vec![l("tag")]), l("="), g(e)]);
+            return Ok(Some(vec![l(&n)]));
+        }
+        if name == "saturating_add" || name == "saturating_sub" {
+            let add = name == "saturating_add";
+            let a = self.decl_temp(it, Some(v[0].clone()))?;
+            let b = self.decl_temp(it, Some(v[1].clone()))?;
+            let r = self.decl_temp(it, Some(vec![self.p.ty.pair_call(if add { "add" } else { "sub" }, false, vec![l(&a), l(&b)])]))?;
+            if !s {
+                let (c, sat) = if add {
+                    (self.p.ty.pair_call("ult", false, vec![l(&r), l(&a)]), self.int_node(u128::MAX, it))
+                } else {
+                    (self.p.ty.pair_call("ult", false, vec![l(&a), l(&b)]), self.int_node(0, it))
+                };
+                self.emit(node("if", vec![c, l(&r), l("="), sat]));
+            } else {
+                let x = |me: &Self, p: &str, q: &str| me.p.ty.pair_call("xor", false, vec![l(p), l(q)]);
+                let m = if add { (x(self, &a, &r), x(self, &b, &r)) } else { (x(self, &a, &b), x(self, &a, &r)) };
+                let w = self.decl_temp(it, Some(vec![self.p.ty.pair_call("and", false, vec![m.0, m.1])]))?;
+                let o = self.decl_temp(tcx.types.u8, Some(vec![g(vec![node("cast", vec![l("i64")]), node(w, vec![l("hi")])]), l("<"), l("0")]))?;
+                let neg = g(vec![g(vec![node("cast", vec![l("i64")]), node(a.clone(), vec![l("hi")])]), l("<"), l("0")]);
+                self.emit(node("if", vec![l(&o), l(&r), l("="), self.int_node(u128::MAX >> 1, it)]));
+                self.emit(node("if", vec![g(vec![l(&o), l("&&"), neg]), l(&r), l("="), self.int_node(1u128 << 127, it)]));
+            }
+            return Ok(Some(vec![l(&r)]));
+        }
+        if !op.is_empty() {
+            let sg = s && matches!(op, "sdiv" | "srem" | "ashr");
+            if matches!(op, "shl" | "lshr" | "ashr") {
+                let rt = self.ety(args[1]);
+                let r = if self.p.ty.is_pair(rt) { self.field_of_value(v[1].clone(), "lo", rt)? } else { v[1].clone() };
+                return Ok(Some(vec![self.p.ty.pair_call(op, sg, vec![wrap(v[0].clone()), node(":", vec![node("cast", vec![leaf("u32")]), wrap(r)])])]));
+            }
+            let b = v.remove(1);
+            return Ok(Some(vec![self.p.ty.pair_call(op, sg, vec![wrap(v.remove(0)), wrap(b)])]));
+        }
+        // (the wrapped result, whether it overflowed)
+        let add = name == "add_with_overflow";
+        let a = self.decl_temp(it, Some(v[0].clone()))?;
+        let b = self.decl_temp(it, Some(v[1].clone()))?;
+        let r = self.decl_temp(it, Some(vec![self.p.ty.pair_call(if add { "add" } else { "sub" }, false, vec![leaf(a.clone()), leaf(b.clone())])]))?;
+        let c: Vec<Node> = if !s {
+            if add { vec![self.p.ty.pair_call("ult", false, vec![leaf(r.clone()), leaf(a.clone())])] } else { vec![self.p.ty.pair_call("ult", false, vec![leaf(a.clone()), leaf(b.clone())])] }
+        } else {
+            // the sign of (a ^ r) & (b ^ r) for add, (a ^ b) & (a ^ r) for sub
+            let x = |me: &Self, p: &str, q: &str| me.p.ty.pair_call("xor", false, vec![leaf(p), leaf(q)]);
+            let m = if add { (x(self, &a, &r), x(self, &b, &r)) } else { (x(self, &a, &b), x(self, &a, &r)) };
+            let w = self.decl_temp(it, Some(vec![self.p.ty.pair_call("and", false, vec![m.0, m.1])]))?;
+            vec![node(":", vec![node("cast", vec![leaf("i64")]), node(w, vec![leaf("hi")])]), leaf("<"), leaf("0")]
+        };
+        let _ = tcx;
+        Ok(Some(vec![leaf(self.decl_temp(t, Some(vec![leaf(r), node(":", c)]))?)]))
+    }
+
     fn binop(&mut self, op: BinOp, l: Vec<Node>, r: Vec<Node>, lt: Ty<'tcx>, t: Ty<'tcx>, span: Span) -> Res<Vec<Node>> {
+        if self.p.ty.is_pair(lt) {
+            return self.pair_binop(op, l, r, lt, span);
+        }
         if op == BinOp::Rem && lt.is_floating_point() {
             // the C layer's % takes no floats (ttpc: "cannot compile: "); rustc's is libm's fmod
             return Err(format!("not yet: % of {} (fmod)", show(lt)));
@@ -3874,6 +4468,12 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         };
         let mut inst = inst;
         if let Some(i) = inst {
+            // core::hint::spin_loop: a hint only (its body is each target's
+            // inline asm, pause, yield): nothing
+            let d = i.def_id();
+            if matches!(i.def, InstanceKind::Item(_)) && tcx.crate_name(d.krate).as_str() == "core" && matches!(tcx.opt_item_name(d).as_ref().map(|s| s.as_str()), Some("spin_loop" | "pause")) {
+                return Ok(None);
+            }
             if let InstanceKind::Intrinsic(d) = i.def {
                 if let Some(r) = self.intrinsic(d, i, args, span, t)? {
                     return Ok(r);
@@ -3975,6 +4575,14 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     if self.p.ty.needs_track_caller(i) {
                         avals.push(self.loc_arg(span)?);
                     }
+                    if n == "syscall'" && tcx.is_foreign_item(i.def_id()) {
+                        // glibc's syscall (C's syscall(long, ...)): riscv64's
+                        // is C of the number and 7 longs, the others' asm
+                        // that reads the registers: those 8 always, 0s after
+                        while avals.len() < 8 {
+                            avals.push(leaf("0"));
+                        }
+                    }
                     if avals.is_empty() { vec![leaf(n)] } else { vec![node(n, avals)] }
                 }
                 InstanceKind::Shim(ty::ShimKind::FnPtr(_, fty)) => {
@@ -4027,6 +4635,13 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         avals.push(self.loc_arg(span)?);
                     }
                     vec![node(n, avals)]
+                }
+                InstanceKind::Shim(ty::ShimKind::Clone(_, st)) => {
+                    // Clone::clone of a closure or tuple (rustc's clone shim):
+                    // *self, or each field's clone
+                    let r = avals.remove(0);
+                    let rn = if r.kids.is_empty() { r.content_str() } else { self.decl_temp(self.ety(args[0]), Some(vec![r]))? };
+                    self.clone_of(Place::Deref(vec![leaf(rn)]), st)?
                 }
                 ref k => return Err(format!("not yet: a call of the instance kind {:?}", k)),
             },
@@ -4097,6 +4712,11 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 _ => return None,
             })
         };
+        if self.p.ty.word == 4 && i.args.first().and_then(|a| a.as_type()).is_some_and(|x| self.p.ty.is_pair(x)) {
+            if let Some(v) = self.pair_intrinsic(&name, ta(0), args, t)? {
+                return Ok(Some(Some(v)));
+            }
+        }
         let r = match name.as_str() {
             "caller_location" => Some(vec![self.loc_arg(span)?]),
             "size_of" | "align_of" => {
@@ -4342,7 +4962,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         let cmp = if n.ends_with("max") { ">" } else { "<" };
                         let cas = node(
                             format!("__atomic_compare_exchange_{}", size),
-                            vec![node(":", ptr(&v[0])), node(":", vec![leaf(old.clone()), leaf("& address")]), node(":", as_u(&vec![leaf(nw.clone())])), leaf("0"), leaf(cord(nargs - 1)?), leaf("0")],
+                            vec![node(":", ptr(&v[0])), node(":", vec![leaf(old.clone()), leaf("& address")]), node(":", as_u(&vec![leaf(nw.clone())])), leaf(cord(nargs - 1)?), leaf("0")],
                         );
                         let mut body = vec![leaf("1")];
                         let mut d = self.p.ty.run(vt)?;
@@ -4367,10 +4987,13 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         None
                     }
                     "compare_exchange" => {
-                        // (old, ok): the expected value in a temp the call rewrites
+                        // (old, ok): the expected value in a temp the call rewrites;
+                        // libatomic's call has no weak (gcc's builtin has):
+                        // ptr, expected, desired, success, failure (arm's
+                        // __atomic_compare_exchange_8 is C of those 5; a
+                        // strong exchange does for cxchgweak)
                         let e = self.decl_temp(vt, Some(v[1].clone()))?;
-                        let weak = if n == "atomic_cxchgweak" { "1" } else { "0" };
-                        let call = node(f, vec![node(":", ptr(&v[0])), node(":", vec![leaf(e.clone()), leaf("& address")]), node(":", as_u(&v[2])), leaf(weak), leaf(cord(nargs - 2)?), leaf(cord(nargs - 1)?)]);
+                        let call = node(f, vec![node(":", ptr(&v[0])), node(":", vec![leaf(e.clone()), leaf("& address")]), node(":", as_u(&v[2])), leaf(cord(nargs - 2)?), leaf(cord(nargs - 1)?)]);
                         let ok = self.decl_temp(tcx.types.u8, Some(vec![node(":", vec![call])]))?;
                         let r = self.decl_temp(t, None)?;
                         let n0 = self.p.ty.field_name(t, 0, 0)?.ok_or("cxchg's tuple")?;
@@ -4439,6 +5062,57 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 k.push(node(":", val));
                 self.emit(node("if", k));
                 Some(vec![leaf(n)])
+            }
+            // carrying_mul_add(a, b, c, d) of u64s on a target of 4-byte words
+            // (arm; core::fmt's u64 printing): a * b + c + d as (low, high)
+            // by 32-bit halves, as its fallback's u128 the C layer has none
+            // of there
+            "carrying_mul_add" if self.p.ty.word == 4 && ta(0) == tcx.types.u64 => {
+                let u = tcx.types.u64;
+                let v = self.arg_vals(args)?;
+                let mut x = Vec::new();
+                for a in &v {
+                    x.push(self.decl_temp(u, Some(a.clone()))?);
+                }
+                let m = "4294967295";
+                let g = |a: Vec<Node>| node(":", a);
+                let lo32 = |n: &str| g(vec![leaf(n), leaf("&"), leaf(m)]);
+                let hi32 = |n: &str| g(vec![leaf(n), leaf(">>"), leaf("32")]);
+                let (a0, a1, b0, b1) = (lo32(&x[0]), hi32(&x[0]), lo32(&x[1]), hi32(&x[1]));
+                let p00 = self.decl_temp(u, Some(vec![a0.clone(), leaf("*"), b0.clone()]))?;
+                let p01 = self.decl_temp(u, Some(vec![a0, leaf("*"), b1.clone()]))?;
+                let p10 = self.decl_temp(u, Some(vec![a1.clone(), leaf("*"), b0]))?;
+                let p11 = self.decl_temp(u, Some(vec![a1, leaf("*"), b1]))?;
+                let mid = self.decl_temp(u, Some(vec![hi32(&p00), leaf("+"), lo32(&p01), leaf("+"), lo32(&p10)]))?;
+                let lo = self.decl_temp(u, Some(vec![g(vec![leaf(mid.clone()), leaf("<<"), leaf("32")]), leaf("|"), lo32(&p00)]))?;
+                let hi = self.decl_temp(u, Some(vec![leaf(p11), leaf("+"), hi32(&p01), leaf("+"), hi32(&p10), leaf("+"), hi32(&mid)]))?;
+                // + c, + d: a carry into high when low wraps
+                for add in [&x[2], &x[3]] {
+                    self.emit_all(vec![leaf(lo.clone()), leaf("="), g(vec![leaf(lo.clone()), leaf("+"), leaf(add.clone())])]);
+                    self.emit(node("if", vec![g(vec![leaf(lo.clone()), leaf("<"), leaf(add.clone())]), leaf(hi.clone()), leaf("="), g(vec![leaf(hi.clone()), leaf("+"), leaf("1")])]));
+                }
+                let r = self.decl_temp(t, None)?;
+                let n0 = self.p.ty.field_name(t, 0, 0)?.ok_or("carrying_mul_add's tuple")?;
+                let n1 = self.p.ty.field_name(t, 0, 1)?.ok_or("carrying_mul_add's tuple")?;
+                let f0 = self.field_of_value(vec![leaf(r.clone())], &n0, t)?;
+                let f1 = self.field_of_value(vec![leaf(r.clone())], &n1, t)?;
+                self.emit_all(vec![f0[0].clone(), leaf("="), leaf(lo)]);
+                self.emit_all(vec![f1[0].clone(), leaf("="), leaf(hi)]);
+                Some(vec![leaf(r)])
+            }
+            // type_id_eq(a, b): TypeId's 16 bytes the same (its fallback body
+            // compares them as u128s, which arm's C layer has none of)
+            "type_id_eq" => {
+                let size = self.p.ty.size_align(self.ety(args[0]))?.0;
+                let mut ps = Vec::new();
+                for a in args {
+                    let pl = self.place(*a)?;
+                    let mut c = vec![node("cast", vec![leaf("void"), leaf("* pointer")])];
+                    c.extend(one(self.addr(pl)));
+                    ps.push(node(":", c));
+                }
+                ps.push(leaf(size.to_string()));
+                Some(vec![node(":", vec![node("memcmp", ps), leaf("=="), leaf("0")])])
             }
             // memcmp's sign, as glibc's
             "raw_eq" => {
@@ -4546,6 +5220,14 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 k.push(node(":", e));
                 Some(k)
             }
+            "catch_unwind" => {
+                // panic=abort: no panic unwinds to it; try_fn(data), then 0
+                // (catch_fn is never called)
+                let v = self.arg_vals(&args[..2])?;
+                let f = self.decl_temp(self.ety(args[0]), Some(v[0].clone()))?;
+                self.emit(node(f, vec![wrap(v[1].clone())]));
+                Some(vec![leaf("0")])
+            }
             "abort" | "unreachable" => {
                 // unreachable is UB if reached: abort, as the safe choice
                 self.emit(leaf("abort"));
@@ -4561,6 +5243,16 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let t0 = ta(0);
                 if self.p.ty.layout(t0)?.is_uninhabited() {
                     return Err(format!("not yet: {} of the uninhabited {}", name, show(t0)));
+                }
+                None
+            }
+            // mem::zeroed's, MaybeUninit::uninit().assume_init()'s: rustc's
+            // check of the type, while compiling (its panic only where it fails)
+            "assert_zero_valid" | "assert_mem_uninitialized_valid" => {
+                let t0 = ta(0);
+                let req = if name == "assert_zero_valid" { rustc_middle::ty::layout::ValidityRequirement::Zero } else { rustc_middle::ty::layout::ValidityRequirement::UninitMitigated0x01Fill };
+                if !tcx.check_validity_requirement((req, self.p.ty.env.as_query_input(t0))).unwrap_or(false) {
+                    return Err(format!("not yet: {} of {}, which fails it", name, show(t0)));
                 }
                 None
             }

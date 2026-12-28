@@ -21,6 +21,13 @@ pub fn node(s: impl AsRef<[u8]>, kids: Vec<Node>) -> Node {
 }
 
 // a text leaf: under char / u8 / i8 * pointer it is the text's address
+// a text ffrx may write as a text leaf: ttpc read "::" as a : group and
+// stopped on a "." (cannot compile: cast; both in std's rustc_demangle):
+// those go in a global of their bytes
+pub fn plain_text(s: &str) -> bool {
+    !s.starts_with(':') && s != "."
+}
+
 pub fn text_leaf(s: impl AsRef<[u8]>) -> Node {
     Node { content: s.as_ref().to_vec(), kids: Vec::new(), text: true }
 }
