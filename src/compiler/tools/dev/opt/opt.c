@@ -36,7 +36,8 @@
 
    A message that is a whole body (2 ... 4) on any target, made only of the
    primitives below, is optimised (on arm, where a word is 32 bits, values
-   folded as 32 bits, not a body that makes a system call; the C layer's
+   folded as 32 bits, a system call's arguments loaded into r0..r6 and its
+   number into r7, the callee-saved r4..r7 saved as colours are; the C layer's
    64-bit pairs, the `_p` primitives, as two words each: loads, stores,
    pushes, logic and tests by word, add, sub, ++, negation and the
    compares through the carry and the flags, a compare and its branch one,
@@ -49,15 +50,20 @@
    values (in a block, and of a whole web: what all its defs make), an
    extension to 64 bits whose upper bits nothing reads as a copy, sums and
    shifts reassociated (the constant last, into a load's offset), compare
-   and branch, dead code, constants and addresses (FP's, a global's) of a
-   loop defined before it, on aarch64 a shift into the operand of an add,
+   and branch (on x86_64 and arm with an immediate where every def of b is
+   one constant), dead code, constants and addresses (FP's, a global's) of a
+   loop defined before it (a global's not out of a loop that calls, nor kept
+   past a call: made again after it, but on arm), a global's load at its
+   address in one (x86_64 movq.p / movl.p, its stores mov*.pr, its address
+   leaq.p into any register; riscv64 the shared page's cc_ldg_X), on aarch64 a shift into the operand of an add,
    sub, and, orr or eor and a load at a base and an index, on x86_64 a
    shift by 1..3 into an add (lea), an add into a load's address (base,
    index scaled, displacement) and a load into the operation or compare
    that is its only use (the memory its operand), on arm A32's rotated
    immediates and its saves in one stmdb/ldmdb (lr ffopt's scratch), and graph
    colouring (Chaitin-Briggs with iterated coalescing, Appel's; constants
-   and FP's addresses rematerialised) onto the target's registers (the
+   and FP's addresses rematerialised; such a value live across a call and
+   read only outside loops made again before each read) onto the target's registers (the
    callee-saved ones it takes kept on the frame's top, the C layer's frame
    moved below them); then jumps (to jumps, over jumps, to the next, a jump
    to code nothing else reaches replaced by that code), loops with their
@@ -187,6 +193,12 @@ static long long ocap, olen;
 static void oword (long long v) { ob = grow (ob, &ocap, olen + 8, 1); put_word (ob + olen, v); olen += 8; }
 static void obytes (unsigned char *p, long long n) { long long i = 0; ob = grow (ob, &ocap, olen + n, 1); while (i < n) { ob[olen + i] = p[i]; i++; } olen += n; }
 static int cur_abi = 4;   /* the target: targ_abi (arm 1, aarch64 2, x86_64 3, riscv64 4) */
+#ifndef GPOL
+#define GPOL 28   /* M2 2: the targets (1 << targ_abi) where a global's address is made again after a call (never kept in a
+                     callee-saved register for it) and not taken out of a loop that calls: riscv64, x86_64, aarch64 (arm: worse) */
+#endif
+#define GKILL (GPOL & (1 << cur_abi))
+#define GLOOP (GPOL & (1 << cur_abi))
 static int WB = 8, WLD = 8, word32;   /* a word's bytes, the sub of its load (arm: 4, 12: ldr); word32: values of 32 bits (arm) */
 /* measuring (emit_rv's first run): no answer, only the most bytes of each part (mpos) */
 static int measuring;
@@ -3694,7 +3706,8 @@ enum {
    flags its setter left (sub the condition, a and b none) */
 enum { F_ADDS, F_ADC, F_SUBS, F_SBC, F_SBCS, F_CMP, F_CMPEQ, F_SET };
 struct ins {
-  int op, sub;          /* O_LI's sub: 0 a short constant, 1 li32's, 2 a word of its own (cc_li_big) */
+  int op, sub;          /* O_LI's sub: 0 a short constant, 1 li32's, 2 a word of its own (cc_li_big), 3 (x86_64) a global's
+                           address, c its cc_global's record (leaq.p: the address the record's number 1, 0 in pass 1) */
   int d, a, b;          /* registers (-1 none); O_ST: a the value, b the base; O_BR: a b compared */
   long long c;               /* the number, offset, label or cell */
   int rec, nrec;        /* O_PASS, O_ROW: its records; O_PASS's c: its depth (sp) */
@@ -3706,6 +3719,8 @@ struct ins {
   int mem; long long md;     /* x86_64: O_BIN, O_BR: b is the base of a word at b + md (mem 8); O_BR with b zero: a the base of
                            mem's bytes (+ 8 signed) at a + md */
   int flg, ai;          /* arm: O_BR on the flags; O_FLG's a the number bk */
+  int gl;               /* O_LD, O_ST (x86_64): at a global's address + c (gl - 1 its cc_global's record; rip-relative, no base);
+                           O_LD (riscv64, in gfold only): the load becomes record gl - 1 (cc_ldg_X), then V's copy */
 };
 static struct ins *code;
 static long long ncode, ccap;
@@ -3807,6 +3822,7 @@ static long long epi;             /* the epilogue's label */
 static int is_void, frames;
 static int cleanups;          /* cleanups past the body: their locals' addresses taken after it */
 static long long pend_args;       /* argument registers set since the last call */
+static long long sys_fixed;       /* arm: the registers a system call's arguments and number are loaded into (r4..r7 callee-saved: saved) */
 static int stsp_pend;             /* arm: a word stored for the callee (cc_stsp) since the last call */
 static int fail;
 static char *why;
@@ -4048,7 +4064,7 @@ static int build (void)
 {
   long long r = 0;
   int reach = 1;
-  ncode = 0; nvreg = 0; nss = 0; nssave = 0; nobj = 0; pend_args = 0; stsp_pend = 0; cleanups = 0; res2 = 0; depth_unknown = 0; ngcse = 0; nown = 0;
+  ncode = 0; nvreg = 0; nss = 0; nssave = 0; nobj = 0; pend_args = 0; sys_fixed = 0; stsp_pend = 0; cleanups = 0; res2 = 0; depth_unknown = 0; ngcse = 0; nown = 0;
   clear_cells (); clear_labs ();
   VV = newv (); VL = newv (); VX = newv (); VVH = word32 ? newv () : -1;
   haspair = 0;
@@ -4428,6 +4444,7 @@ static int build (void)
       i_mov (VV, R_V);
       if (haspair) i_mov (VVH, R_RES2);
       ab_none (&aV); ab_none (&aL); ab_none (&aX);
+      if (GKILL) ngcse = 0;   /* (a global's address again after a call: made again, never kept across the call) */
       break;
     }
     case P_GLOBAL: {   /* an address: the same cc_global again since the last label is a copy of the first's */
@@ -4435,6 +4452,13 @@ static int build (void)
       long long g = 0;
       while (g < ngcse && !(rc->w[4] == 5614165 && rec_same (recs[gcse[g].rec], rc))) g++;
       if (g < ngcse) { i_mov (VV, gcse[g].v); ab_none (&aV); break; }
+      if (cur_abi == 3) {   /* x86_64: leaq.p into any register (O_LI 3: rematerialised as a constant is) */
+        int v = newv ();
+        i = emit_ins (O_LI); i->d = v; i->sub = 3; i->c = r;
+        if (ngcse < 32) { gcse[ngcse].rec = r; gcse[ngcse].v = v; ngcse++; }
+        i_mov (VV, v); ab_none (&aV);
+        break;
+      }
       i = i_pass (r, 1);
       i->defs = 1LL << R_V; i->clob = 1LL << R_V;
       if (ngcse < 32) {
@@ -4464,24 +4488,24 @@ static int build (void)
     }
     case P_RVLD: case P_ARG: case P_SYSARG: {
       int reg;
-      if (p->code == P_SYSARG && word32) { bail ("arm: a system call"); break; }
       if (p->code == P_RVLD) {
         if (a2 < 10 || a2 > 17) { bail ("cc_rv_ld of what"); break; }
         reg = (int) a2;
       } else {
-        if (a2 < 0 || a2 >= nargreg) { bail ("cc_arg of what"); break; }
+        if (a2 < 0 || a2 >= (p->code == P_SYSARG && word32 ? 7 : nargreg)) { bail ("cc_arg of what"); break; }   /* (arm: a system call's r0..r6) */
         reg = p->code == P_ARG ? argreg[a2] : sysreg[a2];
       }
       if (a3 < 0 || (a3 & (WB - 1)) || -depth + a3 >= 0) { bail ("an argument read at an odd place"); break; }
       i_ldc (p->sub == 8 ? WLD : p->sub, reg, -depth + a3, WB);
       pend_args |= 1LL << reg;
+      if (p->code == P_SYSARG) sys_fixed |= 1LL << reg;
       break;
     }
     case P_SYSCALL: {
       struct ins *i;
-      if (word32) { bail ("arm: a system call"); break; }
       if (nss == 0 || sstk[nss - 1].off != -depth) { bail ("cc_syscall of no push"); break; }
-      i_ldc (8, R_SYSNO, -depth, 8);
+      i_ldc (WLD, R_SYSNO, -depth, WB);
+      sys_fixed |= 1LL << R_SYSNO;
       nss--;
       depth -= slot;
       i = i_pass (r, 1);
@@ -4994,7 +5018,7 @@ static int ext_res (struct ins *c, unsigned char *x)
 {
   int e = 0;
   switch (c->op) {
-  case O_LI: e = ext_of_const (c->c) | (c->sub == 0 && (c->c == 0 || c->c == 1) ? 4 : 0); break;
+  case O_LI: e = c->sub == 3 ? 0 : ext_of_const (c->c) | (c->sub == 0 && (c->c == 0 || c->c == 1) ? 4 : 0); break;   /* (3: an address, 0 in pass 1) */
   case O_MOV: e = c->a >= VBASE && c->a < nreg ? x[c->a] : 0; break;
   case O_LD: e = c->sub == 1 || c->sub == 2 ? 3 : c->sub == 4 ? 1 : c->sub == 9 || c->sub == 10 || c->sub == 12 ? 2 : 0; break;
   case O_UN:
@@ -5301,6 +5325,13 @@ static void fuse_block (long long b)
         }
       }
     }
+    /* M2: a branch comparing with one constant (every def of b the same li): the compare's immediate (x86_64: cmp's
+       imm32; arm: cmp's, cmn's, or lr; riscv64 has no compare with a number, aarch64 makes the li anyway) */
+    if ((cur_abi == 3 || cur_abi == 1) && c->op == O_BR && !c->bi && !c->flg && !c->mem && c->a != R_ZERO && c->b >= VBASE && c->b < nreg
+        && gk[c->b] == 1) {
+      long long k = gkv[c->b];
+      if (cur_abi == 1 || (k >= -2147483648LL && k <= 2147483647LL)) { usecount[c->b]--; c->bi = 1; c->bk = k; c->b = -1; }
+    }
     i++;
   }
 }
@@ -5416,7 +5447,7 @@ static long long licm (void)
   b = nblk - 1;
   while (b >= 1) {
     long long h = b, e = predmax[b], x;
-    int ok;
+    int ok, calls;
     b--;
     if (e < h || code[blks[h].from].op != O_LABEL) continue;
     /* entered by falling in from h - 1 only: no jump into h .. e from outside */
@@ -5426,11 +5457,13 @@ static long long licm (void)
     x = h + 1;
     while (ok && x <= e) { if (predmin[x] < h || predmax[x] > e) ok = 0; x++; }
     if (!ok) continue;
+    calls = 0;
+    if (GLOOP) { x = blks[h].from; while (x < blks[e].to) { if (code[x].op == O_PASS && (code[x].clob & CALLER) == CALLER) calls = 1; x++; } }
     x = blks[h].from;
     while (x < blks[e].to) {
       struct ins *c = &code[x];
-      if (moveto[x] < 0 && (((c->op == O_LI && c->sub <= 1) || c->op == O_FPA) && c->d >= VBASE && c->d < nreg && defcount[c->d] == 1)) { moveto[x] = h; n++; }
-      else if (moveto[x] < 0 && is_global_pass (c) && x + 1 < blks[e].to && code[x + 1].op == O_MOV && code[x + 1].a == R_V
+      if (moveto[x] < 0 && (((c->op == O_LI && (c->sub <= 1 || (c->sub == 3 && !calls))) || c->op == O_FPA) && c->d >= VBASE && c->d < nreg && defcount[c->d] == 1)) { moveto[x] = h; n++; }
+      else if (moveto[x] < 0 && !calls && is_global_pass (c) && x + 1 < blks[e].to && code[x + 1].op == O_MOV && code[x + 1].a == R_V
                && code[x + 1].d >= VBASE && code[x + 1].d < nreg && defcount[code[x + 1].d] == 1 && !BIT (lin + h * words, R_V)) {
         moveto[x] = h; moveto[x + 1] = h; n++; x++;
       }
@@ -5453,6 +5486,189 @@ static long long licm (void)
     { struct ins *t = code; long long tc = ccap; code = code2; ccap = code2cap; code2 = t; code2cap = tc; ncode = o; }
   }
   return n;
+}
+/* ---- M2 2: a global's load (and on x86_64 its store) at its address in one instruction.
+   x86_64: a load of 8 or 4 bytes (movq.p, movl.p: zero-extended), a store of 1, 2, 4, 8 (mov*.pr) at an O_LI 3's
+   register + c (that register defined once) is the instruction at the global's address + c (O_LD, O_ST gl), rip-relative;
+   the O_LI goes where nothing else reads it. riscv64: a load at the register cc_global's record and its copy out of V
+   define once and only it reads is that record's cc_ldg_X (auipc, the load: optgl.pl's, on the shared page) at the
+   address + c, V then its result, where V is free there */
+static int fits32 (long long c);
+static long long *gdefi, gdcap;
+static long long nxrec;   /* records of ffopt's own past nrec (this message's) */
+static unsigned char ldgn[16][16];
+static int x_rec (void)   /* a record of ffopt's own: its index (past nrec, never sent unless an instruction passes it) */
+{
+  long long k = nrec + nxrec;
+  if (k >= rooms) {
+    long long n = 2 * (k + 1), j = 0;
+    struct rec **r = alloc (n * (long long) sizeof (struct rec *));
+    while (j < rooms) { r[j] = recs[j]; j++; }
+    while (j < n) { r[j] = alloc ((long long) sizeof (struct rec)); j++; }
+    recs = r; rooms = n;
+  }
+  nxrec++;
+  return (int) k;
+}
+static int ldg_rec (struct rec *g, long long off, int sub)   /* cc_ldg_X of cc_global's record g at its address + off */
+{
+  static char *tn[13] = { 0, "u8", "u16", 0, "u32", 0, 0, 0, "i64", "i8", "i16", 0, "i32" };
+  int k = x_rec (), j = 0;
+  struct rec *r = recs[k];
+  char *t = tn[sub];
+  unsigned char *nm = ldgn[sub];
+  if (!nm[0]) { char *p = "cc_ldg_"; while (*p) nm[j++] = (unsigned char) *p++; while (*t) nm[j++] = (unsigned char) *t++; nm[j] = 0; }
+  j = 0; while (j < 8) { r->w[j] = 0; j++; }
+  r->kind = 1; r->w[0] = g->w[0]; r->w[1] = 1; r->w[2] = g->w[2] + off; r->w[6] = slen ((char *) nm);
+  r->bytes = nm; r->nbytes = pad8 (r->w[6] + 1);
+  return k;
+}
+static int blk_of (long long i) { int b = 0; while (b < nblk && !(blks[b].from <= i && i < blks[b].to)) b++; return b; }
+static int live_from (long long i, int b, int r)   /* register r live just before instruction i of block b (or past b's end) */
+{
+  long long k = i;
+  while (k < blks[b].to) {
+    int j = 0, d = 0;
+    uses_defs (&code[k]);
+    while (j < nu) { if (uu[j] == r) return 1; j++; }
+    j = 0; while (j < nd) { if (dd[j] == r) d = 1; j++; }
+    if (d) return 0;
+    k++;
+  }
+  return BIT (lout + (long long) b * words, r) != 0;
+}
+static void gfold (void)
+{
+  long long i, n = 0;
+  find_blocks ();
+  liveness ();
+  count_uses ();
+  gdefi = grow (gdefi, &gdcap, nreg + 1, 8);
+  i = 0; while (i < nreg) gdefi[i++] = -1;
+  i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    if (cur_abi == 3 && c->op == O_LI && c->sub == 3 && c->d >= VBASE && c->d < nreg && defcount[c->d] == 1) gdefi[c->d] = i;
+    if (cur_abi == 4 && c->op == O_MOV && c->a == R_V && c->d >= VBASE && c->d < nreg && defcount[c->d] == 1 && usecount[c->d] == 1) {
+      long long p = i - 1;
+      while (p >= 0 && (code[p].op == O_NOP || code[p].op == O_ROW)) p--;
+      if (p >= 0 && is_global_pass (&code[p])) gdefi[c->d] = i;
+    }
+    i++;
+  }
+  i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    if (cur_abi == 3 && c->op == O_LD && !c->gl && c->b < 0 && (c->sub == 8 || c->sub == 4) && c->a >= VBASE && c->a < nreg && gdefi[c->a] >= 0
+        && fits32 (c->c)) { c->gl = (int) code[gdefi[c->a]].c + 1; c->a = -1; n++; }
+    else if (cur_abi == 3 && c->op == O_ST && !c->gl && c->b >= VBASE && c->b < nreg && gdefi[c->b] >= 0 && c->a != R_ZERO
+             && (c->sub == 1 || c->sub == 2 || c->sub == 4 || c->sub == 8) && fits32 (c->c)) { c->gl = (int) code[gdefi[c->b]].c + 1; c->b = -1; n++; }
+    else if (cur_abi == 4 && c->op == O_LD && c->b < 0 && c->a >= VBASE && c->a < nreg && gdefi[c->a] >= 0 && c->sub >= 1 && c->sub <= 12
+             && (c->sub != 3 && c->sub != 5 && c->sub != 6 && c->sub != 7 && c->sub != 11) && fits32 (c->c) && !live_from (i, blk_of (i), R_V) && !live_from (gdefi[c->a] + 1, blk_of (gdefi[c->a]), R_V)) {
+      long long m = gdefi[c->a], p = m - 1;
+      while (code[p].op == O_NOP || code[p].op == O_ROW) p--;
+      c->gl = ldg_rec (recs[code[p].rec], c->c, c->sub) + 1;
+      code[p].op = O_NOP; code[m].op = O_NOP;   /* (the address unread now: neither made) */
+      gdefi[c->a] = -1;
+      n++;
+    }
+    i++;
+  }
+  if (n == 0) return;
+  if (cur_abi == 4) {   /* each such load: its record (V), then V's copy */
+    long long o = 0;
+    code2 = grow (code2, &code2cap, ncode + n + 1, (long long) sizeof (struct ins));
+    i = 0;
+    while (i < ncode) {
+      struct ins c = code[i];
+      if (c.op == O_LD && c.gl) {
+        struct ins *e = &code2[o++];
+        zero (e, (long long) sizeof (struct ins));
+        e->op = O_PASS; e->d = e->a = e->b = -1; e->cell = -1; e->rec = c.gl - 1; e->nrec = 1;
+        e->defs = 1LL << R_V; e->clob = 1LL << R_V;
+        c.op = O_MOV; c.a = R_V; c.b = -1; c.c = 0; c.gl = 0; c.sub = 0; c.cell = -1;
+      }
+      code2[o++] = c;
+      i++;
+    }
+    { struct ins *t = code; long long tc = ccap; code = code2; ccap = code2cap; code2 = t; code2cap = tc; ncode = o; }
+  }
+  find_blocks ();
+  live_dce ();
+}
+/* ---- M2 3: a constant, an address of FP or a global's (defined once, rematerialised) live across a call and read only
+   outside loops: made again just before each read (a register of its own each), so that no callee-saved register holds it */
+#ifndef RCALL
+#define RCALL 30
+#endif
+static unsigned char *rcv;
+static long long rcvcap;
+static struct ins *old;
+static long long oldcap;
+static void rcall (void)
+{
+  long long b, i, n0, o = 0, n = 0;
+  find_blocks ();
+  liveness ();
+  count_uses ();
+  rcv = grow (rcv, &rcvcap, nreg + 1, 1);
+  zero (rcv, nreg + 1);
+  b = 0;
+  while (b < nblk) {   /* rcv 1: live past a call */
+    long long w = 0;
+    while (w < words) { ltmp[w] = lout[b * words + w]; w++; }
+    i = blks[b].to - 1;
+    while (i >= blks[b].from) {
+      struct ins *c = &code[i];
+      int j = 0;
+      uses_defs (c);
+      if (c->op == O_PASS && (c->clob & CALLER) == CALLER) { int v = VBASE; while (v < nreg) { if (BIT (ltmp, v)) rcv[v] = 1; v++; } }
+      while (j < nd) { if (dd[j] >= 0 && dd[j] < nreg) CLR (ltmp, dd[j]); j++; }
+      j = 0; while (j < nu) { if (uu[j] >= 0 && uu[j] < nreg) SET (ltmp, uu[j]); j++; }
+      i--;
+    }
+    b++;
+  }
+  /* rcv 2: and its def one of those; 3: read in a loop (stays); a cell's variable stays */
+  { long long k = 0; while (k < ncell) { if (cells[k].var >= VBASE && cells[k].var < nreg) rcv[cells[k].var] = 0; k++; } }
+  i = 0;
+  while (i < ncode) {
+    struct ins *c = &code[i];
+    if (c->d >= VBASE && c->d < nreg && rcv[c->d] == 1 && defcount[c->d] == 1 && (c->op == O_FPA || (c->op == O_LI && (c->sub == 0 || c->sub == 3)))) rcv[c->d] = 2;
+    i++;
+  }
+  b = 0;
+  while (b < nblk) {
+    if (blks[b].loop) { i = blks[b].from; while (i < blks[b].to) { int j = 0; uses_defs (&code[i]); while (j < nu) { if (uu[j] >= VBASE && uu[j] < nreg && rcv[uu[j]] == 2) rcv[uu[j]] = 3; j++; } i++; } }
+    b++;
+  }
+  i = 0; while (i < ncode) { struct ins *c = &code[i]; if (c->d >= VBASE && c->d < nreg && rcv[c->d] == 2 && defreg (c) == c->d) n++; i++; }
+  if (n == 0) return;
+  /* each read: the def again into a register of its own just before it */
+  n0 = ncode;
+  old = grow (old, &oldcap, n0 + 1, (long long) sizeof (struct ins));
+  i = 0; while (i < n0) { old[i] = code[i]; i++; }
+  {
+    long long *dat = alloc ((nreg + 1) * 8);
+    int v = 0;
+    while (v < nreg) dat[v++] = -1;
+    i = 0; while (i < n0) { if (old[i].d >= VBASE && old[i].d < nreg && rcv[old[i].d] == 2 && defreg (&old[i]) == old[i].d) dat[old[i].d] = i; i++; }
+    ncode = 0;
+    i = 0;
+    while (i < n0) {
+      struct ins c = old[i];
+      struct ins *e;
+      if (c.op != O_NOP && c.op != O_ROW && c.op != O_LABEL && c.op != O_PASS && c.op != O_ENTRY) {
+        if (c.a >= VBASE && c.a < nreg && dat[c.a] >= 0) { int t = newv (), a0 = c.a; e = emit_ins (O_NOP); *e = old[dat[a0]]; e->d = t; if (c.b == a0) c.b = t; c.a = t; o++; }
+        if (c.b >= VBASE && c.b < nreg && dat[c.b] >= 0) { int t = newv (); e = emit_ins (O_NOP); *e = old[dat[c.b]]; e->d = t; c.b = t; o++; }
+      }
+      if (c.d >= VBASE && c.d < nreg && dat[c.d] == i) { i++; continue; }   /* (the def itself: read nowhere now) */
+      e = emit_ins (O_NOP); *e = c;
+      i++;
+    }
+  }
+  find_blocks ();
+  live_dce ();
 }
 /* ---- aarch64's shifted operands: t = x SHIFT k just before u = a OP t (t read only there; OP add, sub, and, orr,
    eor) is u = a OP (x SHIFT k), one instruction; t = a + b (or a + (b << the size's bits)) just before a load of
@@ -5674,7 +5890,7 @@ static void remat_costs (void)
   zero (ok, nn + 1);
   while (i < ncode) {
     int d = defreg (&code[i]);
-    if (d >= VBASE && d < nn) { nd2[d]++; ok[d] = code[i].op == O_FPA || (code[i].op == O_LI && code[i].sub == 0); }
+    if (d >= VBASE && d < nn) { nd2[d]++; ok[d] = code[i].op == O_FPA || (code[i].op == O_LI && (code[i].sub == 0 || code[i].sub == 3)); }
     i++;
   }
   u = VBASE; while (u < nn) { if (nd2[u] == 1 && ok[u]) cost[u] = cost[u] * 0.25; u++; }
@@ -5838,8 +6054,6 @@ static int colour_graph (void)
 /* ---- spills: a cell's variable goes back to its cell, another to a slot of the frame's top (1000000 + its number) */
 static long long *spslot;
 static long long spcap, nspill;
-static struct ins *old;
-static long long oldcap;
 static void nospill_mark (int t)
 {
   nospill = grow (nospill, &nscap, VBASE + nvreg + 1, (long long) sizeof (int));
@@ -5879,7 +6093,7 @@ static void rewrite_spills (void)
     if (d >= 0 && spilled (d)) {
       int a = getalias (d);
       rdefs[a]++;
-      if (code[i].op == O_FPA || (code[i].op == O_LI && code[i].sub == 0)) rmi[a] = i; else rmi[a] = -2;
+      if (code[i].op == O_FPA || (code[i].op == O_LI && (code[i].sub == 0 || code[i].sub == 3))) rmi[a] = i; else rmi[a] = -2;
     }
     i++;
   }
@@ -6657,6 +6871,7 @@ static int x_ok (void)
 static void x_mov (int dr, int ar) { if (ar == R_ZERO) ins2 ("xorl", dr, dr); else if (dr != ar) ins2 ("movq", ar, dr); }
 static void x_li (int dr, long long c, int form)
 {
+  if (form == 3) { ins2 ("leaq.p", recs[c]->w[2], dr); return; }   /* (a global's address: its cc_global's target) */
   if (form == 2) ins2 ("cc_li_big", c, dr);   /* (the C layer's forms: movabsq, movq.i) */
   else if (form == 1) ins2 ("li32", c, dr);
   else if (c == 0) ins2 ("xorl", dr, dr);
@@ -6841,6 +7056,7 @@ static void emit_x64 (void)
     case O_UN: x_un (c->sub, dr, ar); break;
     case O_LD: {
       long long o = ar == R_FP ? fpoff (c->c) : c->c;
+      if (c->gl) { ins2 (c->sub == 4 ? "movl.p" : "movq.p", recs[c->gl - 1]->w[2] + c->c, dr); break; }   /* (a global + c) */
       if (br >= 0) {   /* [a + b << sha + c] */
         char nm[24]; char *s0 = x_ldn (c->sub); int q = 0;
         while (s0[q]) { nm[q] = s0[q]; q++; }
@@ -6856,6 +7072,7 @@ static void emit_x64 (void)
     }
     case O_ST: {
       long long o = br == R_FP ? fpoff (c->c) : c->c;
+      if (c->gl) { ins2 (c->sub == 1 ? "movb.pr" : c->sub == 2 ? "movw.pr" : c->sub == 4 ? "movl.pr" : "movq.pr", ar, recs[c->gl - 1]->w[2] + c->c); break; }
       if (br == R_FP && o < -x_spbound) x_sp (maxdepth + E);
       if (ar == R_ZERO) x_mem3 (x_stn (c->sub), "i", 0, o, br, -2);
       else x_mem3 (x_stn (c->sub), "r", ar, o, br, -2);
@@ -6929,7 +7146,6 @@ static int arm_ok (void)
                           || ((c->sub == B_SHL || c->sub == B_SHR || c->sub == B_SAR) && c->c >= 0 && c->c < 32))) return 0;
     if (op == O_ST && c->b == R_ZERO) return 0;
     if (op == O_ST && c->a == R_ZERO) { long long o = c->b == R_FP ? fpoff (c->c) : c->c; if (o < -r_lim (c->sub) || o > r_lim (c->sub)) return 0; }
-    if (op == O_PASS && c->sub == 1) return 0;
     if (op == O_BR && c->mem) return 0;
     if (op == O_FLG && (c->d == R_ZERO || (c->sub == F_CMPEQ && (c->a == R_ZERO || c->ai)) || (c->a == R_ZERO && (c->b == R_ZERO || c->bi)))) return 0;
     i++;
@@ -7174,6 +7390,7 @@ static void emit_arm (void)
       if (c->sp == 1) r_sp (c->c + E);
       else if (r_spnow != maxdepth + E && (c->sp || r_sppass (c))) r_sp (maxdepth + E);
       if (c->ai) ins0 (twin_name (rname (recs[c->rec])));
+      else if (c->sub == 1) { iop[0] = 0; itag[0] = 0; out_ins ("svc", 1); }   /* the system call alone: r0..r7 set above */
       else while (k < c->nrec) { out_rec (recs[c->rec + k]); k++; }
       break;
     }
@@ -7208,6 +7425,7 @@ static void dump_ir (char *title, int colours)
       if (c->bi) { dstr (" #"); dnum (c->bk); }
       if (c->ai) { dstr (" #a"); dnum (c->bk); }
       if (c->flg) dstr (" flags");
+      if (c->gl) { dstr (" @g"); dnum (c->gl - 1); }
       if (c->op == O_PASS) { dstr (" "); dstr (rname (recs[c->rec])); }
       if (colours) { dstr (" |"); if (c->d >= VBASE) { dstr (" d:"); dnum (color[c->d]); } if (c->a >= VBASE) { dstr (" a:"); dnum (color[c->a]); } if (c->b >= VBASE) { dstr (" b:"); dnum (color[c->b]); } }
       dstr ("\n");
@@ -7243,7 +7461,7 @@ static int optimise (void)
   long long round, W;
   long long flags;
   int tries = 0;
-  fail = 0; why = 0; ntried = 0; nown = 0;
+  fail = 0; why = 0; ntried = 0; nown = 0; nxrec = 0;
   note_cut ();
   if (nrec < 2 || recs[0]->kind != 8 || recs[0]->w[0] != 2 || recs[nrec - 1]->kind != 8 || recs[nrec - 1]->w[0] != 4) return 0;
   if (was_cut (recs[0]->w[2])) { why = "cut into regions before"; return 0; }
@@ -7279,6 +7497,8 @@ static int optimise (void)
   { int t = 0; while (t < 4 && licm () > 0) t++; }
   if (cur_abi == 2) { find_blocks (); a64_fuse (); }
   if (cur_abi == 3) { find_blocks (); x86_fuse (); }
+  if (cur_abi == 3 || cur_abi == 4) gfold ();
+  if (RCALL & (1 << cur_abi)) rcall ();
   if (dumping) {
     long long k = 0;
     dstr ("== cells\n");
@@ -7312,10 +7532,12 @@ static int optimise (void)
   jumps ();
   if (dumping) dump_ir ("jumps", 1);
   if (cur_abi == 1) maxdepth = (maxdepth + 7) & ~7LL;   /* (arm: sp at home 8-aligned for calls) */
+  if (sys_fixed & CALLEE & ~ALLOCM) { bail ("arm: a system call where no callee-saved register is taken"); return 0; }
   {
     int r = 0, u;
     long long used = 0;
     u = VBASE; while (u < nn) { if (color[u] >= 0) used |= 1LL << color[u]; u++; }
+    used |= sys_fixed;   /* (arm: r4..r7 a system call loads, saved as the colours are) */
     nsave = 0;
     while (r < NPH) { if ((used & CALLEE) & (1LL << r)) saved[nsave++] = r; r++; }
     E = (WB * (nsave + nspill) + 15) & ~15LL;
