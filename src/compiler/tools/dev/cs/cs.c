@@ -62,6 +62,7 @@ struct cs_spec {
   int linkc;            /* C++: declared in extern "C" (cparse's leaf extern "C" among the specifiers) */
   int expl;             /* C++: explicit (a conversion operator's; Q7) */
   int cxxauto, cexpr;   /* C++ (Q17): auto (a type found from the value), constexpr */
+  int virt, vspec;      /* C++ (M2 Q19): virtual; override (1) and final (2) after the parameters */
 };
 
 struct cs_lab { unsigned char *p; long n; long k; struct cs_lab *up; };   /* a __label__ in scope; or (labcount) how many of a name so far */
@@ -1025,6 +1026,8 @@ static void cx_friend_defs (struct cs_rec *r);
 static void cx_acc_check (struct cs_rec *r, int acc, unsigned char *nm, long ln, int what, struct node *where);
 static struct cs_decl *cx_structor_of (struct cs_rec *r, int kind);
 /* C++'s auto, static_assert, constexpr and if constexpr (Q17) */
+static struct cs_rec *cx_names_rec (struct node *w);   /* C++ (M2 Q18): the class a name names (cs_d.c) */
+static int cx_derives (struct cs_rec *d, struct cs_rec *b);   /* C++ (M2 Q18, cx_c.c) */
 static struct cs_ex *cx_auto_pre;   /* the value of a variable declared with auto, read once for its type (cx_auto_decl) */
 static void cx_auto_check (struct cs_spec *spc, struct cs_ty *t, int where, struct node *init, struct node *cargs, struct node *id);
 static struct cs_ty *cx_auto_decl (struct cs_decl *d, struct cs_ty *t, struct node **init, struct node **cargs, struct node *where);

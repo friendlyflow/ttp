@@ -327,6 +327,7 @@ ff, the language ttpc compiles
       a local in a function, a global at the top of the page
       a global's items are worked out while compiling:
         a number or constant, - and one, name / & address (of a global or a function), a text (cast / char / * pointer and a leaf, or the leaf alone for an address), a cast and its value, a sizeof or an alignof, a : of one expression
+          the leaf after the cast is the text whatever it spells (. = += too)
         not a call of a function of the program (the user's rule: never of one defined after it; today of none): g: / long / : / f / 4 stops ttpc, naming g and f
       with the target's sizes: sizeof and alignof of a long, a pointer or a long double are the program's (4, 4 and 8 on arm), though compile time runs on the host;
         the arithmetic is the host's but a long's, the target's (4 bytes and 32 bits on arm): sizeof (long long) is 8 on every target
@@ -2114,7 +2115,8 @@ ff, the language ttpc compiles
         the enum has that type's size, alignment and signedness, its constants are of that type (an i64 one is a pair on arm) and its bitfield is signed where the type is
         csema stops on a constant whose value the type has not (enum E : u8 { a = 300 }); an enum without a type stays C's int, and C's output is the same
       ttpc finds a constant by its own name, as C's, and as E::c through its enum E (gen/patches/cxxenum.pl): two enums may both define red:
-        only red alone, where two enums of one scope define it, stops: ttpc: ambiguous: red in Color and Light: write Color::red
+        only red alone, where two enums of one scope define it with different values, stops: ttpc: ambiguous: red in Color and Light: write Color::red
+        with one value it is the first enum's constant: csema's merged C holds an enum once per unit, two names of one enum, enums of equal constants
       in a byte array's items E::c is the constant's value, not text; csema writes a one-byte enum's constant there (C23's, named alone) as its number
       not yet (csema stops): an enum declared without its constants (enum E : int;)
       example
@@ -2155,13 +2157,13 @@ ff, the language ttpc compiles
         a class (Audit), a method by its class's name and its own (Viewer::show)
       csema checks every use as g++ does and stops where it refuses ('Counter::n' is private within this context):
         a member that is not public is named only in its class's members (methods, constructors, the destructor, static members' values) and in its friends:
-        a friend function, each member of a friend class, a friend method; a protected one the same (no class derives yet); friendship is not passed on
+        a friend function, each member of a friend class, a friend method; a protected one the same and in the members of the classes derived from its class (Q18); friendship is not passed on
         the member a name finds is checked after its overload is picked: a private overload is not left for a public one
         also where C++ calls a member itself: a constructor, a local's, a global's, a temporary's destructor, delete's and new array's, a conversion operator, an operator function
       a friend function defined in its class is a function of the page (peek:), found only through an argument of the class's (::peek (c) stops, as g++), until the namespace declares it
       a class with a field that is not public is no aggregate: csema stops on a list of values in braces for it (P p = { 1, 2 }); P p = {} initializes its value (zeros)
       the marks and the friend node change no code: ttpc drops them (gen/patches/cxxaccess.pl); the fields stay in their order, so the layout is C's
-      not yet (csema stops): base classes and protected through them (M2); access in a union;
+      not yet (csema stops): protected and private bases (question 24); access in a union;
         a class's own operator new or delete that is not public; a friend of a class inside a function; a friend function named by its namespace
       example
         Counter:
@@ -2391,6 +2393,115 @@ ff, the language ttpc compiles
             +
             twice
               N
+    base classes (C++, the user's choice of 2026-12-20: Q18 "b, L1")
+      a class names its base in a node base, first among its members, after struct: Square: / struct / base / Shape (C++'s struct Square : Shape); a struct's base, public
+      the base's members are the class's own: ttpc looks a name up in the class, then in its base, then in the base's base (a field, a method, a static member;
+        after an object's name, through * pointer, in a method by its bare name); the class's own member hides the base's of the same name
+      a hidden one is named by its class and its own name: q / Shape::area / . (C++'s q.Shape::area ()), Shape::area / . in a method (its object's); such a call is direct
+      the class's object is its base's where the base's is wanted (the upcast, without a cast): p: / Shape / * pointer / q / & address, b: / Shape / & reference / q / & address,
+        show / q / & address for a const Shape & reference parameter; ttpc converts the address (the base at offset 0: the same address); the way down needs a cast (csema stops as g++)
+      a constructor builds the base first: Shape / i, the base's name and its arguments first in the constructor's body (C++'s : Shape (i)), before the fields' values;
+        with no mem-initializer for it the base's default constructor (Shape / .), none where the base has no constructor; csema writes it, also in an implicit constructor
+      a destructor destroys the base last: ~Shape / ., after its body and its fields' destructors, as C++; csema writes it, also in an implicit destructor
+      the members C++ makes of the class call the base's: a copy constructor B const B & reference / other / * pointer / & address (the base's variant by its name), a move constructor B B && moved / ...,
+        an assignment B::operator= const B & reference / other (Q8's implicit members, the base first)
+      in overloading a class's object binds its base's reference and its address converts to its base's, each a conversion (as C++ ranks them)
+      the layout is g++'s (the Itanium C++ ABI): the base at offset 0, the class's own fields after it; csema decides (Q18's L1) what the base leaves to them:
+        a base that is not POD for layout (a constructor, a destructor, a copy assignment of its own, a field that is not public, a base) lends its tail padding:
+        Square's mark sits at 5, in Shape's padding (Shape: int id, char kind: 8 bytes; Square 12); a POD base is whole: base / whole / P keeps its padding
+        (P: int a, char b; Q: / struct / base / whole / P / d: / char: d at 8, Q 12), as a C field of the base's type would; an empty base takes no bytes
+      by value the C ABI takes the base's fields as the class's, first (riscv64's floats in registers, aarch64's and arm's HFA, x86_64's eightbytes);
+        a base that is not trivial for calls makes its class so: passed by the temporary's address (the Itanium C++ ABI)
+      not yet (csema stops): several bases (Q21), a virtual base (Q22), a protected or private base and a class's base without public (Q24), a template's base,
+        virtual functions (Q19), braces for a class with a base (C++17's aggregate), a base without a constructor given values, a base's & reference bound to a temporary
+      ttpc drops the mark whole after the layout (gen/patches/cxxbase.pl)
+      example
+        Shape:
+          struct
+          id:
+            int
+          Shape:
+            i:
+              int
+            id
+            =
+            i
+          get:
+            const
+            int
+            return
+              id
+          area:
+            const
+            int
+            return
+              0
+        Square:
+          struct
+          base
+            Shape
+          side:
+            int
+          Square:
+            i:
+              int
+            s:
+              int
+            Shape
+              i
+            side
+            =
+            s
+          area:
+            const
+            int
+            return
+              side
+              *
+              side
+          both:
+            const
+            int
+            return
+              area
+              +
+              Shape::area
+              +
+              id
+        main:
+          int
+          q:
+            Square
+          q
+            Square
+            19
+            2
+          p:
+            Shape
+            * pointer
+            q
+            & address
+          return
+            p
+              get
+              .
+            +
+            q
+              both
+              .
+    virtual functions (C++, the user's choice of 2026-12-20: Q19 (a))
+      csema writes the mark virtual first under every virtual function, an override's too (with or without C++'s word override): area: / virtual / const / int / return / ...
+        an override has its base function's name (its variant name among overloads); C++'s override and final leave nothing (csema checks them as g++)
+      ttpc gives a class with a virtual function (or whose base has one) g++'s layout (the Itanium C++ ABI): the vptr at offset 0, in the first such class of its chain,
+        its own fields after; its vtable vtable for S: the offset to top (0), the RTTI (0 until question 23), then its slots: the base's first (an override in its base's slot),
+        its new virtual functions after, in their order
+      each constructor stores the vptr after the base's constructor's call, before the fields' values: a virtual call in the base's constructor runs the base's own, as C++
+      a call of a virtual method through a pointer, a reference or this (in a method, by its bare name) goes through the vtable; a call named by its class
+        (q / Shape::area / .) is direct; a call on an object (q / area / .) goes through the vtable too: the object's vptr is its own class's, so it calls
+        what C++'s direct call calls
+      not yet (csema stops): a virtual destructor, a pure virtual function (question 20), several bases (question 21), virtual bases (question 22), RTTI (question 23),
+        an override whose result differs from its base function's (a covariant result), virtual before a constructor or a conversion operator,
+        a class with virtual functions whose base has fields and no vptr (the base after the vptr: question 21's offsets)
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

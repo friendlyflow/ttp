@@ -5,7 +5,7 @@ include
   glibc
 closure::main::{closure#0}:
   struct
-  base:
+  base':
     u32
     * pointer
 closure::main::{closure#1}:
@@ -105,12 +105,12 @@ main:
     u8
     * pointer
     * pointer
-  base:
+  base':
     u32
     10
   add':
     closure::main::{closure#0}
-    base
+    base'
     & address
   k:
     u32
@@ -303,7 +303,7 @@ closure::main::{closure#0} body:
     n'
     +
     self
-      base
+      base'
     * pointer
 closure::main::{closure#1} body:
   u32

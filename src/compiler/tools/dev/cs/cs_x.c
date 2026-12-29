@@ -370,7 +370,7 @@ static struct cs_ex *cs_predef (struct node *n)
 static struct cs_ex *cs_ident (struct node *n)
 {
   struct cs_decl *d;
-  if (T->cxx && T->cls) { struct cs_ex *me = cx_member_named (n); if (me) return me; }
+  if (T->cxx && (T->cls || T->currec)) { struct cs_ex *me = cx_member_named (n); if (me) return me; }
   d = cs_nlook (n->text, n->len, 0);
   if (!d || d->k == DK_TYPEDEF) {
     if (same (n->text, n->len, "__func__") || same (n->text, n->len, "__FUNCTION__") || same (n->text, n->len, "__PRETTY_FUNCTION__")) return cs_predef (n);
@@ -597,6 +597,9 @@ static struct cs_ex *cs_call (struct node *n)
     if (ft->k == TY_PTR) ft = cs_canon (ft->to);
   }
   if (ft->k != TY_FUNC) cs_fail ("a call of what is not a function", c);
+  /* (C++: more arguments than a function or method without ... has parameters: g++ stops (too many arguments, no matching function); a method that a
+     class's own hides is no candidate: Q18's b.area (3)) */
+  if (T->cxx && rule == BA_NORMAL && ft->proto && !ft->var && na > ft->np) cs_fail ("a call with more arguments than its function has parameters (g++: too many arguments, no matching function)", c);
   /* (__builtin_complex (a, b): its arguments as they are, no default promotion: CMPLXF's are floats) */
   if (cs_is_ident (c) && same (c->text, c->len, "__builtin_complex")) rule = BA_RVALUE;
   if (T->cxx) cx_auto_used (ft, c);
@@ -670,7 +673,8 @@ static struct cs_field *cs_find_field (struct cs_rec *r, unsigned char *p, long 
 {
   struct cs_field *f = r->first;
   while (f) {
-    if (f->name) { if (cs_eqb (f->name, f->nlen, p, n)) return f; }
+    if (f->isbase) ;
+    else if (f->name) { if (cs_eqb (f->name, f->nlen, p, n)) return f; }
     else if (f->width < 0 && cs_is_rec (f->t) && *np < 16) {
       long save = *np;
       struct cs_field *x;
@@ -684,6 +688,44 @@ static struct cs_field *cs_find_field (struct cs_rec *r, unsigned char *p, long 
   return 0;
 }
 static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm);
+/* C++ (M2 Q18): the base subobject of b (of class r, through -> if arrow): a member without a name, the base's field */
+static struct cs_ex *cx_base_sub (struct cs_ex *b, int arrow, struct cs_rec *r)
+{
+  struct cs_ty *rty, *t;
+  struct cs_ex *m;
+  int lv;
+  if (arrow) { b = cs_rv (b); rty = cs_canon (cs_canon (b->t)->to); lv = 1; }
+  else { rty = cs_canon (b->t); lv = b->lv; }
+  t = cs_qual (r->first->t, cs_quals (rty));
+  m = cs_mk1 (E_MEM, t, lv, b);
+  m->fd = r->first;
+  m->arrow = arrow;
+  return m;
+}
+/* C++ (M2 Q18): b (of class from, through -> if *arrow) as its base subobject of class to, through its bases; 0 if to is
+   no base of from */
+static struct cs_ex *cx_up_to (struct cs_ex *b, int *arrow, struct cs_rec *from, struct cs_rec *to)
+{
+  while (from != to) {
+    if (!from->base) return 0;
+    b = cx_base_sub (b, *arrow, from);
+    *arrow = 0;
+    from = from->base;
+  }
+  return b;
+}
+/* C++ (M2 Q18): o's member named by its class r (q.Shape::area, Shape::area in a method): looked up from r, its node
+   marked as named by r */
+static struct cs_ex *cx_qmember (struct cs_ex *o, int arrow, struct cs_rec *from, struct cs_rec *r, struct node *nm, struct node *where)
+{
+  struct cs_ex *e = cx_up_to (o, &arrow, from, r), *x;
+  if (!e) cs_fail ("a member named by a class that is no base of the object's class (g++: is not a base of)", where);
+  e = cs_member_of (e, arrow, nm);
+  x = e;
+  while ((x->k == E_ICE || x->k == E_PAREN || x->k == E_UN) && x->nk) x = x->kid[0];
+  if (x->k == E_MEM) x->qcls = r;
+  return e;
+}
 static struct cs_ex *cs_member (struct node *n, int arrow) { return cs_member_of (cs_ex_of (n->kids[0]), arrow, n->kids[1]); }
 static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm)
 {
@@ -695,10 +737,23 @@ static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm)
   if (arrow) { b = cs_rv (b); rty = cs_canon (cs_canon (b->t)->to); lv = 1; }
   else { rty = cs_canon (b->t); lv = b->lv; }
   if (rty->k != TY_STRUCT && rty->k != TY_UNION) cs_fail ("a member of what is not a struct", nm);
+  /* (C++, M2 Q18: q.Shape::area, a member named by its class) */
+  if (T->cxx && cs_is (nm, "::") && nm->count >= 2) {
+    struct cs_nsp *qs;
+    struct cs_rec *r;
+    struct node *cq = nd ("::");
+    long k = 0;
+    while (k < nm->count - 1) { nd_add (cq, nm->kids[k]); k++; }
+    r = cx_names_rec (cq->count == 1 ? cq->kids[0] : cq);
+    if (!r) cs_fail ("a member named by what is no class", nm);
+    return cx_qmember (b, arrow, rty->rec, r, nm->kids[nm->count - 1], nm);
+  }
   q = cs_quals (rty);
   f = cs_find_field (rty->rec, nm->text, nm->len, path, &np);
   if (!f && T->cxx) { struct cs_ex *me = cx_method_ref (b, arrow, rty->rec, nm); if (me) return me; }
   if (!f && T->cxx) { struct cs_ex *se = cx_static_on (b, rty->rec, nm); if (se) return se; }
+  /* (C++, M2 Q18: a name the class does not declare is its base's, through the base subobject: no hop in the tree) */
+  if (!f && T->cxx && rty->rec->base) return cs_member_of (cx_base_sub (b, arrow, rty->rec), 0, nm);
   if (!f) cs_fail ("no such member", nm);
   /* (C++, Q15: a field that is not public, of an anonymous member's the member's) */
   if (T->cxx) cx_acc_field (rty->rec, np ? path[0] : f, nm);
@@ -951,6 +1006,16 @@ static struct cs_ex *cs_cast_v (struct node *n, struct cs_ty *t, struct cs_ex *v
     x->xv = 1;
     return x;
   }
+  /* (C++, M2 Q18: an object cast to its base's & or && ((Shape &&) sq): its base subobject, an rvalue in overloading for &&) */
+  if (T->cxx && v->lv && v->t && cs_canon (t)->k == TY_PTR && cs_canon (t)->ref && cs_is_rec (v->t) && cs_is_rec (cs_canon (t)->to)
+      && cs_canon (v->t)->rec && cs_canon (cs_canon (t)->to)->rec && cs_canon (v->t)->rec != cs_canon (cs_canon (t)->to)->rec
+      && cx_derives (cs_canon (v->t)->rec, cs_canon (cs_canon (t)->to)->rec)) {
+    int ar = 0;
+    struct cs_ex *b = cx_up_to (v, &ar, cs_canon (v->t)->rec, cs_canon (cs_canon (t)->to)->rec), *x = alloc (sizeof (struct cs_ex));
+    *x = *b;
+    if (cs_canon (t)->ref == 2) { x->lv = 0; x->xv = 1; }
+    return x;
+  }
   if (T->cxx && !cs_is_void (t) && v->t && (cs_is_rec (t) || cs_is_rec (v->t)) && !cs_same_ty (cs_canon (cs_unqual (t)), cs_canon (cs_unqual (v->t)))) {
     struct cs_ex *u = cx_user_conv (t, v, 1, n);
     if (!u) cs_fail ("a cast that no constructor or conversion operator makes", n);
@@ -1060,7 +1125,14 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
           /* (Q16: a constant of a class's unscoped enum by its class, List::big) */
           struct cs_bind *e = cs_qlook_b (n, 0);
           if (e && e->v && ((struct cs_decl *) e->v)->k == DK_ENUMC) return cs_ref (e->v);
-          cs_fail ("not yet: a class's member that is not static named by its class (a base class's, M2)", n);
+          /* (M2 Q18: Shape::area, Shape::id in a method of a class derived from Shape, or of Shape: this object's) */
+          if (T->fn && T->fn->cls && T->fn->thisd) {
+            struct cs_ex *th = cs_rv (cs_ref (T->fn->thisd)), *e2 = cx_qmember (th, 1, T->fn->cls, r, n->kids[n->count - 1], n), *y = e2;
+            while (y->nk && y->kid[0] != th) y = y->kid[0];
+            y->bare = 1;
+            return e2;
+          }
+          cs_fail ("a class's member that is not static named by its class outside its methods (g++: invalid use of non-static member)", n);
         }
         return x;
       }
@@ -1288,6 +1360,8 @@ static void cs_fill (struct cs_ty *t, struct cs_ex *il, struct cs_ex **slots0, l
   long long cap = -1;
   if (isrec) {
     struct cs_field *f = ct->rec->first;
+    /* (C++, M2 Q18: C++17's aggregate with a base, its base's items first) */
+    if (ct->rec->base) cs_fail ("not yet: braces for an object of a class with a base class (C++17's aggregate)", 0);
     n = cs_rec_count (ct->rec);
     flds = alloc ((n + 1) * sizeof (struct cs_field *));
     i = 0;

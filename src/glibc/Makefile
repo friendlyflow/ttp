@@ -1984,7 +1984,28 @@ CXROOTS = $(patsubst _%,__%,$(LIBGCC_CX))
 # of their own, as the complex ones
 LIBGCC_CPU_x86_64 := cpuinfo
 CPUROOTS_x86_64 := __cpu_model __cpu_features2 __cpu_indicator_init
-LIBGCC_glibc := $(if $(filter $(LIBGCC_TARGETS),$(GTARGET)),$(LIBGCC_EH) $(LIBGCC_HF) $(LIBGCC_HFEXC_$(GTARGET)) $(LIBGCC_CX) $(LIBGCC_CPU_$(GTARGET)))
+# and libgcc's TImode runtime, which ttpc calls for i128 and u128 where the
+# target has no instruction (cc_sfnames: __divti3 __udivti3 __modti3
+# __umodti3, the conversions __floattisf ... __fixunsxfti): a program's, as
+# rustc's u128 arithmetic (ttpc stopped there: no definition of the runtime
+# function __udivti3, with glibc included lazily); roots of their own
+# (ROOTS_ti), as nothing of glibc calls them. On 64-bit targets libgcc2's
+# DImode units define them (_udivdi3.o is __udivti3, _fixdfdi.o __fixdfti:
+# its word is 64 bits) and soft-fp's TF ones (floattitf ...); on riscv64 the
+# division's count of leading zeros too (_clzdi2, _clz: __clzdi2,
+# __clz_tab); the x87 ones (XF) on x86_64 alone; none on arm, which has no
+# i128 (ttpc refuses it there)
+LIBGCC_TI_aarch64 := _divdi3 _udivdi3 _moddi3 _umoddi3 _floatdisf _floatundisf _floatdidf _floatundidf floattitf floatuntitf \
+	_fixsfdi _fixunssfdi _fixdfdi _fixunsdfdi fixtfti fixunstfti
+LIBGCC_TI_riscv64 := $(LIBGCC_TI_aarch64) _clzdi2 _clz
+LIBGCC_TI_x86_64 := $(LIBGCC_TI_aarch64) _floatdixf _floatundixf _fixxfdi _fixunsxfdi
+LIBGCC_TI := $(if $(filter $(LIBGCC_TARGETS),$(GTARGET)),$(LIBGCC_TI_$(GTARGET)))
+ROOTS_ti_aarch64 := __divti3 __udivti3 __modti3 __umodti3 __floattisf __floatuntisf __floattidf __floatuntidf __floattitf \
+	__floatuntitf __fixsfti __fixunssfti __fixdfti __fixunsdfti __fixtfti __fixunstfti
+ROOTS_ti_riscv64 := $(ROOTS_ti_aarch64)
+ROOTS_ti_x86_64 := $(ROOTS_ti_aarch64) __floattixf __floatuntixf __fixxfti __fixunsxfti
+ROOTS_ti := $(if $(LIBGCC_TI),$(ROOTS_ti_$(GTARGET)))
+LIBGCC_glibc := $(if $(filter $(LIBGCC_TARGETS),$(GTARGET)),$(LIBGCC_EH) $(LIBGCC_HF) $(LIBGCC_TI) $(LIBGCC_HFEXC_$(GTARGET)) $(LIBGCC_CX) $(LIBGCC_CPU_$(GTARGET)))
 WEAKS_glibc := $(WEAKS_stdio) $(WEAKS_start) $(UNWIND_glibc) $(WEAKS_unwind_$(GTARGET))
 WITH_glibc := $(if $(LIBGCC_glibc),$(WITH_unwind_$(GTARGET)))
 # (glibc's asm that s2ff takes: all of it; but on riscv64, crtn is the end
@@ -1995,7 +2016,7 @@ $(FF)/glibc.roots: $(call csdeps,$(ALL_C)) $(GLIBC_ASM:%=$(I)/%.dump) $(GLIBC_TH
 	mkdir -p $(FF)
 	{ for o in $(ALL_C); do $(XPRE)nm --defined-only -g $(OBJ)/$$o.o | awk 'NF == 3 { print $$3 }'; done; \
 	  for a in $(GLIBC_ASM); do $(XPRE)objdump -t $(I)/$$a.ref.o | awk '/\*UND\*/ { print $$NF }'; done; \
-	  for r in $(if $(filter arm,$(GTARGET)),,$(ROOTS_ldouble)) $(ROOTS_hf) $(if $(LIBGCC_glibc),_Unwind_Resume __gcc_personality_v0 $(CXROOTS) $(CPUROOTS_$(GTARGET))); do echo $$r; done; } | sort -u > $@
+	  for r in $(if $(filter arm,$(GTARGET)),,$(ROOTS_ldouble)) $(ROOTS_hf) $(ROOTS_ti) $(if $(LIBGCC_glibc),_Unwind_Resume __gcc_personality_v0 $(CXROOTS) $(CPUROOTS_$(GTARGET))); do echo $$r; done; } | sort -u > $@
 	for o in $(filter $(ALL_CRT),$(ALL_C)) $(filter-out $(ALL_CRT),$(ALL_C)); do echo "$(I)/$$o.json=$(I)/$$o.i"; done > $(FF)/glibc.units
 	for o in $(LIBGCC_glibc); do echo "$(I)/libgcc/$$o.json=$(I)/libgcc/$$o.i"; done >> $(FF)/glibc.units
 

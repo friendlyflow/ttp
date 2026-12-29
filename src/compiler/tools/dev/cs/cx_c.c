@@ -139,6 +139,8 @@ static void cx_value_ics (struct cs_ex *x, struct cs_ty *at, struct cs_ty *pt, s
     if (ac->ref || pc->ref || (fq & ~gq)) return;
     if (cs_same_ty (cs_unqual (f), cs_unqual (g))) { s->ok = 1; s->qual = fq != gq; return; }
     if (g->k == TY_VOID && f->k != TY_FUNC) { s->ok = 1; s->rank = 2; }
+    /* (M2 Q18: a derived class's address to its base's, a conversion) */
+    if (T->cxx && cs_is_rec (f) && cs_is_rec (g) && f->rec && g->rec && cx_derives (f->rec, g->rec)) { s->ok = 1; s->rank = 2; }
     return;
   }
   if (pk == TY_PTR) { if (!pc->ref && cs_is_npc (x)) { s->ok = 1; s->rank = 2; } return; }
@@ -176,6 +178,9 @@ static void cx_ics (struct cs_ex *a, struct cs_ty *pt, struct cx_ics *s)
   s->cvr = rq;
   /* (an object of its type, a bitfield aside, binds a T & directly; a const T & or a T && binds a value's temporary) */
   if (x->lv && alike && pc->ref == 1 && !(aq & ~rq) && !(x->k == E_MEM && x->fd && x->fd->width >= 0)) { s->ok = 1; return; }
+  /* (M2 Q18: a derived class's object binds its base's reference, a conversion) */
+  if (T->cxx && cs_is_rec (rt) && cs_is_rec (at) && cs_canon (at)->rec && cs_canon (rt)->rec && cx_derives (cs_canon (at)->rec, cs_canon (rt)->rec)
+      && !(aq & ~rq) && (x->lv ? pc->ref == 1 : pc->ref == 2 || rq == Q_CONST)) { s->ok = 1; s->rank = 2; return; }
   if (pc->ref == 1 && rq != Q_CONST) return;
   if (pc->ref == 2 && x->lv) return;
   if (cs_is_rec (rt)) {
@@ -500,11 +505,50 @@ static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, s
 /* a method declared or defined in r's body, or defined outside it (defn: its fun def; outside: there, so its class
    declares it); a method of another method's name whose parameters or const differ is an overload (Q5) */
 static int cx_conv_canon (struct cs_dinfo *dinf, struct cs_ty *t, struct node *where);
+/* C++ (M2 Q19, the user's (a) of 2026-12-20): a method d just declared in r's body: virtual where it says so or where it
+   overrides a virtual function of a base (the same name, parameter types and const: g++'s rule, its result the same);
+   an override takes its base function's slot and name, a new one the next slot; its class dynamic */
+static void cx_virt_decl (struct cs_rec *r, struct cs_decl *d, struct cs_spec *spc, struct node *where)
+{
+  struct cs_rec *b = r->base;
+  struct cs_decl *m = 0;
+  while (b && !m) {
+    long i = 0;
+    while (i < b->nmeth && !m) {
+      struct cs_decl *x = b->meth[i++];
+      if (x->mkind == 1 && x->mvirt && cs_eqb (x->name, x->nlen, d->name, d->nlen) && x->mconst == d->mconst
+          && cx_same_ps (cs_canon (x->t), cs_canon (d->t)) && cs_canon (x->t)->var == cs_canon (d->t)->var) m = x;
+    }
+    b = b->base;
+  }
+  if (m) {
+    if (!cs_compatible (cs_canon (m->t)->to, cs_canon (d->t)->to)) cs_fail ("not yet: an override whose result differs from its base function's (a covariant result: a question to come)", where);
+    if (m->mfinal) cs_fail ("an override of a final function (g++: overriding final function)", where);
+    d->mvirt = 1;
+    d->vslot = m->vslot;
+    d->mover = m->mover ? m->mover : m;
+  } else if (spc->virt) {
+    d->mvirt = 1;
+    d->vslot = r->nvirt++;
+  }
+  if ((spc->vspec & 1) && !m) cs_fail ("a method marked override that overrides nothing (g++: marked 'override', but does not override)", where);
+  if ((spc->vspec & 2) && !d->mvirt) cs_fail ("a method marked final that is not virtual (g++: marked 'final', but is not virtual)", where);
+  if (spc->vspec & 2) d->mfinal = 1;
+  if (d->mvirt && !r->dyn) {
+    r->dyn = 1;
+    /* (a base without a vptr goes after the class's: an address of it is the object's plus the vptr's bytes, as Q21's
+       several bases; an empty one stays at 0) */
+    if (r->base) { cs_layout (r->base); if (r->base->dsize) cs_fail ("not yet: a class with virtual functions whose base class has none and has fields (the base after the vptr: Q21's offsets)", where); }
+  }
+}
 static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, struct cs_ty *t, struct cs_dinfo *dinf, struct node *defn, struct node *where)
 {
   int conv = cx_conv_canon (dinf, t, where);
   struct cs_decl *d = cx_find_sig (r, dinf->name, dinf->nlen, 1, t, T->dconst);
   if (spc->expl && !conv) cs_fail ("explicit on a method that is no conversion operator", where);
+  if ((spc->virt || spc->vspec) && spc->sc == SC_STATIC) cs_fail ("a static method that is virtual (g++: cannot be declared both 'virtual' and 'static')", where);
+  if (spc->virt && T->currec != r) cs_fail ("virtual outside a class declaration (g++: 'virtual' outside class declaration)", where);
+  if (spc->virt && cs_canon (cs_canon (t)->to)->isauto) cs_fail ("a virtual function whose result is auto (g++: cannot have a deduced return type)", where);
   if (spc->sc == SC_STATIC && T->dconst) cs_fail ("a static method that is const", where);
   if (spc->istypedef) cs_fail ("not yet: a typedef in a class", where);
   if (d) {
@@ -528,6 +572,7 @@ static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, stru
     d->mstatic = spc->sc == SC_STATIC;
     d->macc = r->acc;
     cx_add_meth (r, d);
+    if (T->currec == r) cx_virt_decl (r, d, spc, where);
   }
   /* (Q17: constexpr, the mark; auto for the result, found from its returns) */
   if (spc->cexpr) d->cexpr = 1;
@@ -829,8 +874,29 @@ static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
     struct node *x = ins->kids[i];
     struct cs_field *g = d->cls->first;
     while (g && !(g->name && cs_eqb (g->name, g->nlen, x->kids[0]->text, x->kids[0]->len))) g = g->nxt;
-    if (!g) cs_fail ("not yet: a constructor's init of what is no field of its class (a base class, question 16)", x->kids[0]);
+    if (!g && !(d->cls->base && cx_names_rec (x->kids[0]) == d->cls->base))
+      cs_fail ("a constructor's init of what is no field and no base of its class (g++: is not a non-static data member or base class)", x->kids[0]);
     i++;
+  }
+  /* (C++, M2 Q18: the base first, by the constructor its init names (Shape / i), else by its constructor without
+     arguments (Shape / .): its call on the base subobject, written without it) */
+  if (d->cls->base) {
+    struct cs_rec *br = d->cls->base;
+    struct node *in = 0, **a = 0, *v = 0;
+    long na = 0;
+    i = 0;
+    while (i < ins->count) { struct node *x = ins->kids[i]; if (cx_names_rec (x->kids[0]) == br) in = x; i++; }
+    if (in) {
+      if (!cs_is (in->kids[1], "args")) cs_fail ("not yet: a base's init in braces in a constructor's list", in->kids[0]);
+      a = in->kids[1]->kids; na = in->kids[1]->count; v = in->kids[0];
+    }
+    if (cx_class_with (f->t, 2)) {
+      struct cs_ex **xs = cx_args_of (a, na), *th = cs_rv (cs_ref (T->fn->thisd)), *bs = cx_base_sub (th, 1, d->cls);
+      struct cs_decl *c = cx_pick_ctor (br, xs, na, v ? v : d->mdef, 0);
+      bs->bare = 1;
+      cs_st_add (b, cx_st_of (cx_call_on (bs, c, xs, na, v ? v : d->mdef), v ? v : d->mdef, in ? cx_off_in (in->kids[0]) : d->off));
+    } else if (in && na) cs_fail ("not yet: a base class without a constructor built by values (its fields' init)", in->kids[0]);
+    f = f->nxt;
   }
   while (f) {
     struct node *in = 0, *nm, *v = 0, **a = 0;
@@ -896,13 +962,19 @@ static void cx_dtor_fields (struct cs_decl *d, struct cs_st *b)
 {
   struct cs_field *f = d->cls->first, *fs[256];
   long n = 0;
-  while (f) { if (cx_class_with (f->t, 3)) { if (n == 256) cs_fail ("not yet: more than 256 fields with destructors", d->mdef); fs[n++] = f; } f = f->nxt; }
+  while (f) { if (!f->isbase && cx_class_with (f->t, 3)) { if (n == 256) cs_fail ("not yet: more than 256 fields with destructors", d->mdef); fs[n++] = f; } f = f->nxt; }
   while (n > 0) {
     struct node *nm;
     n--;
     if (!fs[n]->name || fs[n]->anon) cs_fail ("not yet: an anonymous member with a destructor", d->mdef);
     nm = nd_text (fs[n]->name, fs[n]->nlen);
     cs_st_add (b, cx_st_of (cx_call_on (cx_this_field (nm), cx_structor_of (cs_canon (fs[n]->t)->rec, 3), 0, 0, d->mdef), d->mdef, d->off));
+  }
+  /* (C++, M2 Q18: then the base's destructor, ~Shape / ., on the base subobject written without it) */
+  if (d->cls->base && cx_class_with (d->cls->first->t, 3)) {
+    struct cs_ex *th = cs_rv (cs_ref (T->fn->thisd)), *bs = cx_base_sub (th, 1, d->cls);
+    bs->bare = 1;
+    cs_st_add (b, cx_st_of (cx_call_on (bs, cx_structor_of (d->cls->base, 3), 0, 0, d->mdef), d->mdef, d->off));
   }
 }
 /* the arguments a (na) converted to the constructor c's parameters' types, into x (room for na) */
@@ -1377,6 +1449,22 @@ static struct node *cx_other_field (struct cs_field *f, int mv, struct node *whe
   nd_add (c, m);
   return c;
 }
+/* other as r's base, of a move (Base &&) other: an implicit member's argument to its base's */
+static struct node *cx_other_base (struct cs_rec *r, int mv)
+{
+  struct node *c, *t, *dd;
+  if (!r->base->tag) cs_fail ("not yet: a member C++ makes of a class whose base has no name", 0);
+  if (!mv) return cx_nw ("other");
+  c = nd ("cast");
+  t = nd ("type");
+  dd = nd ("&&");
+  nd_add (t, cx_cls_specs (r->base, 0));
+  nd_add (dd, cx_nw ("?"));
+  nd_add (t, dd);
+  nd_add (c, t);
+  nd_add (c, cx_nw ("other"));
+  return c;
+}
 /* the node of r's member of kind, as if written in the class (cx_member reads it) */
 static struct node *cx_impl_node (struct cs_rec *r, int kind, struct node *where)
 {
@@ -1393,6 +1481,7 @@ static struct node *cx_impl_node (struct cs_rec *r, int kind, struct node *where
   if (kind >= 1 && kind <= 4) {
     struct cs_field *g = r->first;
     while (g) {
+      if (g->isbase) { g = g->nxt; continue; }
       if (!g->name || g->anon) cs_fail ("not yet: a member C++ makes of a class with an anonymous member", where);
       if (cs_canon (g->t)->k == TY_ARRAY) cs_fail ("not yet: a member C++ makes of a class with an array field", where);
       if (g->width >= 0) cs_fail ("not yet: a member C++ makes of a class with a bit field", where);
@@ -1407,6 +1496,15 @@ static struct node *cx_impl_node (struct cs_rec *r, int kind, struct node *where
     nd_add (n, ps);
     while (kind && f) {
       struct node *i = nd ("init"), *a = nd ("args");
+      /* (M2 Q18: the base first, by its class's copy or move constructor: Shape (other), Shape ((Shape &&) other)) */
+      if (f->isbase) {
+        nd_add (i, nd_text (r->base->tag, r->base->tlen));
+        nd_add (a, cx_other_base (r, kind == 2));
+        nd_add (i, a);
+        nd_add (in, i);
+        f = f->nxt;
+        continue;
+      }
       nd_add (i, nd_text (f->name, f->nlen));
       nd_add (a, cx_other_field (f, kind == 2, where));
       nd_add (i, a);
@@ -1437,6 +1535,18 @@ static struct node *cx_impl_node (struct cs_rec *r, int kind, struct node *where
     nd_add (n, rf);
     while (f) {
       struct node *x = nd ("expr"), *as = nd ("=");
+      /* (M2 Q18: the base first, by its class's assignment: Shape::operator= (other)) */
+      if (f->isbase) {
+        struct node *c = nd ("()"), *q = nd ("::");
+        nd_add (q, nd_text (r->base->tag, r->base->tlen));
+        nd_add (q, cx_nw ("operator="));
+        nd_add (c, q);
+        nd_add (c, cx_other_base (r, kind == 4));
+        nd_add (x, c);
+        nd_add (blk, x);
+        f = f->nxt;
+        continue;
+      }
       nd_add (as, nd_text (f->name, f->nlen));
       nd_add (as, cx_other_field (f, kind == 4, where));
       nd_add (x, as);
@@ -1596,6 +1706,7 @@ static int cx_default_trivial (struct cs_rec *r, int kind)
   struct cs_field *f = r->first;
   if (kind == 3 || kind == 4) return cx_plain_assign (r);
   if (kind == 0) return 0;
+  if (r->dyn && kind != 5) return 0;
   while (f) {
     struct cs_ty *c = cs_canon (f->t);
     while (c->k == TY_ARRAY) c = cs_canon (c->to);
@@ -1647,6 +1758,8 @@ static void cx_class_done (struct cs_rec *r)
     }
     /* (Q8's 2a: the constructor without parameters C++ makes where the class has no constructor and a field needs one
        built, its default member initializer or its class's constructor; the destructor where a field needs one) */
+    /* (M2 Q19: a dynamic class's constructor stores its vptr) */
+    if (r->dyn) need |= 1;
     if ((need & 1) && !cx_structor_of (r, 2)) cx_impl_add (r, 0, 1, 0);
     if ((need & 2) && !cx_structor_of (r, 3)) cx_impl_add (r, 5, 1, 0);
   }
@@ -1886,22 +1999,39 @@ static struct cs_ex *cx_static_on (struct cs_ex *b, struct cs_rec *r, struct nod
 static struct cs_ex *cx_member_named (struct node *n)
 {
   struct cs_field *path[17], *f;
-  struct cs_rec *r = T->cls;
+  /* (in a class's body, outside its methods: its static members, the array count of int v[n]) */
+  struct cs_rec *r = T->cls ? T->cls : T->currec;
   struct cs_bind *b = cs_lookup_b (n->text, n->len, 0);
   struct cs_ex *th, *e, *x;
   long np = 0;
+  struct cs_ex *o;
+  int arrow = 1;
   if (!r) return 0;
   if (b && b->level > 0) return 0;
-  /* (Q13: a static member, also in a static method or a static member's value) */
-  e = cx_static_named (r, n, 1);
-  if (e) return e;
-  if (!T->fn || !T->fn->thisd) return 0;
-  th = cs_rv (cs_ref (T->fn->thisd));
-  e = cx_method_ref (th, 1, r, n);
-  if (e) { e->bare = 1; return e; }
-  f = cs_find_field (r, n->text, n->len, path, &np);
-  if (!f) return 0;
-  e = cs_member_of (th, 1, n);
+  th = T->cls && T->fn && T->fn->thisd ? cs_rv (cs_ref (T->fn->thisd)) : 0;
+  o = th;
+  /* (M2 Q18: its class's, else its base's, and so on: the first class of the chain that has the name) */
+  for (;;) {
+    /* (Q13: a static member, also in a static method or a static member's value) */
+    e = cx_static_named (r, n, 1);
+    if (e) return e;
+    if (!th) { if (!r->base) return 0; r = r->base; continue; }
+    e = cx_method_ref (o, arrow, r, n);
+    if (e) {
+      x = e;
+      while (x->k == E_MEM && x->nk && x->kid[0] != th) x = x->kid[0];
+      x->bare = 1;
+      return e;
+    }
+    np = 0;
+    f = cs_find_field (r, n->text, n->len, path, &np);
+    if (f) break;
+    if (!r->base) return 0;
+    o = cx_base_sub (o, arrow, r);
+    arrow = 0;
+    r = r->base;
+  }
+  e = cs_member_of (o, arrow, n);
   x = e;
   while (x->k == E_MEM && x->nk && x->kid[0] != th) x = x->kid[0];
   x->bare = 1;
@@ -1911,6 +2041,13 @@ static struct cs_ex *cx_member_named (struct node *n)
    1 or 2), written & reference and && moved in a type run; every use of one is written out, its dereference
    explicit (r / * pointer), and so is every binding (n / & address) */
 static int cx_is_ref (struct cs_ty *t) { struct cs_ty *c = cs_canon (t); return c->k == TY_PTR && c->ref; }
+/* C++ (M2 Q18): whether class d derives from class b (its base, or its base's, and so on) */
+static int cx_derives (struct cs_rec *d, struct cs_rec *b)
+{
+  if (!d || !b || d == b) return 0;
+  while (d->base) { if (d->base == b) return 1; d = d->base; }
+  return 0;
+}
 /* the object a reference e (a value of the reference type) names: e / * pointer */
 static struct cs_ex *cx_deref (struct cs_ex *e)
 {
@@ -1950,6 +2087,15 @@ static struct cs_ex *cx_bind (struct cs_ty *rt, struct cs_ex *a, struct node *wh
   if (a->xv && same) { x = cs_mk1 (E_UN, rt, 0, a); return cs_named (x, "&"); }
   if (a->lv && c->ref == 2) cs_fail ("not yet: an rvalue reference bound to an object (std::move, question 11)", where);
   if (a->lv && cs_kind (a->t) == TY_FUNC) cs_fail ("not yet: a reference to a function", where);
+  /* (M2 Q18: an object of a derived class bound to a reference of its base: its base subobject's address, written as the
+     object's, q / & address: ttpc converts it) */
+  if (!same && cs_is_rec (r) && (at->k == TY_STRUCT) && at->rec && cx_derives (at->rec, cs_canon (r)->rec)) {
+    int ar = 0;
+    if (!a->lv) cs_fail ("not yet: a reference of a base class bound to a value of a derived class", where);
+    a = cx_up_to (a, &ar, at->rec, cs_canon (r)->rec);
+    at = cs_unqual (cs_canon (a->t));
+    same = 1;
+  }
   if (a->lv && same && !(a->k == E_MEM && a->fd && a->fd->width >= 0)) {
     if ((cs_quals (a->t) & ~cs_quals (r)) & (Q_CONST | Q_VOLATILE)) cs_fail ("a reference that drops the object's const or volatile", where);
     x = cs_mk1 (E_UN, rt, 0, a);
@@ -2343,6 +2489,8 @@ static int cx_op_kind (struct cs_ex *x)
 static int cx_plain_assign (struct cs_rec *r)
 {
   struct cs_field *f = r->first;
+  /* (M2 Q19: a dynamic class's assignment keeps the vptr: its fields one by one) */
+  if (r->dyn) return 0;
   while (f) {
     struct cs_ty *c = cs_canon (f->t);
     while (c->k == TY_ARRAY) c = cs_canon (c->to);
@@ -2376,6 +2524,8 @@ static int cx_plain_copy (struct cs_rec *r)
 {
   struct cs_field *f = r->first;
   long i = 0;
+  /* (M2 Q19: a dynamic class's copy stores its own vptr: a constructor) */
+  if (r->dyn) return 0;
   while (i < r->nmeth) { if (cx_is_copy_ctor (r->meth[i], r)) return 0; i++; }
   while (f) {
     struct cs_ty *c = cs_canon (f->t);
@@ -2867,6 +3017,11 @@ static void cx_acc_check (struct cs_rec *r, int acc, unsigned char *nm, long ln,
   unsigned char *own;
   long on;
   if (!acc || !r || cx_acc_in (r)) return;
+  /* (M2 Q18: a protected member, also in the members and friends of a class derived from r) */
+  if (acc == 1) {
+    struct cs_rec *c = T->cls ? T->cls : T->fn && T->fn->cls ? T->fn->cls : T->currec;
+    while (c) { if (cx_derives (c, r)) return; c = c->outer; }
+  }
   cs_b_init (&b);
   cs_b_byte (&b, '\'');
   if (r->tag) cs_b_bytes (&b, r->tag, r->tlen);
