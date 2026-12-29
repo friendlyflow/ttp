@@ -304,6 +304,7 @@ static struct node *cl_deleted (struct cs_decl *d)
   struct cl_list *ps = cl_l ();
   struct cs_ty *f = cs_canon (d->t);
   long i = 0;
+  if (d->mvirt) cl_push (ps, cl_n ("virtual"));
   if (d->macc) cl_push (ps, cl_n (d->macc == 1 ? "protected" : "private"));
   cl_push (ps, cl_n ("delete"));
   if (d->mexpl) cl_push (ps, cl_n ("explicit"));
@@ -352,7 +353,7 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
   int hasal = 0;
   struct cs_field *f;
   char *name = cl_get (&C->tagname, tag);
-  if (d) { f = d->first; while (f) { if (nf < 4096) { fds[nf] = f; nf++; } f = f->nxt; } }
+  if (d) { f = d->first; while (f) { if (nf < 4096 && !f->isbase) { fds[nf] = f; nf++; } f = f->nxt; } }
   while (nf > 0 && fds[nf - 1]->width == 0 && !(fds[nf - 1]->name && fds[nf - 1]->nlen)) {
     char *t = cl_join (cl_ct (fds[nf - 1]->t));
     long sz = 0;
@@ -394,6 +395,14 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
   /* (a packed record, C's packed attribute after its braces: packed right after its kind) */
   if (d && d->packed) cl_push (x, cl_n ("packed"));
   if (hasal) cl_push (x, cl_n1 ("align", cl_num_node (alnv)));
+  /* (C++, M2 Q18, the user's "b, L1": its base class after its kind, base / Shape; a base POD for layout keeps its tail
+     padding: base / whole / A1) */
+  if (d && d->base) {
+    struct cl_list *y = cl_l ();
+    if (d->bwhole && d->base->first) cl_push (y, cl_n ("whole"));
+    cl_ctype (d->first->t, y);
+    cl_push (x, cl_nl ("base", y));
+  }
   while (i < nf) {
     struct cl_list *y = cl_l ();
     char *fnm;

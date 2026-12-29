@@ -113,7 +113,10 @@ static char *cl_vfree (struct cs_decl *d)
    overloads of it (not the one without parameters) */
 static char *cl_vmeth (struct cs_decl *d)
 {
-  char *base = d->mkind >= 2 ? cl_structor_name (d) : cl_mbase (d);
+  char *base;
+  /* (M2 Q19: an override has its base function's name, Q5's variant name of the root it overrides) */
+  if (d->mover) return cl_vmeth (d->mover);
+  base = d->mkind >= 2 ? cl_structor_name (d) : cl_mbase (d);
   if (!cx_named_by_types (d)) return d->mkind >= 2 ? base : cl_ffname (base);
   return cl_vfull (base, d);
 }
@@ -138,7 +141,11 @@ static char *cl_vname_key (char *k)
   if (!w) {
     d = cl_get (&C->vdecl, pre);
     if (!d) cl_fail ("a function's key of no declaration:", cl_copy ((unsigned char *) k, i));
-    if (d->cls) w = cl_cat3 (cl_copy (d->cls->tag, d->cls->tlen), "::", cx_named_by_types (d) ? cl_vfull (cl_mbase (d), d) : cl_mbase (d));
+    if (d->cls) {
+      struct cs_decl *o = d;
+      while (o->mover) o = o->mover;
+      w = cl_cat3 (cl_copy (d->cls->tag, d->cls->tlen), "::", cx_named_by_types (o) ? cl_vfull (cl_mbase (o), o) : cl_mbase (o));
+    }
     else w = cl_vfree (d);
     cl_put (&C->vname, pre, w);
   }
@@ -1958,6 +1965,16 @@ static int cl_fn_or_fnptr (struct cs_ty *t)
   if (c->k == TY_FUNC) return 1;
   return c->k == TY_PTR && c->to && cs_canon (c->to)->k == TY_FUNC;
 }
+/* (C++, M2 Q18: a member named alone in a method, of this object or of its base subobjects, written without them) */
+static int cl_bare_through (struct cs_ex *x)
+{
+  for (;;) {
+    if (x->bare) return 1;
+    if (!x->nk) return 0;
+    x = cl_strip (cl_k (x, 0));
+    if (!(x->k == E_MEM && !x->nlen && x->fd && x->fd->isbase)) return 0;
+  }
+}
 static void cl_call (struct cs_ex *n, struct cl_list *o)
 {
   struct cs_ex *callee = cl_k (n, 0), *c = cl_strip (callee);
@@ -1973,10 +1990,20 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
   }
   if (c->k == E_MEM || c->k == E_IDX) {
     struct cl_list *p = cl_ex (c);
-    int barem = c->k == E_MEM && c->bare && c->d && c->d->cls;
+    int barem = c->k == E_MEM && cl_bare_through (c) && c->d && c->d->cls;
     if (p->n != 1 || (!p->v[0]->count && !barem)) cl_fail ("a call through a path that is not one node", 0);
     /* (C++: a method of this object named alone: its arguments its children, without them the leaf, as a
        function without parameters) */
+    /* (C++, M2 Q18: the base's constructor or destructor called on this object's base subobject, in a constructor or
+       the destructor: its name, its arguments or . (Shape / i, ~Shape / .), through the words pass's base call (the
+       name of a class with children would read as C's literal there)) */
+    if (barem && !c->bare && (c->d->mkind == 2 || c->d->mkind == 3)) {
+      struct cl_list *x = cl_l ();
+      cl_push (x, p->v[0]);
+      if (na) cl_add_all (p->v[0], cl_args (n, 1)); else nd_add (p->v[0], cl_n ("."));
+      cl_push (o, cl_nl ("base call", x));
+      return;
+    }
     if (barem) { if (na) cl_add_all (p->v[0], cl_args (n, 1)); cl_append (o, p); return; }
     if (na) cl_add_all (p->v[0], cl_args (n, 1));
     /* (C++: a method's call keeps Q1's path shape, make / 4 / . / get / .) */
@@ -3280,7 +3307,14 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
     for (;;) {
       if (base->k == E_MEM) {
         struct cs_ex *from = cl_strip (cl_k (base, 0));
-        if (base->nlen) { struct cl_list *one = cl_l (); cl_push (one, cl_n (base->d && base->d->cls ? cl_vmeth (base->d) : cl_ffname (cl_name_of (base)))); cl_unshift (path, one); }
+        if (base->nlen) {
+          struct cl_list *one = cl_l ();
+          char *mn = base->d && base->d->cls ? cl_vmeth (base->d) : cl_ffname (cl_name_of (base));
+          /* (C++, M2 Q18: a member named by its class, Shape::area) */
+          if (base->qcls) mn = cl_cat3 (cl_tag (base->qcls), "::", mn);
+          cl_push (one, cl_n (mn));
+          cl_unshift (path, one);
+        }
         /* (C++: a method named on an object is written by its name, the method itself wanted; a member named
            alone in a method is written alone, the path from it as its children: n, a / x) */
         if (base->d && base->d->cls) cl_want (base->d->mkey);
@@ -3320,6 +3354,8 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
       return;
     }
     while (base->k == E_PAREN) base = cl_strip (cl_k (base, 0));
+    /* (C++, M2 Q18: a base subobject alone, q's Shape: the object itself, ttpc converts it) */
+    if (!path->n && base != n) { cl_expr (base, o); return; }
     if (base->k == E_REF && path->n) {
       struct cl_list *b = cl_ex (base);
       cl_add_all (b->v[0], path);
@@ -4947,6 +4983,15 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   long nst = 0;
   struct cl_list **sts;
   C->cur_fn = name;
+  /* (M2 Q19: a constructor of a dynamic class stores its vptr: its vtable's functions, its bases' too, in the tree) */
+  if (d->cls && d->mkind == 2 && d->cls->dyn) {
+    struct cs_rec *r = d->cls;
+    while (r) {
+      long j = 0;
+      while (j < r->nmeth) { struct cs_decl *m = r->meth[j++]; if (m->mvirt && m->mkey && !m->mdel) cl_want (m->mkey); }
+      r = r->base;
+    }
+  }
   /* (C++: a constructor or destructor has no type run, Q2) */
   /* (C++, Q17's 1b: a result written auto is the word auto, ttpc finds its type from the returns; the type is still noted) */
   if (d->mkind < 2 && d->cxauto) { struct cl_list *unused = cl_l (); cl_ctype (f->to, unused); cl_push (head, cl_n ("auto")); }
@@ -5030,6 +5075,8 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   /* (a member C++ makes, implicit, or one = default, default: first, Q8's 2a, 3) */
   /* (a static method, static first: Q13 (b), as const) */
   /* (Q15 (b): a member that is not public, private or protected first, before static) */
+  /* (M2 Q19 (a): virtual first, on an override too) */
+  if (d->cls && d->mvirt) cl_push (ps, cl_n ("virtual"));
   if (d->cls && d->macc) cl_push (ps, cl_n (d->macc == 1 ? "protected" : "private"));
   if (d->cls && d->mstatic) cl_push (ps, cl_n ("static"));
   /* (Q17's 3b: constexpr, after static) */

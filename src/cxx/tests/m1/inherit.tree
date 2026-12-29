@@ -1,0 +1,271 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Square:
+  struct
+  base
+    Shape
+  mark:
+    char
+  side:
+    int
+  Square:
+    i:
+      int
+    s:
+      int
+    comment
+      glibc-2.44 inherit.ii
+    line
+      tests/m1/inherit.cc
+      14
+    Shape
+      i
+    mark
+    =
+    113
+    side
+    =
+    s
+    log_n
+    +=
+    100
+  ~Square:
+    comment
+      glibc-2.44 inherit.ii
+    line
+      tests/m1/inherit.cc
+      15
+    log_n
+    +=
+    1000
+    ~Shape
+      .
+  area:
+    const
+    int
+    comment
+      glibc-2.44 inherit.ii
+    line
+      tests/m1/inherit.cc
+      16
+    return
+      side
+      *
+      side
+  both:
+    const
+    int
+    comment
+      glibc-2.44 inherit.ii
+    line
+      tests/m1/inherit.cc
+      17
+    return
+      area
+      +
+      Shape::area
+      +
+      id
+Shape:
+  struct
+  id:
+    int
+  kind:
+    char
+  Shape:
+    i:
+      int
+    comment
+      glibc-2.44 inherit.ii
+    line
+      tests/m1/inherit.cc
+      6
+    id
+    =
+    i
+    kind
+    =
+    115
+    log_n
+    +=
+    1
+  ~Shape:
+    comment
+      glibc-2.44 inherit.ii
+    line
+      tests/m1/inherit.cc
+      7
+    log_n
+    +=
+    10
+  get:
+    const
+    int
+    comment
+      glibc-2.44 inherit.ii
+    line
+      tests/m1/inherit.cc
+      8
+    return
+      id
+  area:
+    const
+    int
+    comment
+      glibc-2.44 inherit.ii
+    line
+      tests/m1/inherit.cc
+      9
+    return
+      0
+main:
+  int
+  comment
+    glibc-2.44 inherit.ii
+  line
+    tests/m1/inherit.cc
+    20
+  line
+    22
+  r:
+    int
+  line
+    23
+  :
+    line
+      24
+    q:
+      Square
+    q
+      Square
+      7
+      3
+    line
+      25
+    p:
+      Shape
+      * pointer
+      q
+      & address
+    line
+      26
+    b:
+      Shape
+      & reference
+      q
+      & address
+    line
+      27
+    r
+    =
+    q
+      id
+    +
+    q
+      get
+      .
+    +
+    q
+      area
+      .
+    +
+    q
+      Shape::area
+      .
+    +
+    p
+      area
+      .
+    +
+    :
+      b
+      * pointer
+      .
+      get
+      .
+    +
+    show
+      q
+      & address
+    +
+    q
+      both
+      .
+    line
+      28
+    printf
+      cast
+        char
+        * pointer
+      %d %d %c %c %zu %zu %d\n
+      r
+      cast
+        int
+      :
+        cast
+          char
+          * pointer
+        :
+          p
+        -
+        cast
+          char
+          * pointer
+        :
+          q
+          & address
+      q
+        kind
+      q
+        mark
+      sizeof
+        Shape
+      sizeof
+        Square
+      log_n
+    line
+      23
+    q
+      ~Square
+      .
+  line
+    30
+  printf
+    cast
+      char
+      * pointer
+    %d\n
+    log_n
+  line
+    31
+  return
+    0
+show:
+  int
+  s:
+    Shape
+    & reference
+  comment
+    glibc-2.44 inherit.ii
+  line
+    tests/m1/inherit.cc
+    19
+  return
+    :
+      s
+      * pointer
+      .
+      get
+      .
+    +
+    :
+      s
+      * pointer
+      .
+      area
+      .
+log_n:
+  int

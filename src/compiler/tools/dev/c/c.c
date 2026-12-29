@@ -900,6 +900,8 @@ static struct node *postfix (struct node *e)
         continue;
       }
       if (tk (0)->kind != T_ID) perr ("expected a field name");
+      /* (C++, M2 Q18: q.Shape::area (), a base class's member named by its class: the member a :: node) */
+      if (c_cxx && isp (1, P_SCOPE) && tk (2)->kind == T_ID && kw (2) == K_NONE) { e = nd2 (k, e, qual_node (3)); continue; }
       /* (C++: a.operator+ (b), an operator function named on its object) */
       e = nd2 (k, e, is_opname (0) ? op_name (0) : take ());
     }
@@ -1208,6 +1210,7 @@ static int starts_decl (long k)
 static void cxx_tag (struct tok *kwt, struct tok *name);
 static struct tok *cxx_class;   /* C++: the class whose body is being parsed (its tag's token) */
 static int cxx_expl;            /* C++: the constructor being read is explicit */
+static int cxx_vspec;           /* C++ (M2 Q19): override (1) and final (2) after the method's parameters read now */
 static int cxx_cexp;            /* C++ (Q17's follow-ups): the constructor being read is constexpr */
 static struct node *enum_spec (void)
 {
@@ -1297,6 +1300,25 @@ static struct node *struct_spec (void)
     qc = c;
   } else if (tk (0)->kind == T_ID && kw (0) == K_NONE) { nm = tk (0); nd_add (n, take ()); if (!cxx_friend) cxx_tag (kwt, nm); }
   attributes (n);
+  /* (C++, M2 Q18: struct Square : Shape { ... }, a base class: the node base holding its name (qualified: its :: node);
+     public only, one base: the rest is not yet) */
+  if (c_cxx && nm && isp (0, P_COLON)) {
+    struct node *b = nd ("base");
+    int isclass = kwt->len == 5;
+    next ();
+    if (iskw (0, "virtual")) perr ("not yet: a virtual base class (question 22)");
+    if (iskw (0, "public")) next ();
+    else if (iskw (0, "protected") || iskw (0, "private") || isclass)
+      perr ("not yet: a protected or private base class (question 24)");
+    if (iskw (0, "virtual")) perr ("not yet: a virtual base class (question 22)");
+    if (tk (0)->kind != T_ID || kw (0) != K_NONE) perr ("expected a base class's name");
+    if (isp (1, P_SCOPE) && qual_len (0)) nd_add (b, qual_node (qual_len (0)));
+    else nd_add (b, take ());
+    if (isp (0, P_LT)) perr ("not yet: a template as a base class");
+    if (isp (0, P_COMMA)) perr ("not yet: several base classes (question 22)");
+    if (!isp (0, P_LBRACE)) perr ("expected { after a base class");
+    nd_add (n, b);
+  }
   if (isp (0, P_LBRACE)) {
     struct tok *outer = cxx_class;
     struct cns *onsc = S->nsc, *own = 0;
@@ -1379,6 +1401,8 @@ static struct node *decl_specs (int *flags)
       if (c != K_ALIGNAS) *flags |= F_TYPE;
     }
     else if (c == K_CXX && (iskw (0, "wchar_t") || iskw (0, "char16_t") || iskw (0, "char32_t"))) { *flags |= F_TYPE; nd_add (s, take ()); }
+    /* (C++, M2 Q19: virtual before a method in its class, the specifier virtual) */
+    else if (c == K_CXX && c_cxx && cxx_class && iskw (0, "virtual")) nd_add (s, take ());
     else if (c_cxx && !(*flags & F_TYPE) && is_qtype (0)) {
       /* (C++, Q9: a type by its qualified name, io::Buf, std::size_t: the node ::) */
       *flags |= F_TYPE;
@@ -1554,6 +1578,12 @@ static struct node *direct (struct dinfo *dinf, int abstract)
       }
       if (c_cxx && (isp (0, P_AMP) || isp (0, P_ANDAND))) perr ("not yet: a method's & or && (question 4)");
       if (c_cxx) exception_spec ();
+      /* (C++, M2 Q19: override and final after a method's parameters: marks in its specifiers, decl_rest's) */
+      while (c_cxx && cxx_class && tk (0)->kind == T_ID && kw (0) == K_NONE
+             && (same (tk (0)->p, tk (0)->len, "override") || same (tk (0)->p, tk (0)->len, "final"))) {
+        cxx_vspec |= same (tk (0)->p, tk (0)->len, "override") ? 1 : 2;
+        next ();
+      }
       /* C++'s trailing return type, auto f (int v) -> int: the node -> last under (), holding the node type (Q17) */
       if (c_cxx && isp (0, P_ARROW)) {
         int tf = 0;
@@ -1739,6 +1769,11 @@ static struct node *decl_rest (struct node *specs, int flags, int where)
     dinf.name = 0; dinf.params = 0; dinf.nparams = 0; dinf.func = 0;
     if (where == 2 && isp (0, P_COLON)) nd_add (id, nd ("?"));
     else nd_add (id, declarator (&dinf, 0));
+    if (cxx_vspec) {
+      if (cxx_vspec & 1) nd_add (specs, nd ("override"));
+      if (cxx_vspec & 2) nd_add (specs, nd ("final"));
+      cxx_vspec = 0;
+    }
     if (where == 2 && isp (0, P_COLON)) { next (); nd_add (id, nd1 (":", cond ())); }
     if (kw (0) == K_ASM) nd_add (id, asm_label ());
     attributes (id);
@@ -1763,6 +1798,8 @@ static struct node *decl_rest (struct node *specs, int flags, int where)
       scope_out (mark);
       return f;
     }
+    if (c_cxx && where == 2 && dinf.func && isp (0, P_ASSIGN) && tk (1)->kind == T_NUM && tk (1)->len == 1 && tk (1)->p[0] == '0')
+      perr ("not yet: a pure virtual function (question 20)");
     if (c_cxx && dinf.func && isp (0, P_ASSIGN) && (kw (1) == K_DEFAULT || (kw (1) == K_CXX && iskw (1, "delete")))) nd_add (id, cxx_defdel ());
     else if (isp (0, P_ASSIGN) && (where != 2 || c_cxx)) { next (); nd_add (id, nd1 ("=", initializer ())); }
     /* C++: T x (args); a constructor's arguments (direct initialization): the node args */
@@ -1861,6 +1898,12 @@ static struct node *member (void)
     expl = 1;
     next ();
     if (!(tk (0)->kind == T_ID && isp (1, P_LPAR) && tk (0)->sym == cxx_class->sym) && !is_convname (0)) perr ("not yet: explicit before what is no constructor or conversion operator");
+  }
+  /* (C++, M2 Q19: a virtual destructor is question 20's; virtual before a constructor, a conversion operator: not yet) */
+  if (c_cxx && cxx_class && iskw (0, "virtual") && kw (0) == K_CXX) {
+    if (isp (1, P_TILDE)) perr ("not yet: a virtual destructor (question 20)");
+    if (is_convname (1) || (tk (1)->kind == T_ID && isp (2, P_LPAR) && tk (1)->sym == cxx_class->sym)) perr ("not yet: virtual before a constructor or a conversion operator");
+    return member_c ();
   }
   if (c_cxx && cxx_class && is_convname (0)) return conv_decl (expl, 2);
   if (c_cxx && cxx_class && tk (0)->kind == T_ID && isp (1, P_LPAR) && tk (0)->sym == cxx_class->sym) {

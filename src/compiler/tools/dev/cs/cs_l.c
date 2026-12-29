@@ -16,6 +16,8 @@ static void cs_layout (struct cs_rec *r)
   if (r->laid) return;
   r->laid = 1;
   if (!r->complete) { r->bytes = 0; r->isal = 1; return; }
+  /* (C++, M2 Q19: a dynamic class's vptr at 0, where its base has none: its fields after it) */
+  if (r->dyn && !(r->base && r->base->dyn)) { dsize = sz = T->pbytes * 8; algn = cs_maxl (algn, T->pbytes * 8); }
   f = r->first;
   while (f) {
     struct cs_ty *ft = f->t;
@@ -33,6 +35,16 @@ static void cs_layout (struct cs_rec *r)
       sz = cs_maxl (sz, dsize);
       /* (an unnamed one aligns nothing, but of width 0 on AAPCS: the record as its type, unwind-arm-common.h's long long int :0) */
       algn = cs_maxl (algn, f->name || (fsize == 0 && T->target >= 2) ? falign : 8);
+    } else if (f->isbase) {
+      /* (C++, M2 Q18: the base subobject at 0; the fields after its data size unless it is POD for layout (whole);
+         an empty base takes no bytes) */
+      struct cs_rec *b = f->t->rec;
+      cs_layout (b);
+      f->off = 0;
+      dsize = cs_maxl (dsize, r->bwhole ? tsize : b->dsize);
+      unfilled = 0;
+      sz = cs_maxl (sz, dsize);
+      algn = cs_maxl (algn, talign);
     } else {
       long long falign = talign, off;
       unfilled = 0;
@@ -47,6 +59,7 @@ static void cs_layout (struct cs_rec *r)
     f = f->nxt;
   }
   if (r->algn) algn = cs_maxl (algn, r->algn * 8);
+  r->dsize = dsize;
   r->isal = algn / 8;
   r->bytes = cs_up (sz, algn) / 8;
 }
