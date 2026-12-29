@@ -384,6 +384,7 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
   spc->vec = 0; spc->packed = 0; spc->transparent = 0; spc->thr = 0; spc->defined_rec = 0; spc->autotype = 0; spc->cxxauto = 0; spc->cexpr = 0;
   spc->alnmax = 0; spc->hasaln = 0; spc->weak = 0; spc->ctor = 0; spc->err = 0; spc->ctorprio = -1; spc->pcs = 0; spc->used = 0; spc->ainl = 0;
   spc->avx = T->avx;
+  spc->virt = 0; spc->vspec = 0;
   spc->aliasee = 0; spc->ifunc = 0; spc->section = 0; spc->cleanup = 0; spc->asmlabel = 0; spc->linkc = 0; spc->expl = 0;
   alone = T->alone;
   T->alone = 0;
@@ -412,6 +413,10 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
       else if (same (p, n, "__extension__") || same (p, n, "constexpr")) ;
       else if (same (p, n, "extern \"C\"")) spc->linkc = 1;
       else if (same (p, n, "explicit") && T->cxx) spc->expl = 1;
+      /* (C++, M2 Q19: virtual; override and final, cparse's marks of what follows a method's parameters) */
+      else if (same (p, n, "virtual") && T->cxx) spc->virt = 1;
+      else if (same (p, n, "override") && T->cxx) spc->vspec |= 1;
+      else if (same (p, n, "final") && T->cxx) spc->vspec |= 2;
       else if (same (p, n, "void")) cnt[6] = 1;
       else if (same (p, n, "char")) cnt[1] = 1;
       else if (same (p, n, "short")) cnt[2] = 1;
@@ -587,10 +592,49 @@ static void cs_note_rec (struct cs_rec *r)
     f->ntags = f->ntags + 1;
   } else if (!T->currec && !T->exdepth && !T->builtins && T->keep) cs_top_add (r->k == TY_ENUM ? TOP_ENUM : TOP_REC, 0, r, 0, 0);
 }
+/* C++ (M2 Q18): the class a base clause names (struct Square : Shape): a class's name, a typedef's of a class, qualified too */
+static struct cs_rec *cx_names_rec (struct node *w)
+{
+  struct cs_bind *b;
+  struct cs_decl *d;
+  struct cs_rec *r = 0;
+  if (cs_is (w, "::") && w->count) {
+    b = cs_qlook_b (w, 0); d = b ? b->v : 0;
+    if (d && d->k == DK_TYPEDEF) { struct cs_ty *c = cs_canon (d->t); if (c->k == TY_STRUCT || c->k == TY_UNION) r = c->rec; }
+    else { b = cs_qlook_b (w, 1); if (b) r = b->v; }
+  } else {
+    b = cs_nlook_b (w->text, w->len, 0); d = b ? b->v : 0;
+    if (d && d->k == DK_TYPEDEF) { struct cs_ty *c = cs_canon (d->t); if (c->k == TY_STRUCT || c->k == TY_UNION) r = c->rec; }
+    if (!r) { b = cs_nlook_b (w->text, w->len, 1); if (b) r = b->v; }
+  }
+  return r;
+}
+static struct cs_rec *cx_base_rec (struct node *w)
+{
+  struct cs_rec *r = cx_names_rec (w);
+  if (!r || r->k == TY_ENUM) cs_fail ("a base class's name that names no class (g++: expected class-name)", w);
+  if (r->k == TY_UNION) cs_fail ("a union as a base class (g++: derived union invalid)", w);
+  if (!r->complete) cs_fail ("a base class not yet defined (g++: invalid use of incomplete type)", w);
+  return r;
+}
+/* whether a class is POD for layout (Itanium's, as g++ has it: scratch/q18/pod.cc): no constructor, destructor or copy
+   assignment of its own (one = default is none), no field that is not public, no base class */
+static int cx_layout_pod (struct cs_rec *r)
+{
+  long i = 0;
+  if (r->base || r->nonpub || r->dyn) return 0;
+  while (i < r->nmeth) {
+    struct cs_decl *m = r->meth[i++];
+    if (m->mimpl) continue;
+    if (m->mkind == 2 || m->mkind == 3) return 0;
+    if (cs_eqb (m->name, m->nlen, (unsigned char *) "operator=", 9)) return 0;
+  }
+  return 1;
+}
 static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone)
 {
   int k = cs_is (n, "union") ? TY_UNION : TY_STRUCT;
-  struct node *tag = 0, *body = 0;
+  struct node *tag = 0, *body = 0, *basen = 0;
   struct cs_rec *r = 0;
   struct cs_spec ratt;
   long i = 0;
@@ -599,6 +643,7 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
   while (i < n->count) {
     struct node *w = n->kids[i];
     if (cs_is (w, "{")) body = w;
+    else if (T->cxx && cs_is (w, "base") && w->count == 1) basen = w;
     else if (cs_is (w, "__attribute__")) cs_attrs (w, &ratt);
     else if (w->count == 0 && !cs_is (w, "[[]]")) tag = w;
     else if (T->cxx && cs_is (w, "::") && w->count) tag = w;
@@ -642,6 +687,21 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
     r->dlen = T->src + c_off_of (n) - 1 - n->text;
     /* (C++, Q15: its members public, a class's private, until a label) */
     if (T->cxx) cx_acc_begin (r, n);
+    /* (C++, M2 Q18: its base class, its field first: no name, isbase) */
+    if (basen) {
+      struct cs_rec *br = cx_base_rec (basen->kids[0]);
+      struct cs_field *f = alloc (sizeof (struct cs_field));
+      if (br == r) cs_fail ("a class as its own base (g++: invalid use of incomplete type)", basen);
+      f->t = cs_rec_ty (br);
+      f->width = -1;
+      f->isbase = 1;
+      r->first = r->last = f;
+      r->base = br;
+      r->bwhole = cx_layout_pod (br);
+      /* (M2 Q19: a dynamic base's vptr is the class's, its slots the first of the class's) */
+      r->dyn = br->dyn;
+      r->nvirt = br->nvirt;
+    }
     {
       struct cs_rec *outer = T->currec, *scls = T->cls;
       /* (Q16: a nested class defined outside its class: its body in its class's scope, as inside it) */

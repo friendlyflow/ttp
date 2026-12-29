@@ -72,6 +72,11 @@ static void p_specs (struct node *s)
         struct node *x = k->kids[j];
         if ((nd_is (x, "__attribute__") || nd_is (x, "[[]]"))) p_attr (x);
         else if (nd_is (x, ":") && x->count) { out_str (" : "); p_specs (x->kids[0]); }
+        else if (nd_is (x, "base") && x->count == 1) {
+          out_str (": ");
+          if (nd_is (x->kids[0], "::")) p_qual (x->kids[0]); else p_leaf (x->kids[0]);
+          out_str (" ");
+        }
         else if (nd_is (x, "{")) {
           long m = 0;
           out_str ("{\n");

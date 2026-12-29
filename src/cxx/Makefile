@@ -113,7 +113,7 @@ $(B)/%.ii: tests/%.cc $(PREDEF)
 	$(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E $< -o $@
 # csema's roots: main, and for abi/main.ff the callees g++'s side calls (its asm names them, csema does not see it)
 CSROOTS = main
-$(B)/abi/main.ff: CSROOTS = main t_take t_keep t_give t_small t_sv t_pt t_many
+$(B)/abi/main.ff: CSROOTS = main t_take t_keep t_give t_small t_sv t_pt t_many t_dval t_fder t_mkf t_nder
 $(B)/%.ff: $(B)/%.ii
 	@test -n "$(GLIBC_SRC)" || { echo "ff-check: GLIBC_SRC is not set: run it in nix develop"; exit 1; }
 	ln -sfn $(GFF)/glibc $(dir $@)glibc

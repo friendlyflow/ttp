@@ -1,0 +1,320 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Square:
+  struct
+  base
+    Shape
+  side:
+    int
+  Square:
+    i:
+      int
+    s:
+      int
+    comment
+      glibc-2.44 virtuals.ii
+    line
+      tests/m1/virtuals.cc
+      13
+    Shape
+      i
+    side
+    =
+    s
+  area:
+    virtual
+    const
+    int
+    comment
+      glibc-2.44 virtuals.ii
+    line
+      tests/m1/virtuals.cc
+      14
+    return
+      side
+      *
+      side
+  corners:
+    virtual
+    const
+    int
+    comment
+      glibc-2.44 virtuals.ii
+    line
+      tests/m1/virtuals.cc
+      15
+    return
+      4
+Shape:
+  struct
+  id:
+    int
+  Shape:
+    i:
+      int
+    comment
+      glibc-2.44 virtuals.ii
+    line
+      tests/m1/virtuals.cc
+      6
+    id
+    =
+    i
+  area:
+    virtual
+    const
+    int
+    comment
+      glibc-2.44 virtuals.ii
+    line
+      tests/m1/virtuals.cc
+      7
+    return
+      0
+  name:
+    virtual
+    const
+    char
+    * pointer
+    comment
+      glibc-2.44 virtuals.ii
+    line
+      tests/m1/virtuals.cc
+      8
+    return
+      cast
+        char
+        * pointer
+      shape
+  twice:
+    const
+    int
+    comment
+      glibc-2.44 virtuals.ii
+    line
+      tests/m1/virtuals.cc
+      9
+    return
+      2
+      *
+      area
+Circle:
+  struct
+  base
+    Shape
+  r:
+    int
+  Circle:
+    i:
+      int
+    r:
+      int
+    comment
+      glibc-2.44 virtuals.ii
+    line
+      tests/m1/virtuals.cc
+      19
+    Shape
+      i
+    this
+      r
+    =
+    r
+  area:
+    virtual
+    const
+    int
+    comment
+      glibc-2.44 virtuals.ii
+    line
+      tests/m1/virtuals.cc
+      20
+    return
+      3
+      *
+      r
+      *
+      r
+  name:
+    virtual
+    const
+    char
+    * pointer
+    comment
+      glibc-2.44 virtuals.ii
+    line
+      tests/m1/virtuals.cc
+      21
+    return
+      cast
+        char
+        * pointer
+      circle
+main:
+  int
+  comment
+    glibc-2.44 virtuals.ii
+  line
+    tests/m1/virtuals.cc
+    24
+  line
+    26
+  a:
+    Shape
+  a
+    Shape
+    1
+  line
+    27
+  q:
+    Square
+  q
+    Square
+    2
+    3
+  line
+    28
+  c:
+    Circle
+  c
+    Circle
+    3
+    2
+  line
+    29
+  v:
+    array
+      Shape
+      * pointer
+      3
+    a
+    & address
+    q
+    & address
+    c
+    & address
+  line
+    30
+  b:
+    Shape
+    & reference
+    q
+    & address
+  line
+    31
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %s %s %d %d %d %d %d\n
+    total
+      v
+      3
+    :
+      b
+      * pointer
+      .
+      area
+      .
+    q
+      twice
+      .
+    :
+      b
+      * pointer
+      .
+      name
+      .
+    v
+      2
+      name
+      .
+    q
+      Shape::area
+      .
+    q
+      corners
+      .
+    c
+      twice
+      .
+    cast
+      int
+    :
+      cast
+        char
+        * pointer
+      :
+        q
+          id
+        & address
+      -
+      cast
+        char
+        * pointer
+      :
+        q
+        & address
+      ==
+      sizeof
+        void
+        * pointer
+    cast
+      int
+    :
+      cast
+        char
+        * pointer
+      :
+        q
+          side
+        & address
+      -
+      cast
+        char
+        * pointer
+      :
+        q
+          id
+        & address
+  line
+    34
+  return
+    0
+total:
+  int
+  v:
+    Shape
+    * pointer
+    * pointer
+  n:
+    int
+  comment
+    glibc-2.44 virtuals.ii
+  line
+    tests/m1/virtuals.cc
+    23
+  s:
+    int
+    0
+  for
+    i:
+      int
+      0
+    i
+    <
+    n
+    i
+    ++
+    s
+    +=
+    v
+      :
+        i
+      area
+      .
+  return
+    s
