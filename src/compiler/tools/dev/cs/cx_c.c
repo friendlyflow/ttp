@@ -367,8 +367,9 @@ static int cx_plain_assign (struct cs_rec *r);
 static struct cs_decl *cx_usable (struct cs_decl *d, struct node *where)
 {
   if (d && d->mdel) cs_fail ("a call of a deleted function (= delete)", where);
-  /* (Q15: one that is not public, where its class's members and friends are not read) */
-  cx_acc_fn (d, where);
+  /* (Q15: one that is not public, where its class's members and friends are not read; M2 Q24: one a using-declaration
+     brought, the using's: cx_call_pick) */
+  if (!cx_noacc) cx_acc_fn (d, where);
   return d;
 }
 /* the constructor of r that the arguments a (na) mean; 0 if r has none; copy: a copy-initialization's (F f = 4, no
@@ -483,6 +484,16 @@ static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, s
       if (m->mkind == 1 && cs_eqb (m->name, m->nlen, f->d->name, f->d->nlen)) { if (n == 256) cs_fail ("not yet: more than 256 overloads of one method", where); c[n++] = m; }
       i++;
     }
+    /* (M2 Q24: the functions a using-declaration brings, beside the class's own of the name) */
+    if (f->usg && f->usg->from != r) {
+      struct cs_rec *ur = f->usg->from;
+      i = 0;
+      while (i < ur->nmeth) {
+        struct cs_decl *m = ur->meth[i];
+        if (m->mkind == 1 && cs_eqb (m->name, m->nlen, f->d->name, f->d->nlen)) { if (n == 256) cs_fail ("not yet: more than 256 overloads of one method", where); c[n++] = m; }
+        i++;
+      }
+    }
     /* (Q13: a static method named on an object, a.left (): Pool::left, the object not passed (nor its value needed)) */
     {
       long k = 0, ns = 0;
@@ -494,9 +505,27 @@ static struct cs_ex *cx_call_pick (struct cs_ex *f, struct cs_ex **a, long na, s
       d = cx_usable (n < 2 ? f->d : cx_best (c, n, 0, 0, a, na, where), where);
       return cs_ref (d);
     }
-    if (n < 2) { cx_usable (f->d, where); return f; }
+    if (n < 2 && !f->usg) { cx_usable (f->d, where); return f; }
     oq = f->arrow ? cs_quals (cs_canon (o->t)->to) : cs_quals (o->t);
-    d = cx_usable (cx_best (c, n, 1, oq, a, na, where), where);
+    if (n < 2) d = f->d;
+    else d = cx_best (c, n, 1, oq, a, na, where);
+    /* (M2 Q24: one a using-declaration brought: its access the using's, called by its class's name on the object as
+       its base, Counter::add) */
+    if (f->usg && d->cls == f->usg->from) {
+      struct cs_rec *objr = cs_canon (f->arrow ? cs_canon (o->t)->to : o->t)->rec;
+      cx_using_acc (f->usg->in, f->usg, where);
+      cx_noacc++;
+      cx_usable (d, where);
+      cx_noacc--;
+      if (objr && objr != d->cls) {
+        int ar = f->arrow;
+        cx_nohop++;
+        f->kid[0] = cx_up_to (o, &ar, objr, d->cls);
+        cx_nohop--;
+        f->arrow = ar;
+        f->qcls = d->cls;
+      }
+    } else cx_usable (d, where);
     f->d = d;
     f->t = d->t;
   }
@@ -642,8 +671,12 @@ static struct cs_decl *cx_structor (struct cs_rec *r, struct node *n, int outsid
     d->cexpr = cs_is (n, "ctor constexpr") || cs_is (n, "ctor explicit constexpr");
     d->macc = r->acc;
     cx_add_meth (r, d);
+    /* (M2 Q20 (a): a destructor virtual where it says so or where a base's is) */
+    if (kind == 3) cx_vdtor_decl (r, d, n);
   }
   if (kind == 3 && dinf.np) cs_fail ("a destructor with parameters", n);
+  /* (a pure destructor declared without a body: its parameters noted, none) */
+  if (kind == 3 && d->mpure && !hasbody) { d->ps = dinf.ps; d->np = dinf.np; }
   cx_dflt_add (d, dinf.ps, dinf.np, 0, n);
   /* (= delete: a call of it stops csema; the tree has it under its class marked delete, no body, Q8's 3) */
   if (cs_is (last, "= delete")) { d->mdel = 1; d->ps = dinf.ps; d->np = dinf.np; }
@@ -1014,6 +1047,8 @@ static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct 
   if (d->sc == SC_STATIC && at != 0) cs_fail ("not yet: a static local of a class with a constructor or destructor", where);
   /* (Q15: its destructor, where it is made) */
   if (d->sc != SC_EXTERN) cx_acc_dtor (d->t, where);
+  /* (M2 Q20: no object of an abstract class) */
+  if (d->sc != SC_EXTERN) cx_abs_check (d->t, 0, d->name, d->nlen, where);
   if (d->tls) cs_fail ("not yet: a thread-local object of a class with a constructor or destructor", where);
   if (cargs) {
     a = cargs->kids;
@@ -1095,6 +1130,8 @@ static struct cs_ex *cx_construct (struct node *n)
   struct node *args = n->kids[1];
   struct cs_rec *r = cx_class_with (t, 0);
   struct cs_ex *e;
+  /* (M2 Q20: no object of an abstract class) */
+  cx_abs_check (t, 3, 0, 0, n);
   if (!r) {
     struct node *c;
     if (cs_is_rec (t)) cs_fail ("not yet: T (args) of a class without a constructor", n);
@@ -1275,6 +1312,8 @@ static struct cs_ex *cx_new (struct node *n)
   ty = n->kids[i];
   if (i + 1 < n->count) init = n->kids[i + 1];
   t = cs_type_in_ex (ty);
+  /* (M2 Q20: no object of an abstract class) */
+  cx_abs_check (t, 2, 0, 0, n);
   e = cs_mk (E_NEW, 0, 0);
   e->src = n;
   if (pl) {
@@ -1399,6 +1438,12 @@ static int cx_member (struct node *m, struct cs_rec *r)
             md->mdwhere = id;
           }
           if (cs_is (id->kids[q], "= delete")) { md->mdel = 1; md->ps = dinf.ps; md->np = dinf.np; }
+          /* (M2 Q20 (a): = 0, a pure virtual function: the mark pure; its parameters noted as a deleted one's) */
+          if (cs_is (id->kids[q], "= 0")) {
+            if (!md->mvirt) cs_fail ("= 0 on a method that is not virtual (g++: initializer specified for non-virtual method)", id);
+            md->mpure = 1;
+            if (!md->mdef) { md->ps = dinf.ps; md->np = dinf.np; }
+          }
           q++;
         }
         return 1;
@@ -1707,6 +1752,9 @@ static int cx_default_trivial (struct cs_rec *r, int kind)
   if (kind == 3 || kind == 4) return cx_plain_assign (r);
   if (kind == 0) return 0;
   if (r->dyn && kind != 5) return 0;
+  /* (M2 Q20: a virtual destructor is never trivial) */
+  if (kind == 5 && cx_structor_of (r, 3) && cx_structor_of (r, 3)->mvirt) return 0;
+  if (kind == 5 && r->base && cx_structor_of (r->base, 3) && cx_structor_of (r->base, 3)->mvirt) return 0;
   while (f) {
     struct cs_ty *c = cs_canon (f->t);
     while (c->k == TY_ARRAY) c = cs_canon (c->to);
@@ -1808,6 +1856,10 @@ static struct cs_ex *cx_method_ref (struct cs_ex *b, int arrow, struct cs_rec *r
 {
   struct cs_decl *d = cx_find_meth (r, nm->text, nm->len, 1);
   struct cs_ex *m;
+  /* (M2 Q24: a name a using-declaration of r brings: the base's functions of it, beside r's own) */
+  struct cx_using *u = cx_using_of (r, nm->text, nm->len);
+  if (u && !cx_find_meth (u->from, nm->text, nm->len, 1)) u = 0;
+  if (!d && u) d = cx_find_meth (u->from, nm->text, nm->len, 1);
   /* (Q10: q->~Buf (), the destructor called by hand: as csema writes a destructor's call) */
   if (!d && nm->len > 1 && nm->text[0] == '~') {
     long k = r->tlen;
@@ -1822,6 +1874,7 @@ static struct cs_ex *cx_method_ref (struct cs_ex *b, int arrow, struct cs_rec *r
   m->nlen = d->nlen;
   m->d = d;
   m->arrow = arrow;
+  m->usg = u;
   return m;
 }
 /* ---- C++: static members (Q13, the user's (b) of 2026-12-17): under the struct, marked static; a static data member
@@ -2005,7 +2058,7 @@ static struct cs_ex *cx_member_named (struct node *n)
   struct cs_ex *th, *e, *x;
   long np = 0;
   struct cs_ex *o;
-  int arrow = 1;
+  int arrow = 1, nohop = 0;
   if (!r) return 0;
   if (b && b->level > 0) return 0;
   th = T->cls && T->fn && T->fn->thisd ? cs_rv (cs_ref (T->fn->thisd)) : 0;
@@ -2027,6 +2080,10 @@ static struct cs_ex *cx_member_named (struct node *n)
     f = cs_find_field (r, n->text, n->len, path, &np);
     if (f) break;
     if (!r->base) return 0;
+    /* (M2 Q24: a field a using-declaration of r brings has its access, and the bases below r are as it is; else r's
+       base must be one that may be used here) */
+    if (!nohop && cx_using_of (r, n->text, n->len)) { cx_using_acc (r, cx_using_of (r, n->text, n->len), n); nohop = 1; }
+    else if (!nohop) cx_hop_check (r, 0, n->text, n->len, n);
     o = cx_base_sub (o, arrow, r);
     arrow = 0;
     r = r->base;
@@ -3036,6 +3093,225 @@ static void cx_acc_check (struct cs_rec *r, int acc, unsigned char *nm, long ln,
   cs_b_str (&b, " within this context");
   cs_b_byte (&b, 0);
   cs_fail ((char *) b.p, where);
+}
+/* ---- C++ (M2 Q24, the user's (a) of 2026-12-20): base access and using-declarations in a class: csema's checks
+   only (the mark private or protected in the base node; a using-declaration leaves nothing, a function it brings is
+   named by its class, Counter::add) ---- */
+/* the class the code read now belongs to (a method's, a class body's), for protected's rule */
+static struct cs_rec *cx_ctx_cls (void) { return T->cls ? T->cls : T->fn && T->fn->cls ? T->fn->cls : T->currec; }
+/* 1 if a member of r of access acc may be used here (cx_acc_check's rule) */
+static int cx_acc_ok (struct cs_rec *r, int acc)
+{
+  struct cs_rec *c;
+  if (!acc || !r || cx_acc_in (r)) return 1;
+  if (acc == 1) { c = cx_ctx_cls (); while (c) { if (c == r || cx_derives (c, r)) return 1; c = c->outer; } }
+  return 0;
+}
+/* the class of r's chain (r, its base, ...) that declares the member p (n bytes), or 0 */
+static struct cs_rec *cx_decl_cls (struct cs_rec *r, unsigned char *p, long n)
+{
+  while (r) {
+    struct cs_field *path[17];
+    long np = 0;
+    if (cx_find_meth (r, p, n, 1) || cx_find_sdat (r, p, n) || cs_find_field (r, p, n, path, &np)) return r;
+    if (cx_using_of (r, p, n)) return cx_using_of (r, p, n)->from;
+    r = r->base;
+  }
+  return 0;
+}
+/* r's using-declaration of the name p (n bytes), or 0 */
+static struct cx_using *cx_using_of (struct cs_rec *r, unsigned char *p, long n)
+{
+  struct cx_using *u = r ? r->usings : 0;
+  while (u && !cs_eqb (u->name, u->nlen, p, n)) u = u->nxt;
+  return u;
+}
+/* a member nm (ln bytes) reached from the class c through its base: stops where c's base is private or protected and
+   that is not used here: 'Counter::n' is inaccessible within this context (first: c is the class the member is named
+   on), else is private (protected) within this context, as g++ says */
+static void cx_hop_check (struct cs_rec *c, int first, unsigned char *nm, long ln, struct node *where)
+{
+  struct cs_rec *d;
+  struct cs_buf b;
+  if (cx_nohop || !c || !c->base || !c->bacc || cx_acc_ok (c, c->bacc)) return;
+  d = cx_decl_cls (c->base, nm, ln);
+  cs_b_init (&b);
+  cs_b_byte (&b, '\'');
+  if (d && d->tag) { cs_b_bytes (&b, d->tag, d->tlen); cs_b_str (&b, "::"); }
+  cs_b_bytes (&b, nm, ln);
+  cs_b_str (&b, "' is ");
+  cs_b_str (&b, first ? "inaccessible" : c->bacc == 1 ? "protected" : "private");
+  cs_b_str (&b, " within this context");
+  cs_b_byte (&b, 0);
+  cs_fail ((char *) b.p, where);
+}
+/* a conversion of a from's object (or its address) to its base to's: stops where a base on the way is private or
+   protected and that is not used here: 'Counter' is an inaccessible base of 'Stack', as g++ says */
+static void cx_up_check (struct cs_rec *from, struct cs_rec *to, struct node *where)
+{
+  struct cs_rec *c = from;
+  struct cs_buf b;
+  if (cx_nohop) return;
+  while (c && c != to) {
+    if (c->bacc && !cx_acc_ok (c, c->bacc)) {
+      cs_b_init (&b);
+      cs_b_byte (&b, '\'');
+      if (to->tag) cs_b_bytes (&b, to->tag, to->tlen);
+      cs_b_str (&b, "' is an inaccessible base of '");
+      if (from->tag) cs_b_bytes (&b, from->tag, from->tlen);
+      cs_b_byte (&b, '\'');
+      cs_b_byte (&b, 0);
+      cs_fail ((char *) b.p, where);
+    }
+    c = c->base;
+  }
+}
+/* a member named through a using-declaration u of r: its access there (u's) */
+static void cx_using_acc (struct cs_rec *r, struct cx_using *u, struct node *where)
+{
+  struct cs_buf b;
+  if (cx_acc_ok (r, u->acc)) return;
+  cs_b_init (&b);
+  cs_b_byte (&b, '\'');
+  if (u->from->tag) { cs_b_bytes (&b, u->from->tag, u->from->tlen); cs_b_str (&b, "::"); }
+  cs_b_bytes (&b, u->name, u->nlen);
+  cs_b_str (&b, "' is ");
+  cs_b_str (&b, cs_pick (u->acc == 1, "protected", "private"));
+  cs_b_str (&b, " within this context");
+  cs_b_byte (&b, 0);
+  cs_fail ((char *) b.p, where);
+}
+/* using Counter::add; in r's body (the node using holding its qualified name): the name brought from the base (its
+   functions all), with the access of where it stands; 1 if m is one */
+static int cx_using_member (struct node *m, struct cs_rec *r)
+{
+  struct node *q, *cq, *nm;
+  struct cs_rec *b, *d, *c;
+  struct cx_using *u;
+  long k = 0, on;
+  unsigned char *own;
+  if (!cs_is (m, "using") || m->count != 1) return 0;
+  q = m->kids[0];
+  if (!cs_is (q, "::") || q->count < 2) cs_fail ("a using-declaration in a class of what is no base's member", m);
+  cq = nd ("::");
+  while (k < q->count - 1) { nd_add (cq, q->kids[k]); k++; }
+  b = cx_names_rec (cq->count == 1 ? cq->kids[0] : cq);
+  nm = q->kids[q->count - 1];
+  if (!b || !cx_derives (r, b)) cs_fail ("a using-declaration of a member of a class that is no base (g++: is not a base of)", m);
+  own = cx_rown (b, &on);
+  if (cs_eqb (nm->text, nm->len, own, on)) cs_fail ("not yet: using Base::Base, the base's constructors inherited", m);
+  d = cx_decl_cls (b, nm->text, nm->len);
+  if (!d) cs_fail ("a using-declaration of a name the base has not (g++: has not been declared)", m);
+  if (cx_using_of (r, nm->text, nm->len)) cs_fail ("a using-declaration of a name twice in a class", m);
+  /* (a function brought is called by its class's name, so a virtual one would not reach its override: not yet) */
+  k = 0;
+  while (k < d->nmeth) {
+    struct cs_decl *x = d->meth[k++];
+    if (x->mkind == 1 && cs_eqb (x->name, x->nlen, nm->text, nm->len) && x->mvirt) cs_fail ("not yet: a using-declaration of a virtual function", m);
+  }
+  /* (the member must be usable here: its access in its class, the bases on the way) */
+  {
+    struct cs_decl *x = cx_find_meth (d, nm->text, nm->len, 1);
+    struct cs_decl *s = cx_find_sdat (d, nm->text, nm->len);
+    struct cs_field *path[17], *f;
+    long np = 0;
+    if (x) cx_acc_check (d, x->macc, nm->text, nm->len, 0, nm);
+    else if (s) cx_acc_check (d, s->macc, nm->text, nm->len, 0, nm);
+    else if ((f = cs_find_field (d, nm->text, nm->len, path, &np))) cx_acc_field (d, np ? path[0] : f, nm);
+  }
+  c = r->base;
+  while (c && c != d) { cx_hop_check (c, 0, nm->text, nm->len, nm); c = c->base; }
+  u = alloc (sizeof (struct cx_using));
+  u->name = nm->text;
+  u->nlen = nm->len;
+  u->from = d;
+  u->in = r;
+  u->acc = r->acc;
+  u->where = m;
+  u->nxt = r->usings;
+  r->usings = u;
+  return 1;
+}
+/* ---- C++ (M2 Q20, the user's (a) of 2026-12-20): virtual destructors, pure virtual functions, abstract classes ---- */
+/* r's pure virtual function that nothing in r overrides (r is abstract), or 0 */
+static struct cs_decl *cx_abstract (struct cs_rec *r)
+{
+  struct cs_rec *c = r;
+  char *seen;
+  if (!r || !r->dyn || r->nvirt <= 0) return 0;
+  seen = alloc (r->nvirt + 2);
+  while (c) {
+    long i = 0;
+    while (i < c->nmeth) {
+      struct cs_decl *m = c->meth[i++];
+      if (!m->mvirt || m->vslot < 0 || m->vslot > r->nvirt || seen[m->vslot]) continue;
+      seen[m->vslot] = 1;
+      if (m->mpure) return m;
+    }
+    c = c->base;
+  }
+  return 0;
+}
+/* an object of the type t made here (what: 0 a variable nm, 1 a field nm, 2 new's, 3 a temporary, 4 a parameter nm, 5 a
+   function's result): stops where its class is abstract, as g++ does */
+static void cx_abs_check (struct cs_ty *t, int what, unsigned char *nm, long ln, struct node *where)
+{
+  struct cs_ty *c = cs_canon (t);
+  struct cs_buf b;
+  struct cs_rec *r;
+  while (c->k == TY_ARRAY) c = cs_canon (c->to);
+  if (!(c->k == TY_STRUCT || c->k == TY_UNION) || !c->rec || !cx_abstract (c->rec)) return;
+  r = c->rec;
+  cs_b_init (&b);
+  if (what == 2) cs_b_str (&b, "invalid new-expression of abstract class type '");
+  else if (what == 3) cs_b_str (&b, "cannot allocate an object of abstract type '");
+  else if (what == 5) cs_b_str (&b, "invalid abstract return type '");
+  else {
+    cs_b_str (&b, what == 0 ? "cannot declare variable '" : what == 1 ? "cannot declare field '" : "cannot declare parameter '");
+    if (nm) cs_b_bytes (&b, nm, ln);
+    cs_b_str (&b, "' to be of abstract type '");
+  }
+  if (r->tag) cs_b_bytes (&b, r->tag, r->tlen);
+  cs_b_byte (&b, '\'');
+  cs_b_byte (&b, 0);
+  cs_fail ((char *) b.p, where);
+}
+/* the destructor d just declared in r (n its node: the marks virtual, override, final, = 0 after its ()): virtual where
+   it says so or where a base's destructor is (C++'s own one too): an override takes its base's slots, a new one the
+   next two (the destructor and the one that deletes, Itanium's D1 and D0, ttpc's); its class dynamic */
+static void cx_vdtor_decl (struct cs_rec *r, struct cs_decl *d, struct node *n)
+{
+  struct cs_rec *b = r->base;
+  struct cs_decl *m = 0;
+  int virt = 0, ovr = 0, fin = 0, pure = 0;
+  long i = 2;
+  while (n && i < n->count - 1) {
+    struct node *k = n->kids[i++];
+    if (cs_is (k, "virtual")) virt = 1;
+    else if (cs_is (k, "override")) ovr = 1;
+    else if (cs_is (k, "final")) fin = 1;
+    else if (cs_is (k, "= 0")) pure = 1;
+  }
+  while (b && !m) { m = cx_structor_of (b, 3); b = b->base; }
+  if (m && !m->mvirt) m = 0;
+  if (m) {
+    if (m->mfinal) cs_fail ("an override of a final destructor (g++: overriding final function)", n);
+    /* (its own name, ~Square: ttpc puts a destructor in its base's destructor's slots by the ~) */
+    d->mvirt = 1;
+    d->vslot = m->vslot;
+  } else if (virt) {
+    d->mvirt = 1;
+    d->vslot = r->nvirt;
+    r->nvirt += 2;
+  }
+  if (ovr && !m) cs_fail ("a destructor marked override that overrides nothing (g++: marked 'override', but does not override)", n);
+  if (fin && !d->mvirt) cs_fail ("a destructor marked final that is not virtual (g++: marked 'final', but is not virtual)", n);
+  if (fin) d->mfinal = 1;
+  if (pure) d->mpure = 1;
+  if (d->mvirt && !r->dyn) {
+    r->dyn = 1;
+    if (r->base) { cs_layout (r->base); if (r->base->dsize) cs_fail ("not yet: a class with virtual functions whose base class has none and has fields (the base after the vptr: Q21's offsets)", n); }
+  }
 }
 /* a function or method d used here (a call's): its access */
 static struct cs_ty *cx_conv_result (struct cs_decl *m);

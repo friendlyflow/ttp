@@ -4988,7 +4988,22 @@ static struct node *cl_function (char *name, struct cs_decl *d)
     struct cs_rec *r = d->cls;
     while (r) {
       long j = 0;
-      while (j < r->nmeth) { struct cs_decl *m = r->meth[j++]; if (m->mvirt && m->mkey && !m->mdel) cl_want (m->mkey); }
+      while (j < r->nmeth) {
+        struct cs_decl *m = r->meth[j++];
+        /* (M2 Q20: a pure one without a body has none to want; its slot is __cxa_pure_virtual's, the C++ runtime's
+           (csema's prelude); a virtual destructor's deleting one (ttpc's) calls the class's operator delete, its own
+           or the global one) */
+        if (m->mvirt && m->mkey && !m->mdel && !(m->mpure && !m->mdef)) cl_want (m->mkey);
+        if (m->mvirt && m->mpure) {
+          struct cs_decl *pv = cs_nlook ((unsigned char *) "__cxa_pure_virtual", 18, 0);
+          if (!pv || pv->k != DK_FUNC) cl_fail ("no __cxa_pure_virtual (the C++ runtime's) for a pure virtual function", 0);
+          cl_want (cl_own (cl_dn (pv)));
+        }
+        if (m->mvirt && m->mkind == 3) {
+          struct cs_decl *od = r->ops[1] ? r->ops[1] : cx_global_op ("operator delete", 0);
+          cl_want (cl_own (cl_dn (od)));
+        }
+      }
       r = r->base;
     }
   }
@@ -5077,6 +5092,8 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   /* (Q15 (b): a member that is not public, private or protected first, before static) */
   /* (M2 Q19 (a): virtual first, on an override too) */
   if (d->cls && d->mvirt) cl_push (ps, cl_n ("virtual"));
+  /* (M2 Q20 (a): pure after virtual, its body kept) */
+  if (d->cls && d->mpure) cl_push (ps, cl_n ("pure"));
   if (d->cls && d->macc) cl_push (ps, cl_n (d->macc == 1 ? "protected" : "private"));
   if (d->cls && d->mstatic) cl_push (ps, cl_n ("static"));
   /* (Q17's 3b: constexpr, after static) */

@@ -1028,6 +1028,21 @@ static struct cs_decl *cx_structor_of (struct cs_rec *r, int kind);
 /* C++'s auto, static_assert, constexpr and if constexpr (Q17) */
 static struct cs_rec *cx_names_rec (struct node *w);   /* C++ (M2 Q18): the class a name names (cs_d.c) */
 static int cx_derives (struct cs_rec *d, struct cs_rec *b);   /* C++ (M2 Q18, cx_c.c) */
+/* C++'s base access and using-declarations in a class (M2 Q24, cx_c.c) */
+static int cx_nohop;
+static void cx_hop_check (struct cs_rec *c, int first, unsigned char *nm, long ln, struct node *where);
+static void cx_up_check (struct cs_rec *from, struct cs_rec *to, struct node *where);
+static struct cx_using *cx_using_of (struct cs_rec *r, unsigned char *p, long n);
+static struct cs_rec *cx_decl_cls (struct cs_rec *r, unsigned char *p, long n);
+static int cx_acc_ok (struct cs_rec *r, int acc);
+static int cx_using_member (struct node *m, struct cs_rec *r);
+static void cx_using_acc (struct cs_rec *r, struct cx_using *u, struct node *where);
+static void cx_vdtor_decl (struct cs_rec *r, struct cs_decl *d, struct node *n);
+static struct cs_decl *cx_abstract (struct cs_rec *r);
+static int cx_mdepth;
+static int cx_noacc;    /* (cx_usable checks no access: a function a using-declaration brought, M2 Q24) */   /* (cs_member_of's depth through bases: the class a member is named on is its first) */
+/* C++'s abstract classes (M2 Q20, cx_c.c) */
+static void cx_abs_check (struct cs_ty *t, int what, unsigned char *nm, long ln, struct node *where);
 static struct cs_ex *cx_auto_pre;   /* the value of a variable declared with auto, read once for its type (cx_auto_decl) */
 static void cx_auto_check (struct cs_spec *spc, struct cs_ty *t, int where, struct node *init, struct node *cargs, struct node *id);
 static struct cs_ty *cx_auto_decl (struct cs_decl *d, struct cs_ty *t, struct node **init, struct node **cargs, struct node *where);

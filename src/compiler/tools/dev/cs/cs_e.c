@@ -459,6 +459,7 @@ static struct cs_ex *cs_assign_conv (struct cs_ty *lt, struct cs_ex *r)
       if (la->k == TY_STRUCT && ra->k == TY_STRUCT && la->rec && ra->rec && la->rec != ra->rec) {
         struct cs_ex *x;
         if (!cx_derives (ra->rec, la->rec)) cs_fail ("an invalid conversion of a class's address to another class's (g++: invalid conversion, cannot convert)", r->src);
+        cx_up_check (ra->rec, la->rec, r->src);
         x = cs_ice (r, cs_unqual (lt), CK_BITCAST);
         x->upcast = 1;
         return x;

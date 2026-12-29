@@ -44,6 +44,9 @@ struct cs_field {
 struct cs_friend { int k; unsigned char *name; long nlen; struct cs_ty *t; struct cs_rec *r; struct cs_decl *d; struct node *def; struct cs_friend *nxt; };
 /* a record's members and the records and enums defined in it, in their order (T3c) */
 struct cs_inner { struct cs_rec *r; struct cs_field *f; struct cs_inner *nxt; };
+/* C++ (M2 Q24 (a)): a using-declaration in a class (using Counter::add;): the name it brings from the base from, with the
+   access of where it stands */
+struct cx_using { unsigned char *name; long nlen; struct cs_rec *from, *in; int acc; struct node *where; struct cx_using *nxt; };
 struct cs_rec {
   int k;                /* TY_STRUCT, TY_UNION, TY_ENUM */
   unsigned char *tag; long tlen;
@@ -91,6 +94,10 @@ struct cs_rec {
   /* C++ (M2 Q19, the user's (a) of 2026-12-20): dynamic (a vptr at 0: a virtual function of its own or a dynamic base),
      its vtable's slots (its base's first, an override in its base's slot, its new ones after) */
   int dyn; long nvirt;
+  /* C++ (M2 Q24 (a)): its base's access (1 protected, 2 private: a class's base is private by default), as macc; its
+     using-declarations */
+  int bacc; struct cx_using *usings;
+  int final;            /* C++ (M2 Q20): declared final (struct Leaf final : Mid): no class derives from it */
 };
 struct cs_decl {
   int k;                /* DK_ */
@@ -158,6 +165,8 @@ struct cs_decl {
   /* C++ (M2 Q19): virtual (declared so, or an override); its slot in its class's vtable; the function it overrides at the
      root (its name is that one's: the variant name of overloads); final */
   int mvirt, mfinal; long vslot; struct cs_decl *mover;
+  /* C++ (M2 Q20 (a)): pure (= 0: the mark pure after virtual; its body kept where it has one) */
+  int mpure;
   int hdrq;             /* a local header, its list's first child: header' (header: there is the log of auto free) */
 };
 struct cs_ex {
@@ -185,6 +194,7 @@ struct cs_ex {
                            tree: static cast, const cast, reinterpret cast, where C's cast stands or before the value) */
   struct cs_ty *ncty;   /* C++ (Q11): that cast's type, as written (T &&) */
   struct cs_rec *qcls;  /* C++ (M2 Q18): a member named by its class (Shape::area, q.Shape::area): that class (cl: Shape::area) */
+  struct cx_using *usg; /* C++ (M2 Q24): a method named on an object of a class whose using-declaration brings that name */
   int upcast;           /* C++ (M2 Q18): a conversion of a derived class's address to its base's: no cast in the tree */
 };
 /* a statement (T3c) */

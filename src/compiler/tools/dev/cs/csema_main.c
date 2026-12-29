@@ -187,7 +187,10 @@ static void one_unit (char *file, char *name, int target, int mode)
     "extern struct _IO_FILE *stderr; int fputs (const char *, struct _IO_FILE *); } }\n"
     "void *operator new (SZ __n) { void *__p = __csema_rt::malloc (__n ? __n : 1); if (!__p) { __csema_rt::fputs (\"terminate called after throwing an instance of 'std::bad_alloc'\\n  what():  std::bad_alloc\\n\", __csema_rt::stderr); __csema_rt::abort (); } return __p; }\n"
     "void *operator new[] (SZ __n) { return operator new (__n); }\n"
-    "void operator delete (void *__p) noexcept { __csema_rt::free (__p); }\nvoid operator delete[] (void *__p) noexcept { operator delete (__p); }\n", target);
+    "void operator delete (void *__p) noexcept { __csema_rt::free (__p); }\nvoid operator delete[] (void *__p) noexcept { operator delete (__p); }\n"
+    /* (M2 Q20: the slot of a pure virtual function: what libsupc++'s does where nothing catches, its message, then
+       std::terminate's, abort) */
+    "extern \"C\" void __cxa_pure_virtual (void) { __csema_rt::fputs (\"pure virtual method called\\nterminate called without an active exception\\n\", __csema_rt::stderr); __csema_rt::abort (); }\n", target);
   put (buf, &n, "typedef int __csema_end;\n", 0);
   i = 0;
   while (i < bytes) { buf[n + i] = src[i]; i++; }

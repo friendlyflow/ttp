@@ -71,10 +71,13 @@ static void p_specs (struct node *s)
       while (j < k->count) {
         struct node *x = k->kids[j];
         if ((nd_is (x, "__attribute__") || nd_is (x, "[[]]"))) p_attr (x);
+        else if (nd_is (x, "final class")) out_str ("final ");
         else if (nd_is (x, ":") && x->count) { out_str (" : "); p_specs (x->kids[0]); }
-        else if (nd_is (x, "base") && x->count == 1) {
+        else if (nd_is (x, "base") && (x->count == 1 || x->count == 2)) {
+          struct node *bn = x->kids[x->count - 1];
           out_str (": ");
-          if (nd_is (x->kids[0], "::")) p_qual (x->kids[0]); else p_leaf (x->kids[0]);
+          if (x->count == 2) { p_leaf (x->kids[0]); out_str (" "); }
+          if (nd_is (bn, "::")) p_qual (bn); else p_leaf (bn);
           out_str (" ");
         }
         else if (nd_is (x, "{")) {
@@ -354,7 +357,7 @@ static void p_idecl (struct node *id)
     else if (nd_is (k, "asm")) { out_str (" __asm__ ("); p_str (k->kids[0]); out_str (")"); }
     else if (nd_is (k, "=")) { out_str (" = "); p_init (k->kids[0]); }
     else if (nd_is (k, "args")) { out_str (" ("); p_args (k, 0); out_str (")"); }
-    else if (nd_is (k, "= default") || nd_is (k, "= delete")) { out_str (" "); p_leaf (k); }
+    else if (nd_is (k, "= default") || nd_is (k, "= delete") || nd_is (k, "= 0")) { out_str (" "); p_leaf (k); }
     else p_attr (k);
     i++;
   }
@@ -460,11 +463,18 @@ static void p_item (struct node *n)
     long i = 2;
     if (nd_is (n, "ctor explicit") || nd_is (n, "ctor explicit constexpr")) out_str ("explicit ");
     if (nd_is (n, "ctor constexpr") || nd_is (n, "ctor explicit constexpr")) out_str ("constexpr ");
+    if (nd_is (n, "dtor") && c > 2 && nd_is (n->kids[2], "virtual")) out_str ("virtual ");
     p_decl (n->kids[0]);
     out_str (" (");
     { long j = 0; struct node *f = n->kids[1];
       while (j < f->count) { struct node *p = f->kids[j]; long q = 1; if (j) out_str (", "); if (nd_leaf (p)) p_leaf (p); else { p_specs (p->kids[0]); while (q < p->count) { if (nd_is (p->kids[q], "default") && p->kids[q]->count == 1) { out_str (" = "); p_init (p->kids[q]->kids[0]); } else p_decl (p->kids[q]); q++; } } j++; } }
     out_str (")");
+    /* (a destructor's marks, M2 Q20: virtual is printed before it) */
+    while (i < c - 1 && nd_leaf (n->kids[i]) && !nd_is (n->kids[i], "inits")) {
+      if (nd_is (n->kids[i], "override") || nd_is (n->kids[i], "final")) { out_str (" "); p_leaf (n->kids[i]); }
+      else if (nd_is (n->kids[i], "= 0")) out_str (" = 0");
+      i++;
+    }
     if (i < c && nd_is (n->kids[i], "inits")) {
       long j = 0;
       struct node *in = n->kids[i];

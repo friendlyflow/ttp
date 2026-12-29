@@ -634,7 +634,7 @@ static int cx_layout_pod (struct cs_rec *r)
 static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone)
 {
   int k = cs_is (n, "union") ? TY_UNION : TY_STRUCT;
-  struct node *tag = 0, *body = 0, *basen = 0;
+  struct node *tag = 0, *body = 0, *basen = 0, *finaln = 0;
   struct cs_rec *r = 0;
   struct cs_spec ratt;
   long i = 0;
@@ -643,7 +643,8 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
   while (i < n->count) {
     struct node *w = n->kids[i];
     if (cs_is (w, "{")) body = w;
-    else if (T->cxx && cs_is (w, "base") && w->count == 1) basen = w;
+    else if (T->cxx && cs_is (w, "base") && (w->count == 1 || w->count == 2)) basen = w;
+    else if (T->cxx && cs_is (w, "final class")) finaln = w;
     else if (cs_is (w, "__attribute__")) cs_attrs (w, &ratt);
     else if (w->count == 0 && !cs_is (w, "[[]]")) tag = w;
     else if (T->cxx && cs_is (w, "::") && w->count) tag = w;
@@ -687,17 +688,22 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
     r->dlen = T->src + c_off_of (n) - 1 - n->text;
     /* (C++, Q15: its members public, a class's private, until a label) */
     if (T->cxx) cx_acc_begin (r, n);
+    if (finaln) r->final = 1;
     /* (C++, M2 Q18: its base class, its field first: no name, isbase) */
     if (basen) {
-      struct cs_rec *br = cx_base_rec (basen->kids[0]);
+      struct cs_rec *br = cx_base_rec (basen->kids[basen->count - 1]);
       struct cs_field *f = alloc (sizeof (struct cs_field));
       if (br == r) cs_fail ("a class as its own base (g++: invalid use of incomplete type)", basen);
+      /* (M2 Q20: no class derives from a final one) */
+      if (br->final) cs_fail ("a class derived from a final class (g++: cannot derive from 'final' base)", basen);
       f->t = cs_rec_ty (br);
       f->width = -1;
       f->isbase = 1;
       r->first = r->last = f;
       r->base = br;
       r->bwhole = cx_layout_pod (br);
+      /* (M2 Q24 (a): a private or protected base, cparse's leaf first) */
+      if (basen->count == 2) r->bacc = cs_is (basen->kids[0], "private") ? 2 : 1;
       /* (M2 Q19: a dynamic base's vptr is the class's, its slots the first of the class's) */
       r->dyn = br->dyn;
       r->nvirt = br->nvirt;
@@ -745,7 +751,7 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
   struct cs_spec spc;
   long i = 1;
   if (cs_is (m, "__extension__")) { cs_member_decl (m->kids[0], r); return; }
-  if (T->cxx && (cx_acc_item (m, r) || cx_member_type (m, r) || cx_static_member (m, r) || cx_member (m, r))) return;
+  if (T->cxx && (cx_acc_item (m, r) || cx_member_type (m, r) || cx_static_member (m, r) || cx_using_member (m, r) || cx_member (m, r))) return;
   if (cs_is (m, "_Static_assert") || cs_is (m, "directive") || cs_is (m, ";")) {
     if (cs_is (m, "_Static_assert")) { struct cs_ex *c = cs_rv (cs_ex_of (m->kids[0])); int k = cs_scalar_kind (&c, cs_basic (TY_BOOL)); c = cs_ice (c, cs_basic (TY_BOOL), k); if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("static_assert"); cs_o_str ("\n"); cs_dump_in (c); } { struct cs_ex *msg = 0; if (m->count > 1) msg = cs_ex_of (m->kids[1]); cx_static_assert (c, msg, m); } }
     return;
@@ -788,6 +794,14 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
     f->name = dinf.name;
     f->nlen = dinf.nlen;
     f->width = -1;
+    /* (C++, M2 Q20: no field of an abstract class) */
+    if (T->cxx) {
+      struct cs_buf fb;
+      cs_b_init (&fb);
+      if (r->tag) { cs_b_bytes (&fb, r->tag, r->tlen); cs_b_str (&fb, "::"); }
+      if (dinf.name) cs_b_bytes (&fb, dinf.name, dinf.nlen);
+      cx_abs_check (f->t, 1, fb.p, fb.n, id);
+    }
     /* (C++, Q15: its access; one not public, no aggregate) */
     f->acc = r->acc;
     if (r->acc) r->nonpub = 1;
