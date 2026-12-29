@@ -183,6 +183,20 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
         let at = tcx.normalize_erasing_late_bound_regions(p.ty.env, tcx.fn_sig(ra).instantiate_identity().skip_normalization()).inputs()[1];
         let al = p.ty.run(at)?;
         let ptr = vec![leaf("u8"), leaf("* pointer")];
+        // ptr's type: alloc's declaration of __rust_dealloc, its first param
+        // (NonNull<u8>: ttpc takes no struct for a * pointer parameter), and
+        // its path down to the raw pointer std's __rdl_ functions take
+        let rd = tcx.crates(()).iter().flat_map(|&c| tcx.foreign_modules(c).values().flat_map(|m| m.foreign_items.iter().copied()).collect::<Vec<_>>()).find(|&d| tcx.item_name(d).as_str() == "__rust_dealloc").ok_or("alloc declares no __rust_dealloc")?;
+        let pt = tcx.normalize_erasing_late_bound_regions(p.ty.env, tcx.fn_sig(rd).instantiate_identity().skip_normalization()).inputs()[0];
+        let pd = p.ty.run(pt)?;
+        let mut praw = Vec::new();
+        let mut cur = pt;
+        while let ty::Adt(adt, args) = cur.kind() {
+            praw.push(leaf(p.ty.field_name(cur, 0, 0)?.ok_or("a pointer struct without its pointer")?));
+            let ft = adt.non_enum_variant().fields[FieldIdx::from_u32(0)].ty(tcx, args);
+            cur = crate::types::unpat(tcx.normalize_erasing_regions(p.ty.env, ft));
+        }
+        let ptr_arg = if praw.is_empty() { leaf("ptr") } else { node("ptr", praw) };
         let as_u = |n: &str| node(":", vec![node(":", vec![node("cast", vec![u[0].clone(), leaf("* pointer")]), node(":", vec![leaf(n), leaf("& address")])]), leaf("* pointer")]);
         for (name, params, ret) in [
             ("__rust_alloc", vec!["size", "align"], true),
@@ -195,9 +209,9 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
             let f = p.want(Instance::mono(tcx, d))?;
             let mut k = if ret { ptr.clone() } else { vec![leaf("void")] };
             for q in &params {
-                k.push(node(format!("{}:", q), match *q { "ptr" => ptr.clone(), "align" => al.clone(), _ => u.clone() }));
+                k.push(node(format!("{}:", q), match *q { "ptr" => pd.clone(), "align" => al.clone(), _ => u.clone() }));
             }
-            let call = node(f, params.iter().map(|q| if *q == "align" { as_u(q) } else { leaf(*q) }).collect());
+            let call = node(f, params.iter().map(|q| match *q { "align" => as_u(q), "ptr" => ptr_arg.clone(), _ => leaf(*q) }).collect());
             if ret {
                 k.push(node("return", vec![call]));
             } else {
