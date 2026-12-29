@@ -602,6 +602,34 @@ impl<'tcx> Types<'tcx> {
         Ok(node(format!("{}:", name), kids))
     }
 
+    // the fields of a variant that are ZSTs and need a drop (a guard in a
+    // struct, a closure's capture), by their Rust index: no field of the C
+    // layer (fields() leaves ZSTs out), dropped by their glue of a dangling
+    // address
+    pub fn zst_drop_fields(&mut self, t: Ty<'tcx>, v: usize) -> Res<Vec<(usize, Ty<'tcx>)>> {
+        let t = self.tcx.erase_and_anonymize_regions(t);
+        let tys: Vec<Ty<'tcx>> = match t.kind() {
+            ty::Adt(adt, args) if !adt.is_union() => adt.variant(VariantIdx::from_usize(v)).fields.iter().map(|f| f.ty(self.tcx, args).skip_normalization()).collect(),
+            ty::Tuple(l) => l.iter().collect(),
+            ty::Closure(_, args) => args.as_closure().upvar_tys().iter().collect(),
+            _ => vec![],
+        };
+        let mut out = Vec::new();
+        for (i, fty) in tys.into_iter().enumerate() {
+            let fty = unpat(self.tcx.normalize_erasing_regions(self.env, ty::Unnormalized::new_wip(fty)));
+            if fty.is_sized(self.tcx, self.env) && self.is_zst(fty) && self.needs_drop(fty) {
+                out.push((i, fty));
+            }
+        }
+        Ok(out)
+    }
+
+    // a dangling address of t's alignment (a ZST's place), as one value
+    pub fn dangling_ptr(&self, t: Ty<'tcx>) -> Res<Node> {
+        let a = self.layout(t)?.align.abi.bytes();
+        Ok(node(":", vec![node("cast", vec![leaf("void"), leaf("* pointer")]), leaf(a.to_string())]))
+    }
+
     pub fn fields(&mut self, t: Ty<'tcx>, v: usize) -> Res<Vec<Field<'tcx>>> {
         let t = self.tcx.erase_and_anonymize_regions(t);
         self.aggregate(t)?;

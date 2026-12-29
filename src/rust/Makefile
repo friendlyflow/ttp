@@ -212,8 +212,9 @@ $(B)/shim/stdshim.o: $(LIBDIR)/libstd.rlib
 	$(RUN) -t 300 $(GCC) -O2 -c $(@:.o=.c) -o $@
 $(B)/%.ref: $(B)/%.ref.o $(SHIM)
 	$(RUN) -t 300 $(GCC) -static $(LINKDIRS) $< $(SHIM) $(RLIBS) -o $@
+# (TMPDIR the test's build folder: m3/fs's files go there, not to /tmp)
 $(B)/%.ref.out: $(B)/%.ref
-	@s=0; ulimit -c 0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
+	@s=0; ulimit -c 0; TMPDIR=$(abspath $(dir $@)) $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
 ref-check: $(MTESTS:%=$(B)/%.ref.out)
 	@bad=0; for t in $(MTESTS); do \
 	    e=$$(ls tests/$$t.$(GTARGET).expect 2> /dev/null || echo tests/$$t.expect); \
@@ -227,7 +228,8 @@ expect: $(B)/$(T).ref.out
 all-ref-check:
 	@for t in $(TARGETS); do $(MAKE) --no-print-directory GTARGET=$$t ref-check || exit 1; done
 
-# (ulimit -c 0: m3/panic's abort, no qemu core in the folder)
+# (ulimit -c 0: m3/panic's abort, no qemu core in the folder; TMPDIR as
+# for rustc's)
 # the route: ffrx's tree (glibc in ff, GLIBC_FROM's, only read: its folder
 # linked as glibc beside the tree), ttpc, qemu: as its expect
 # a tree is remade when ffrx, the libraries' stores, shared.ff and x86_64's
@@ -253,7 +255,7 @@ $(B)/%.prog: $(B)/%.ff $(SHARED) $(wildcard $(TTPC)) $(wildcard $(GFF)/glibc/ind
 	@test -x $(TTPC) || { echo "ff-check: no ttpc $(TTPC)"; exit 1; }
 	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
 $(B)/%.prog.out: $(B)/%.prog
-	@s=0; ulimit -c 0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
+	@s=0; ulimit -c 0; TMPDIR=$(abspath $(dir $@)) $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
 ff-check: $(FFTESTS:%=$(B)/%.prog.out)
 	@for t in $(filter $(FF_WAITING),$(MTESTS)); do echo "ff-check: $$t ($(GTARGET)): not run, it waits for a fix in ports (FF_WAITING)"; done
 	@bad=0; for t in $(FFTESTS); do \

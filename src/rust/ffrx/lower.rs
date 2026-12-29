@@ -548,7 +548,10 @@ impl<'tcx> Prog<'tcx> {
         self.glue.insert(t, name.clone());
         let mut body = vec![leaf("void")];
         // p: its address (a slice's: the fat pointer)
-        let pr = if t.is_sized(tcx, self.ty.env) {
+        let pr = if self.ty.is_zst(t) {
+            // a ZST (its Drop's &mut self): void * pointer, as every pointer to one
+            vec![leaf("void"), leaf("* pointer")]
+        } else if t.is_sized(tcx, self.ty.env) {
             let mut pr = self.ty.run(t)?;
             pr.push(leaf("* pointer"));
             pr
@@ -602,10 +605,11 @@ impl<'tcx> Prog<'tcx> {
                 let mut cases = Vec::new();
                 for (vi, _) in adt.variants().iter_enumerated() {
                     let fl = self.ty.fields(t, vi.as_usize())?;
-                    let mut st = Vec::new();
+                    let mut st: Vec<(usize, Node)> = Vec::new();
                     for f in fl.iter() {
                         let Some(ft) = f.ty else { continue };
-                        if f.idx.is_none() || !self.ty.needs_drop(ft) {
+                        let Some(i) = f.idx else { continue };
+                        if !self.ty.needs_drop(ft) {
                             continue;
                         }
                         let g = self.glue(ft)?;
@@ -614,8 +618,14 @@ impl<'tcx> Prog<'tcx> {
                             path.push(leaf(variants[vi.as_usize()].clone()));
                         }
                         path.push(leaf(f.name.clone()));
-                        st.push(node(g, vec![node("p", path), leaf("& address")]));
+                        st.push((i, node(g, vec![node("p", path), leaf("& address")])));
                     }
+                    for (i, ft) in self.ty.zst_drop_fields(t, vi.as_usize())? {
+                        let g = self.glue(ft)?;
+                        st.push((i, node(g, vec![self.ty.dangling_ptr(ft)?])));
+                    }
+                    st.sort_by_key(|d| d.0);
+                    let st: Vec<Node> = st.into_iter().map(|d| d.1).collect();
                     if !st.is_empty() {
                         let mut c = vec![leaf(vi.as_usize().to_string())];
                         c.extend(st);
@@ -645,14 +655,33 @@ impl<'tcx> Prog<'tcx> {
             }
             ty::Adt(..) | ty::Tuple(..) | ty::Closure(..) => {
                 let fl = self.ty.fields(t, 0)?;
+                let mut ds: Vec<(usize, Node)> = Vec::new();
                 for f in fl.iter() {
                     let Some(ft) = f.ty else { continue };
-                    if f.idx.is_none() || !self.ty.needs_drop(ft) {
+                    let Some(i) = f.idx else { continue };
+                    if !self.ty.needs_drop(ft) {
                         continue;
                     }
                     let g = self.glue(ft)?;
-                    body.push(node(g, vec![node("p", vec![leaf(f.name.clone())]), leaf("& address")]));
+                    ds.push((i, node(g, vec![node("p", vec![leaf(f.name.clone())]), leaf("& address")])));
                 }
+                for (i, ft) in self.ty.zst_drop_fields(t, 0)? {
+                    let g = self.glue(ft)?;
+                    ds.push((i, node(g, vec![self.ty.dangling_ptr(ft)?])));
+                }
+                ds.sort_by_key(|d| d.0);
+                body.extend(ds.into_iter().map(|d| d.1));
+            }
+            ty::Array(e, _) if self.ty.needs_drop(*e) && self.ty.is_zst(*e) => {
+                let n = self.ty.layout(t)?.fields.count();
+                let g = self.glue(*e)?;
+                body.push(node("i:", vec![leaf(int_word(self.ty.word * 8, false)), leaf("0")]));
+                body.push(node("while", vec![leaf("i"), leaf("<"), leaf(n.to_string()), node(g, vec![self.ty.dangling_ptr(*e)?]), leaf("i"), leaf("++")]));
+            }
+            ty::Slice(e) if self.ty.needs_drop(*e) && self.ty.is_zst(*e) => {
+                let g = self.glue(*e)?;
+                body.push(node("i:", vec![leaf(int_word(self.ty.word * 8, false)), leaf("0")]));
+                body.push(node("while", vec![leaf("i"), leaf("<"), node("p", vec![leaf("len")]), node(g, vec![self.ty.dangling_ptr(*e)?]), leaf("i"), leaf("++")]));
             }
             ty::Array(e, _) if self.ty.needs_drop(*e) => {
                 let n = self.ty.layout(t)?.fields.count();
@@ -807,11 +836,12 @@ impl<'tcx> Prog<'tcx> {
                 ty::VtblEntry::Method(i) => {
                     // the trait's method of the slot (a closure's call has no name)
                     let (m, margs) = names.get(&k).copied().ok_or("not yet: a vtable slot of no method")?;
-                    let mname = self.ty.safe(&tcx.item_name(m).to_string());
+                    let mname = self.vt_field_name(dyn_ty, m);
                     let ft = self.method_fn_type(dyn_ty, m, margs, *i)?;
                     fields.push(node(format!("{}:", mname), vec![leaf(ft), leaf("* pointer")]));
                     let n = match i.def {
                         InstanceKind::Shim(ty::ShimKind::VTable(_)) => self.vtable_shim_fn(m, margs, *i)?,
+                        InstanceKind::Shim(ty::ShimKind::FnPtr(..)) => self.fnptr_shim_fn(m, margs, *i)?,
                         _ => self.want(*i)?,
                     };
                     items.push(node(":", vec![leaf(n), leaf("& address")]));
@@ -862,7 +892,7 @@ impl<'tcx> Prog<'tcx> {
                 }
                 ty::VtblEntry::Method(i) => {
                     let (m, margs) = names.get(&k).copied().ok_or("not yet: a vtable slot of no method")?;
-                    let mname = self.ty.safe(&tcx.item_name(m).to_string());
+                    let mname = self.vt_field_name(dyn_ty, m);
                     let ft = self.method_fn_type(dyn_ty, m, margs, *i)?;
                     fields.push(node(format!("{}:", mname), vec![leaf(ft), leaf("* pointer")]));
                 }
@@ -875,6 +905,19 @@ impl<'tcx> Prog<'tcx> {
         self.vtstructs.insert(sname.clone());
         self.ty.defs.push(node(format!("{}:", sname), fields));
         Ok(sname)
+    }
+
+    // a vtable slot's field: its method's name, and its trait's before it
+    // when two traits of the dyn have a method of that name (Error's
+    // supertraits Debug and Display: Debug fmt, Display fmt)
+    fn vt_field_name(&self, dyn_ty: Ty<'tcx>, m: DefId) -> String {
+        let tcx = self.tcx;
+        let name = tcx.item_name(m);
+        let same = self.vtable_method_names(dyn_ty).values().filter(|(x, _)| tcx.item_name(*x) == name).map(|(x, _)| tcx.parent(*x)).collect::<std::collections::HashSet<_>>().len();
+        if same > 1 {
+            return self.ty.safe(&format!("{} {}", tcx.item_name(tcx.parent(m)), name));
+        }
+        self.ty.safe(&name.to_string())
     }
 
     // the vtable's slots of methods: their trait methods (the principal's and
@@ -926,16 +969,18 @@ impl<'tcx> Prog<'tcx> {
         let u = Instance::try_resolve(tcx, self.ty.env, i.def_id(), i.args)
             .map_err(|_| "resolve".to_string())?
             .ok_or_else(|| format!("no instance of {} for {}", tcx.item_name(i.def_id()), show(ct)))?;
-        let mut cp = self.ty.run(ct)?;
+        // (a ZST's address: void's, a function item's)
+        let mut cp = if self.ty.is_zst(ct) { vec![leaf("void")] } else { self.ty.run(ct)? };
         cp.push(leaf("* pointer"));
         let this = node(":", vec![node("cast", cp), leaf("self")]);
         let (body, mut call) = match u.def {
+            InstanceKind::Shim(ty::ShimKind::FnPtr(..)) => (self.fnptr_shim_fn(m, margs, u)?, vec![leaf("self")]),
             InstanceKind::Shim(ty::ShimKind::ClosureOnce { .. }) => {
                 let ty::Closure(cd, cargs) = ct.kind() else { return Err(format!("not yet: ClosureOnce of {}", show(ct))) };
-                (self.want(Instance::new_raw(*cd, cargs))?, vec![this])
+                (self.want(Instance::new_raw(*cd, cargs))?, vec![this.clone()])
             }
             InstanceKind::Item(_) => {
-                let a = if self.ty.is_zst(ct) { vec![] } else { vec![node(":", vec![this, leaf("* pointer")])] };
+                let a = if self.ty.is_zst(ct) { vec![] } else { vec![node(":", vec![this.clone(), leaf("* pointer")])] };
                 (self.want(u)?, a)
             }
             ref k => return Err(format!("not yet: a vtable shim of {:?}", k)),
@@ -947,11 +992,76 @@ impl<'tcx> Prog<'tcx> {
             kids.push(node(format!("arg {}:", n), self.ty.pass_run(*a)?));
             call.push(leaf(format!("arg {}", n)));
         }
+        // the ClosureOnce shim owns the closure (moved out of its Box): its
+        // drop after the call (thread::spawn's main: its Sender, its Arcs)
+        let drop_self = if matches!(u.def, InstanceKind::Shim(ty::ShimKind::ClosureOnce { .. })) && self.ty.needs_drop(ct) {
+            Some(node(self.glue(ct)?, vec![this]))
+        } else {
+            None
+        };
         if self.ty.is_zst(out) {
             kids.push(node(body, call));
+            kids.extend(drop_self);
             kids.push(leaf("return"));
+        } else if let Some(d) = drop_self {
+            let mut r = self.ty.run(out)?;
+            r.push(node(body, call));
+            kids.push(node("r:", r));
+            kids.push(d);
+            kids.push(node("return", vec![leaf("r")]));
         } else {
             kids.push(node("return", vec![node(body, call)]));
+        }
+        self.funcs.push(node(format!("{}:", name), kids));
+        Ok(name)
+    }
+
+    // a function item or pointer as a dyn Fn*'s method (FnPtrShim: std's
+    // run_path_with_cstr(p, &stat)): `<F as Fn> shim`, of the vtable's
+    // signature (self: void * pointer, then the arguments), a call of the
+    // item, or of the pointer self points to
+    fn fnptr_shim_fn(&mut self, m: DefId, margs: ty::GenericArgsRef<'tcx>, i: Instance<'tcx>) -> Res<String> {
+        let tcx = self.tcx;
+        let InstanceKind::Shim(ty::ShimKind::FnPtr(_, fty)) = i.def else { return Err("fnptr shim".into()) };
+        let name = fit_name(&format!("<{} as {}> shim", show(fty), tcx.item_name(m)));
+        if !self.vtstructs.insert(name.clone()) {
+            return Ok(name);
+        }
+        let (out, ins) = self.method_sig(m, margs);
+        let mut kids = self.ty.ret_run(out)?;
+        kids.push(node("self:", vec![leaf("void"), leaf("* pointer")]));
+        let mut args = Vec::new();
+        for (n, a) in ins.iter().enumerate() {
+            kids.push(node(format!("arg {}:", n), self.ty.pass_run(*a)?));
+            args.push(leaf(format!("arg {}", n)));
+        }
+        let callee = match fty.kind() {
+            ty::FnDef(fd, fargs) => {
+                let fargs = fargs.no_bound_vars().ok_or("bound")?;
+                let fi = Instance::try_resolve(tcx, self.ty.env, *fd, fargs)
+                    .map_err(|_| "resolve".to_string())?
+                    .ok_or_else(|| format!("no instance of {}", show(fty)))?;
+                if self.ty.needs_track_caller(fi) {
+                    return Err(format!("not yet: a #[track_caller] {} as a dyn Fn", show(fty)));
+                }
+                self.want(fi)?
+            }
+            ty::FnPtr(..) => {
+                let mut fr = self.ty.run(fty)?;
+                let mut cp = fr.clone();
+                cp.push(leaf("* pointer"));
+                fr.push(node(":", vec![node(":", vec![node("cast", cp), leaf("self")]), leaf("* pointer")]));
+                kids.push(node("f:", fr));
+                "f".to_string()
+            }
+            _ => return Err(format!("not yet: a dyn Fn of {}", show(fty))),
+        };
+        let c = if args.is_empty() { if callee == "f" { node(callee, vec![leaf(".")]) } else { leaf(callee) } } else { node(callee, args) };
+        if self.ty.is_zst(out) {
+            kids.push(c);
+            kids.push(leaf("return"));
+        } else {
+            kids.push(node("return", vec![c]));
         }
         self.funcs.push(node(format!("{}:", name), kids));
         Ok(name)
@@ -1096,6 +1206,7 @@ struct FnCx<'a, 'p, 'tcx> {
     depth: usize,                          // how deep in branches and loops the code is
     decl_depth: HashMap<LocalVarId, usize>, // a droppable local's depth at its declaration
     env: Option<String>,        // a closure's self
+    env_own: Option<usize>,     // an FnOnce closure's self by value: owned, at this depth
     caller: Option<String>,     // a #[track_caller] function's location parameter
     loop_label: Option<rustc_middle::middle::region::Scope>,
     rt: Option<Ty<'tcx>>,
@@ -1182,6 +1293,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             depth: 0,
             decl_depth: HashMap::new(),
             env: None,
+            env_own: None,
             caller: None,
             loop_label: None,
             rt: None,
@@ -1445,6 +1557,9 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let mut items = Vec::new();
                 for (j, ft) in ts.iter().enumerate() {
                     if self.p.ty.is_zst(ft) {
+                        if self.p.ty.needs_drop(ft) {
+                            return Err(format!("not yet: a rust-call argument that is a ZST and needs a drop ({})", show(ft)));
+                        }
                         continue;
                     }
                     let n = self.fresh(&format!("{} {}", base, j));
@@ -1466,6 +1581,9 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             }
             if is_closure && i == 0 && self.p.ty.is_zst(t) {
                 // a closure of no captures taken by value: no self
+                if self.p.ty.needs_drop(t) {
+                    return Err(format!("not yet: a closure taken by value whose captures are ZSTs that need a drop ({})", show(t)));
+                }
                 continue;
             }
             if is_closure && i == 0 {
@@ -1476,10 +1594,30 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     r = self.p.ty.run(t)?;
                 }
                 kids.push(node(format!("{}:", n), r));
+                if matches!(t.kind(), ty::Closure(..)) && self.p.ty.needs_drop(t) {
+                    // FnOnce's body, self by value: it owns the captures,
+                    // those not moved out dropped at its end
+                    self.env_own = Some(self.depth);
+                    self.scopes.last_mut().unwrap().drops.push(Drop1 { name: n.clone(), ty: t, flag: None, gone: false, shell: false, parts: vec![] });
+                }
                 self.env = Some(n);
                 continue;
             }
             if self.p.ty.is_zst(t) {
+                if self.p.ty.needs_drop(t) {
+                    // the caller passes nothing; the function owns it
+                    let n = self.decl_temp(tcx.types.u8, None)?;
+                    match prm.pat.as_deref().map(|p| &p.kind) {
+                        Some(PatKind::Binding { mode, var, subpattern: None, .. }) if mode.0 == rustc_ast::ByRef::No => {
+                            self.locals.insert(*var, n.clone());
+                            self.own(*var, n, t);
+                        }
+                        Some(PatKind::Wild) | None => {
+                            self.scopes.last_mut().unwrap().drops.push(Drop1 { name: n, ty: t, flag: None, gone: false, shell: false, parts: vec![] });
+                        }
+                        _ => return Err(format!("not yet: a parameter's pattern of a ZST that needs a drop ({})", show(t))),
+                    }
+                }
                 continue;
             }
             // an array comes as its struct (q8 a): the array is its _0
@@ -1524,12 +1662,18 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             // the (&str,) of an FnOnce shim's args was wrong)
             let v = self.aggregate_vals(t, VariantIdx::from_u32(0), items.into_iter().collect(), false)?;
             let n = match v.as_deref() {
-                Some([x]) if self.is_path(x) => x.content_str(),
+                Some([x]) if self.is_path(x) && x.kids.is_empty() => x.content_str(),
                 _ => self.decl_temp(t, v)?,
             };
+            // the moved parameters' tuple: its binding owns it (&mut F's
+            // call_mut(args) of an (OsString, OsString))
+            self.rv_temps.insert(n.clone());
             self.bind(pat, Place::Path(n, vec![]))?;
         }
         for (pat, n, is_arr) in binds {
+            // a parameter of a pattern (a closure's |(k, v)|): its bindings
+            // own what they move out of it
+            self.rv_temps.insert(n.clone());
             let path = if is_arr { vec![leaf("_0")] } else { vec![] };
             self.bind(pat, Place::Path(n, path))?;
         }
@@ -1699,7 +1843,11 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 self.part_drop(Place::Path(x.name.clone(), vec![]), x.ty, &x.parts)?
             } else {
                 let g = if x.shell { self.p.drop_impl(x.ty)? } else { self.p.glue(x.ty)? };
-                vec![node(g, vec![leaf(x.name.clone()), leaf("& address")])]
+                if self.p.ty.is_zst(x.ty) {
+                    vec![node(g, vec![self.p.ty.dangling_ptr(x.ty)?])]
+                } else {
+                    vec![node(g, vec![leaf(x.name.clone()), leaf("& address")])]
+                }
             };
             match &x.flag {
                 Some(f) => {
@@ -1746,12 +1894,29 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 return Err(format!("not yet: a part moved out of {}", show(t)));
             }
             let fl = self.p.ty.fields(t, 0)?;
-            for f in fl.iter() {
-                let (Some(ft), Some(i)) = (f.ty, f.idx) else { continue };
+            let mut fs: Vec<(usize, Ty<'tcx>, bool)> = fl.iter().filter_map(|f| Some((f.idx?, f.ty?, false))).collect();
+            fs.extend(self.p.ty.zst_drop_fields(t, 0)?.into_iter().map(|(i, ft)| (i, ft, true)));
+            fs.sort_by_key(|f| f.0);
+            for (i, ft, zst) in fs {
                 if !self.p.ty.needs_drop(ft) {
                     continue;
                 }
                 let sub: Vec<(Vec<PProj>, Option<String>)> = rest.iter().filter(|(p, _)| p[0] == PProj::Field(0, i as u32)).map(|(p, f)| (p[1..].to_vec(), f.clone())).collect();
+                if zst {
+                    // a ZST field that needs a drop: its glue of a dangling
+                    // address unless it was moved (behind its flag when moved
+                    // in a branch)
+                    let g = node(self.p.glue(ft)?, vec![self.p.ty.dangling_ptr(ft)?]);
+                    if sub.iter().any(|(p, _)| !p.is_empty()) {
+                        return Err(format!("not yet: a part of a ZST field moved ({})", show(ft)));
+                    }
+                    match sub.first() {
+                        None => out.push(g),
+                        Some((_, None)) => {}
+                        Some((_, Some(f))) => out.push(node("if", vec![leaf(f.clone()), g])),
+                    }
+                    continue;
+                }
                 let Some(fpl) = self.field_place(pl.clone(), t, VariantIdx::from_u32(0), FieldIdx::from_usize(i))? else { continue };
                 if sub.is_empty() {
                     out.push(node(self.p.glue(ft)?, self.addr(fpl)));
@@ -1886,6 +2051,17 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
     fn stmt_expr(&mut self, e: ExprId) -> Res<()> {
         let t = self.ety(e);
         let is_call = matches!(self.thir[strip_scope(self.thir, e)].kind, ExprKind::Call { .. });
+        if self.p.ty.is_zst(t) && self.p.ty.needs_drop(t) && !t.is_never() {
+            // a ZST with a Drop no one takes (guard(); g; let _ = guard()):
+            // dropped at once, its glue of a dangling address
+            if let Some(v) = self.value(e)? {
+                self.emit_all(v);
+            }
+            let g = self.p.glue(t)?;
+            let d = self.p.ty.dangling_ptr(t)?;
+            self.emit(node(g, vec![d]));
+            return Ok(());
+        }
         if is_call && !self.p.ty.is_zst(t) && self.p.ty.needs_drop(t) {
             // a call's value no one takes (String's Drain drop: self_vec.drain(a..b);
             // let _ = f()): dropped at once, as rustc's
@@ -2008,6 +2184,25 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 if let PatKind::Binding { name, mode, var, subpattern: None, ty, .. } = &pattern.kind {
                     let t = self.mono(*ty);
                     if self.p.ty.is_zst(t) {
+                        // a ZST with a Drop (std's UnlockOnDrop of
+                        // spin_lock_in_setup): the binding owns it, a u8 for
+                        // its name, its drop at the scope's end (else
+                        // SPIN_LOCK stays held: the next thread's setup
+                        // pauses for ever)
+                        if self.p.ty.needs_drop(t) {
+                            if mode.0 != rustc_ast::ByRef::No {
+                                return Err(format!("not yet: a ref binding of a ZST that needs a drop ({})", show(t)));
+                            }
+                            if let Some(i) = initializer {
+                                if let Some(v) = self.value(*i)? {
+                                    self.emit_all(v);
+                                }
+                            }
+                            let n = self.decl_temp(self.tcx().types.u8, None)?;
+                            self.locals.insert(*var, n.clone());
+                            self.own(*var, n, t);
+                            return Ok(());
+                        }
                         if let Some(i) = initializer {
                             self.stmt_expr(*i)?;
                         }
@@ -2100,6 +2295,9 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             PatKind::Binding { name, mode, var, ty, subpattern: None, .. } if mode.0 == rustc_ast::ByRef::No => {
                 let t = self.mono(*ty);
                 if self.p.ty.is_zst(t) {
+                    if self.p.ty.needs_drop(t) {
+                        return Err(format!("not yet: a let without a value of a ZST that needs a drop ({})", show(t)));
+                    }
                     return Ok(());
                 }
                 let n = self.fresh(&name.to_string());
@@ -2145,6 +2343,8 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     if self.p.ty.needs_drop(t) {
                         return Err("not yet: a binding that moves out of a place".into());
                     }
+                } else if self.p.ty.is_zst(t) && mode.0 == rustc_ast::ByRef::No && self.p.ty.needs_drop(t) {
+                    return Err(format!("not yet: a pattern's binding of a ZST that needs a drop ({})", show(t)));
                 } else if !self.p.ty.is_zst(t) {
                     let v = if mode.0 != rustc_ast::ByRef::No { self.addr(pl.clone()) } else { self.pval(pl.clone()) };
                     let n = self.fresh(&name.to_string());
@@ -2236,7 +2436,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let mut shared: HashMap<rustc_span::Symbol, String> = HashMap::new();
                 for (name, var, ty) in &names {
                     let t = self.mono(*ty);
-                    if self.p.ty.is_zst(t) {
+                    if self.p.ty.is_zst(t) && !self.p.ty.needs_drop(t) {
                         continue;
                     }
                     if self.p.ty.needs_drop(t) || matches!(t.kind(), ty::Array(..)) {
@@ -2560,17 +2760,24 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 Ok(Some(vec![addr, leaf("* pointer")]))
             }
             ConstValue::Scalar(Scalar::Ptr(ptr, _)) => {
-                // a struct of one pointer (LocalKey's fn): its item is the
-                // pointer, of the field's type
+                // a struct of one pointer (LocalKey's fn, io::Error's
+                // Repr(NonNull<()>)): a temp of it, the pointer set through
+                // its fields (= of a pointer to a struct copies the pointee)
+                let outer = t;
                 let mut t = t;
+                let mut path: Vec<Node> = Vec::new();
                 while let ty::Adt(adt, _) = t.kind() && adt.is_struct() {
                     let fl = self.p.ty.fields(t, 0)?;
-                    let nz: Vec<Ty<'tcx>> = fl.iter().filter_map(|f| f.ty).filter(|&ft| !self.p.ty.is_zst(ft)).collect();
+                    let nz: Vec<(Ty<'tcx>, String)> = fl.iter().filter_map(|f| f.ty.map(|x| (x, f.name.clone()))).filter(|(ft, _)| !self.p.ty.is_zst(*ft)).collect();
                     match nz.as_slice() {
-                        [ft] => t = *ft,
+                        [(ft, name)] => {
+                            t = *ft;
+                            path.push(leaf(name.clone()));
+                        }
                         _ => break,
                     }
                 }
+                let wrapped = !path.is_empty();
                 let (prov, at) = ptr.prov_and_relative_offset();
                 let pointee = self.p.thin_pointee(t);
                 let id = prov.alloc_id();
@@ -2583,7 +2790,13 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 } else {
                     node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), node(":", vec![leaf(name), leaf("& address")]), leaf("+"), leaf(at.bytes().to_string())])
                 };
-                Ok(Some(vec![node(":", vec![node("cast", self.p.ty.run(t)?), a])]))
+                let v = node(":", vec![node("cast", self.p.ty.run(t)?), a]);
+                if wrapped {
+                    let n = self.decl_temp(outer, None)?;
+                    self.emit_all(vec![node(n.clone(), path), leaf("="), v]);
+                    return Ok(Some(vec![leaf(n)]));
+                }
+                Ok(Some(vec![v]))
             }
             _ => Err(format!("not yet: a const {} held in memory", show(t))),
         }
@@ -3012,7 +3225,17 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let t = self.ety(e);
                 let v = self.value(e)?;
                 if self.p.ty.is_zst(t) {
-                    return Ok(Place::Path(self.decl_temp(self.tcx().types.u8, None)?, vec![]));
+                    if let Some(v) = v {
+                        self.emit_all(v);
+                    }
+                    let n = self.decl_temp(self.tcx().types.u8, None)?;
+                    if self.p.ty.needs_drop(t) {
+                        // a temporary of a ZST with a Drop (&guard()): its
+                        // drop at its scope's end
+                        self.rv_temps.insert(n.clone());
+                        self.temp_drop(e, &n, t)?;
+                    }
+                    return Ok(Place::Path(n, vec![]));
                 }
                 let v = v.ok_or("a place of nothing")?;
                 if let [x] = v.as_slice() {
@@ -3288,6 +3511,58 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             }
             ExprKind::ZstLiteral { .. } => None,
             ExprKind::VarRef { .. } | ExprKind::UpvarRef { .. } | ExprKind::Field { .. } | ExprKind::Index { .. } | ExprKind::Deref { .. } => {
+                if self.env_own.is_some() && self.p.ty.needs_drop(t) && !tcx.type_is_copy_modulo_regions(self.p.ty.env, t) {
+                    // a capture moved out of an owned self: a part moved
+                    let mut x = e;
+                    let mut steps = 0;
+                    loop {
+                        match &self.thir[x].kind {
+                            ExprKind::Scope { value, .. } => x = *value,
+                            ExprKind::Field { lhs, .. } => {
+                                steps += 1;
+                                x = *lhs;
+                            }
+                            _ => break,
+                        }
+                    }
+                    if let ExprKind::UpvarRef { var_hir_id, .. } = &self.thir[x].kind {
+                        if steps > 0 {
+                            return Err("not yet: a move of a part of a capture out of an FnOnce closure's self".into());
+                        }
+                        if self.env_own != Some(self.depth) {
+                            return Err("not yet: a capture moved in a branch or a loop of an FnOnce closure's body".into());
+                        }
+                        let caps = self.p.ty.captures(self.inst.def_id())?;
+                        let i = caps.iter().position(|c| c.var == var_hir_id.0 && c.whole).ok_or("not yet: a capture of a part of a variable")?;
+                        let env = self.env.clone().ok_or("an upvar outside a closure")?;
+                        if let Some(d) = self.drop_entry(&env) {
+                            d.parts.push((vec![PProj::Field(0, i as u32)], None));
+                        }
+                        if self.p.ty.is_zst(t) {
+                            return Ok(None);
+                        }
+                    }
+                }
+                if self.p.ty.is_zst(t) && self.p.ty.needs_drop(t) && !tcx.type_is_copy_modulo_regions(self.p.ty.env, t) {
+                    match &ex.kind {
+                        ExprKind::VarRef { id } => {
+                            let straight = self.decl_depth.get(id).map(|d| *d == self.depth).unwrap_or(false);
+                            if !straight {
+                                self.moved.insert(*id);
+                            }
+                            if let Some(f) = self.flags.get(id).cloned() {
+                                self.emit_all(vec![leaf(f), leaf("="), leaf("0")]);
+                            } else if straight && let Some(n) = self.locals.get(id).cloned() && let Some(d) = self.drop_entry(&n) {
+                                d.gone = true;
+                            }
+                        }
+                        ExprKind::Field { .. } if self.part_path(e).is_some_and(|(id, s)| self.locals.contains_key(&id) && !s.contains(&PProj::Box)) => {
+                            self.part_moved(e)?;
+                        }
+                        k => return Err(format!("not yet: a move of a ZST that needs a drop ({}) out of {}", show(t), expr_kind_name(k))),
+                    }
+                    return Ok(None);
+                }
                 // a move of a local that needs a drop clears its live flag
                 if let ExprKind::VarRef { id } = &ex.kind {
                     if self.p.ty.needs_drop(t) && !tcx.type_is_copy_modulo_regions(self.p.ty.env, t) {
@@ -3554,6 +3829,14 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         let n = self.p.want(i)?;
                         Some(vec![leaf(n), leaf("& address")])
                     }
+                    PointerCoercion::ClosureFnPointer(_) => {
+                        // a closure of no captures (std's cgroups' |p| ...):
+                        // its FnOnce, the body or closure_once_fn's function
+                        let ty::Closure(cd, cargs) = st.kind() else { return Err(format!("not yet: a function pointer of {}", show(st))) };
+                        let i = Instance::resolve_closure(tcx, *cd, cargs, ty::ClosureKind::FnOnce);
+                        let n = self.p.want(i)?;
+                        Some(vec![leaf(n), leaf("& address")])
+                    }
                     PointerCoercion::ArrayToPointer => {
                         let v = self.value(*source)?.ok_or("a pointer of nothing")?;
                         let mut k = vec![node("cast", self.p.ty.run(t)?)];
@@ -3567,7 +3850,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                             let sp = st.boxed_ty().ok_or("a box")?;
                             let tp = t.boxed_ty().ok_or("a box")?;
                             let sn = match v.as_slice() {
-                                [x] if self.is_path(x) => x.content_str(),
+                                [x] if self.is_path(x) && x.kids.is_empty() => x.content_str(),
                                 _ => self.decl_temp(st, Some(v))?,
                             };
                             let spl = self.box_ptr(Place::Path(sn, vec![]), st)?;
@@ -3584,7 +3867,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         if let (ty::Adt(..), ty::Adt(..)) = (st.kind(), t.kind()) {
                             // Rc<T> to Rc<dyn Tr>, Arc<[T; N]> to Arc<[T]>, ...
                             let sn = match v.as_slice() {
-                                [x] if self.is_path(x) => x.content_str(),
+                                [x] if self.is_path(x) && x.kids.is_empty() => x.content_str(),
                                 _ => self.decl_temp(st, Some(v))?,
                             };
                             return Ok(Some(self.coerce_unsized(Place::Path(sn, vec![]), st, t)?));
@@ -3600,6 +3883,26 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             ExprKind::Assign { lhs, rhs } => {
                 let lt = self.ety(*lhs);
                 let r = self.value(*rhs)?;
+                if r.is_none() && self.p.ty.is_zst(lt) && self.p.ty.needs_drop(lt) {
+                    let id = match self.thir[strip_scope(self.thir, *lhs)].kind {
+                        ExprKind::VarRef { id } => id,
+                        _ => return Err(format!("not yet: an assignment of a ZST that needs a drop ({}) to no local", show(lt))),
+                    };
+                    let n = self.locals.get(&id).cloned().ok_or("an assignment to a ZST local before its declaration")?;
+                    let g = node(self.p.glue(lt)?, vec![self.p.ty.dangling_ptr(lt)?]);
+                    if let Some(f) = self.flags.get(&id).cloned() {
+                        self.emit(node("if", vec![leaf(f.clone()), g]));
+                        self.emit_all(vec![leaf(f), leaf("="), leaf("1")]);
+                    } else {
+                        let d = self.drop_entry(&n).ok_or("an assignment to a ZST local no one owns")?;
+                        if d.gone {
+                            d.gone = false;
+                        } else {
+                            self.emit(g);
+                        }
+                    }
+                    return Ok(None);
+                }
                 let Some(r) = r else { return Ok(None) };
                 if self.p.ty.needs_drop(lt) {
                     // the old value goes first: a local's when it is live
@@ -3836,9 +4139,13 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             ExprKind::Array { .. } | ExprKind::Repeat { .. } if self.p.ty.is_zst(t) => {
                 // [] or [x; 0] (AlignedStorage's _align): no value (a declaration
                 // without an item right after a function's type is a parameter)
+                // [G, G] of a ZST that needs a drop: the array owns them (its
+                // glue drops them), no statement's drop
                 if let ExprKind::Array { fields } = &ex.kind {
                     for f in fields.iter() {
-                        self.stmt_expr(*f)?;
+                        if let Some(v) = self.value(*f)? {
+                            self.emit_all(v);
+                        }
                     }
                 }
                 None
@@ -4502,7 +4809,14 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         }
                     }
                 } else {
-                    let pl = self.place(*a)?;
+                    // the tuple's value (a move of a local clears its drop:
+                    // &mut F's call_mut(args) passes its args on), then its fields
+                    let Some(v) = self.value(*a)? else { continue };
+                    let n = match v.as_slice() {
+                        [x] if self.is_path(x) && x.kids.is_empty() => x.content_str(),
+                        _ => self.decl_temp(at, Some(v))?,
+                    };
+                    let pl = Place::Path(n, vec![]);
                     let ty::Tuple(ts) = at.kind() else { return Err("rust-call".into()) };
                     for j in 0..ts.len() {
                         if let Some(fp) = self.field_place(pl.clone(), at, VariantIdx::from_u32(0), FieldIdx::from_usize(j))? {
@@ -4546,11 +4860,11 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         let at = if rt0.is_sized(tcx, self.p.ty.env) { rt0 } else { Ty::new_mut_ptr(tcx, rt0) };
                         leaf(self.decl_temp(at, Some(vec![recv]))?)
                     };
-                    let mname = self.p.ty.safe(&tcx.item_name(d).to_string());
                     // the method's address in a local first: ttpc's treserve keeps
                     // no room for a struct result of a call through a path's
                     // function pointer (s / vtable / method / ...)
                     let dyn_ty = if rt0.is_sized(tcx, self.p.ty.env) { rt0.builtin_deref(true).ok_or("not yet: a virtual call on a receiver that is no pointer")? } else { rt0 };
+                    let mname = self.p.vt_field_name(dyn_ty, d);
                     let tn = show(dyn_ty).trim_start_matches("dyn ").to_string();
                     let ft = fit_name(&format!("<{}>::{} fn", tn, tcx.item_name(d)));
                     let mut fpath = r.kids.clone();
@@ -4630,11 +4944,26 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         let tn = if r.kids.is_empty() { r.content_str() } else { self.decl_temp(ct, Some(vec![r]))? };
                         node(":", vec![leaf(tn), leaf("& address")])
                     };
-                    avals.insert(0, recv);
+                    avals.insert(0, recv.clone());
                     if self.p.ty.needs_track_caller(ci) {
                         avals.push(self.loc_arg(span)?);
                     }
-                    vec![node(n, avals)]
+                    if self.p.ty.needs_drop(ct) {
+                        // the closure, moved into the call: dropped after it
+                        let c = node(n, avals);
+                        let d = node(self.p.glue(ct)?, vec![recv]);
+                        if self.p.ty.is_zst(t) || t.is_never() {
+                            self.emit(c);
+                            self.emit(d);
+                            vec![]
+                        } else {
+                            let r = self.decl_temp(t, Some(vec![c]))?;
+                            self.emit(d);
+                            vec![leaf(r)]
+                        }
+                    } else {
+                        vec![node(n, avals)]
+                    }
                 }
                 InstanceKind::Shim(ty::ShimKind::Clone(_, st)) => {
                     // Clone::clone of a closure or tuple (rustc's clone shim):
@@ -4659,6 +4988,15 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             self.emit(node(format!("{}:", n), k));
             self.arr_names.insert(n.clone());
             return Ok(Some(vec![node(n, vec![leaf("_0")])]));
+        }
+        // a call through a local (a function pointer): it reads as a path
+        // (t 5 / t 6), so its value goes in a temp of its own (a match on
+        // it would take t 5 / t 6 / Some / _0 for a place, and call it again)
+        if let [x] = call.as_slice() {
+            if !x.kids.is_empty() && self.is_path(x) {
+                let n = self.decl_temp(t, Some(call))?;
+                return Ok(Some(vec![leaf(n)]));
+            }
         }
         Ok(Some(call))
     }
@@ -4808,7 +5146,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 let bt = self.ety(args[0]);
                 let bv = self.value(args[0])?.ok_or("a box of nothing")?;
                 let bn = match bv.as_slice() {
-                    [x] if self.is_path(x) => x.content_str(),
+                    [x] if self.is_path(x) && x.kids.is_empty() => x.content_str(),
                     _ => self.decl_temp(bt, Some(bv))?,
                 };
                 let xv = self.value(args[1])?;
