@@ -111,13 +111,10 @@ TESTS := $(filter-out mini/% lib/%,$(patsubst tests/%.rs,%,$(sort $(wildcard tes
 M := m0
 MTESTS = $(filter $(M)/%,$(TESTS))
 # tests that wait for a fix in ports, out of ff-check until then (their
-# rustc programs stay in ref-check): on the 64-bit targets m2/arrays and
-# m2/nums divide u128s; since F-35 ttpc looks __udivti3, __divti3,
-# __umodti3 and __modti3 up in glibc's index, but glibc in ff's libgcc.ff
-# has none of them yet ("ttpc: no definition of the runtime function
-# __udivti3"); take these two back in when it has (F-35b). On arm ffrx's
-# u128 pair divides by its own helpers (ffrx/pair.rs)
-FF_WAITING := $(if $(filter arm,$(GTARGET)),,m2/arrays m2/nums)
+# rustc programs stay in ref-check): none now. m2/arrays and m2/nums, which
+# divide u128s, waited on the 64-bit targets for libgcc's TI runtime
+# (__udivti3 ...) in glibc in ff: F-35b put it there
+FF_WAITING :=
 FFTESTS = $(filter-out $(FF_WAITING),$(MTESTS))
 
 all: ref-check
