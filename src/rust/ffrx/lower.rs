@@ -2555,7 +2555,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         let mut p = fat;
                         p.kids.push(leaf("ptr"));
                         let lit = match std::str::from_utf8(b) {
-                            Ok(s) if s.len() <= 255 && !s.contains('\0') && crate::tree::plain_text(s) => node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), text_leaf(s)]),
+                            Ok(s) if s.len() <= 255 && !s.contains('\0') => node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), text_leaf(s)]),
                             _ => {
                                 let g = self.p.lit_global(&self.name.clone(), b)?;
                                 node(":", vec![leaf(g), leaf("& address")])
@@ -2715,7 +2715,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 if matches!(t.kind(), ty::Ref(_, s, _) if s.is_str())
                     && meta > 0
                     && meta <= 255
-                    && std::str::from_utf8(self.tcx().global_alloc(alloc_id).unwrap_memory().inner().inspect_with_uninit_and_ptr_outside_interpreter(0..meta as usize)).is_ok_and(|s| !s.contains('\0') && crate::tree::plain_text(s)) =>
+                    && std::str::from_utf8(self.tcx().global_alloc(alloc_id).unwrap_memory().inner().inspect_with_uninit_and_ptr_outside_interpreter(0..meta as usize)).is_ok_and(|s| !s.contains('\0')) =>
             {
                 let a = self.tcx().global_alloc(alloc_id).unwrap_memory();
                 let a = a.inner();
@@ -3394,9 +3394,8 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 LitKind::Bool(b) => Some(vec![leaf(if b { "1" } else { "0" })]),
                 LitKind::Char(c) => Some(vec![leaf((c as u32).to_string())]),
                 LitKind::Byte(b) => Some(vec![leaf(b.to_string())]),
-                LitKind::Str(s, _) if s.as_str().len() > 255 || s.as_str().contains('\0') || !crate::tree::plain_text(s.as_str()) => {
-                    // no text of the C layer: its bytes, a global (q7's); a
-                    // text from : ("::") ttpc reads as a : group
+                LitKind::Str(s, _) if s.as_str().len() > 255 || s.as_str().contains('\0') => {
+                    // no text of the C layer: its bytes, a global (q7's)
                     let s = s.as_str();
                     let g = self.p.lit_global(&self.name.clone(), s.as_bytes())?;
                     let n = self.temp();
@@ -3427,7 +3426,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     let body = &b[..b.len().saturating_sub(1)];
                     let item = match std::str::from_utf8(body) {
                         // (a text after a cast to u8 * pointer only: else a name)
-                        Ok(s) if s.len() <= 255 && !s.contains('\0') && !s.is_empty() && crate::tree::plain_text(s) => node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), text_leaf(s)]),
+                        Ok(s) if s.len() <= 255 && !s.contains('\0') && !s.is_empty() => node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), text_leaf(s)]),
                         _ => {
                             let g = self.p.lit_global(&self.name.clone(), b)?;
                             node(":", vec![leaf(g), leaf("& address")])
@@ -3445,7 +3444,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     let b = b.as_byte_str();
                     let mut k = vec![node("cast", self.p.ty.run(t)?)];
                     match std::str::from_utf8(b) {
-                        Ok(s) if s.len() <= 255 && !s.contains('\0') && !s.is_empty() && crate::tree::plain_text(s) => {
+                        Ok(s) if s.len() <= 255 && !s.contains('\0') && !s.is_empty() => {
                             k.push(node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), text_leaf(s)]));
                         }
                         // b"": no bytes, a dangling address (u8's alignment)
