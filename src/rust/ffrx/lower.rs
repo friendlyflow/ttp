@@ -183,20 +183,6 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
         let at = tcx.normalize_erasing_late_bound_regions(p.ty.env, tcx.fn_sig(ra).instantiate_identity().skip_normalization()).inputs()[1];
         let al = p.ty.run(at)?;
         let ptr = vec![leaf("u8"), leaf("* pointer")];
-        // ptr's type: alloc's declaration of __rust_dealloc, its first param
-        // (NonNull<u8>: ttpc takes no struct for a * pointer parameter), and
-        // its path down to the raw pointer std's __rdl_ functions take
-        let rd = tcx.crates(()).iter().flat_map(|&c| tcx.foreign_modules(c).values().flat_map(|m| m.foreign_items.iter().copied()).collect::<Vec<_>>()).find(|&d| tcx.item_name(d).as_str() == "__rust_dealloc").ok_or("alloc declares no __rust_dealloc")?;
-        let pt = tcx.normalize_erasing_late_bound_regions(p.ty.env, tcx.fn_sig(rd).instantiate_identity().skip_normalization()).inputs()[0];
-        let pd = p.ty.run(pt)?;
-        let mut praw = Vec::new();
-        let mut cur = pt;
-        while let ty::Adt(adt, args) = cur.kind() {
-            praw.push(leaf(p.ty.field_name(cur, 0, 0)?.ok_or("a pointer struct without its pointer")?));
-            let ft = adt.non_enum_variant().fields[FieldIdx::from_u32(0)].ty(tcx, args);
-            cur = crate::types::unpat(tcx.normalize_erasing_regions(p.ty.env, ft));
-        }
-        let ptr_arg = if praw.is_empty() { leaf("ptr") } else { node("ptr", praw) };
         let as_u = |n: &str| node(":", vec![node(":", vec![node("cast", vec![u[0].clone(), leaf("* pointer")]), node(":", vec![leaf(n), leaf("& address")])]), leaf("* pointer")]);
         for (name, params, ret) in [
             ("__rust_alloc", vec!["size", "align"], true),
@@ -209,9 +195,9 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
             let f = p.want(Instance::mono(tcx, d))?;
             let mut k = if ret { ptr.clone() } else { vec![leaf("void")] };
             for q in &params {
-                k.push(node(format!("{}:", q), match *q { "ptr" => pd.clone(), "align" => al.clone(), _ => u.clone() }));
+                k.push(node(format!("{}:", q), match *q { "ptr" => ptr.clone(), "align" => al.clone(), _ => u.clone() }));
             }
-            let call = node(f, params.iter().map(|q| match *q { "align" => as_u(q), "ptr" => ptr_arg.clone(), _ => leaf(*q) }).collect());
+            let call = node(f, params.iter().map(|q| if *q == "align" { as_u(q) } else { leaf(*q) }).collect());
             if ret {
                 k.push(node("return", vec![call]));
             } else {
@@ -4765,6 +4751,28 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         self.aggregate_value2(t, VariantIdx::from_u32(0), &idx, true)
     }
 
+    // a struct over a thin raw pointer (NonNull<T>: one field down to a
+    // *const T, each struct of one field): the field names to it; None for
+    // anything else
+    fn ptr_steps(&mut self, t: Ty<'tcx>) -> Res<Option<Vec<Node>>> {
+        let tcx = self.tcx();
+        let mut cur = t;
+        let mut steps = Vec::new();
+        while let ty::Adt(adt, gargs) = cur.kind() {
+            if !adt.is_struct() || adt.non_enum_variant().fields.len() != 1 {
+                return Ok(None);
+            }
+            let Some(f) = self.p.ty.field_name(cur, 0, 0)? else { return Ok(None) };
+            steps.push(leaf(f));
+            let ft = adt.non_enum_variant().fields[FieldIdx::from_u32(0)].ty(tcx, gargs);
+            cur = crate::types::unpat(tcx.normalize_erasing_regions(self.p.ty.env, ft));
+        }
+        if steps.is_empty() || !matches!(cur.kind(), ty::RawPtr(..)) || self.p.ty.is_fat_ptr(cur) {
+            return Ok(None);
+        }
+        Ok(Some(steps))
+    }
+
     fn call(&mut self, fun: ExprId, args: &[ExprId], span: Span, t: Ty<'tcx>) -> Res<Option<Vec<Node>>> {
         let tcx = self.tcx();
         let ft = self.ety(fun);
@@ -4852,6 +4860,32 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             if let Some(v) = self.value(*a)? {
                 let v = if matches!(at.kind(), ty::Array(..)) { self.arr_out(v, at)? } else { v };
                 avals.push(wrap(v));
+            }
+        }
+        // a foreign item's argument that is a struct over a pointer (a
+        // NonNull: alloc's extern __rust_dealloc and __rust_realloc take
+        // one, what defines them, a #[global_allocator]'s expansion or std's
+        // shim, the *mut u8; one ABI for rustc): its pointer field goes, as
+        // a C definition takes it too (ttpc takes no struct for a * pointer
+        // parameter)
+        if let Some(i) = inst
+            && tcx.is_foreign_item(i.def_id())
+        {
+            let mut k = 0;
+            for a in args.iter() {
+                let at = self.ety(*a);
+                if self.p.ty.is_zst(at) {
+                    continue;
+                }
+                if k >= avals.len() {
+                    break;
+                }
+                if let Some(steps) = self.ptr_steps(at)? {
+                    let v = avals.remove(k);
+                    let n = if v.kids.is_empty() && !v.is(":") { v.content_str() } else { self.decl_temp(at, Some(vec![v]))? };
+                    avals.insert(k, node(n, steps));
+                }
+                k += 1;
             }
         }
         let call = match (callee, inst) {
