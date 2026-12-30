@@ -1,0 +1,11 @@
+exit 0
+len 25 file true dir false
+"alpha\nbeta\ngamma 3\ndelta\n"
+line lengths [5, 4, 7, 5]
+at 6: "beta", end at 25
+["b/", "copy.txt", "two.bin"]
+two.bin [1, 2, 3]
+mode 640 readonly false
+missing: NotFound / No such file or directory (os error 2)
+copy exists false
+dir exists false

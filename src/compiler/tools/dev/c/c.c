@@ -1212,6 +1212,7 @@ static struct tok *cxx_class;   /* C++: the class whose body is being parsed (it
 static int cxx_expl;            /* C++: the constructor being read is explicit */
 static int cxx_vspec;           /* C++ (M2 Q19): override (1) and final (2) after the method's parameters read now */
 static int cxx_cexp;            /* C++ (Q17's follow-ups): the constructor being read is constexpr */
+static int cxx_vdtor;           /* C++ (M2 Q20): the destructor being read is declared virtual */
 static struct node *enum_spec (void)
 {
   struct node *n = nd_text (tk (0)->p, tk (0)->len);
@@ -1257,7 +1258,9 @@ static void cxx_tag (struct tok *kwt, struct tok *name)
 {
   struct sym *y = name->sym;
   if (!c_cxx) return;
-  if (!(isp (0, P_LBRACE) || isp (0, P_SEMI) || isp (0, P_COLON))) return;
+  /* (M2 Q20: struct Leaf final : Mid, struct Leaf final {) */
+  int fin = tk (0)->kind == T_ID && kw (0) == K_NONE && same (tk (0)->p, tk (0)->len, "final") && (isp (1, P_LBRACE) || isp (1, P_COLON));
+  if (!(isp (0, P_LBRACE) || isp (0, P_SEMI) || isp (0, P_COLON) || fin)) return;
   if (y->decl && y->istype == 0 && y->level == S->level) return;
   y->tag = kwt;
   bind_sym (y, 2);
@@ -1300,22 +1303,28 @@ static struct node *struct_spec (void)
     qc = c;
   } else if (tk (0)->kind == T_ID && kw (0) == K_NONE) { nm = tk (0); nd_add (n, take ()); if (!cxx_friend) cxx_tag (kwt, nm); }
   attributes (n);
+  /* (C++, M2 Q20: struct Leaf final : Mid, a class no class may derive from: the node final class, csema's check only) */
+  if (c_cxx && nm && tk (0)->kind == T_ID && kw (0) == K_NONE && same (tk (0)->p, tk (0)->len, "final") && (isp (1, P_COLON) || isp (1, P_LBRACE))) {
+    next ();
+    nd_add (n, nd1 ("final class", nd ("final")));
+  }
   /* (C++, M2 Q18: struct Square : Shape { ... }, a base class: the node base holding its name (qualified: its :: node);
-     public only, one base: the rest is not yet) */
+     Q24 (a): a private or protected base, the leaf private or protected first (a class's base is private by default);
+     one base: the rest is not yet) */
   if (c_cxx && nm && isp (0, P_COLON)) {
     struct node *b = nd ("base");
     int isclass = kwt->len == 5;
     next ();
     if (iskw (0, "virtual")) perr ("not yet: a virtual base class (question 22)");
     if (iskw (0, "public")) next ();
-    else if (iskw (0, "protected") || iskw (0, "private") || isclass)
-      perr ("not yet: a protected or private base class (question 24)");
+    else if (iskw (0, "protected") || iskw (0, "private")) { nd_add (b, nd (iskw (0, "private") ? "private" : "protected")); next (); }
+    else if (isclass) nd_add (b, nd ("private"));
     if (iskw (0, "virtual")) perr ("not yet: a virtual base class (question 22)");
     if (tk (0)->kind != T_ID || kw (0) != K_NONE) perr ("expected a base class's name");
     if (isp (1, P_SCOPE) && qual_len (0)) nd_add (b, qual_node (qual_len (0)));
     else nd_add (b, take ());
     if (isp (0, P_LT)) perr ("not yet: a template as a base class");
-    if (isp (0, P_COMMA)) perr ("not yet: several base classes (question 22)");
+    if (isp (0, P_COMMA)) perr ("not yet: several base classes (question 21)");
     if (!isp (0, P_LBRACE)) perr ("expected { after a base class");
     nd_add (n, b);
   }
@@ -1798,9 +1807,13 @@ static struct node *decl_rest (struct node *specs, int flags, int where)
       scope_out (mark);
       return f;
     }
-    if (c_cxx && where == 2 && dinf.func && isp (0, P_ASSIGN) && tk (1)->kind == T_NUM && tk (1)->len == 1 && tk (1)->p[0] == '0')
-      perr ("not yet: a pure virtual function (question 20)");
-    if (c_cxx && dinf.func && isp (0, P_ASSIGN) && (kw (1) == K_DEFAULT || (kw (1) == K_CXX && iskw (1, "delete")))) nd_add (id, cxx_defdel ());
+    /* (C++, M2 Q20 (a): = 0 after a method's declarator in its class, a pure virtual function: the node = 0) */
+    if (c_cxx && where == 2 && dinf.func && isp (0, P_ASSIGN) && tk (1)->kind == T_NUM && tk (1)->len == 1 && tk (1)->p[0] == '0') {
+      next ();
+      next ();
+      nd_add (id, nd ("= 0"));
+    }
+    else if (c_cxx && dinf.func && isp (0, P_ASSIGN) && (kw (1) == K_DEFAULT || (kw (1) == K_CXX && iskw (1, "delete")))) nd_add (id, cxx_defdel ());
     else if (isp (0, P_ASSIGN) && (where != 2 || c_cxx)) { next (); nd_add (id, nd1 ("=", initializer ())); }
     /* C++: T x (args); a constructor's arguments (direct initialization): the node args */
     else if (c_cxx && isp (0, P_LPAR) && where != 2) nd_add (id, call_args ("args"));
@@ -1847,6 +1860,21 @@ static struct node *cxx_structor (struct node *name, int dtor)
   expect (P_RPAR);
   exception_spec ();
   nd_add (n, f);
+  /* (C++, M2 Q20 (a): a destructor's marks after its (): virtual (virtual ~F ()), override, final, = 0 (a pure one)) */
+  if (dtor) {
+    if (cxx_vdtor) nd_add (n, nd ("virtual"));
+    cxx_vdtor = 0;
+    while (tk (0)->kind == T_ID && kw (0) == K_NONE && (same (tk (0)->p, tk (0)->len, "override") || same (tk (0)->p, tk (0)->len, "final"))) {
+      nd_add (n, nd (same (tk (0)->p, tk (0)->len, "override") ? "override" : "final"));
+      next ();
+    }
+    if (isp (0, P_ASSIGN) && tk (1)->kind == T_NUM && tk (1)->len == 1 && tk (1)->p[0] == '0') {
+      if (!cxx_class) perr ("= 0 on a destructor outside its class");
+      next ();
+      next ();
+      nd_add (n, nd ("= 0"));
+    }
+  }
   if (!dtor && isp (0, P_COLON)) {
     next ();
     for (;;) {
@@ -1881,6 +1909,7 @@ static struct node *conv_decl (int expl, int where)
   return decl_rest (s, f, where);
 }
 static struct node *member_c (void);
+static struct node *using_decl (void);
 static struct node *member (void)
 {
   int expl = 0, cexp = 0;
@@ -1899,9 +1928,15 @@ static struct node *member (void)
     next ();
     if (!(tk (0)->kind == T_ID && isp (1, P_LPAR) && tk (0)->sym == cxx_class->sym) && !is_convname (0)) perr ("not yet: explicit before what is no constructor or conversion operator");
   }
-  /* (C++, M2 Q19: a virtual destructor is question 20's; virtual before a constructor, a conversion operator: not yet) */
+  /* (C++, M2 Q19, Q20: virtual before a destructor: its mark virtual (cxx_structor); before a constructor, a conversion
+     operator: not yet) */
   if (c_cxx && cxx_class && iskw (0, "virtual") && kw (0) == K_CXX) {
-    if (isp (1, P_TILDE)) perr ("not yet: a virtual destructor (question 20)");
+    if (isp (1, P_TILDE) && tk (2)->kind == T_ID && tk (2)->sym == cxx_class->sym) {
+      next ();
+      next ();
+      cxx_vdtor = 1;
+      return cxx_structor (nd1 ("~", take ()), 1);
+    }
     if (is_convname (1) || (tk (1)->kind == T_ID && isp (2, P_LPAR) && tk (1)->sym == cxx_class->sym)) perr ("not yet: virtual before a constructor or a conversion operator");
     return member_c ();
   }
@@ -1954,7 +1989,9 @@ static struct node *member (void)
     bind_sym (y, 1);
     return u;
   }
-  if (c_cxx && kw (0) == K_CXX && !iskw (0, "class")) perr ("not yet in a class: this C++ (using, a nested template)");
+  /* (C++, M2 Q24 (a): using Counter::add; in a class, the node using holding its qualified name, as Q9's) */
+  if (c_cxx && kw (0) == K_CXX && iskw (0, "using") && !(kw (1) == K_CXX && iskw (1, "namespace"))) return using_decl ();
+  if (c_cxx && kw (0) == K_CXX && !iskw (0, "class")) perr ("not yet in a class: this C++ (using namespace, a nested template)");
   return member_c ();
 }
 static struct node *member_c (void)

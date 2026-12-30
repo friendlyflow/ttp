@@ -111,13 +111,10 @@ TESTS := $(filter-out mini/% lib/%,$(patsubst tests/%.rs,%,$(sort $(wildcard tes
 M := m0
 MTESTS = $(filter $(M)/%,$(TESTS))
 # tests that wait for a fix in ports, out of ff-check until then (their
-# rustc programs stay in ref-check): on the 64-bit targets m2/arrays and
-# m2/nums divide u128s; since F-35 ttpc looks __udivti3, __divti3,
-# __umodti3 and __modti3 up in glibc's index, but glibc in ff's libgcc.ff
-# has none of them yet ("ttpc: no definition of the runtime function
-# __udivti3"); take these two back in when it has (F-35b). On arm ffrx's
-# u128 pair divides by its own helpers (ffrx/pair.rs)
-FF_WAITING := $(if $(filter arm,$(GTARGET)),,m2/arrays m2/nums)
+# rustc programs stay in ref-check): none now. m2/arrays and m2/nums, which
+# divide u128s, waited on the 64-bit targets for libgcc's TI runtime
+# (__udivti3 ...) in glibc in ff: F-35b put it there
+FF_WAITING :=
 FFTESTS = $(filter-out $(FF_WAITING),$(MTESTS))
 
 all: ref-check
@@ -212,8 +209,9 @@ $(B)/shim/stdshim.o: $(LIBDIR)/libstd.rlib
 	$(RUN) -t 300 $(GCC) -O2 -c $(@:.o=.c) -o $@
 $(B)/%.ref: $(B)/%.ref.o $(SHIM)
 	$(RUN) -t 300 $(GCC) -static $(LINKDIRS) $< $(SHIM) $(RLIBS) -o $@
+# (TMPDIR the test's build folder: m3/fs's files go there, not to /tmp)
 $(B)/%.ref.out: $(B)/%.ref
-	@s=0; ulimit -c 0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
+	@s=0; ulimit -c 0; TMPDIR=$(abspath $(dir $@)) $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
 ref-check: $(MTESTS:%=$(B)/%.ref.out)
 	@bad=0; for t in $(MTESTS); do \
 	    e=$$(ls tests/$$t.$(GTARGET).expect 2> /dev/null || echo tests/$$t.expect); \
@@ -227,7 +225,8 @@ expect: $(B)/$(T).ref.out
 all-ref-check:
 	@for t in $(TARGETS); do $(MAKE) --no-print-directory GTARGET=$$t ref-check || exit 1; done
 
-# (ulimit -c 0: m3/panic's abort, no qemu core in the folder)
+# (ulimit -c 0: m3/panic's abort, no qemu core in the folder; TMPDIR as
+# for rustc's)
 # the route: ffrx's tree (glibc in ff, GLIBC_FROM's, only read: its folder
 # linked as glibc beside the tree), ttpc, qemu: as its expect
 # a tree is remade when ffrx, the libraries' stores, shared.ff and x86_64's
@@ -253,7 +252,7 @@ $(B)/%.prog: $(B)/%.ff $(SHARED) $(wildcard $(TTPC)) $(wildcard $(GFF)/glibc/ind
 	@test -x $(TTPC) || { echo "ff-check: no ttpc $(TTPC)"; exit 1; }
 	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
 $(B)/%.prog.out: $(B)/%.prog
-	@s=0; ulimit -c 0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
+	@s=0; ulimit -c 0; TMPDIR=$(abspath $(dir $@)) $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
 ff-check: $(FFTESTS:%=$(B)/%.prog.out)
 	@for t in $(filter $(FF_WAITING),$(MTESTS)); do echo "ff-check: $$t ($(GTARGET)): not run, it waits for a fix in ports (FF_WAITING)"; done
 	@bad=0; for t in $(FFTESTS); do \
