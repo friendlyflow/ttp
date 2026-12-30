@@ -1804,7 +1804,8 @@ ff, the language ttpc compiles
       where the cast is no conversion C's cast makes, the word stands before the value, and ttpc drops it (it converts nothing):
         a class value its converting constructor builds: static_cast<Fd> (7) is static cast / Fd, then Fd / 7 (1b)
         a move's object: Buf b = static_cast<Buf &&> (a) is b / Buf Buf && moved / static cast / Buf / && moved / a / & address (3b), what std::move (a) is
-        ttpc drops a cast by name whose type run holds & reference or && moved, or names a struct of the program page, before it compiles anything
+        ttpc drops a cast by name whose type run holds & reference or && moved, or is a struct of the program page (not its address: static cast / B /
+          * pointer converts, between bases too), before it compiles anything (gen/patches/cxxmulti.pl keeps the address's)
       a conversion operator's call inside one is C's cast of its result: static_cast<int> (f) is static cast / int, then f / operator int / . (2b), explicit ones too
       C's cast (T) x and the functional cast T (x) of a C type (int (d), unsigned (2), size_t (n), Color (4)) are C's cast; of a class T (x) is the class value (Q2)
       not yet (csema stops): dynamic_cast (virtual classes, M2); a cast by name to a reference but an object's to its class's &&; of a class's object to its own class (a copy);
@@ -2413,7 +2414,7 @@ ff, the language ttpc compiles
         (P: int a, char b; Q: / struct / base / whole / P / d: / char: d at 8, Q 12), as a C field of the base's type would; an empty base takes no bytes
       by value the C ABI takes the base's fields as the class's, first (riscv64's floats in registers, aarch64's and arm's HFA, x86_64's eightbytes);
         a base that is not trivial for calls makes its class so: passed by the temporary's address (the Itanium C++ ABI)
-      not yet (csema stops): several bases (Q21), a virtual base (Q22), a template's base,
+      not yet (csema stops): a virtual base (Q22), a template's base,
         virtual functions (Q19), braces for a class with a base (C++17's aggregate), a base without a constructor given values, a base's & reference bound to a temporary
       ttpc drops the mark whole after the layout (gen/patches/cxxbase.pl)
       example
@@ -2500,7 +2501,7 @@ ff, the language ttpc compiles
       a call of a virtual method through a pointer, a reference or this (in a method, by its bare name) goes through the vtable; a call named by its class
         (q / Shape::area / .) is direct; a call on an object (q / area / .) goes through the vtable too: the object's vptr is its own class's, so it calls
         what C++'s direct call calls
-      not yet (csema stops): several bases (question 21), virtual bases (question 22), RTTI (question 23),
+      not yet (csema stops): virtual bases (question 22), RTTI (question 23),
         an override whose result differs from its base function's (a covariant result), virtual before a constructor or a conversion operator,
         a class with virtual functions whose base has fields and no vptr (the base after the vptr: question 21's offsets)
     virtual destructors and pure virtual functions (C++, the user's choice of 2026-12-20: Q20 (a))
@@ -2560,6 +2561,76 @@ ff, the language ttpc compiles
         directly, whatever function of the name the class has itself)
       not yet (csema stops): a using-declaration of a virtual function (its call by its class's name would not reach an override), using Base::Base
         (the base's constructors inherited)
+    several base classes (C++, the user's choice of 2026-12-29: Q21 (a))
+      a class names each base in a node base of its own, in C++'s order: Square: / struct / base / Shape / base / Named (struct Square : Shape, Named)
+      the layout is g++'s (the Itanium C++ ABI): the first base at 0, each later one at its alignment after the data so far (whole: after its whole size),
+        an empty base at 0 where no subobject of its class is at 0 already (csema stops there: Itanium moves it), then the class's own fields
+      a name the class has not is its bases', in their order: a field at its base's offset, a method called with the object's address moved to its class's
+        part (the class its this: names); a name two bases have stops csema as g++ (request for member 'id' is ambiguous)
+      an address of the class converts to an address of a base by adding the base's offset (0 stays 0), and back by taking it away (static cast, a cast):
+        in an initialization, an assignment, an argument, a return and a cast; a reference binds the same way
+      a base's constructor or destructor named alone in the class's (Named / n, ~Named / .) is that base's, called on its part
+      a dynamic base that is not the first (or a base of a base, at any depth) has a vptr of its own: its vtable is a group after the class's own in
+        vtable for S: the offset to top (0 - its offset), 0 (the RTTI, Q23), then its class's slots, each the function that overrides it last
+        each constructor and destructor stores that vptr after the class's own: : / _vptr.R / = / vtable for S / + / n (n the group's first slot)
+      where the overrider is a method of a class at another address than that part, the slot holds a thunk, a method ttpc makes of that class, named for
+        the base: thunk Named label, thunk Named ~Square, thunk Named deleting ~Square (Square::thunk Named label in a listing and a debugger), static
+        with a first parameter self: / void / * pointer; it moves self from the base's part to the class (casts through void * pointer) and calls the
+        overrider by its name with the arguments as they are: a class by value is the caller's temporary (its address), a class result is built in the
+        caller's place, as g++'s; the deleting one is the deleting destructor's body on that object
+      a variadic override of a later base's function stops ttpc: its arguments cannot be passed on
+      not yet (csema stops): a primary base that is not first (a dynamic base after one that is not), a class holding a base twice and virtual bases
+        (Q22), more than 16 bases, an override whose result differs (a covariant result)
+      example
+        Square:
+          struct
+          base
+            Shape
+          base
+            Named
+          side:
+            int
+          Square:
+            i:
+              int
+            s:
+              int
+            Shape
+              i
+            Named
+              cast
+                char
+                * pointer
+              square
+            side
+            =
+            s
+          label:
+            virtual
+            const
+            char
+            * pointer
+            return
+              cast
+                char
+                * pointer
+              sq
+        main:
+          int
+          q:
+            Square
+          q
+            Square
+            1
+            3
+          n:
+            Named
+            * pointer
+            q
+            & address
+          n
+            label
+            .
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

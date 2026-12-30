@@ -1310,23 +1310,26 @@ static struct node *struct_spec (void)
   }
   /* (C++, M2 Q18: struct Square : Shape { ... }, a base class: the node base holding its name (qualified: its :: node);
      Q24 (a): a private or protected base, the leaf private or protected first (a class's base is private by default);
-     one base: the rest is not yet) */
+     Q21 (a): several bases, struct Square : Shape, Named, a node base for each, in their order) */
   if (c_cxx && nm && isp (0, P_COLON)) {
-    struct node *b = nd ("base");
     int isclass = kwt->len == 5;
     next ();
-    if (iskw (0, "virtual")) perr ("not yet: a virtual base class (question 22)");
-    if (iskw (0, "public")) next ();
-    else if (iskw (0, "protected") || iskw (0, "private")) { nd_add (b, nd (iskw (0, "private") ? "private" : "protected")); next (); }
-    else if (isclass) nd_add (b, nd ("private"));
-    if (iskw (0, "virtual")) perr ("not yet: a virtual base class (question 22)");
-    if (tk (0)->kind != T_ID || kw (0) != K_NONE) perr ("expected a base class's name");
-    if (isp (1, P_SCOPE) && qual_len (0)) nd_add (b, qual_node (qual_len (0)));
-    else nd_add (b, take ());
-    if (isp (0, P_LT)) perr ("not yet: a template as a base class");
-    if (isp (0, P_COMMA)) perr ("not yet: several base classes (question 21)");
+    for (;;) {
+      struct node *b = nd ("base");
+      if (iskw (0, "virtual")) perr ("not yet: a virtual base class (question 22)");
+      if (iskw (0, "public")) next ();
+      else if (iskw (0, "protected") || iskw (0, "private")) { nd_add (b, nd (iskw (0, "private") ? "private" : "protected")); next (); }
+      else if (isclass) nd_add (b, nd ("private"));
+      if (iskw (0, "virtual")) perr ("not yet: a virtual base class (question 22)");
+      if (tk (0)->kind != T_ID || kw (0) != K_NONE) perr ("expected a base class's name");
+      if (isp (1, P_SCOPE) && qual_len (0)) nd_add (b, qual_node (qual_len (0)));
+      else nd_add (b, take ());
+      if (isp (0, P_LT)) perr ("not yet: a template as a base class");
+      nd_add (n, b);
+      if (!isp (0, P_COMMA)) break;
+      next ();
+    }
     if (!isp (0, P_LBRACE)) perr ("expected { after a base class");
-    nd_add (n, b);
   }
   if (isp (0, P_LBRACE)) {
     struct tok *outer = cxx_class;

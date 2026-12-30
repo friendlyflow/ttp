@@ -75,7 +75,8 @@ static void p_specs (struct node *s)
         else if (nd_is (x, ":") && x->count) { out_str (" : "); p_specs (x->kids[0]); }
         else if (nd_is (x, "base") && (x->count == 1 || x->count == 2)) {
           struct node *bn = x->kids[x->count - 1];
-          out_str (": ");
+          /* (several bases, Q21: the first after :, the others after a comma) */
+          out_str (j > 0 && nd_is (k->kids[j - 1], "base") ? ", " : ": ");
           if (x->count == 2) { p_leaf (x->kids[0]); out_str (" "); }
           if (nd_is (bn, "::")) p_qual (bn); else p_leaf (bn);
           out_str (" ");

@@ -1028,9 +1028,16 @@ static struct cs_decl *cx_structor_of (struct cs_rec *r, int kind);
 /* C++'s auto, static_assert, constexpr and if constexpr (Q17) */
 static struct cs_rec *cx_names_rec (struct node *w);   /* C++ (M2 Q18): the class a name names (cs_d.c) */
 static int cx_derives (struct cs_rec *d, struct cs_rec *b);   /* C++ (M2 Q18, cx_c.c) */
+static int cx_base_to (struct cs_rec *d, struct cs_rec *b, int *k);      /* C++ (M2 Q21, cx_c.c) */
+static int cx_base_count (struct cs_rec *d, struct cs_rec *b);           /* C++ (M2 Q21, cx_c.c) */
+static int cx_base_k_of (struct cs_rec *d, struct cs_rec *b);           /* C++ (M2 Q21, cx_c.c) */
+static void cx_ambiguous_base (struct cs_rec *d, struct cs_rec *b, struct node *where);   /* C++ (M2 Q21, cx_c.c) */
+static struct cs_rec *cx_name_base (struct cs_rec *r, unsigned char *p, long n, struct node *where);  /* C++ (M2 Q21, cx_c.c) */
 /* C++'s base access and using-declarations in a class (M2 Q24, cx_c.c) */
 static int cx_nohop;
-static void cx_hop_check (struct cs_rec *c, int first, unsigned char *nm, long ln, struct node *where);
+static void cx_hop_check (struct cs_rec *c, int k, int first, unsigned char *nm, long ln, struct node *where);
+static int cx_name_k (struct cs_rec *r, unsigned char *p, long n, struct node *where);   /* C++ (M2 Q21, cx_c.c) */
+static struct cs_ex *cx_base_subk (struct cs_ex *b, int arrow, struct cs_rec *r, int k);   /* C++ (M2 Q21, cs_x.c) */
 static void cx_up_check (struct cs_rec *from, struct cs_rec *to, struct node *where);
 static struct cx_using *cx_using_of (struct cs_rec *r, unsigned char *p, long n);
 static struct cs_rec *cx_decl_cls (struct cs_rec *r, unsigned char *p, long n);

@@ -38,6 +38,7 @@ struct cs_field {
   struct node *dmi;     /* C++: its default member initializer (the = or { } of the class) */
   int acc;              /* C++ (Q15): its access: 0 public, 1 protected, 2 private */
   int isbase;           /* C++ (M2 Q18): its class's base subobject (no name, first): struct / base / Shape */
+  int bwhole;           /* C++ (M2 Q18, Q21): a base subobject that is POD for layout, its tail padding kept (base / whole / A1) */
 };
 /* C++ (Q15): a class's friend: k 1 a function (its full name and type; d its declaration, def its definition in the class),
    2 a class (r), 3 a method of a class r (its own name and type) */
@@ -97,6 +98,9 @@ struct cs_rec {
   /* C++ (M2 Q24 (a)): its base's access (1 protected, 2 private: a class's base is private by default), as macc; its
      using-declarations */
   int bacc; struct cx_using *usings;
+  /* C++ (M2 Q21, the user's (a) of 2026-12-20): its bases in their order (struct Square : Shape, Named): their classes,
+     their fields (the first nbase of its fields), their access (as bacc); base, bwhole and bacc are the first's */
+  struct cs_rec *bases[16]; struct cs_field *bfld[16]; int baccs[16]; int nbase;
   int final;            /* C++ (M2 Q20): declared final (struct Leaf final : Mid): no class derives from it */
 };
 struct cs_decl {
