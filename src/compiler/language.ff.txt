@@ -2579,8 +2579,8 @@ ff, the language ttpc compiles
         overrider by its name with the arguments as they are: a class by value is the caller's temporary (its address), a class result is built in the
         caller's place, as g++'s; the deleting one is the deleting destructor's body on that object
       a variadic override of a later base's function stops ttpc: its arguments cannot be passed on
-      not yet (csema stops): a primary base that is not first (a dynamic base after one that is not), a class holding a base twice and virtual bases
-        (Q22), more than 16 bases, an override whose result differs (a covariant result)
+      not yet (csema stops): a class holding a base twice and virtual bases (Q22), more than 16 bases, an override whose result differs (a covariant
+        result); a primary base that is not first: below
       example
         Square:
           struct
@@ -2631,9 +2631,11 @@ ff, the language ttpc compiles
           n
             label
             .
-    virtual bases and a primary base that is not first (C++, draft: the user's choices of 2026-12-30, provisional: Q22a (a), Q22b (a); batch 3 builds it)
+    virtual bases and a primary base that is not first (C++, the user's choices of 2026-12-30, provisional: Q22a (a), Q22b (a); batch 3)
       the base nodes stay in C++'s order; ttpc lays out the first dynamic base at 0 (Itanium's primary base), the others after it in their order
         (struct D : E, V with V dynamic: V at 0, E after it); the order of construction is the constructor's calls, as the tree writes them
+        (gen/patches/cxxvbase.pl: built)
+      the rest of this section is a draft: not built yet (csema stops at a virtual base)
       a virtual base is base / virtual / B (virtual first, the user's Q1 (a) of 2026-12-29); a class holds each virtual base once, at its end (g++'s
         layout), wherever it is named in the hierarchy
       the tree is as the C++ source has it, with no mark on the calls: each constructor calls its virtual bases' constructors first (an indirect one

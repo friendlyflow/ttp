@@ -34,6 +34,14 @@ static void cs_layout (struct cs_rec *r)
   if (!r->complete) { r->bytes = 0; r->isal = 1; return; }
   /* (C++, M2 Q19: a dynamic class's vptr at 0, where its base has none: its fields after it) */
   if (r->dyn && !(r->base && r->base->dyn)) { dsize = sz = T->pbytes * 8; algn = cs_maxl (algn, T->pbytes * 8); }
+  /* (M2 Q22a (a): a primary base that is not first goes at 0 before the others, Itanium's order) */
+  if (r->nbase && r->pk) {
+    struct cs_field *p = r->bfld[r->pk];
+    cs_layout (r->bases[r->pk]);
+    p->off = 0;
+    dsize = sz = p->bwhole ? cs_ty_size (p->t) * 8 : r->bases[r->pk]->dsize;
+    algn = cs_maxl (algn, cs_ty_align (p->t) * 8);
+  }
   f = r->first;
   while (f) {
     struct cs_ty *ft = f->t;
@@ -51,6 +59,8 @@ static void cs_layout (struct cs_rec *r)
       sz = cs_maxl (sz, dsize);
       /* (an unnamed one aligns nothing, but of width 0 on AAPCS: the record as its type, unwind-arm-common.h's long long int :0) */
       algn = cs_maxl (algn, f->name || (fsize == 0 && T->target >= 2) ? falign : 8);
+    } else if (f->isbase && r->nbase && r->pk && f == r->bfld[r->pk]) {
+      /* (laid out above) */
     } else if (f->isbase) {
       /* (C++, M2 Q18: the base subobject at 0; the fields after its data size unless it is POD for layout (whole);
          an empty base takes no bytes) */
@@ -58,7 +68,7 @@ static void cs_layout (struct cs_rec *r)
       cs_layout (b);
       /* (M2 Q21: a later base at its alignment after the data size so far; an empty one at 0, as Itanium puts it
          where no subobject of one of its classes is at 0 already: else it moves, not yet) */
-      if (f == r->first) f->off = 0;
+      if (f == r->first && !r->pk) f->off = 0;
       else if (!b->dsize && !f->bwhole) {
         struct cs_field *g;
         f->off = 0;

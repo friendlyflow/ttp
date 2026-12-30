@@ -731,17 +731,20 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
         r->nbase = ++bk;
       }
       if (nbasen) {
-        struct cs_rec *br = r->bases[0];
+        struct cs_rec *br;
+        /* (M2 Q19: a dynamic base's vptr is the class's, its slots the first of the class's; M2 Q21: the primary base's;
+           M2 Q22a (a): the primary one is the first dynamic base, laid out at 0 wherever the source names it) */
+        r->pk = 0;
+        while (r->pk < nbasen && !r->bases[r->pk]->dyn) r->pk++;
+        if (r->pk == nbasen) r->pk = 0;
+        br = r->bases[r->pk];
         r->base = br;
-        r->bwhole = r->bfld[0]->bwhole;
-        r->bacc = r->baccs[0];
-        /* (M2 Q19: a dynamic base's vptr is the class's, its slots the first of the class's; M2 Q21: the first base's,
-           the primary one; a later dynamic base after a first that is not would be laid out first: not yet) */
+        r->bwhole = r->bfld[r->pk]->bwhole;
+        r->bacc = r->baccs[r->pk];
         r->dyn = br->dyn;
         r->nvirt = br->nvirt;
-        bk = 1;
+        bk = 0;
         while (bk < nbasen) {
-          if (r->bases[bk]->dyn && !br->dyn) cs_fail ("not yet: a dynamic base class after a first base that is not dynamic (Itanium lays the dynamic one out first)", basens[bk]);
           if (r->bases[bk]->dyn) r->dyn = 1;
           bk++;
         }

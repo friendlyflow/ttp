@@ -554,7 +554,7 @@ static void cx_virt_decl (struct cs_rec *r, struct cs_decl *d, struct cs_spec *s
 {
   struct cs_rec *b = r->base;
   struct cs_decl *m = 0;
-  int prim = 1, k = 1;
+  int prim = 1, k = 0;
   while (b && !m) {
     long i = 0;
     while (i < b->nmeth && !m) {
@@ -566,7 +566,8 @@ static void cx_virt_decl (struct cs_rec *r, struct cs_decl *d, struct cs_spec *s
   }
   /* (M2 Q21: one of a later base's (a secondary vtable's): the override's name its, a new slot of the class's own vtable,
      as g++ gives one) */
-  while (!m && k < r->nbase) { m = cx_virt_in (r->bases[k++], d); prim = 0; }
+  /* (M2 Q22a: every base but the primary one) */
+  while (!m && k < r->nbase) { if (k != r->pk) { m = cx_virt_in (r->bases[k], d); prim = 0; } k++; }
   if (!m) prim = 1;
   if (m) {
     if (!cs_compatible (cs_canon (m->t)->to, cs_canon (d->t)->to)) cs_fail ("not yet: an override whose result differs from its base function's (a covariant result: a question to come)", where);
@@ -3454,8 +3455,8 @@ static void cx_vdtor_decl (struct cs_rec *r, struct cs_decl *d, struct node *n)
   if (m && !m->mvirt) m = 0;
   /* (M2 Q21: a later base's virtual destructor: this one is virtual too, in two new slots of the class's own vtable) */
   if (!m) {
-    int bk = 1;
-    while (!m && bk < r->nbase) { m = cx_vdtor_in (r->bases[bk++]); prim = 0; }
+    int bk = 0;
+    while (!m && bk < r->nbase) { if (bk != r->pk) { m = cx_vdtor_in (r->bases[bk]); prim = 0; } bk++; }
   }
   if (m) {
     if (m->mfinal) cs_fail ("an override of a final destructor (g++: overriding final function)", n);
