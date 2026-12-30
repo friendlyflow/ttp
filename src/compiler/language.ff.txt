@@ -2631,6 +2631,66 @@ ff, the language ttpc compiles
           n
             label
             .
+    virtual bases and a primary base that is not first (C++, draft: the user's choices of 2026-12-30, provisional: Q22a (a), Q22b (a); batch 3 builds it)
+      the base nodes stay in C++'s order; ttpc lays out the first dynamic base at 0 (Itanium's primary base), the others after it in their order
+        (struct D : E, V with V dynamic: V at 0, E after it); the order of construction is the constructor's calls, as the tree writes them
+      a virtual base is base / virtual / B (virtual first, the user's Q1 (a) of 2026-12-29); a class holds each virtual base once, at its end (g++'s
+        layout), wherever it is named in the hierarchy
+      the tree is as the C++ source has it, with no mark on the calls: each constructor calls its virtual bases' constructors first (an indirect one
+        too), as the most derived class does, then its other bases', and each destructor calls their destructors last
+      ttpc makes each class's base variants, without the calls of virtual bases and with the VTT (the vtables of its parts) as a hidden argument:
+        noscroll::base noscroll, noscroll::base ~noscroll; a base's constructor or destructor called in a constructor or destructor is its base variant
+      ttpc's names in a listing and a debugger: VTT for cmd_window, construction vtable for noscroll-in-cmd_window (the vtables a base's part has while
+        it is built), as g++ names them
+      a vtable group holds the vbase offsets and vcall offsets before its offset to top, as g++'s (gdb reads them so): a field of a virtual base, a call
+        and a conversion to it through an address take its offset from there; an override reached through a virtual base is a thunk that reads its
+        adjustment from the vcall offset (Itanium's virtual thunk)
+      a class holding a base twice through plain (not virtual) bases stays a stop; a conversion from a virtual base to a class that holds it stops, as
+        in C++ (dynamic_cast: Q23)
+      example (gdb's tui mixins: struct noscroll : public virtual win_info, struct cmd_window : public noscroll, nobox)
+        noscroll:
+          struct
+          base
+            virtual
+            win_info
+          noscroll:
+            win_info
+              .
+          can_scroll:
+            virtual
+            const
+            u8
+            return
+              0
+        cmd_window:
+          struct
+          base
+            noscroll
+          base
+            nobox
+          cmd_window:
+            win_info
+              .
+            noscroll
+              .
+            nobox
+              .
+          ~cmd_window:
+            virtual
+            implicit
+            ~nobox
+              .
+            ~noscroll
+              .
+            ~win_info
+              .
+    names of template instances (C++ M3, draft: the user's choices of 2026-12-30, provisional; not built yet)
+      an instance is named as C++ spells it, with ff's type words: Box<int>, Box<const char * pointer>, Ring<short, 3> (Q1 (a))
+      trailing arguments equal to the template's default are left out, also inside other names: Holder<int>, std::vector<int> (Q2 (c))
+      an overloaded function template's instance takes the variant name: biggest<int> int, int (Q3 (a)); an explicit specialisation has no mark (Q4 (a))
+      a name over 200 bytes (so that S:: and a member's name still fit in 255) is cut after the last ", " that fits, then ...# and the 16 hex digits of
+        the 64-bit FNV-1a hash of the full name; the definition has the full name in its comment; csema stops where two full names give one cut name;
+        a cut inside an inner argument (its brackets left open) is fine (Q5 (a))
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)
