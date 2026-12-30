@@ -21,7 +21,8 @@
 // attributes are left out (lowering does not read them); a body with inline
 // asm is listed with the reason instead of its tree.
 //
-//   "FFRXTHR1", the bodies, the allocations, then the tables: locations,
+//   "FFRXTHR2", the bodies (each: its THIR, root, temporaries' scopes, and
+//   the borrows rustc promotes, promoteds()), the allocations, then the tables: locations,
 //   allocation offsets, the index (DefPathHash, body offset or reason),
 //   closures' captures; last the tables' offset (8 bytes, little endian),
 //   and rustc's end bytes (FileEncoder's).
@@ -48,7 +49,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-const MAGIC: &[u8; 8] = b"FFRXTHR1";
+const MAGIC: &[u8; 8] = b"FFRXTHR3";
 
 pub type Loc = (String, u32, u32);
 
@@ -157,6 +158,173 @@ impl<'tcx> TyEncoder<'tcx> for Enc<'tcx> {
 
 // a local body's temporary scopes, by ExprId (rustc's temporary_scope of
 // each expression's temp_scope_id)
+// a body's borrows that rustc's MIR promotes to a static (promote_consts:
+// &3, &["a"], &None, &CONST, &mut []), which THIR keeps as a borrow of a
+// temporary: each borrow's expression and its constant. A promoted body's
+// span is its borrow's (promote_candidate), so a Borrow of that span and
+// type is it (two of one span and type, from a macro: paired in order).
+// Worked out here when the function has no generics; else the promoted
+// itself, which the instance works out (a generic function's MIR, its
+// promoteds too, is in its crate's metadata)
+// (None: rustc promotes it, but which promoted it is ffrx can't tell, and
+// lowering stops there)
+pub type Promos<'tcx> = HashMap<ExprId, Option<rustc_middle::mir::Const<'tcx>>>;
+
+pub fn promoteds<'tcx>(tcx: TyCtxt<'tcx>, def: LocalDefId, thir: &Thir<'tcx>) -> Vec<(ExprId, Option<rustc_middle::mir::Const<'tcx>>)> {
+    use rustc_middle::mir;
+    let d = def.to_def_id();
+    if !matches!(tcx.def_kind(d), DefKind::Fn | DefKind::AssocFn | DefKind::Closure) {
+        return vec![];
+    }
+    let proms = tcx.promoted_mir(def);
+    if proms.is_empty() {
+        return vec![];
+    }
+    let env = ty::TypingEnv::fully_monomorphized();
+    // the key: the borrow's span and type, and the span of what it borrows:
+    // in the promoted, the statement that makes the borrowed temporary (the
+    // operand's own span: format_args! gives its borrows one span, the
+    // macro's, but each argument keeps its own)
+    type Key<'tcx> = (Span, Ty<'tcx>, Option<Span>);
+    let mut cands: HashMap<Key<'tcx>, Vec<(mir::Promoted, Ty<'tcx>)>> = HashMap::new();
+    for (p, b) in proms.iter_enumerated() {
+        let t = b.local_decls[mir::RETURN_PLACE].ty;
+        let made = (|| {
+            let last = b.basic_blocks.iter().flat_map(|bb| bb.statements.iter()).rev().find_map(|st| match &st.kind {
+                mir::StatementKind::Assign(a) if a.0.local == mir::RETURN_PLACE => Some(a.1.clone()),
+                _ => None,
+            })?;
+            let mir::Rvalue::Ref(_, _, pl) = last else { return None };
+            // (a statement, or a call's terminator: &size_of::<T>())
+            b.basic_blocks.iter().find_map(|bb| {
+                bb.statements.iter().find_map(|st| match &st.kind {
+                    mir::StatementKind::Assign(a) if a.0.local == pl.local && a.0.projection.is_empty() => Some(st.source_info.span),
+                    _ => None,
+                }).or_else(|| match &bb.terminator().kind {
+                    mir::TerminatorKind::Call { destination, .. } if destination.local == pl.local && destination.projection.is_empty() => Some(bb.terminator().source_info.span),
+                    _ => None,
+                })
+            })
+        })();
+        cands.entry((b.span, tcx.erase_and_anonymize_regions(t), made)).or_default().push((p, t));
+    }
+    // (the operand's span: through scopes, as MIR building's as_temp sees it)
+    let inner = |mut a: ExprId| loop {
+        match thir[a].kind {
+            ExprKind::Scope { value, .. } => a = value,
+            _ => return thir[a].span,
+        }
+    };
+    // (a borrow of a variable's place, &self.a, &x[i], makes no temporary,
+    // and rustc promotes only a temporary's)
+    let of_var = |mut a: ExprId| loop {
+        match thir[a].kind {
+            ExprKind::Scope { value, .. } => a = value,
+            ExprKind::Field { lhs, .. } | ExprKind::Deref { arg: lhs } | ExprKind::Index { lhs, .. } => a = lhs,
+            ExprKind::VarRef { .. } | ExprKind::UpvarRef { .. } => return true,
+            _ => return false,
+        }
+    };
+    let mut borrows: HashMap<Key<'tcx>, Vec<ExprId>> = HashMap::new();
+    let mut loose: HashMap<(Span, Ty<'tcx>), Vec<ExprId>> = HashMap::new();
+    let wide: std::collections::HashSet<(Span, Ty<'tcx>)> = cands.keys().map(|k| (k.0, k.1)).collect();
+    for (x, e) in thir.exprs.iter_enumerated() {
+        if let ExprKind::Borrow { arg, .. } = e.kind {
+            let w = (e.span, tcx.erase_and_anonymize_regions(e.ty));
+            if !wide.contains(&w) || of_var(arg) {
+                continue;
+            }
+            let k = (w.0, w.1, Some(inner(arg)));
+            if cands.contains_key(&k) {
+                borrows.entry(k).or_default().push(x);
+            } else {
+                loose.entry(w).or_default().push(x);
+            }
+        }
+    }
+    // (a closure's own: its parent's and its kind, signature and captures)
+    let args = match tcx.type_of(d).instantiate_identity().skip_normalization().kind() {
+        ty::Closure(_, a) | ty::CoroutineClosure(_, a) | ty::Coroutine(_, a) if tcx.is_closure_like(d) => *a,
+        _ => ty::GenericArgs::identity_for_item(tcx, d),
+    };
+    let args = tcx.erase_and_anonymize_regions(args);
+    // (generic: a parameter in them, its own or its parent's)
+    let generic = {
+        use rustc_middle::ty::TypeVisitableExt;
+        args.has_param()
+    };
+    let mut out = Vec::new();
+    let skip = |mut a: ExprId| loop {
+        match thir[a].kind {
+            ExprKind::Scope { value, .. } => a = value,
+            _ => return a,
+        }
+    };
+    // a borrow its key does not tell (no promoted's operand has its span, or
+    // a key with more than one): a stop, unless no promoted could be it
+    let open: std::collections::HashSet<(Span, Ty<'tcx>)> = cands.iter().filter(|(k, _)| !borrows.contains_key(*k)).map(|(k, _)| (k.0, k.1)).collect();
+    for (w, xs) in &loose {
+        if open.contains(w) {
+            if std::env::var("FFRX_PROMO_DEBUG").is_ok() {
+                let ks: Vec<_> = cands.keys().filter(|k| (k.0, k.1) == *w && !borrows.contains_key(*k)).map(|k| k.2).collect();
+                eprintln!("ffrx: loose borrows in {:?} at {:?}: {:?}; open promoteds' operands {:?}", d, w.0, xs.iter().map(|x| match thir[*x].kind {
+                    ExprKind::Borrow { arg, .. } => (inner(arg), format!("{:?}", thir[skip(arg)].kind).chars().take(60).collect::<String>()),
+                    _ => (w.0, String::new()),
+                }).collect::<Vec<_>>(), ks);
+            }
+            for x in xs {
+                out.push((*x, None));
+            }
+        }
+    }
+    // (a reborrow &*&[..] has its borrow's span and type, a coercion's: it
+    // is left out, the inner borrow is the promoted, and &*'s address is the
+    // promoted's either way)
+    for (k, xs) in borrows {
+        let xs: Vec<ExprId> = xs.iter().copied().filter(|x| {
+            let ExprKind::Borrow { arg, .. } = thir[*x].kind else { return true };
+            let ExprKind::Deref { arg: y } = thir[skip(arg)].kind else { return true };
+            !xs.contains(&skip(y))
+        }).collect();
+        let ps = &cands[&k];
+        if xs.len() != 1 || ps.len() != 1 {
+            if std::env::var("FFRX_PROMO_DEBUG").is_ok() {
+                eprintln!("ffrx: {} borrows and {} promoteds of one key in {:?}: {:?}", xs.len(), ps.len(), d, xs.iter().map(|x| match thir[*x].kind {
+                    ExprKind::Borrow { arg, .. } => format!("{:?}", thir[arg].kind).chars().take(80).collect::<String>(),
+                    _ => String::new(),
+                }).collect::<Vec<_>>());
+            }
+            for x in xs {
+                out.push((x, None));
+            }
+            continue;
+        }
+        for (x, (p, t)) in xs.iter().zip(ps.iter()) {
+            let uv = mir::UnevaluatedConst { def: d, args, promoted: Some(*p) };
+            let c = mir::Const::Unevaluated(uv, *t);
+            // (a generic one too: most promoteds use no parameter, &NotFound
+            // in ignore_notfound::<T>; one that does is worked out by the
+            // instance, from the MIR in the crate's metadata)
+            let env = if generic { ty::TypingEnv::post_analysis(tcx, d) } else { env };
+            let c = {
+                match c.eval(tcx, env, thir[*x].span) {
+                    Ok(v) => mir::Const::Val(v, *t),
+                    Err(_) => {
+                        // (lowering says so, by the promoted's MIR it lacks)
+                        if std::env::var("FFRX_PROMO_DEBUG").is_ok() {
+                            eprintln!("ffrx: the promoted {:?} of {:?} does not work out", p, d);
+                        }
+                        c
+                    }
+                }
+            };
+            out.push((*x, Some(c)));
+        }
+    }
+    out.sort_by_key(|(x, _)| x.as_u32());
+    out
+}
+
 pub fn temp_scopes<'tcx>(tcx: TyCtxt<'tcx>, def: LocalDefId, thir: &Thir<'tcx>) -> Vec<Option<region::Scope>> {
     let tree = tcx.region_scope_tree(def);
     thir.exprs.iter().map(|x| tree.temporary_scope(x.temp_scope_id).temp_lifetime).collect()
@@ -214,6 +382,15 @@ pub fn write_crate(tcx: TyCtxt<'_>, dir: &Path) -> Result<PathBuf, String> {
         // local crate's only): where a temporary made for it is dropped
         for t in temp_scopes(tcx, def, &thir) {
             t.e(&mut e);
+        }
+        let ps = promoteds(tcx, def, &thir);
+        e.emit_usize(ps.len());
+        for (x, c) in &ps {
+            x.e(&mut e);
+            e.emit_bool(c.is_some());
+            if let Some(c) = c {
+                c.encode(&mut e);
+            }
         }
         index.push((h, match e.unsupported {
             None => Ok(pos),
@@ -469,7 +646,7 @@ impl<'tcx> Stores<'tcx> {
 
     // a body of another crate: its THIR, its root expression, its spans'
     // Locations (a span's lo is its number in them, from 1)
-    pub fn body(&mut self, d: DefId) -> Result<(Thir<'tcx>, ExprId, Rc<Vec<Loc>>, Vec<Option<region::Scope>>), String> {
+    pub fn body(&mut self, d: DefId) -> Result<(Thir<'tcx>, ExprId, Rc<Vec<Loc>>, Vec<Option<region::Scope>>, Promos<'tcx>), String> {
         let st = self.store(d.krate)?;
         let h = self.tcx.def_path_hash(d);
         let pos = match st.index.get(&h) {
@@ -481,7 +658,13 @@ impl<'tcx> Stores<'tcx> {
         let thir = Thir::d(&mut dec);
         let root = ExprId::d(&mut dec);
         let temps = (0..thir.exprs.len()).map(|_| S::d(&mut dec)).collect();
-        Ok((thir, root, st.locs.clone(), temps))
+        let mut ps = HashMap::new();
+        for _ in 0..dec.read_usize() {
+            let x = ExprId::d(&mut dec);
+            let c = if bool::decode(&mut dec) { Some(rustc_middle::mir::Const::decode(&mut dec)) } else { None };
+            ps.insert(x, c);
+        }
+        Ok((thir, root, st.locs.clone(), temps, ps))
     }
 
     pub fn captures(&mut self, d: DefId) -> Result<Vec<Cap>, String> {

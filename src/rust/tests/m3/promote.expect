@@ -1,0 +1,19 @@
+exit 0
+clobber 210
+num 12345678901
+text promoted text
+arr [1, 2, 3, 4, 5]
+tup (7, "seven", -7)
+struct P { x: 3, y: 4 }
+none None some Some(3)
+by path [10, 20, 30, 40]
+nested [[1, 2], [3], []]
+empty mut 0
+holder ["alpha", "beta"] P { x: 9, y: 10 }
+keep 77
+one span 8 4 5
+size 16 8
+cell 6 d 1
+block end
+  drop D1
+same true

@@ -38,7 +38,7 @@ impl<'tcx> Prog<'tcx> {
     // envp)
     pub(super) fn init_array_fns(&mut self) -> Res<()> {
         let tcx = self.tcx;
-        for &c in tcx.crates(()) {
+        for c in super::code_crates(tcx) {
             for i in 0..tcx.num_extern_def_ids(c) {
                 let d = DefId { krate: c, index: rustc_hir::def_id::DefIndex::from_usize(i) };
                 if !matches!(tcx.def_kind(d), DefKind::Static { .. }) || tcx.is_foreign_item(d) {
@@ -105,6 +105,21 @@ impl<'tcx> Prog<'tcx> {
         let k = self.alloc_n.entry(owner.to_string()).or_insert(0);
         *k += 1;
         let name = fit_name(&format!("{} alloc {}", owner, k));
+        if size == 0 {
+            // an empty allocation (an empty slice's, a ZST's: rg's
+            // &Logger(())): no bytes, but an address of its alignment: a
+            // zero of an int that wide
+            let w = match a.align.bytes() {
+                1 => "u8",
+                2 => "u16",
+                4 => "u32",
+                _ => "u64",
+            };
+            let g = AllocG { name: name.clone(), ty: None };
+            self.allocs.insert(id, g.clone());
+            self.globals.push(node(format!("{}:", name), vec![leaf(w), leaf("0")]));
+            return Ok(g);
+        }
         // the type to write it as
         let mut want = None;
         if let Some(u) = pointee {
@@ -154,6 +169,17 @@ impl<'tcx> Prog<'tcx> {
             return Ok(g.clone());
         }
         let tcx = self.tcx;
+        if matches!(tcx.def_kind(d), DefKind::Static { nested: true, .. }) {
+            // a static's nested allocation (the memory a static's pointer
+            // reaches, bstr's ALIGNED::{nested#0}): no type of its own, its
+            // bytes under its path
+            let name = fit_name(&path_str(tcx, d));
+            let ca = tcx.eval_static_initializer(d).map_err(|_| format!("the static {} does not work out", name))?;
+            let g = AllocG { name: name.clone(), ty: None };
+            self.statics.insert(d, g.clone());
+            self.write_global(&name, ca.inner(), None, &name)?;
+            return Ok(g);
+        }
         let t = tcx.type_of(d).instantiate_identity().skip_normalization();
         let t = tcx.normalize_erasing_regions(self.ty.env, ty::Unnormalized::new_wip(t));
         if tcx.is_foreign_item(d) && matches!(tcx.codegen_fn_attrs(d).import_linkage, Some(rustc_hir::attrs::Linkage::ExternalWeak)) {
@@ -162,6 +188,11 @@ impl<'tcx> Prog<'tcx> {
             // global of its own (rustc's _rust_extern_with_linkage_NAME)
             let ln = self.link_name(d);
             let name = fit_name(&format!("{} weak", ln));
+            if self.index.as_ref().is_some_and(|x| !x.contains(ln.trim_end_matches('\''))) && self.weak_decl.insert(ln.clone()) {
+                // one glibc in ff has not (std's posix_spawn_file_actions_addchdir):
+                // a weak declaration, its address 0, as ld leaves an undefined weak
+                self.globals.push(node(format!("{}:", ln), vec![leaf("weak"), leaf("function"), leaf("void")]));
+            }
             let mut k = self.ty.run(t)?;
             k.push(node(":", vec![leaf(ln), leaf("& address")]));
             self.globals.push(node(format!("{}:", name), k));
@@ -324,6 +355,12 @@ impl<'tcx> Prog<'tcx> {
                         k.push(self.ptr_item(a, off, data, owner)?);
                         k.push(self.ptr_item(a, off + w, None, owner)?);
                     }
+                    // a struct whose last field is a slice (regex-automata's
+                    // &AlignAs<[u8], u32>): its address, the tail's length
+                    (ty::Adt(..), Scalar::Int(len)) if matches!(tcx.struct_tail_for_codegen(*p, self.ty.env).kind(), ty::Slice(_) | ty::Str) => {
+                        k.push(self.ptr_item(a, off, None, owner)?);
+                        k.push(leaf((len.to_bits_unchecked() as u64).to_string()));
+                    }
                     _ => return Err(format!("not yet: a const {} in memory", show(t))),
                 }
                 k
@@ -353,7 +390,7 @@ impl<'tcx> Prog<'tcx> {
             ty::Adt(..) | ty::Tuple(..) | ty::Closure(..) => {
                 // the fields in memory order, a `:` for each pad struct_def puts
                 let fl = self.ty.fields(t, 0)?;
-                let pads = self.ty.pads(&fl)?;
+                let pads = self.ty.pads(&fl, self.ty.size_align(t)?.1)?;
                 let mut k = Vec::new();
                 for (f, pad) in fl.iter().zip(pads) {
                     if pad {
@@ -439,34 +476,22 @@ impl<'tcx> Prog<'tcx> {
                     // bits (as rustc's codegen writes it)
                     return Ok(node(":", vec![node("cast", vec![leaf("void"), leaf("* pointer")]), leaf(lit_u(at.bytes() as u128))]));
                 }
-                let n = self.target(prov.alloc_id(), at.bytes(), pointee, owner)?;
-                Ok(node(":", vec![leaf(n), leaf("& address")]))
+                let (n, rest) = self.target(prov.alloc_id(), at.bytes(), pointee, owner)?;
+                let ad = node(":", vec![leaf(n), leaf("& address")]);
+                if rest == 0 {
+                    return Ok(ad);
+                }
+                Ok(node(":", vec![node("cast", vec![leaf("u8"), leaf("* pointer")]), ad, leaf("+"), leaf(rest.to_string())]))
             }
         }
     }
 
     // the name whose address a pointer to (id, at) is
-    pub(super) fn target(&mut self, id: AllocId, at: u64, pointee: Option<Ty<'tcx>>, owner: &str) -> Res<String> {
+    pub(super) fn target(&mut self, id: AllocId, at: u64, pointee: Option<Ty<'tcx>>, owner: &str) -> Res<(String, u64)> {
         let tcx = self.tcx;
         let g = match tcx.global_alloc(id) {
             GlobalAlloc::Memory(ca) if ca.inner().size().bytes() == 0 => {
-                // an empty allocation (an empty slice's): no bytes, but an
-                // address of its alignment: a zero of an int that wide
-                if let Some(g) = self.allocs.get(&id) {
-                    return Ok(g.name.clone());
-                }
-                let w = match ca.inner().align.bytes() {
-                    1 => "u8",
-                    2 => "u16",
-                    4 => "u32",
-                    _ => "u64",
-                };
-                let k = self.alloc_n.entry(owner.to_string()).or_insert(0);
-                *k += 1;
-                let name = fit_name(&format!("{} alloc {}", owner, k));
-                self.allocs.insert(id, AllocG { name: name.clone(), ty: None });
-                self.globals.push(node(format!("{}:", name), vec![leaf(w), leaf("0")]));
-                return Ok(name);
+                return Ok((self.alloc_global(id, owner, pointee, 0)?.name, 0));
             }
             GlobalAlloc::Memory(_) => self.alloc_global(id, owner, pointee, at)?,
             GlobalAlloc::Static(d) => self.static_global(d)?,
@@ -478,19 +503,19 @@ impl<'tcx> Prog<'tcx> {
                     InstanceKind::Item(_) | InstanceKind::Shim(ty::ShimKind::Reify(..)) => Instance::new_raw(instance.def_id(), instance.args),
                     _ => instance,
                 };
-                return self.want(i);
+                return Ok((self.want(i)?, 0));
             }
             GlobalAlloc::VTable(t, preds) => {
                 if at != 0 {
                     return Err("a vtable's address plus some".into());
                 }
                 let dyn_ty = Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_erased);
-                return self.vtable(t, dyn_ty);
+                return Ok((self.vtable(t, dyn_ty)?, 0));
             }
             GlobalAlloc::TypeId { .. } => return Err("not yet: a TypeId in a const".into()),
         };
         if at == 0 {
-            return Ok(g.name);
+            return Ok((g.name, 0));
         }
         // into an array: an alias at an element
         let es = match g.ty.map(|t| *t.kind()) {
@@ -498,13 +523,16 @@ impl<'tcx> Prog<'tcx> {
             _ => 0,
         };
         if es == 0 || at % es != 0 {
-            return Err(format!("not yet: a pointer into {} at {}", g.name, at));
+            // else (a field of a struct of tables: encoding_rs's
+            // SINGLE_BYTE_DATA) the global and the bytes past it, which
+            // ptr_item adds (alias takes an array's element only)
+            return Ok((g.name, at));
         }
         let n = fit_name(&format!("{} + {}", g.name, at));
         if self.aliases.insert(n.clone()) {
             self.globals.push(node(format!("{}:", n), vec![leaf("alias"), leaf(g.name), leaf(at.to_string())]));
         }
-        Ok(n)
+        Ok((n, 0))
     }
 
     // an allocation as bytes: its `<name> bytes` struct (runs of bytes, the
@@ -541,14 +569,33 @@ impl<'tcx> Prog<'tcx> {
             cur = o + w;
         }
         run(&mut fields, &mut items, cur, size);
-        let items = groups(items)?;
-        if fields.len() > 255 {
-            return Err(format!("not yet: the bytes of {} in more than 255 runs", name));
-        }
         if size == 0 {
             return Err(format!("not yet: the empty allocation {}", name));
         }
         let _ = tcx;
+        if fields.len() > 255 {
+            // past a node's 255: the runs and pointers in parts, a struct
+            // `<name> bytes <k>` each of 254 at most, its item theirs in a :
+            // (each part starts at a word's multiple: a pointer's offset or
+            // the end of one, so no padding comes between them)
+            let head = if fields.len() > 1 && fields[1].is("align") { 2 } else { 1 };
+            let fl = fields.split_off(head);
+            let it = items.split_off(1);
+            let parts = fl.len().div_ceil(254);
+            if head + parts > 255 {
+                return Err(format!("not yet: the bytes of {} in more than {} runs", name, 254 * (255 - head)));
+            }
+            for (k, (fc, ic)) in fl.chunks(254).zip(it.chunks(254)).enumerate() {
+                let pname = fit_name(&format!("{} bytes {}", name, k));
+                let at = fc[0].content_str();
+                let mut pf = vec![leaf("struct")];
+                pf.extend(fc.iter().cloned());
+                self.ty.defs.push(node(format!("{}:", pname), pf));
+                fields.push(node(at, vec![leaf(pname)]));
+                items.push(node(":", ic.to_vec()));
+            }
+        }
+        let items = groups(items)?;
         self.ty.defs.push(node(format!("{}:", sname), fields));
         Ok(items)
     }
