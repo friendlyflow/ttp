@@ -1,0 +1,200 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Stack:
+  struct
+  base
+    private
+    whole
+    Counter
+  push:
+    void
+    comment
+      glibc-2.44 basesusing.ii
+    line
+      tests/m1/basesusing.cc
+      11
+    add'
+  Stack:
+    implicit
+    comment
+      glibc-2.44 basesusing.ii
+    line
+      tests/m1/basesusing.cc
+      8
+    Counter
+      .
+Louder:
+  struct
+  base
+    protected
+    Loud
+  twice:
+    int
+    comment
+      glibc-2.44 basesusing.ii
+    line
+      tests/m1/basesusing.cc
+      20
+    Counter::add int
+      2
+    return
+      get
+      +
+      n
+  Louder:
+    implicit
+    comment
+      glibc-2.44 basesusing.ii
+    line
+      tests/m1/basesusing.cc
+      19
+    Loud
+      .
+Loud:
+  struct
+  base
+    whole
+    Counter
+  add':
+    void
+    a:
+      int
+    b:
+      int
+    comment
+      glibc-2.44 basesusing.ii
+    line
+      tests/m1/basesusing.cc
+      15
+    Counter::add int
+      a
+      +
+      b
+  Loud:
+    implicit
+    comment
+      glibc-2.44 basesusing.ii
+    line
+      tests/m1/basesusing.cc
+      13
+    Counter
+      .
+Counter:
+  struct
+  n:
+    int
+  add':
+    void
+    comment
+      glibc-2.44 basesusing.ii
+    line
+      tests/m1/basesusing.cc
+      4
+    n
+    ++
+  add int:
+    void
+    k:
+      int
+    comment
+      glibc-2.44 basesusing.ii
+    line
+      tests/m1/basesusing.cc
+      5
+    n
+    +=
+    k
+  get:
+    const
+    int
+    comment
+      glibc-2.44 basesusing.ii
+    line
+      tests/m1/basesusing.cc
+      6
+    return
+      n
+  Counter:
+    implicit
+    comment
+      glibc-2.44 basesusing.ii
+    line
+      tests/m1/basesusing.cc
+      2
+    line
+      3
+    n
+    =
+    0
+main:
+  int
+  comment
+    glibc-2.44 basesusing.ii
+  line
+    tests/m1/basesusing.cc
+    22
+  line
+    24
+  s:
+    Stack
+  s
+    Stack
+    .
+  line
+    25
+  s
+    push
+    .
+  line
+    26
+  s
+    push
+    .
+  line
+    27
+  l:
+    Loud
+  l
+    Loud
+    .
+  line
+    28
+  l
+    Counter::add'
+    .
+  line
+    29
+  l
+    add'
+    3
+    4
+  line
+    30
+  z:
+    Louder
+  z
+    Louder
+    .
+  line
+    31
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d\n
+    s
+      Counter::get
+      .
+    l
+      get
+      .
+    z
+      twice
+      .
+  line
+    32
+  return
+    0

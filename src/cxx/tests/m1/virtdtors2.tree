@@ -1,0 +1,331 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Plain:
+  struct
+  base
+    Base
+  ~Plain:
+    virtual
+    default
+    comment
+      glibc-2.44 virtdtors2.ii
+    line
+      tests/m1/virtdtors2.cc
+      25
+    ~Base
+      .
+  Plain:
+    implicit
+    comment
+      glibc-2.44 virtdtors2.ii
+    line
+      tests/m1/virtdtors2.cc
+      25
+    Base
+      .
+Mid:
+  struct
+  base
+    Base
+  ~Mid:
+    virtual
+    comment
+      glibc-2.44 virtdtors2.ii
+    line
+      tests/m1/virtdtors2.cc
+      15
+    show
+    say
+      77
+    ~Base
+      .
+  tag:
+    virtual
+    const
+    char
+    comment
+      glibc-2.44 virtdtors2.ii
+    line
+      tests/m1/virtdtors2.cc
+      16
+    return
+      109
+  Mid:
+    implicit
+    comment
+      glibc-2.44 virtdtors2.ii
+    line
+      tests/m1/virtdtors2.cc
+      14
+    Base
+      .
+Leaf:
+  struct
+  base
+    Mid
+  mem:
+    int
+    * pointer
+  Leaf:
+    comment
+      glibc-2.44 virtdtors2.ii
+    line
+      tests/m1/virtdtors2.cc
+      20
+    Mid
+      .
+    mem
+    =
+    cast
+      int
+      * pointer
+    malloc
+      4
+  ~Leaf:
+    virtual
+    comment
+      glibc-2.44 virtdtors2.ii
+    line
+      tests/m1/virtdtors2.cc
+      21
+    show
+    free
+      mem
+    say
+      76
+    ~Mid
+      .
+  tag:
+    virtual
+    const
+    char
+    comment
+      glibc-2.44 virtdtors2.ii
+    line
+      tests/m1/virtdtors2.cc
+      22
+    return
+      108
+Base:
+  struct
+  ~Base:
+    virtual
+    pure
+    comment
+      glibc-2.44 virtdtors2.ii
+    line
+      tests/m1/virtdtors2.cc
+      13
+    show
+    say
+      66
+  tag:
+    virtual
+    const
+    char
+    comment
+      glibc-2.44 virtdtors2.ii
+    line
+      tests/m1/virtdtors2.cc
+      10
+    return
+      98
+  show:
+    const
+    void
+    comment
+      glibc-2.44 virtdtors2.ii
+    line
+      tests/m1/virtdtors2.cc
+      11
+    say
+      tag
+  Base:
+    implicit
+    comment
+      glibc-2.44 virtdtors2.ii
+    line
+      tests/m1/virtdtors2.cc
+      8
+main:
+  int
+  comment
+    glibc-2.44 virtdtors2.ii
+  line
+    tests/m1/virtdtors2.cc
+    28
+  line
+    30
+  a:
+    Base
+    * pointer
+    new
+      Leaf
+  line
+    31
+  b:
+    Base
+    * pointer
+    new
+      Mid
+  line
+    32
+  c:
+    Base
+    * pointer
+    new
+      Plain
+  line
+    33
+  z:
+    Base
+    * pointer
+    0
+  line
+    34
+  delete
+    a
+  line
+    35
+  say
+    124
+  line
+    36
+  delete
+    b
+  line
+    37
+  say
+    124
+  line
+    38
+  delete
+    c
+  line
+    39
+  delete
+    z
+  line
+    40
+  :
+    m:
+      Mid
+    m
+      Mid
+      .
+    m
+      ~Mid
+      .
+  line
+    42
+  printf
+    cast
+      char
+      * pointer
+    %s %d %zu %zu\n
+    log_s
+    freed
+    sizeof
+      Base
+    /
+    sizeof
+      void
+      * pointer
+    sizeof
+      Leaf
+    /
+    sizeof
+      void
+      * pointer
+  line
+    43
+  return
+    0
+operator new:
+  void
+  * pointer
+  __n:
+    u64
+  comment
+    glibc-2.44 virtdtors2.ii
+  __p:
+    void
+    * pointer
+    malloc
+      __n
+      ?
+      __n
+      :
+      1
+  if
+    :
+      !
+      __p
+    fputs
+      cast
+        char
+        * pointer
+      terminate called after throwing an instance of 'std::bad_alloc'\n  what():  std::bad_alloc\n
+      stderr
+    abort
+  return
+    __p
+operator delete:
+  void
+  __p:
+    void
+    * pointer
+  comment
+    glibc-2.44 virtdtors2.ii
+  free
+    __p
+say:
+  void
+  c:
+    char
+  comment
+    glibc-2.44 virtdtors2.ii
+  line
+    tests/m1/virtdtors2.cc
+    7
+  log_s
+    log_n
+    ++
+  =
+  c
+log_s:
+  array
+    char
+    64
+freed:
+  int
+Leaf::operator delete:
+  void
+  p:
+    void
+    * pointer
+  comment
+    glibc-2.44 virtdtors2.ii
+  line
+    tests/m1/virtdtors2.cc
+    23
+  freed
+  ++
+  free
+    p
+__cxa_pure_virtual:
+  void
+  comment
+    glibc-2.44 virtdtors2.ii
+  fputs
+    cast
+      char
+      * pointer
+    pure virtual method called\nterminate called without an active exception\n
+    stderr
+  abort
+log_n:
+  int

@@ -1,0 +1,19 @@
+exit 0
+ok a store at 2047 (2000 + 47)
+ok a store at 2048 (2000 + 48)
+ok loads at 2047 and 2048
+ok an address at 2048
+ok a global's field at 2048
+ok a store at 2040 + 8
+ok a load at 2040 + 8
+ok bitfields at 1688 + 468
+ok bitfields loaded at 1688 + 468
+ok a store at 1688 + 472
+ok a load at 1688 + 472
+ok an address at 1688 + 472
+ok a store at 1000 + 700 + 400
+ok a load at 1000 + 700 + 400
+ok an address at 1000 + 700 + 400
+ok a store at -3004 + 3000 from the middle
+ok a store at -6008 + 3000 from the middle
+ok loads at -4 and -3008 from the middle

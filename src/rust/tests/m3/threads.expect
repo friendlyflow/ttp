@@ -1,0 +1,12 @@
+exit 0
+10! = 3628800
+name Some("worker-7"), main's Some("main")
+total 2997000 hits 4
+[0, 1, 2, 10, 11, 12, 20, 21, 22]
+[10, 20, 30, 104, 105, 106]
+condvar ready
+rwlock [1, 2, 3] len 3
+thread local: main 5 other 1
+once first first
+unparked
+parallelism known: true

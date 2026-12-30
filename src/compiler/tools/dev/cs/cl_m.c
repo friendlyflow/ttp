@@ -307,8 +307,9 @@ static struct node *cl_deleted (struct cs_decl *d)
   struct cs_ty *f = cs_canon (d->t);
   long i = 0;
   if (d->mvirt) cl_push (ps, cl_n ("virtual"));
+  if (d->mpure) cl_push (ps, cl_n ("pure"));
   if (d->macc) cl_push (ps, cl_n (d->macc == 1 ? "protected" : "private"));
-  cl_push (ps, cl_n ("delete"));
+  if (d->mdel) cl_push (ps, cl_n ("delete"));
   if (d->mexpl) cl_push (ps, cl_n ("explicit"));
   if (d->mconst) cl_push (ps, cl_n ("const"));
   if (d->mkind < 2) cl_append (ps, cl_ct (f->to));
@@ -401,6 +402,8 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
      padding: base / whole / A1) */
   if (d && d->base) {
     struct cl_list *y = cl_l ();
+    /* (M2 Q24 (a): a private or protected base, the mark first: base / private / Counter) */
+    if (d->bacc) cl_push (y, cl_n (d->bacc == 1 ? "protected" : "private"));
     if (d->bwhole && d->base->first) cl_push (y, cl_n ("whole"));
     cl_ctype (d->first->t, y);
     cl_push (x, cl_nl ("base", y));
@@ -445,6 +448,9 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
   while (d && i < d->nmeth) {
     if (d->meth[i]->mnode) cl_push (x, d->meth[i]->mnode);
     else if (d->meth[i]->mdel) cl_push (x, cl_deleted (d->meth[i]));
+    /* (M2 Q20 (a): a pure virtual function without a body, in a dynamic class: as a deleted one, marked virtual and
+       pure, no body: its vtable's slot is ttpc's) */
+    else if (d->meth[i]->mpure && !d->meth[i]->mdef && d->dyn) cl_push (x, cl_deleted (d->meth[i]));
     i++;
   }
   if (d) d->clkids = x->n;

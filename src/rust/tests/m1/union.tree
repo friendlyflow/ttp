@@ -87,49 +87,6 @@ union::mini::print_u64 loc 2:
     24
   135
   28
-union::mini::panic_bounds_check alloc 1:
-  array
-    u8
-    1
-  58
-union::mini::panic_bounds_check alloc 2:
-  array
-    u8
-    34
-  58
-  10
-  105
-  110
-  100
-  101
-  120
-  32
-  111
-  117
-  116
-  32
-  111
-  102
-  32
-  98
-  111
-  117
-  110
-  100
-  115
-  58
-  32
-  116
-  104
-  101
-  32
-  108
-  101
-  110
-  32
-  105
-  115
-  32
 main:
   i32
   _argc:
@@ -488,8 +445,6 @@ union::mini::panic_bounds_check:
         u8
         * pointer
       :
-        union::mini::panic_bounds_check alloc 1
-        & address
     1
   union::mini::print
     t 2
@@ -506,8 +461,6 @@ union::mini::panic_bounds_check:
         u8
         * pointer
       :
-        union::mini::panic_bounds_check alloc 1
-        & address
     1
   union::mini::print
     t 3
@@ -523,9 +476,7 @@ union::mini::panic_bounds_check:
       cast
         u8
         * pointer
-      :
-        union::mini::panic_bounds_check alloc 2
-        & address
+      :\nindex out of bounds: the len is\x20
     34
   union::mini::print
     t 4
