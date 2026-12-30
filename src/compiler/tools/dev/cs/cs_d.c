@@ -619,6 +619,29 @@ static void cs_d_bases (struct cs_rec *r, struct cs_rec **all, int *na, struct n
     cs_d_bases (r->bases[k], all, na, w);
   }
 }
+/* (Q22, batch 3) r's virtual bases (r->vb): each base's in Itanium's inheritance graph order (a virtual base before its
+   own virtual bases), each once; a nearly empty one stops (Itanium may share its vptr as a primary base: not yet) */
+static void cs_vb_add (struct cs_rec *r, struct cs_rec *v, struct node *w)
+{
+  int i;
+  for (i = 0; i < r->nvb; i++) if (r->vb[i] == v) return;
+  if (r->nvb == 32) cs_fail ("not yet: more than 32 virtual base classes", w);
+  cs_layout (v);
+  /* (ttpc reads a virtual base's offset in the vtable by its vptr's field: one without is not yet) */
+  if (!v->dyn) cs_fail ("not yet: a virtual base class without virtual functions (Q22, batch 3)", w);
+  if (v->dyn && v->nvsize == T->pbytes * 8) cs_fail ("not yet: a nearly empty virtual base class (Itanium may make it a primary base)", w);
+  r->vb[r->nvb++] = v;
+}
+static void cs_vb_of (struct cs_rec *r, struct node *w)
+{
+  int k, i;
+  r->nvb = 0;
+  for (k = 0; k < r->nbase; k++) {
+    struct cs_rec *b = r->bases[k];
+    if (r->bvirt[k]) cs_vb_add (r, b, w);
+    for (i = 0; i < b->nvb; i++) cs_vb_add (r, b->vb[i], w);
+  }
+}
 static struct cs_rec *cx_base_rec (struct node *w)
 {
   struct cs_rec *r = cx_names_rec (w);
@@ -654,7 +677,7 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
   while (i < n->count) {
     struct node *w = n->kids[i];
     if (cs_is (w, "{")) body = w;
-    else if (T->cxx && cs_is (w, "base") && (w->count == 1 || w->count == 2)) {
+    else if (T->cxx && cs_is (w, "base") && w->count >= 1 && w->count <= 3) {
       /* (M2 Q21: several bases, a node for each, in their order) */
       if (nbasen == 16) cs_fail ("not yet: more than 16 base classes", w);
       if (!basen) basen = w;
@@ -726,16 +749,20 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
         r->last = f;
         r->bases[bk] = br;
         r->bfld[bk] = f;
-        /* (M2 Q24 (a): a private or protected base, cparse's leaf first) */
-        r->baccs[bk] = bn->count == 2 ? (cs_is (bn->kids[0], "private") ? 2 : 1) : 0;
+        /* (M2 Q24 (a): a private or protected base, cparse's leaf first; Q22 (batch 3): virtual before it) */
+        r->bvirt[bk] = bn->count >= 2 && cs_is (bn->kids[0], "virtual");
+        r->baccs[bk] = bn->count == 2 + r->bvirt[bk] ? (cs_is (bn->kids[r->bvirt[bk]], "private") ? 2 : 1) : 0;
+        if (r->bvirt[bk]) f->bwhole = 0;
         r->nbase = ++bk;
       }
       if (nbasen) {
         struct cs_rec *br;
         /* (M2 Q19: a dynamic base's vptr is the class's, its slots the first of the class's; M2 Q21: the primary base's;
            M2 Q22a (a): the primary one is the first dynamic base, laid out at 0 wherever the source names it) */
+        /* (Q22, batch 3: a virtual base is never the primary one here: a nearly empty one that Itanium would take stops,
+           cs_vb_of) */
         r->pk = 0;
-        while (r->pk < nbasen && !r->bases[r->pk]->dyn) r->pk++;
+        while (r->pk < nbasen && !(r->bases[r->pk]->dyn && !r->bvirt[r->pk])) r->pk++;
         if (r->pk == nbasen) r->pk = 0;
         br = r->bases[r->pk];
         r->base = br;
@@ -743,19 +770,23 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
         r->bacc = r->baccs[r->pk];
         r->dyn = br->dyn;
         r->nvirt = br->nvirt;
+        if (r->bvirt[r->pk]) { r->dyn = 0; r->nvirt = 0; }
         bk = 0;
         while (bk < nbasen) {
           if (r->bases[bk]->dyn) r->dyn = 1;
           bk++;
         }
-        /* (M2 Q21: each base class once among all the subobjects; one twice is Q22's: not yet) */
-        if (nbasen > 1) {
+        /* (Q22, batch 3: its virtual bases, a class with one dynamic: a vptr for their offsets) */
+        cs_vb_of (r, basens[0]);
+        if (r->nvb) r->dyn = 1;
+        /* (M2 Q21: each base class once among all the subobjects; one twice is Q22's: not yet, but where every path to
+           it is virtual: one subobject) */
+        if (nbasen > 1 || r->nvb) {
           struct cs_rec *all[64];
-          int na = 0, i, j;
+          int na = 0, i;
           cs_d_bases (r, all, &na, basens[0]);
           for (i = 0; i < na; i++)
-            for (j = i + 1; j < na; j++)
-              if (all[i] == all[j]) cs_fail ("not yet: a class that holds a base class twice (Q22)", basens[1]);
+            if (cx_base_count (r, all[i]) > 1) cs_fail ("not yet: a class that holds a base class twice (Q22)", basens[nbasen > 1]);
         }
       }
     }

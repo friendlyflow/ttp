@@ -7,6 +7,7 @@
 /* cx_c.c (in cs.c): C++'s classes (lane A-cxx, M1), as the user chose them: a method is a child of its
    struct, its body there (also one defined outside its class, S::get), a member named alone inside a
    method is this object's, a method is called as a path (s / get / .) (Q1, 2026-12-05) */
+static int cx_via_vbase (struct cs_rec *d, struct cs_rec *b);   /* (Q22, batch 3) */
 
 static void cx_add_meth (struct cs_rec *r, struct cs_decl *d)
 {
@@ -552,7 +553,7 @@ static struct cs_decl *cx_virt_in (struct cs_rec *b, struct cs_decl *d)
 }
 static void cx_virt_decl (struct cs_rec *r, struct cs_decl *d, struct cs_spec *spc, struct node *where)
 {
-  struct cs_rec *b = r->base;
+  struct cs_rec *b = cs_prim (r);
   struct cs_decl *m = 0;
   int prim = 1, k = 0;
   while (b && !m) {
@@ -562,12 +563,12 @@ static void cx_virt_decl (struct cs_rec *r, struct cs_decl *d, struct cs_spec *s
       if (x->mkind == 1 && x->mvirt && cs_eqb (x->name, x->nlen, d->name, d->nlen) && x->mconst == d->mconst
           && cx_same_ps (cs_canon (x->t), cs_canon (d->t)) && cs_canon (x->t)->var == cs_canon (d->t)->var) m = x;
     }
-    b = b->base;
+    b = cs_prim (b);
   }
   /* (M2 Q21: one of a later base's (a secondary vtable's): the override's name its, a new slot of the class's own vtable,
      as g++ gives one) */
   /* (M2 Q22a: every base but the primary one) */
-  while (!m && k < r->nbase) { if (k != r->pk) { m = cx_virt_in (r->bases[k], d); prim = 0; } k++; }
+  while (!m && k < r->nbase) { if (k != r->pk || !cs_prim (r)) { m = cx_virt_in (r->bases[k], d); prim = 0; } k++; }
   if (!m) prim = 1;
   if (m) {
     if (!cs_compatible (cs_canon (m->t)->to, cs_canon (d->t)->to)) cs_fail ("not yet: an override whose result differs from its base function's (a covariant result: a question to come)", where);
@@ -916,6 +917,7 @@ static struct cs_st *cx_st_of (struct cs_ex *e, struct node *n, long off)
 /* a constructor's first statements: each field built once, in the class's order (Q2): by the constructor's init
    of it, else its default member initializer, else (a class with a constructor) by that constructor without
    arguments; a class field by its constructor called on it (a / F / 1), any other by an assignment (m_fd = fd) */
+static int cx_vpass;
 static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
 {
   struct node *ins = d->mdef->kids[2];
@@ -931,12 +933,25 @@ static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
   }
   /* (C++, M2 Q18: the base first, by the constructor its init names (Shape / i), else by its constructor without
      arguments (Shape / .): its call on the base subobject, written without it) */
-  /* (M2 Q21: each base in its order) */
+  /* (M2 Q21: each base in its order; Q22 (batch 3): its virtual bases first, in their order (cs_vb_of), as the most
+     derived class builds them: only its own ones yet) */
+  {
+    int vi;
+    for (vi = 0; vi < d->cls->nvb; vi++)
+      if (cx_base_k_of (d->cls, d->cls->vb[vi]) < 0 || !d->cls->bvirt[cx_base_k_of (d->cls, d->cls->vb[vi])])
+        cs_fail ("not yet: a virtual base class that is not a virtual base of the class itself (a constructor's call of it: Q22 (b))", d->mdef);
+  }
+  cx_vpass = 0;
+  {
+  struct cs_field *f0 = f;
+  for (; cx_vpass < 2; cx_vpass++) {
+  f = f0;
   while (f && f->isbase) {
     struct cs_rec *br = cs_canon (f->t)->rec;
     struct node *in = 0, **a = 0, *v = 0;
     long na = 0;
     int bk = cx_base_k_of (d->cls, br);
+    if (d->cls->bvirt[bk] != !cx_vpass) { f = f->nxt; continue; }
     i = 0;
     while (i < ins->count) { struct node *x = ins->kids[i]; if (cx_names_rec (x->kids[0]) == br) in = x; i++; }
     if (in) {
@@ -950,6 +965,8 @@ static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
       cs_st_add (b, cx_st_of (cx_call_on (bs, c, xs, na, v ? v : d->mdef), v ? v : d->mdef, in ? cx_off_in (in->kids[0]) : d->off));
     } else if (in && na) cs_fail ("not yet: a base class without a constructor built by values (its fields' init)", in->kids[0]);
     f = f->nxt;
+  }
+  }
   }
   while (f) {
     struct node *in = 0, *nm, *v = 0, **a = 0;
@@ -1026,9 +1043,12 @@ static void cx_dtor_fields (struct cs_decl *d, struct cs_st *b)
   /* (C++, M2 Q18: then the base's destructor, ~Shape / ., on the base subobject written without it; M2 Q21: the
      bases' in the reverse of their order) */
   {
-    int bk = d->cls->nbase;
-    while (bk > 0) {
+    int bk = d->cls->nbase, pass;
+    /* (Q22, batch 3: the virtual bases' last, in the reverse of their order) */
+    for (pass = 0; pass < 2; pass++)
+    for (bk = d->cls->nbase; bk > 0; ) {
       bk--;
+      if (d->cls->bvirt[bk] != pass) continue;
       if (cx_class_with (d->cls->bfld[bk]->t, 3)) {
         struct cs_ex *th = cs_rv (cs_ref (T->fn->thisd)), *bs = cx_base_subk (th, 1, d->cls, bk);
         bs->bare = 1;
@@ -1233,6 +1253,8 @@ static struct cs_ex *cx_named_cast (struct node *n)
         if (T->cxx && tr && vr && (cx_derives (tr, vr) || cx_derives (vr, tr))) {
           struct cs_rec *lo = cx_derives (tr, vr) ? tr : vr, *hi = lo == tr ? vr : tr;
           if (cx_base_count (lo, hi) > 1) cx_ambiguous_base (lo, hi, n);
+          /* (Q22, batch 3: not down from a virtual base, as g++) */
+          if (lo == tr && cx_via_vbase (lo, hi)) cs_fail ("a conversion down from a virtual base (g++: because the base is virtual)", n);
           cx_up_check (lo, hi, n);
         } else cs_fail ("not yet: static_cast between addresses of other types (class hierarchies, question 16; else g++: invalid static_cast)", n);
       }
@@ -2166,7 +2188,16 @@ static int cx_base_to (struct cs_rec *d, struct cs_rec *b, int *k)
     if (x == b || cx_derives (x, b)) { if (!n) *k = i; n += x == b ? 1 : cx_base_count (x, b); }
     i++;
   }
+  /* (Q22, batch 3: a virtual base counted once) */
+  if (n && d->nvb) n = cx_base_count (d, b);
   return n;
+}
+/* C++ (Q22, batch 3): 1 where d's subobject of class b is a virtual base or inside one */
+static int cx_via_vbase (struct cs_rec *d, struct cs_rec *b)
+{
+  int i;
+  for (i = 0; d && i < d->nvb; i++) if (d->vb[i] == b || cx_derives (d->vb[i], b)) return 1;
+  return 0;
 }
 /* C++ (M2 Q21): the index of b among d's own bases, -1 where it is none of them */
 static int cx_base_k_of (struct cs_rec *d, struct cs_rec *b)
@@ -2189,11 +2220,20 @@ static void cx_ambiguous_base (struct cs_rec *d, struct cs_rec *b, struct node *
   cs_b_byte (&x, 0);
   cs_fail ((char *) x.p, where);
 }
-/* C++ (M2 Q21): how many subobjects of class b an object of class d holds (d itself not counted) */
-static int cx_base_count (struct cs_rec *d, struct cs_rec *b)
+/* C++ (M2 Q21): how many subobjects of class b an object of class d holds (d itself not counted); Q22 (batch 3): a
+   virtual base one, however many paths lead to it: the non-virtual ones of d, then of each of its virtual bases */
+static int cx_nvcount (struct cs_rec *d, struct cs_rec *b)
 {
   int i = 0, n = 0;
-  while (d && i < d->nbase) { n += d->bases[i] == b ? 1 : cx_base_count (d->bases[i], b); i++; }
+  while (d && i < d->nbase) { if (!d->bvirt[i]) n += d->bases[i] == b ? 1 : cx_nvcount (d->bases[i], b); i++; }
+  return n;
+}
+static int cx_base_count (struct cs_rec *d, struct cs_rec *b)
+{
+  int i = 0, n;
+  if (!d) return 0;
+  n = cx_nvcount (d, b);
+  while (i < d->nvb) { n += (d->vb[i] == b) + cx_nvcount (d->vb[i], b); i++; }
   return n;
 }
 /* the object a reference e (a value of the reference type) names: e / * pointer */
@@ -3219,6 +3259,11 @@ static int cx_name_k (struct cs_rec *r, unsigned char *p, long n, struct node *w
   struct cs_rec *d0 = 0;
   while (r && k < r->nbase) {
     struct cs_rec *d = cx_decl_cls (r->bases[k], p, n);
+    /* (Q22, batch 3: one subobject's member through two paths, a virtual base's: the first path's; a member of a
+       class that derives from the other's class hides that one, dominance) */
+    if (d && at >= 0 && d != d0 && cx_derives (d0, d) && cx_base_count (r, d) == 1) d = 0;
+    else if (d && at >= 0 && d != d0 && cx_derives (d, d0) && cx_base_count (r, d0) == 1) { at = k; d0 = d; d = 0; }
+    else if (d && at >= 0 && d == d0 && cx_base_count (r, d) == 1) d = 0;
     if (d && at >= 0 && d != d0) {
       struct cs_buf b;
       cs_b_init (&b);
@@ -3438,7 +3483,7 @@ static struct cs_decl *cx_vdtor_in (struct cs_rec *b)
 }
 static void cx_vdtor_decl (struct cs_rec *r, struct cs_decl *d, struct node *n)
 {
-  struct cs_rec *b = r->base;
+  struct cs_rec *b = cs_prim (r);
   struct cs_decl *m = 0;
   int virt = 0, ovr = 0, fin = 0, pure = 0;
   long i = 2;
@@ -3450,12 +3495,12 @@ static void cx_vdtor_decl (struct cs_rec *r, struct cs_decl *d, struct node *n)
     else if (cs_is (k, "= 0")) pure = 1;
   }
   int prim = 1;
-  while (b && !m) { m = cx_structor_of (b, 3); b = b->base; }
+  while (b && !m) { m = cx_structor_of (b, 3); b = cs_prim (b); }
   if (m && !m->mvirt) m = 0;
   /* (M2 Q21: a later base's virtual destructor: this one is virtual too, in two new slots of the class's own vtable) */
   if (!m) {
     int bk = 0;
-    while (!m && bk < r->nbase) { if (bk != r->pk) { m = cx_vdtor_in (r->bases[bk]); prim = 0; } bk++; }
+    while (!m && bk < r->nbase) { if (bk != r->pk || !cs_prim (r)) { m = cx_vdtor_in (r->bases[bk]); prim = 0; } bk++; }
   }
   if (m) {
     if (m->mfinal) cs_fail ("an override of a final destructor (g++: overriding final function)", n);
