@@ -3141,5 +3141,29 @@ asmcall-check: $(FF)/asmcall $(call expect,asmcall)
 	echo "asmcall-check: a C call of an asm function's floating value as the ABI returns it, on $(GTARGET) ($(CPUS)): exit $$want"
 .PHONY: asmcall-check
 
+# ---- two library folders with the same statics, beside glibc (F-34) ---------
+# The compiler's progs/cfolda and progs/cfoldb (impl, pick, tv and keep, statics
+# under the same names in both) with glibc's main: glibc's _start runs apply_irel,
+# which calls each ifunc's resolver from irelbody's table, so each folder's static
+# pick, its alias's tv and its with's keep must be that folder's own (libfold.pl's
+# dfold, cfas), in both include orders: exit 63 (each right one a bit). The
+# folders are linked beside the program in FF, as an include names a folder from
+# the tree's own. The compiler's cfolds is the same with a C _start (ifinit).
+#   make GTARGET=riscv64|x86_64|aarch64|arm folds-check   (all of glibc in ff)
+CFOLDS := $(wildcard ../compiler/progs/cfolda/*.ff ../compiler/progs/cfoldb/*.ff)
+$(FF)/cfolds-%: progs/cfolds-%.ff.txt $(CFOLDS) $(FF)/glibc/index.ff $(TTPC) $(SHARED)
+	mkdir -p $(FF)
+	ln -sfn $(abspath ../compiler/progs/cfolda) $(FF)/cfolda
+	ln -sfn $(abspath ../compiler/progs/cfoldb) $(FF)/cfoldb
+	perl ../compiler/gen/fftext.pl ff $< > $@.ff
+	$(RUN) -t 1800 $(TTPC_RUN) $(SHARED) $@.ff $@ > $@.lst
+folds-check: $(FF)/cfolds-ab $(FF)/cfolds-ba
+	@for p in ab ba; do \
+	    s=0; $(RUN) -t 60 qemu-$(GTARGET) $(FF)/cfolds-$$p || s=$$?; \
+	    test $$s -eq 63 || { echo "folds-check: cfolds-$$p: exit status $$s, not 63"; exit 1; }; \
+	done; \
+	echo "folds-check: two folders' statics of the same names each their own folder's beside glibc on $(GTARGET), both include orders: exit 63"
+.PHONY: folds-check
+
 # The inputs of the steps ports-check takes from its cache (pccache.mk)
 include pccache.mk

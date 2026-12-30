@@ -409,11 +409,12 @@ pc-asm-arm: pc-bootstrap pc-tools pc-gbuild
 # of the whole tree stopped. Always, on all four targets (each translates
 # all of its glibc first: riscv64's reach program 14 MB, x86_64's 19 MB,
 # aarch64's 12 MB, arm's 13 MB, within bl's 128 and 32 MiB; riscv64's jal
-# to another function is tail or call, fault 62).
+# to another function is tail or call, fault 62). folds-check: two folders'
+# statics of the same names beside glibc, each its own folder's (F-34).
 PC_CSPROGS := $(shell sed -n 's/^PC_CSPROGS := //p' src/glibc/Makefile)
 define pc_whole
 pc-whole-$(1): pc-compiler-check pc-units-$(1)
-	$$(call pc_step,whole-$(1),$$(call PC_GLIBC,$(filter-out riscv64,$(1))) reachall-check $$(PC_CSPROGS:%=%-check))
+	$$(call pc_step,whole-$(1),$$(call PC_GLIBC,$(filter-out riscv64,$(1))) reachall-check folds-check $$(PC_CSPROGS:%=%-check))
 endef
 $(foreach t,riscv64 aarch64 x86_64 arm,$(eval $(call pc_whole,$(t))))
 # -O (ttpc's peephole): each target's milestones built with -O, after

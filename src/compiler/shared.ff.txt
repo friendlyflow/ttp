@@ -241,6 +241,8 @@ implicit:
 comment
   static: C++, a mark first under the name of a struct's member (Q13 (b)): a static data member among the fields with its value (count: / static / int / 0), a static method among the methods (left: / static / int / ...).
   ttpc moves it to the page as Pool::count: or Pool::left: (no room in the object, no this), named alone inside the struct's functions, by full name elsewhere (gen/patches/cxxstatic.pl).
+  C: a mark first under the name of a C static function or global, a function's static too (F-34 (A), L1, the user's choice of 2026-12-29, csema's): the name is its library folder's own.
+  ttpc takes it off as it reads the tree (gen/patches/cstatic.pl), before with and the rest, which stand first again; a function or global without it has linkage.
 static:
 comment
   private: C++, a mark first under the name of a struct's member that is not public (Q15 (b)), before static, explicit, const: n: / private / int; step: / private / const / int ...

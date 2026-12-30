@@ -50,14 +50,14 @@ TTPC1_FF := ttpc1.ff
 TTPC2_SRC := ttpc2.defs.ff ttpc2.ff
 TTPC3_SRC := ttpc3.defs.ff ttpc3.ff
 PROGS := exit42 hello wide
-CPROGS := cexit cfib cloop chello cexpr cstruct cnow cct cct2 cunroll ctasm ctmix celse casm casm2 casmfail cstring cscope cint cint64 ci128 cf16 cfixed cflow ctypes cself cunion cbits cinit ccalls cvarargs ctls clib cifunc cifuncaddr cifunclib cifuncbare ccomplit casmfn cincdec cparen cdot cgroups ccast caddrc cweak cifvalue cvapack cfloat cfloats cfloats32 cgnu cpath ccond clabels calloca caddrlit canon casmentry cloopsp cvamem cnullary clayers clayerslib clazy ctlstp cpair cpaircall cpairmul cpairjmp cchar cfnaddr cvlasize carraylit clicense calign cldlit cgroupdot casmalign ccomplex cbodylayers cgeneric csection creach cldneg ctextitem cemptyitem cctor cnarrowret cdatasep cenumtype ctlitstmt calignattr ccleanup ccleanupeh chexinf cvaptr cmanyargs cdeclcolon ccomplexq cdebug cline cldalign cglobroom cwidestmt clocalign32 cenumbits cempty cvlaglob cctemit canonlit cunionld carrayop clocaltype clibscope cprogroups cjitdata cenum ctsize cflexinit cenumtext cselfinit cpacked cgsizeof cenumchar cselfcl caggitem cstartparam casmaddr ctlslate cvalgroup cvecops casmlayers clocalpath ctextdef casmalignpage cfltinc cweakref clocalpathlib cvalpath caddrname casmdata ccasescope cldend ccharitem cdecay clocaltext cvalrec cmanytexts cbraces cctlong ccomplexlit cvoidcast cgtextoff cfcmpsig ccharsole cstructlazy cparamscope clocaltype2 ccmpdcvt cctldlit casmlib csetjmp cjitpair cvapackstk cvapackstkd cdeclzero cpwlocal cenumlit cvapackarm cfltcond caggcopy carrindex cabiscope czerosize caliasoff ctyshare calignlit ctlsalign ccondtext cemptytext csufitem cpplanscope clabellocal cweakobj ctextname clocalabel cgfold casmsave cindex cloopsp2 cptrdiff cdotidx ccharlit calloca2 cweakfn cincdead cptrdecl cszofwide cwidegate cdotcut cstructarg callocabase ctlitaddr cselfret cfnres cfnroom2 cfnfield conefield cltab cwidefield cglobsmall cwidesum cwideops cfnmention cwidelocal cfnpath cfnget cgcond cstexpr cmanyargs2 cmanyargs3 cmanyargs4 cmanyparams cctorlayer crodata clonglist clitpath calalign cinitarray clitnest cdotsect cemptyres csecjvars csecscan cfpconst cu32ops cownbasic cownnest cownfield cownchain cownloop cownrealloc cvecabi cavx cstack celfflags cgcastarith csizeofvar csecro cwidelib ci8text cfnlayers cfnvar chexlit64 cmethods cctors ctemps crefs covl copers cconv cimpl cabicls ccasts cdflt cstatic cenumty caccess cnested cauto cauto2 clit128 clitdec clazyrt cbase cvirt cenumdup cenumdup2 ctextleaf
+CPROGS := cexit cfib cloop chello cexpr cstruct cnow cct cct2 cunroll ctasm ctmix celse casm casm2 casmfail cstring cscope cint cint64 ci128 cf16 cfixed cflow ctypes cself cunion cbits cinit ccalls cvarargs ctls clib cifunc cifuncaddr cifunclib cifuncbare ccomplit casmfn cincdec cparen cdot cgroups ccast caddrc cweak cifvalue cvapack cfloat cfloats cfloats32 cgnu cpath ccond clabels calloca caddrlit canon casmentry cloopsp cvamem cnullary clayers clayerslib clazy ctlstp cpair cpaircall cpairmul cpairjmp cchar cfnaddr cvlasize carraylit clicense calign cldlit cgroupdot casmalign ccomplex cbodylayers cgeneric csection creach cldneg ctextitem cemptyitem cctor cnarrowret cdatasep cenumtype ctlitstmt calignattr ccleanup ccleanupeh chexinf cvaptr cmanyargs cdeclcolon ccomplexq cdebug cline cldalign cglobroom cwidestmt clocalign32 cenumbits cempty cvlaglob cctemit canonlit cunionld carrayop clocaltype clibscope cprogroups cjitdata cenum ctsize cflexinit cenumtext cselfinit cpacked cgsizeof cenumchar cselfcl caggitem cstartparam casmaddr ctlslate cvalgroup cvecops casmlayers clocalpath ctextdef casmalignpage cfltinc cweakref clocalpathlib cvalpath caddrname casmdata ccasescope cldend ccharitem cdecay clocaltext cvalrec cmanytexts cbraces cctlong ccomplexlit cvoidcast cgtextoff cfcmpsig ccharsole cstructlazy cparamscope clocaltype2 ccmpdcvt cctldlit casmlib csetjmp cjitpair cvapackstk cvapackstkd cdeclzero cpwlocal cenumlit cvapackarm cfltcond caggcopy carrindex cabiscope czerosize caliasoff ctyshare calignlit ctlsalign ccondtext cemptytext csufitem cpplanscope clabellocal cweakobj ctextname clocalabel cgfold casmsave cindex cloopsp2 cptrdiff cdotidx ccharlit calloca2 cweakfn cincdead cptrdecl cszofwide cwidegate cdotcut cstructarg callocabase ctlitaddr cselfret cfnres cfnroom2 cfnfield conefield cltab cwidefield cglobsmall cwidesum cwideops cfnmention cwidelocal cfnpath cfnget cgcond cstexpr cmanyargs2 cmanyargs3 cmanyargs4 cmanyparams cctorlayer crodata clonglist clitpath calalign cinitarray clitnest cdotsect cemptyres csecjvars csecscan cfpconst cu32ops cownbasic cownnest cownfield cownchain cownloop cownrealloc cvecabi cavx cstack celfflags cgcastarith csizeofvar csecro cwidelib ci8text cfnlayers cfnvar chexlit64 cmethods cctors ctemps crefs covl copers cconv cimpl cabicls ccasts cdflt cstatic cenumty caccess cnested cauto cauto2 clit128 clitdec clazyrt cbase cvirt cenumdup cenumdup2 ctextleaf ctwofold ctwofold2 cfolds cfolds2
 SHARED := shared.ff
 # the forms GNU as picks for x86_64, for its asm alone (gen/mkgnuff.pl)
 X86GNU := x86_64gnu.ff
 WHOLE := $(TTPC1_FF) $(PROGS:%=progs/riscv64/%.ff)
 TREES := $(WHOLE) $(SHARED) ttpc.defs.ff $(TTPC_FF) $(TTPC2_SRC) $(TTPC3_SRC) $(filter-out $(WHOLE) progs/clazylib/never.ff progs/clazyrtlib/never.ff,$(wildcard progs/*/*.ff)) $(wildcard tools/*.ff) $(wildcard isa/*.ff) $(CPROGS:%=progs/%.ff) progs/cnowfail.ff progs/creserved.ff progs/cmisplaced.ff progs/cgfoldfail.ff \
 	progs/cws.ff progs/cinclude.ff progs/cwsnofile.ff progs/cwsplace.ff progs/cincludelate.ff \
-	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/cinitarraydefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff progs/caliasoffdefs.ff progs/caliasofffail1.ff progs/caliasofffail2.ff progs/casmsavedefs.ff progs/callocaaddr.ff progs/cptrdecldefs.ff progs/cleafdot.ff progs/cleafpc.ff progs/cstructargdefs.ff progs/cjcfadefs.ff progs/cselfretdefs.ff progs/cselffail1.ff progs/cselffail2.ff progs/csecjvarsdefs.ff progs/cowndefs.ff progs/cownchaindefs.ff progs/cownleak.ff progs/cavxfail.ff progs/cwidelibdefs.ff progs/cfnlayersdefs.ff progs/cenumambfail1.ff progs/cenumambfail2.ff progs/cenumambfail3.ff progs/cnestfail1.ff progs/cnestfail2.ff progs/cautofail1.ff progs/cautofail2.ff progs/cautofail3.ff progs/cautofail4.ff progs/cconstfail1.ff progs/cconstfail2.ff progs/cweakbodyfail1.ff progs/cweakbodyfail2.ff progs/cweakbodyfail3.ff progs/cweakbodyfail4.ff progs/cweakbodyfail5.ff progs/clit128fail1.ff progs/clit128fail2.ff progs/clit128fail3.ff progs/clibword.ff progs/clibwordwords.ff progs/cstructptrfail.ff
+	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/cinitarraydefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff progs/caliasoffdefs.ff progs/caliasofffail1.ff progs/caliasofffail2.ff progs/casmsavedefs.ff progs/callocaaddr.ff progs/cptrdecldefs.ff progs/cleafdot.ff progs/cleafpc.ff progs/cstructargdefs.ff progs/cjcfadefs.ff progs/cselfretdefs.ff progs/cselffail1.ff progs/cselffail2.ff progs/csecjvarsdefs.ff progs/cowndefs.ff progs/cownchaindefs.ff progs/cownleak.ff progs/cavxfail.ff progs/cwidelibdefs.ff progs/cfnlayersdefs.ff progs/cenumambfail1.ff progs/cenumambfail2.ff progs/cenumambfail3.ff progs/cnestfail1.ff progs/cnestfail2.ff progs/cautofail1.ff progs/cautofail2.ff progs/cautofail3.ff progs/cautofail4.ff progs/cconstfail1.ff progs/cconstfail2.ff progs/cweakbodyfail1.ff progs/cweakbodyfail2.ff progs/cweakbodyfail3.ff progs/cweakbodyfail4.ff progs/cweakbodyfail5.ff progs/clit128fail1.ff progs/clit128fail2.ff progs/clit128fail3.ff progs/clibword.ff progs/clibwordwords.ff progs/cstructptrfail.ff progs/ctwofoldfail.ff
 P := $(BUILD)/progs
 
 # The trees as the frozen ttpcs read them (stage0 and the seeds of the
@@ -154,7 +154,36 @@ langcheck:
 	@perl gen/fftext.pl txt language.ff | cmp -s - language.ff.txt || { echo "langcheck: language.ff as text is not language.ff.txt"; exit 1; }
 	@echo "langcheck: language.ff.txt and language.ff the same, no line over 255 bytes"
 .PHONY: langcheck
-check: roundtrip decls langcheck $(PROGS:%=$(P)/%.elf) $(PROGS:%=$(P)/%.twin.bin)
+# Only ccg compiles a definition (calls cc), with lib_grp its own group: one compiled by
+# cc from anywhere else looks its names up as the program's, not its folder's, and so
+# misses its folder's statics (F-34: ctplace's .preinit_array globals did, 2026-12-30).
+# A call of cc (or a j to it) in any other function of ttpc.ff fails here.
+ccgcheck:
+	@perl gen/fftext.pl txt $(TTPC_FF) | LC_ALL=C awk ' \
+	    /^ *[a-z][A-Za-z0-9_]*:$$/ { d = match($$0, /[^ ]/); if (d <= 9) { fn[d] = $$0; for (k in fn) if (k + 0 > d) delete fn[k] } } \
+	    $$0 ~ /^ *cc$$/ && prev ~ /^ *(call|j|tail)$$/ && match($$0, /[^ ]/) == match(prev, /[^ ]/) + 2 { \
+	      f = ""; for (k = 9; k >= 1; k--) if (k in fn) { f = fn[k]; break }; gsub(/[ :]/, "", f); n++; \
+	      if (f != "ccg") { print "ccgcheck: $(TTPC_FF):" NR ": cc is called in " f ": only ccg compiles a definition (its folder its lib_grp)"; bad = 1 } } \
+	    { prev = $$0 } END { if (!n) { print "ccgcheck: no call of cc in ccg"; bad = 1 }; exit bad }'
+	@echo "ccgcheck: only ccg calls cc"
+.PHONY: ccgcheck
+# Every function of the ttpc of the fixed-width hosts (riscv64, aarch64, arm) starts on 4
+# bytes (ttpc's own code has no compressed instructions): data among the code (an ascii)
+# needs an align after it, or a call to what follows is cut (aarch64's bl, arm's b: the
+# offset's low bits) or traps (riscv64). libfold.pl's msg_stin left lzlib and rtlazy at odd
+# addresses (F-39's count, 2026-12-30); x86_64 runs such code, so only these hosts show it.
+# Their -g builds (the cross's, stage2's for riscv64), each FUNC symbol's address; str_host
+# is data (the ascii of the host_name macro), which -g types as a function, as any call's.
+$(BOOT)/stage2.g: $(TTPC_SRC) $(BOOT)/stage2
+	$(QEMU) $(BOOT)/stage2 $(J) -g --target riscv64 $(TTPC_SRC) $@ > $@.lst
+ALIGNED := $(BOOT)/stage2.g $(BUILD)/aarch64/cross.g $(BUILD)/arm/cross.g
+aligncheck: $(ALIGNED)
+	@for f in $(ALIGNED); do readelf -sW $$f | LC_ALL=C awk -v f=$$f ' \
+	    $$4 == "FUNC" && $$2 !~ /[048cC]$$/ && $$8 != "str_host" { print "aligncheck: " f ": " $$8 " at 0x" $$2 " is not on 4 bytes"; bad = 1 } \
+	    $$4 == "FUNC" { n++ } END { if (!n) { print "aligncheck: " f ": no function symbols"; bad = 1 }; exit bad }' || exit 1; done
+	@echo "aligncheck: every function of the riscv64, aarch64 and arm ttpc is on 4 bytes"
+.PHONY: aligncheck
+check: roundtrip decls langcheck ccgcheck aligncheck $(PROGS:%=$(P)/%.elf) $(PROGS:%=$(P)/%.twin.bin)
 	@for p in $(PROGS); do \
 	    tail -c +121 $(P)/$$p.elf | cmp - $(P)/$$p.twin.bin || exit 1; \
 	    echo "check: $$p: ttpc and GNU as agree"; \
@@ -321,6 +350,8 @@ ctest: $(CPROGS:%=$(P)/%.celf)
 # progs/clibwordlib's definition of its name (libword.pl): it compiles and exits 81 on every target.
 # cstructptrfail, a struct given where its parameter is a * pointer (tagof / (p / * pointer)): stops, naming the
 # function and the struct (on every target, structptr.pl).
+# ctwofoldfail, a name that is only a static of a folder the program includes (ctwofoldgeo's pick): stops,
+# unknown name: pick (static in progs/ctwofoldgeo), the folder as the include names it, on every target (libfold.pl).
 # cmanyargs3 and cmanyargs4, calls of 600 and 10000 arguments in layers (manyargs3.pl): their stack arguments past what a load off sp holds go through a base of their own (rvfar2.pl, a64far.pl, armfar.pl).
 ctime: $(P)/cnow.celf $(P)/cct.celf $(P)/ctasm.celf $(P)/ctmix.celf $(P)/cmanytypes.ff $(P)/clookups.ff
 	grep -qx compiling $(P)/cnow.lst
@@ -424,6 +455,9 @@ ctime: $(P)/cnow.celf $(P)/cct.celf $(P)/ctasm.celf $(P)/ctmix.celf $(P)/cmanyty
 	for t in riscv64 $(TARGETS); do \
 	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/cstructptrfail.ff $(P)/cstructptrfail.$$t.celf 2> $(P)/cstructptrfail.$$t.err || exit 1; \
 	    grep -q "a struct as the argument of a \* pointer parameter: tagof: big$$" $(P)/cstructptrfail.$$t.err || exit 1; done
+	for t in riscv64 $(TARGETS); do \
+	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/ctwofoldfail.ff $(P)/ctwofoldfail.$$t.celf 2> $(P)/ctwofoldfail.$$t.err || exit 1; \
+	    grep -q "unknown name: pick (static in progs/ctwofoldgeo)$$" $(P)/ctwofoldfail.$$t.err || exit 1; done
 	for t in riscv64 $(TARGETS); do for i in 1:twice 2:three 3:five 4:twice 5:seven; do \
 	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/cweakbodyfail$${i%%:*}.ff $(P)/cweakbodyfail.$$t.celf 2> $(P)/cweakbodyfail.$$t.err || exit 1; \
 	    grep -q "a weak declaration is no definition: only its type goes with it: $${i#*:}$$" $(P)/cweakbodyfail.$$t.err || exit 1; done; done
@@ -524,7 +558,7 @@ cws: $(P)/chello.celf $(P)/x86_64/chello.celf $(P)/cexit.celf $(P)/cfib.celf
 # its .expect says (progs/<name>.<target>.expect where the target differs),
 # compile time still running on riscv64.
 TARGETS := x86_64 aarch64 arm
-CPORTABLE := cfixed cexit cfib cloop chello cexpr cstruct cnow cct cct2 cunroll celse casm casm2 cstring cscope cint cint64 cflow ctypes cself cunion cbits cinit ccalls cvarargs ctls clib cifunc cifuncaddr cifunclib cifuncbare ccomplit cincdec cparen cdot cgroups ccast caddrc cweak cifvalue cvapack cfloat cfloats cfloats32 cgnu cpath ccond clabels calloca caddrlit canon cloopsp cvamem cnullary clayers clayerslib clazy cpair cpaircall cpairmul cpairjmp cchar cfnaddr cvlasize carraylit calign cldlit cgroupdot casmalign ccomplex cbodylayers cgeneric csection cglobcast creach cldneg ctextitem cemptyitem cctor cnarrowret cenumtype ctlitstmt calignattr ccleanup ccleanupeh chexinf cvaptr cmanyargs cdeclcolon ccomplexq cdebug cline cldalign cglobroom cwidestmt clocalign32 cenumbits cempty cvlaglob cctemit canonlit cunionld carrayop clocaltype clibscope cprogroups cjitdata cenum ctsize cflexinit cenumtext cselfinit cpacked cgsizeof cenumchar cselfcl caggitem cstartparam casmaddr ctlslate cvalgroup cvecops casmlayers clocalpath ctextdef casmalignpage cfltinc cweakref clocalpathlib cvalpath caddrname casmdata ccasescope cldend ccharitem cdecay clocaltext cvalrec cmanytexts cbraces ccomplexlit cvoidcast cgtextoff cfcmpsig ccharsole cstructlazy cparamscope clocaltype2 ccmpdcvt cctldlit casmlib csetjmp cjitpair cvapackstk cvapackstkd cdeclzero cpwlocal cenumlit cvapackarm cfltcond caggcopy carrindex cabiscope czerosize caliasoff ctyshare calignlit ctlsalign ccondtext cemptytext csufitem cpplanscope clabellocal cweakobj ctextname clocalabel cgfold casmsave cindex cloopsp2 cptrdiff cdotidx ccharlit calloca2 cweakfn cincdead cptrdecl cszofwide cwidegate cdotcut cstructarg callocabase ctlitaddr cselfret cfnres cfnroom2 cfnfield conefield cltab cwidefield cglobsmall cwidesum cwideops cfnmention cwidelocal cfnpath cfnget cgcond cstexpr cmanyargs2 cmanyargs3 cmanyargs4 cmanyparams cctorlayer crodata clonglist clitpath calalign cinitarray clitnest cdotsect cemptyres csecjvars csecscan cfpconst cu32ops cownbasic cownnest cownfield cownchain cownloop cownrealloc cvecabi cavx cstack celfflags cgcastarith csizeofvar csecro cwidelib ci8text cfnlayers cfnvar chexlit64 cmethods cctors ctemps crefs covl copers cconv cimpl cabicls ccasts cdflt cstatic cenumty caccess cnested cauto cauto2 clitdec cbase cvirt cenumdup cenumdup2 ctextleaf
+CPORTABLE := cfixed cexit cfib cloop chello cexpr cstruct cnow cct cct2 cunroll celse casm casm2 cstring cscope cint cint64 cflow ctypes cself cunion cbits cinit ccalls cvarargs ctls clib cifunc cifuncaddr cifunclib cifuncbare ccomplit cincdec cparen cdot cgroups ccast caddrc cweak cifvalue cvapack cfloat cfloats cfloats32 cgnu cpath ccond clabels calloca caddrlit canon cloopsp cvamem cnullary clayers clayerslib clazy cpair cpaircall cpairmul cpairjmp cchar cfnaddr cvlasize carraylit calign cldlit cgroupdot casmalign ccomplex cbodylayers cgeneric csection cglobcast creach cldneg ctextitem cemptyitem cctor cnarrowret cenumtype ctlitstmt calignattr ccleanup ccleanupeh chexinf cvaptr cmanyargs cdeclcolon ccomplexq cdebug cline cldalign cglobroom cwidestmt clocalign32 cenumbits cempty cvlaglob cctemit canonlit cunionld carrayop clocaltype clibscope cprogroups cjitdata cenum ctsize cflexinit cenumtext cselfinit cpacked cgsizeof cenumchar cselfcl caggitem cstartparam casmaddr ctlslate cvalgroup cvecops casmlayers clocalpath ctextdef casmalignpage cfltinc cweakref clocalpathlib cvalpath caddrname casmdata ccasescope cldend ccharitem cdecay clocaltext cvalrec cmanytexts cbraces ccomplexlit cvoidcast cgtextoff cfcmpsig ccharsole cstructlazy cparamscope clocaltype2 ccmpdcvt cctldlit casmlib csetjmp cjitpair cvapackstk cvapackstkd cdeclzero cpwlocal cenumlit cvapackarm cfltcond caggcopy carrindex cabiscope czerosize caliasoff ctyshare calignlit ctlsalign ccondtext cemptytext csufitem cpplanscope clabellocal cweakobj ctextname clocalabel cgfold casmsave cindex cloopsp2 cptrdiff cdotidx ccharlit calloca2 cweakfn cincdead cptrdecl cszofwide cwidegate cdotcut cstructarg callocabase ctlitaddr cselfret cfnres cfnroom2 cfnfield conefield cltab cwidefield cglobsmall cwidesum cwideops cfnmention cwidelocal cfnpath cfnget cgcond cstexpr cmanyargs2 cmanyargs3 cmanyargs4 cmanyparams cctorlayer crodata clonglist clitpath calalign cinitarray clitnest cdotsect cemptyres csecjvars csecscan cfpconst cu32ops cownbasic cownnest cownfield cownchain cownloop cownrealloc cvecabi cavx cstack celfflags cgcastarith csizeofvar csecro cwidelib ci8text cfnlayers cfnvar chexlit64 cmethods cctors ctemps crefs covl copers cconv cimpl cabicls ccasts cdflt cstatic cenumty caccess cnested cauto cauto2 clitdec cbase cvirt cenumdup cenumdup2 ctextleaf ctwofold ctwofold2 cfolds cfolds2
 # cgnu has bitfields of u64, which arm does not have yet (a pair as the unit).
 CSKIP_arm := cgnu
 # x86_64's long double is the x87's (gen/patches/x87.pl): the tests of
@@ -545,6 +579,25 @@ $(P)/clazy.celf $(TARGETS:%=$(P)/%/clazy.celf): $(CLAZY)
 # must not read, is no tree.
 CLAZYRT := $(wildcard progs/clazyrtlib/*.ff)
 $(P)/clazyrt.celf $(TARGETS:%=$(P)/%/clazyrt.celf): $(CLAZYRT)
+# ctwofold includes the folders progs/ctwofoldgeo and progs/ctwofoldimg, which
+# define the same names: each folder's code sees its own point, unit,
+# static twice and twice tally (a function's static, which twice's with
+# names, the mark first); bump, with linkage in both, is ctwofoldgeo's
+# (libfold.pl). ctwofold2 includes them too: pick, pick v and pick tab, static
+# in ctwofoldgeo and with linkage in ctwofoldimg, are ctwofoldimg's for the
+# program (a call, a read, an index, an address, a global's item), a static
+# being found only from its own folder; ctwofoldfail, which includes only
+# ctwofoldgeo, stops on pick, naming it and its folder (lazypick, libfind)
+CTWOFOLD := $(wildcard progs/ctwofoldgeo/*.ff progs/ctwofoldimg/*.ff)
+$(P)/ctwofold.celf $(TARGETS:%=$(P)/%/ctwofold.celf) $(P)/ctwofold2.celf $(TARGETS:%=$(P)/%/ctwofold2.celf): $(CTWOFOLD)
+# cfolds includes progs/cfolda and progs/cfoldb, which have the same statics
+# (impl, pick, tv, keep): each folder's ifunc (its static resolver pick, called
+# by ifinit at the program's C _start), alias (of its static tv) and with (its
+# static keep) get that folder's own, never the first include's (libfold.pl's
+# dfold, cfas, as glibc's apply_irel's irelbody does: src/glibc's folds-check);
+# cfolds2 includes them the other way round
+CFOLDS := $(wildcard progs/cfolda/*.ff progs/cfoldb/*.ff)
+$(P)/cfolds.celf $(TARGETS:%=$(P)/%/cfolds.celf) $(P)/cfolds2.celf $(TARGETS:%=$(P)/%/cfolds2.celf): $(CFOLDS)
 # casmlayers includes progs/casmlayersdefs.ff and the folder
 # progs/casmlayerslib (progs/mkasmlayers.pl writes them all)
 CASMLAYERS := progs/casmlayersdefs.ff $(wildcard progs/casmlayerslib/*.ff)
@@ -850,6 +903,10 @@ SEED_FF := ttpc1.ff $(PROGS:%=$(NL)/progs/riscv64/%.ff)
 # the NL trees a host's chain makes with its own unlicense
 NLHOST := $(SHARED) ttpc.defs.ff $(TTPC_FF)
 
+# HOSTSAME (hostsame-<host>, in bootstraps): programs that each host's ttpc compiles (for riscv64
+# and for itself) into the bytes the riscv64 chain's makes: the two-folder tests, which before F-34's fix of msg_stin ran
+# only on the x86_64-hosted ttpc, while lzlib sat at an odd address on the fixed-width hosts.
+HOSTSAME := cfolds cfolds2 ctwofold ctwofold2
 define host
 
 $(BUILD)/$(1):
@@ -907,6 +964,9 @@ $(BUILD)/$(1)/stage2: $(BUILD)/$(1)/stage1
 $(BUILD)/$(1)/cross: $(BOOT)/stage2 $(BUILD)/$(1)/ttpc.ff
 	$(QEMU) $(BOOT)/stage2 $(J) --target $(1) $(SHARED) $(BUILD)/$(1)/ttpc.defs.ff $(BUILD)/$(1)/ttpc.ff $$@ > $$@.lst
 
+$(BUILD)/$(1)/cross.g: $(BOOT)/stage2 $(BUILD)/$(1)/ttpc.ff
+	$(QEMU) $(BOOT)/stage2 $(J) -g --target $(1) $(SHARED) $(BUILD)/$(1)/ttpc.defs.ff $(BUILD)/$(1)/ttpc.ff $$@ > $$@.lst
+
 # The seed against ttpc.s: the same output, listing, errors and status.
 seed-$(1): $(BUILD)/$(1)/seed $(BIN) $(SEED_FF) | $(BUILD)/$(1)
 	@set -e; d=$(BUILD)/$(1)/seedcheck; mkdir -p $$$$d; \
@@ -963,7 +1023,16 @@ chello-$(1): $(BUILD)/$(1)/stage2
 	done)
 	@echo "chello-$(1): the C programs, built on $(1) by its own ttpc, run"
 
-.PHONY: seed-$(1) bootstrap-$(1) chello-$(1)
+hostsame-$(1): $(BUILD)/$(1)/stage2 $(BOOT)/stage2
+	@set -e; d=$(BUILD)/$(1)/same; mkdir -p $$$$d; \
+	for p in $(HOSTSAME); do for t in riscv64 $(1); do \
+	    $(RUN_$(1)) $(BUILD)/$(1)/stage2 $(J) --target $$$$t $(SHARED) progs/$$$$p.ff $$$$d/$$$$p.$$$$t.on-$(1) > /dev/null; \
+	    $(QEMU) $(BOOT)/stage2 $(J) --target $$$$t $(SHARED) progs/$$$$p.ff $$$$d/$$$$p.$$$$t.on-riscv64 > /dev/null; \
+	    cmp $$$$d/$$$$p.$$$$t.on-$(1) $$$$d/$$$$p.$$$$t.on-riscv64 || { echo "hostsame-$(1): $$$$p for $$$$t: not the bytes of the riscv64 chain's ttpc"; exit 1; }; \
+	    echo "hostsame-$(1): $$$$p for $$$$t, built on $(1), byte for byte as on riscv64"; \
+	done; done
+
+.PHONY: seed-$(1) bootstrap-$(1) chello-$(1) hostsame-$(1)
 endef
 $(foreach h,$(HOSTS),$(eval $(call host,$(h))))
 
@@ -1058,7 +1127,7 @@ hex: $(foreach h,$(HEXHOSTS),$(if $(call can,$(h)),hex-$(h) $(if $(filter $(h),$
 # and every other host this machine runs, from its own seed.
 seeds: $(if $(CAN_RISCV),$(RUNNABLE:%=seed-%))
 	@echo "seeds: $(if $(CAN_RISCV),$(RUNNABLE) agree with ttpc.s,no $(QEMU) here to run ttpc.s)"
-bootstraps: $(if $(CAN_RISCV),bootstrap) $(RUNNABLE:%=bootstrap-%) $(RUNNABLE:%=chello-%)
+bootstraps: $(if $(CAN_RISCV),bootstrap) $(RUNNABLE:%=bootstrap-%) $(RUNNABLE:%=chello-%) $(if $(CAN_RISCV),$(RUNNABLE:%=hostsame-%))
 	@echo "bootstraps: $(strip $(if $(CAN_RISCV),riscv64) $(RUNNABLE))$(if $(filter-out $(RUNNABLE),$(HOSTS)),; not here (no qemu): $(filter-out $(RUNNABLE),$(HOSTS)))"
 
 # ttp's own tools, in ff's C layer instead of Perl (tools/*.ff, compiled by
