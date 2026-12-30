@@ -1651,6 +1651,11 @@ c:
       rs
       ra
   comment
+    jitflush: the code compile time made (jit_rng: its start and end) seen by the instruction fetch before jitcall: on riscv64 the fence.i before it is all of it (one hart).
+  jitflush:
+    align
+      1
+  comment
     ldword off base rd: rd = a word of C at base + off (the bridge reads its arguments with it): ld on riscv64. cc_ctreg: the register the C layer gives ttpc's a1 in, for cc_ctargs: a1 itself.
   ldword:
     off
