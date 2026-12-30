@@ -257,6 +257,7 @@ friend:
 comment
   base class: C++, the class's base, first among its struct's members (Q18): Square: / struct / base / Shape; ttpc lays the base out at 0 and looks names up through it (gen/patches/cxxbase.pl).
   base / whole / P: a base that is POD for layout keeps its tail padding (csema decides, as g++); without whole the class's own fields may sit in it.
+  base / private / Counter, base / protected / Counter: a private or protected base (Q24 (a)), the mark first: csema's checks only, no code.
 base:
   class
 comment
@@ -265,7 +266,12 @@ whole:
 comment
   virtual: C++, a mark first under a virtual function, an override's too (Q19 (a)): area: / virtual / const / int / return / 0; the override has its base function's name (its variant name among overloads).
   ttpc gives the first dynamic class of a chain the vptr at offset 0, each dynamic class g++'s vtable, the vptr's stores in its constructors, and calls it through the vtable (gen/patches/cxxvirt.pl).
+  first under a virtual destructor too (Q20 (a), C++'s own one as well: ~Tri: / virtual / implicit): its two slots, the destructor's and the deleting one's ttpc makes (gen/patches/cxxvdtor.pl).
 virtual:
+comment
+  pure: C++, a mark after virtual under a pure virtual function (Q20 (a), C++'s = 0): area: / virtual / pure / const / int; its body kept where it has one.
+  ttpc puts __cxa_pure_virtual's address in its slot (gen/patches/cxxvdtor.pl); csema stops on an object of a class that has one nothing overrides.
+pure:
 comment
   auto: C++, a word in the type's place (Q17's 1b): ttpc fills in the type from the value, a local's from its one value (s: / auto / L / 0), a function's result from its returns (twice: / auto / v: / int ...).
   The one exception to a declaration's written type; csema writes it for C++'s auto (gen/patches/cxxauto.pl).

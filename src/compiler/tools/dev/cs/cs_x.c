@@ -706,6 +706,8 @@ static struct cs_ex *cx_base_sub (struct cs_ex *b, int arrow, struct cs_rec *r)
    no base of from */
 static struct cs_ex *cx_up_to (struct cs_ex *b, int *arrow, struct cs_rec *from, struct cs_rec *to)
 {
+  /* (M2 Q24: through bases that may be used here) */
+  if (cx_derives (from, to)) cx_up_check (from, to, b->src);
   while (from != to) {
     if (!from->base) return 0;
     b = cx_base_sub (b, *arrow, from);
@@ -752,8 +754,28 @@ static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm)
   f = cs_find_field (rty->rec, nm->text, nm->len, path, &np);
   if (!f && T->cxx) { struct cs_ex *me = cx_method_ref (b, arrow, rty->rec, nm); if (me) return me; }
   if (!f && T->cxx) { struct cs_ex *se = cx_static_on (b, rty->rec, nm); if (se) return se; }
-  /* (C++, M2 Q18: a name the class does not declare is its base's, through the base subobject: no hop in the tree) */
-  if (!f && T->cxx && rty->rec->base) return cs_member_of (cx_base_sub (b, arrow, rty->rec), 0, nm);
+  /* (C++, M2 Q24: a field a using-declaration of the class brings: its access the using's, its base's as it is) */
+  if (!f && T->cxx && cx_using_of (rty->rec, nm->text, nm->len)) {
+    struct cx_using *u = cx_using_of (rty->rec, nm->text, nm->len);
+    struct cs_ex *ue;
+    int ar = arrow;
+    cx_using_acc (rty->rec, u, nm);
+    cx_nohop++;
+    ue = cx_up_to (b, &ar, rty->rec, u->from);
+    ue = cs_member_of (ue, ar, nm);
+    cx_nohop--;
+    return ue;
+  }
+  /* (C++, M2 Q18: a name the class does not declare is its base's, through the base subobject: no hop in the tree;
+     M2 Q24: through a base that may be used here) */
+  if (!f && T->cxx && rty->rec->base) {
+    struct cs_ex *be;
+    cx_hop_check (rty->rec, cx_mdepth == 0, nm->text, nm->len, nm);
+    cx_mdepth++;
+    be = cs_member_of (cx_base_sub (b, arrow, rty->rec), 0, nm);
+    cx_mdepth--;
+    return be;
+  }
   if (!f) cs_fail ("no such member", nm);
   /* (C++, Q15: a field that is not public, of an anonymous member's the member's) */
   if (T->cxx) cx_acc_field (rty->rec, np ? path[0] : f, nm);

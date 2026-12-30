@@ -3190,6 +3190,7 @@ opt:
     cc_rshliu r value (optush.pl): V = (r << value) mod 2^32 of register r: lsl w0, wr, #value.
     cc_rushri r value (optush.pl): V = (r mod 2^32) >> value: lsr w0, wr, #value.
     cc_wadd, cc_wsub, cc_wmul (optush.pl): cc_add, cc_sub, cc_mul and a cc_ext_u32 after it, V = (L op V) mod 2^32: add, sub, mul of the w registers.
+    cc_gaddr target rd (s5gl.pl, -O2's ffopt): rd = target, a global's address (as cc_global target: adrp, addi).
   cc_ldfp_i8:
     off
     ldursb
@@ -4795,6 +4796,18 @@ opt:
       w0
       w9
       w0
+  cc_gaddr:
+    target
+    rd
+    adrp
+      pagerel
+        target
+      rd
+    addi
+      lo12
+        target
+      rd
+      rd
 linux:
   comment
     The Linux system calls by name, for syscall: aarch64 has the generic numbers, as riscv64.
