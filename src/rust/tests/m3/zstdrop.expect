@@ -1,0 +1,73 @@
+exit 0
+let
+  in the block
+  drop G1
+statements
+  drop G2
+  make G3
+  drop G3
+  drop G4
+parameters
+  hello G5
+  take's end
+  drop G5
+  take_wild's end
+  drop G5
+  drop G6
+temporaries
+  hello G8
+  drop G8
+  hello G9
+  the block's end
+  drop G9
+fields
+  the block's end
+  drop G13
+  drop Loud11
+  drop G12
+  drop Loud13
+  drop Loud1
+  drop G10
+  drop Loud2
+closures
+  hello G16
+  in c
+  drop G16
+  hello G17
+  in c2, k 7
+  the block's end
+  drop G17
+live flags
+  drop G15
+  moved
+  maybe(true)'s end
+  maybe(false)'s end
+  drop G15
+assignment
+  hello G19
+  drop G19
+  hello G19
+  drop G20
+  hello G20
+  the block's end
+  drop G20
+  drop G19
+returned, moved out of a field
+  make G21
+  hello G21
+  hello G18
+  the block's end
+  drop G18
+  drop Loud3
+  drop G21
+array, Vec, Box
+  v.len() 2
+  hello G24
+  the block's end
+  drop G24
+  drop G23
+  drop G23
+  drop G22
+  drop G22
+  drop G22
+drops 33

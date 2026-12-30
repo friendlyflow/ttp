@@ -1,0 +1,15 @@
+exit 1
+0: "first line"
+1: "second, with commas"
+2: ""
+3: "last without newline"
+after seek: "3 = 5\nraw bytes\n", at 20
+split: [[97], [98, 98], [], [99, 99, 99]]
+read 4 [97, 98, 99, 100], left [101, 102, 103]
+exact: Err(UnexpectedEof)
+wrote 5 [48, 49, 50, 51, 52]
+[0][1][2]
+copied through io::copy
+24 bytes copied
+No such file or directory (os error 2) / NotFound / Some(2)
+bad header / InvalidData

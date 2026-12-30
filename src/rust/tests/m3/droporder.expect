@@ -1,0 +1,37 @@
+exit 0
+offsets a 8 b 0 c 9
+whole
+  drop S1
+  drop L2
+  drop S3
+a field moved out
+  moved L5
+  the block's end
+  drop L5
+  drop S4
+  drop S6
+a field moved in a branch
+  moved S7
+  drop S7
+  branch(true)'s end
+  drop L8
+  drop S9
+  branch(false)'s end
+  drop S7
+  drop L8
+  drop S9
+tuple
+  drop S10
+  drop L11
+  drop S12
+enum
+  drop S13
+  drop L14
+  drop S15
+closure
+  in c 16 17 18
+  the block's end
+  drop S16
+  drop L17
+  drop S18
+done

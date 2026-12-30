@@ -418,8 +418,7 @@ impl<'tcx> Prog<'tcx> {
         }
         let b = t.inspect_with_uninit_and_ptr_outside_interpreter(0..len as usize);
         let s = std::str::from_utf8(b).ok()?;
-        // (a text from : ttpc reads as a : group: "::" stopped it)
-        if s.contains('\0') || !crate::tree::plain_text(&s) {
+        if s.contains('\0') {
             return None;
         }
         Some(s.to_string())
