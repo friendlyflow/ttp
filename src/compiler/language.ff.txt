@@ -2635,6 +2635,8 @@ ff, the language ttpc compiles
       the base nodes stay in C++'s order; ttpc lays out the first dynamic base at 0 (Itanium's primary base), the others after it in their order
         (struct D : E, V with V dynamic: V at 0, E after it); the order of construction is the constructor's calls, as the tree writes them
         (gen/patches/cxxvbase.pl: built)
+      a dynamic class whose bases have no vptr has its own vptr at 0 and its bases after it, in their order (an empty one at 0), as g++ lays
+        them out (struct D : E { virtual int f (); }: E after the vptr) (gen/patches/cxxvbase.pl: built)
       the rest of this section is a draft: not built yet (csema stops at a virtual base)
       a virtual base is base / virtual / B (virtual first, the user's Q1 (a) of 2026-12-29); a class holds each virtual base once, at its end (g++'s
         layout), wherever it is named in the hierarchy

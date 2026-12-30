@@ -585,8 +585,7 @@ static void cx_virt_decl (struct cs_rec *r, struct cs_decl *d, struct cs_spec *s
   if (d->mvirt && !r->dyn) {
     r->dyn = 1;
     /* (a base without a vptr goes after the class's: an address of it is the object's plus the vptr's bytes; an empty
-       one stays at 0) */
-    { int bk; for (bk = 0; bk < r->nbase; bk++) { cs_layout (r->bases[bk]); if (r->bases[bk]->dsize) cs_fail ("not yet: a class with virtual functions whose base classes have none and one has fields (the bases after the vptr)", where); } }
+       one stays at 0: cs_layout, batch 3) */
   }
 }
 static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, struct cs_ty *t, struct cs_dinfo *dinf, struct node *defn, struct node *where)
@@ -3475,7 +3474,6 @@ static void cx_vdtor_decl (struct cs_rec *r, struct cs_decl *d, struct node *n)
   if (pure) d->mpure = 1;
   if (d->mvirt && !r->dyn) {
     r->dyn = 1;
-    { int bk; for (bk = 0; bk < r->nbase; bk++) { cs_layout (r->bases[bk]); if (r->bases[bk]->dsize) cs_fail ("not yet: a class with virtual functions whose base classes have none and one has fields (the bases after the vptr)", n); } }
   }
 }
 /* a function or method d used here (a call's): its access */

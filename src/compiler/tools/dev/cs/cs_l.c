@@ -68,7 +68,8 @@ static void cs_layout (struct cs_rec *r)
       cs_layout (b);
       /* (M2 Q21: a later base at its alignment after the data size so far; an empty one at 0, as Itanium puts it
          where no subobject of one of its classes is at 0 already: else it moves, not yet) */
-      if (f == r->first && !r->pk) f->off = 0;
+      /* (batch 3: after the class's own vptr, where its bases have none, as a later base) */
+      if (f == r->first && !r->pk && !(r->dyn && !(r->base && r->base->dyn))) f->off = 0;
       else if (!b->dsize && !f->bwhole) {
         struct cs_field *g;
         f->off = 0;
