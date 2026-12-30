@@ -912,10 +912,16 @@ define nl
 
 
 endef
+# (a milestone's lists, its objects, roots and csema's flags: a file written
+# only when one changes, so that a name added to a list makes it again where
+# the name's file is older, as glibc.lists below)
 define milestone
 OBJS_all_$(1) := $$(call objs_of,OBJS,$(1))
 ASMS_all_$(1) := $$(call objs_of,ASMS,$(1))
-$$(FF)/$(1).ff: $$(call csdeps,$$(OBJS_all_$(1))) $$(CSEMA) $$(CSVIEW) $$(ASMS_all_$(1):%=$$(I)/%.dump) $$(if $$(filter csu/crti,$$(ASMS_all_$(1))),$$(I)/csu/crtn.dump) builtins.ff.txt $$(X87B) $$(ARMB) $$(STDBIT) $$(wildcard builtins-$$(GTARGET).ff.txt) $$(ATOMICS) license.ff.txt $$(S2FFDEPS) | $$(FFTEXTT)
+$$(FF)/$(1).lists: FORCE
+	$$(shell mkdir -p $$(FF))$$(file >$$@.new,$$(OBJS_all_$(1)) / $$(ASMS_all_$(1)) / $$(ROOTS_$(1)) $$(if $$(call startms,$(1)),$$(ROOTS_start)) / $$(call csflags,$(1)) / $$(LICENSE_$(1)))
+	@cmp -s $$@.new $$@ || cp $$@.new $$@
+$$(FF)/$(1).ff: $$(FF)/$(1).lists $$(call csdeps,$$(OBJS_all_$(1))) $$(CSEMA) $$(CSVIEW) $$(ASMS_all_$(1):%=$$(I)/%.dump) $$(if $$(filter csu/crti,$$(ASMS_all_$(1))),$$(I)/csu/crtn.dump) builtins.ff.txt $$(X87B) $$(ARMB) $$(STDBIT) $$(wildcard builtins-$$(GTARGET).ff.txt) $$(ATOMICS) license.ff.txt $$(S2FFDEPS) | $$(FFTEXTT)
 	mkdir -p $$(FF)
 	cp $$(or $$(LICENSE_$(1)),license.ff.txt) $$(FF)/$(1).ff.txt
 	$$(file >$$(FF)/$(1).csunits,$$(foreach o,$$(OBJS_all_$(1)),$$(call csread,$$(o))$$(nl)))
@@ -1271,6 +1277,21 @@ $(FF)/reachall-prog.ff: reachall.pl $(FF)/glibc/index.ff $(FF)/glibc.roots | $(F
 $(FF)/reachall: $(FF)/reachall-prog.ff $(FF)/glibc/index.ff $(TTPC) $(SHARED)
 	$(RUN) -t 3600 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
 reachall-check: $(FF)/reachall
+	@# (each name of the root lists, GLIBC_ROOTLIST, a root of the built folder and defined in it: a
+	@# list newer than the folder fails here, as LIBGCC_TI's and ROOTS_ti's names would have, glibc.lists)
+	@printf '%s\n' $(GLIBC_ROOTLIST) | sort -u > $(FF)/rootlist.want; \
+	sed -n "s/^    \(.*[^']\)'\{0,1\}:$$/\1/p" $(FF)/glibc-index.ff.txt | sort -u > $(FF)/rootlist.have; \
+	m=$$(sort -u $(FF)/glibc.roots | comm -23 $(FF)/rootlist.want - | tr '\n' ' '); \
+	test -z "$$m" || { echo "reachall-check: not in glibc.roots (a list newer than the folder): $$m"; exit 1; }; \
+	m=$$(comm -23 $(FF)/rootlist.want $(FF)/rootlist.have | tr '\n' ' '); \
+	test -z "$$m" || { echo "reachall-check: the root lists name what glibc in ff does not define: $$m"; exit 1; }; \
+	for f in $$(sed -n 's/^      \(.*\.ff\)$$/\1/p' $(FF)/glibc-index.ff.txt | sort -u); do $(FFTEXT) txt $(FF)/glibc/$$f; done > $(FF)/rootlist.defs.txt; \
+	m=$$(awk 'NR == FNR { w[$$1] = 1; next } { match($$0, /^ */); d = RLENGTH; t = substr($$0, d + 1) } \
+	    cur != "" && d <= cd { if (!nk || last == "comment") bad[cur] = 1; cur = "" } \
+	    cur != "" && d == cd + 2 { nk++; last = t } \
+	    cur == "" && t ~ /:$$/ { n = substr(t, 1, length(t) - 1); sub(/\047$$/, "", n); if ((n in w) && !(n in seen)) { seen[n] = 1; cur = n; cd = d; nk = 0; last = "" } } \
+	    END { if (cur != "" && !nk) bad[cur] = 1; for (n in bad) printf "%s ", n }' $(FF)/rootlist.want $(FF)/rootlist.defs.txt); \
+	test -z "$$m" || { echo "reachall-check: the root lists name what glibc in ff only declares (no body after its comment) or leaves empty: $$m"; exit 1; }
 	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $(FF)/reachall > $(FF)/reachall.out || s=$$?; \
 	test $$s -eq 0 || { echo "reachall-check: exit status $$s, not 0"; exit 1; }; \
 	echo "reachall-check: ttpc compiles all of glibc in ff on $(GTARGET): $$(grep -c '& address' $(FF)/reachall-prog.ff.txt) roots, exit 0"
@@ -2012,18 +2033,30 @@ WITH_glibc := $(if $(LIBGCC_glibc),$(WITH_unwind_$(GTARGET)))
 # of crti's _init and _fini, s2ff --then, as in a milestone)
 GLIBC_THEN = $(if $(filter-out riscv64,$(GTARGET)),$(filter csu/crtn,$(ALL_ASM)))
 GLIBC_ASM = $(filter-out $(GLIBC_ASMSKIP_$(GTARGET)) $(GLIBC_THEN),$(ALL_ASM)) $(if $(LIBGCC_glibc),$(LIBGCC_EH_ASM:%=libgcc/%))
-$(FF)/glibc.roots: $(call csdeps,$(ALL_C)) $(GLIBC_ASM:%=$(I)/%.dump) $(GLIBC_THEN:%=$(I)/%.dump) $(LIBGCC_glibc:%=$(I)/libgcc/%.i)
+# the roots the lists add, beside what glibc's objects define
+GLIBC_ROOTLIST = $(if $(filter arm,$(GTARGET)),,$(ROOTS_ldouble)) $(ROOTS_hf) $(ROOTS_ti) $(if $(LIBGCC_glibc),_Unwind_Resume __gcc_personality_v0 $(CXROOTS) $(CPUROOTS_$(GTARGET)))
+# (the lists glibc.roots, glibc.units and glibc.asmnames are made of, a file
+# written only when one of them changes (glibc.lists.new each time): a name
+# added to a list, whose file is older than the roots, made nothing again.
+# LIBGCC_TI's libgcc/_udivdi3.i was the libgcc milestone's since 11-17, so
+# ROOTS_ti and LIBGCC_TI reached no built folder, and the ports-check of
+# 59661f31 passed without them, 2026-12-29)
+GLIBC_LISTS = ALL_C ALL_CRT GLIBC_ASM GLIBC_THEN LIBGCC_glibc GLIBC_ROOTLIST ZEROS_glibc WEAKS_glibc WITH_glibc
+$(FF)/glibc.lists: FORCE
+	$(shell mkdir -p $(FF))$(file >$@.new,$(foreach v,$(GLIBC_LISTS),$(v): $(strip $($(v)))$(nl)))
+	@cmp -s $@.new $@ || cp $@.new $@
+$(FF)/glibc.roots: $(FF)/glibc.lists $(call csdeps,$(ALL_C)) $(GLIBC_ASM:%=$(I)/%.dump) $(GLIBC_THEN:%=$(I)/%.dump) $(LIBGCC_glibc:%=$(I)/libgcc/%.i)
 	mkdir -p $(FF)
 	{ for o in $(ALL_C); do $(XPRE)nm --defined-only -g $(OBJ)/$$o.o | awk 'NF == 3 { print $$3 }'; done; \
 	  for a in $(GLIBC_ASM); do $(XPRE)objdump -t $(I)/$$a.ref.o | awk '/\*UND\*/ { print $$NF }'; done; \
-	  for r in $(if $(filter arm,$(GTARGET)),,$(ROOTS_ldouble)) $(ROOTS_hf) $(ROOTS_ti) $(if $(LIBGCC_glibc),_Unwind_Resume __gcc_personality_v0 $(CXROOTS) $(CPUROOTS_$(GTARGET))); do echo $$r; done; } | sort -u > $@
+	  for r in $(GLIBC_ROOTLIST); do echo $$r; done; } | sort -u > $@
 	for o in $(filter $(ALL_CRT),$(ALL_C)) $(filter-out $(ALL_CRT),$(ALL_C)); do echo "$(I)/$$o.json=$(I)/$$o.i"; done > $(FF)/glibc.units
 	for o in $(LIBGCC_glibc); do echo "$(I)/libgcc/$$o.json=$(I)/libgcc/$$o.i"; done >> $(FF)/glibc.units
 
 # The globals glibc's asm defines, csema -X each: a C tag of one takes its kind word,
 # struct flock's flock struct beside syscall-template's flock, which a program's
 # flock (fd, op) reached (misc's test-errno-linux; fault 40)
-$(FF)/glibc.asmnames: $(GLIBC_ASM:%=$(I)/%.dump)
+$(FF)/glibc.asmnames: $(FF)/glibc.lists $(GLIBC_ASM:%=$(I)/%.dump)
 	mkdir -p $(FF)
 	for a in $(GLIBC_ASM); do $(XPRE)objdump -t $(I)/$$a.ref.o | awk '$$2 ~ /[gw]/ && $$4 != "*UND*" && NF >= 6 { print $$NF }'; done | sort -u | awk '{ print "-X"; print }' > $(FF)/glibc.asmnames
 
