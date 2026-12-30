@@ -3216,10 +3216,10 @@ static struct cs_rec *cx_decl_cls (struct cs_rec *r, unsigned char *p, long n)
 static int cx_name_k (struct cs_rec *r, unsigned char *p, long n, struct node *where)
 {
   int k = 0, at = -1;
-  struct cs_rec *d0 = 0;
+  struct cs_rec *dfirst = 0;
   while (r && k < r->nbase) {
     struct cs_rec *d = cx_decl_cls (r->bases[k], p, n);
-    if (d && at >= 0 && d != d0) {
+    if (d && at >= 0 && d != dfirst) {
       struct cs_buf b;
       cs_b_init (&b);
       cs_b_str (&b, "request for member '");
@@ -3229,7 +3229,7 @@ static int cx_name_k (struct cs_rec *r, unsigned char *p, long n, struct node *w
       cs_fail ((char *) b.p, where);
     }
     if (d && at >= 0) cs_fail ("not yet: a member of a class that is a base twice (Q22's virtual bases)", where);
-    if (d) { at = k; d0 = d; }
+    if (d) { at = k; dfirst = d; }
     k++;
   }
   return at;
