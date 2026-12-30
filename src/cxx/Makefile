@@ -27,7 +27,8 @@
 #   make lex-check     cparse -x c++ -t (the C parser's lexer in C++) on
 #                      tests/lex/*.ii: its tokens are tests/lex/NAME.expect
 #   make stop-check    tests/stop/NAME.cc, C++ that g++ rejects: csema must stop
-#                      on it with the message its first line names (// stops: TEXT)
+#                      on it with the message its first line names (// stops: TEXT);
+#                      a limit (// stops, not yet: TEXT) is C++ g++ takes, csema stops
 #   make abi-check     tests/abi: g++'s and csema's halves of one program call each
 #                      other with classes by value: as g++'s whole program (all-abi-check: 4)
 #   make parse-check   cparse -x c++ -p on tests/parse/*.ii (M0's C-like C++:
@@ -221,11 +222,14 @@ STOPS := $(patsubst tests/stop/%.cc,%,$(sort $(wildcard tests/stop/*.cc)))
 stop-check: $(PREDEF)
 	@test -n "$(GLIBC_SRC)" || { echo "stop-check: GLIBC_SRC is not set: run it in nix develop"; exit 1; }
 	@mkdir -p $(B)/stop; ln -sfn $(GFF)/glibc $(B)/stop/glibc; bad=0; for t in $(STOPS); do m=$$(sed -n '1s|^// stops: ||p' tests/stop/$$t.cc); \
-	    if $(RUN) -t 120 $(GPP) $(CXXFLAGS) $(CXXINC) -fsyntax-only tests/stop/$$t.cc > $(B)/stop/$$t.gxx 2>&1; then echo "stop-check: $$t: g++ takes it"; bad=1; continue; fi; \
+	    y=$$(sed -n '1s|^// stops, not yet: ||p' tests/stop/$$t.cc); w="g++ refuses it"; \
+	    if test -n "$$y"; then m=$$y; w="g++ takes it, not yet"; \
+	      $(RUN) -t 120 $(GPP) $(CXXFLAGS) $(CXXINC) -fsyntax-only tests/stop/$$t.cc > $(B)/stop/$$t.gxx 2>&1 || { echo "stop-check: $$t: g++ refuses it (a limit is C++ it takes)"; bad=1; continue; }; \
+	    elif $(RUN) -t 120 $(GPP) $(CXXFLAGS) $(CXXINC) -fsyntax-only tests/stop/$$t.cc > $(B)/stop/$$t.gxx 2>&1; then echo "stop-check: $$t: g++ takes it"; bad=1; continue; fi; \
 	    $(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E tests/stop/$$t.cc -o $(B)/stop/$$t.ii || { echo "stop-check: $$t: cpp stops"; bad=1; continue; }; \
 	    if $(RUN) -v 9000000 -t 600 $(CPRUN) $(CSEMA) -l -t $(GTARGET) -s "$(GLIBC_SRC)" -S $(TOP)/src/compiler/shared.ff -P glibc \
 	        -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics $(B)/stop/$$t.ii=$$t.ii -- main > $(B)/stop/$$t.ff.txt 2> $(B)/stop/$$t.err; then echo "stop-check: $$t: csema takes it"; bad=1; \
-	    elif test -n "$$m" && grep -qF "$$m" $(B)/stop/$$t.err; then echo "stop-check: $$t: g++ refuses it, csema stops: $$m"; \
+	    elif test -n "$$m" && grep -qF "$$m" $(B)/stop/$$t.err; then echo "stop-check: $$t: $$w, csema stops: $$m"; \
 	    else echo "stop-check: $$t: csema stops, not with: $$m"; tail -2 $(B)/stop/$$t.err; bad=1; fi; \
 	done; exit $$bad
 .PHONY: stop-check

@@ -517,9 +517,10 @@ ZO3:
 ZO9:
     leave8
 ", 6)
-. cfn('cxzadj', "the code for V, the address of an object of the struct cxz_vbs, put right where cxbfind or cxtoffn last went through its virtual\nbase (cxz_vbi): V plus the vbase offset its vtable holds, less the offset cxz_vbo the struct laid out alone gives it; a0, a1 kept;
+. cfn('cxzadj', "the code for V, the address of an object of the struct cxz_vbs, put right where cxbfind or cxtoffn last went through its virtual\nbase (cxz_vbi): V plus the vbase offset its vtable holds, less the offset cxz_vbo the struct laid out alone gives it, a null V kept
+null (the vtable not read); a0, a1 kept;
 none in a value worked out while compiling (ct_targ: gval's, a vtable's vbase offsets, the class most derived)", "
-    enter3
+    enter5
     mv a0 s4
     mv a1 s5
     la cxz_vbi t0
@@ -529,6 +530,10 @@ none in a value worked out while compiling (ct_targ: gval's, a vtable's vbase of
     la ct_targ t0
     ld 0 t0 t0
     bnez ZA9 t0
+    call newlabel
+    mv a0 s7
+    mv s7 a0
+    call jz
     call push
     li TY_LONG a0
     call load
@@ -553,10 +558,12 @@ none in a value worked out while compiling (ct_targ: gval's, a vtable's vbase of
     call popt0
     la cc_add_t0 a0
     call seq
+    mv s7 a0
+    call label
 ZA9:
     mv s4 a0
     mv s5 a1
-    leave3
+    leave5
 ", 6);
 my $data2 = "      cxzp_s:\n        ascii\n          virtual\n      align\n        8\n";
 once(\$t, "\n      cxtty:\n", "\n$p2$data2      cxtty:\n", 'cxtty');

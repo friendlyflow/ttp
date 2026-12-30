@@ -1,6 +1,7 @@
 // virtual bases, step (a) (Q22, batch 3): each class's own virtual bases after its non-virtual part, the vbase offsets
 // in its vtable (read as g++ lays them out), a field of a virtual base and a conversion to one through an address,
-// its virtual functions through it (thunks), the virtual bases built first and destroyed last; as g++'s
+// its virtual functions through it (thunks), the virtual bases built first and destroyed last, a null address kept null;
+// as g++'s
 #include <stdio.h>
 static int trail;
 struct A { int a; A () : a (7) { trail = trail * 10 + 1; } virtual int f () { return a; } virtual ~A () { trail = trail * 10 + 8; } };
@@ -45,5 +46,10 @@ int main ()
   delete h;
   printf ("%d\n", trail);
   trail = 0;
+  /* a null address converted to a virtual base stays null, its vtable not read */
+  volatile long z = 0;
+  C *nc = (C *) z; B1 *nb = (B1 *) z;
+  A *na = nc; X *nx = nc; A *nb1 = nb;
+  printf ("%d %d %d\n", na == 0, nx == 0, nb1 == 0);
   return 0;
 }

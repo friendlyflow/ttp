@@ -638,6 +638,10 @@ static void cs_vb_of (struct cs_rec *r, struct node *w)
   r->nvb = 0;
   for (k = 0; k < r->nbase; k++) {
     struct cs_rec *b = r->bases[k];
+    /* (a base with virtual bases of its own needs its constructor's and destructor's base variants, the VTT, and the
+       vcall offsets and virtual thunks of a class it is a part of: Q22 (b), (c); until then a stop, not code right only
+       for an object of the base's class itself) */
+    if (b->nvb) cs_fail ("not yet: a base class with virtual bases of its own (Q22 (b), (c): base variants, VTT, virtual thunks)", w);
     if (r->bvirt[k]) cs_vb_add (r, b, w);
     for (i = 0; i < b->nvb; i++) cs_vb_add (r, b->vb[i], w);
   }

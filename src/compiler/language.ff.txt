@@ -2638,8 +2638,9 @@ ff, the language ttpc compiles
         them out (struct D : E { virtual int f (); }: E after the vptr) (gen/patches/cxxvbase.pl: built)
       the rest of this section is a draft, built in steps: step (a) is (gen/patches/cxxvirtbase.pl): the layout, the vbase offsets, a field of a
         virtual base and a conversion to one through an address, the virtual bases built first and destroyed last; for a class's own virtual bases,
-        each with virtual functions, the class with virtual functions of its own vtable; csema stops at the rest (a virtual base of a base needs the
-        base variants, step (b)); a call of an override through a virtual base is right for the most derived class only until the virtual thunks (c)
+        each with virtual functions, the class with virtual functions of its own vtable, a null address kept null; csema stops at the rest: a base
+        with virtual bases of its own needs the base variants and the VTT (step (b)) and the virtual thunks (c), a stop until then, not code right
+        only for an object of that base's class (tests/stop/vbaseover.cc, vbaseboth.cc)
       a virtual base is base / virtual / B (virtual first, the user's Q1 (a) of 2026-12-29); a class holds each virtual base once, at its end (g++'s
         layout), wherever it is named in the hierarchy
       the tree is as the C++ source has it, with no mark on the calls: each constructor calls its virtual bases' constructors first (an indirect one
