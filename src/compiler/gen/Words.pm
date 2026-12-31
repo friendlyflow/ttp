@@ -438,8 +438,9 @@ sub is_cleanup { my ($n) = @_; $n && $n->{content} eq 'cleanup' && @{ $n->{child
 sub marks {
     my ($k) = @_;
     my $i = 0;
-    # (with / names first: what placing the definition places too)
-    $i++ if is_with($k->[0]);
+    # (static first, a C static's mark (F-34 (A), L1), then with / names: what placing the definition places too)
+    $i++ if @$k > 1 && is($k->[0], 'static');
+    $i++ if $i < @$k && is_with($k->[$i]);
     $i++ if $i < @$k && is_align($k->[$i]);
     $i++ if $i < @$k && is_cleanup($k->[$i]);
     while ($i < @$k && leaf($k->[$i]) && $mark{ $k->[$i]{content} }) { $i += $k->[$i]{content} =~ /^(?:ifunc|section)$/ ? 2 : 1 }

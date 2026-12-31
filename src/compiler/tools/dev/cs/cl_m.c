@@ -134,7 +134,7 @@ static void cl_with_first (struct node *x, struct cl_unit *u, char *self)
 {
   struct node *w;
   struct cl_list *l;
-  long i = 0;
+  long i = 0, j;
   if (!u || !x) return;
   l = cl_unit_with (u);
   w = cl_n ("with");
@@ -148,9 +148,11 @@ static void cl_with_first (struct node *x, struct cl_unit *u, char *self)
   while (l && i < l->n) { char *nm = (char *) l->v[i]->text; nd_add (w, cl_n (cl_ffname (nm))); cl_want (nm); i++; }
   if (!w->count) return;
   nd_add (x, w);
+  /* (F-34 (A), L1: after a C static's mark, which stays first under the name) */
+  j = x->count > 2 && cl_leaf (x->kids[0]) && cl_is (x->kids[0], "static") ? 1 : 0;
   i = x->count - 1;
-  while (i > 0) { x->kids[i] = x->kids[i - 1]; i--; }
-  x->kids[0] = w;
+  while (i > j) { x->kids[i] = x->kids[i - 1]; i--; }
+  x->kids[j] = w;
 }
 static void cl_reach (void)
 {

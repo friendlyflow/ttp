@@ -5509,21 +5509,78 @@ rv64:
       11
     isb
   comment
-    rv.jitcall rs: clean 64 KiB from rs to the point of unification (dc cvau), drop it from the instruction cache (ic ivau), 16 bytes a step, then call it: its value is in x0, which is a0.
+    rv.jitflush: dc cvau over jit_rng's range (the code compile time made: its start, its end), dsb ish, ic ivau over it, dsb ish, isb; 16 bytes a step.
+  rv.jitflush:
+    la
+      jit_rng
+      x14
+    ldr
+      8
+      x14
+      x16
+    ldr
+      0
+      x14
+      x14
+    word
+      or
+        0xd50b7b20
+        14
+        a0
+    addi
+      16
+      x14
+      x14
+    cmp
+      x16
+      x14
+    b.lo
+      -12
+    dsb
+      11
+    la
+      jit_rng
+      x14
+    ldr
+      0
+      x14
+      x14
+    word
+      or
+        0xd50b7520
+        14
+        a0
+    addi
+      16
+      x14
+      x14
+    cmp
+      x16
+      x14
+    b.lo
+      -12
+    dsb
+      11
+    isb
+  comment
+    rv.jitcall rs: clean from out_end (where jit put the code, its callees first) to 64 KiB past rs to the point of unification (dc cvau), drop it from the instruction cache (ic ivau), 16 bytes a step, then call it: its value is in x0, which is a0.
   rv.jitcall:
     rs
-    addi
+    la
+      out_end
+      x14
+    ldr
       0
-      rs
+      x14
       x14
     add.ext
-      x14
+      rs
       3
       0
       x15
       x16
     addi.lsl12
-      16
+      65536
       x16
       x16
     word
@@ -5542,9 +5599,12 @@ rv64:
       -12
     dsb
       11
-    addi
+    la
+      out_end
+      x14
+    ldr
       0
-      rs
+      x14
       x14
     word
       or

@@ -936,6 +936,7 @@ static void cl_static_ctor (struct cl_unit *v, char *name, char *ok)
   while (i < v->ctors.n) { if (cl_eq ((char *) v->ctors.v[i]->text, name)) v->ctors.v[i] = cl_n (ok); i++; }
 }
 static int cl_extern_inline (struct cs_decl *d) { return (d->inl || (d->sp && d->sp->inl)) && d->sc == SC_EXTERN; }
+static int cl_tree_plain (char *name);
 static int cl_tree_type (char *n) { char *f = cl_get (&C->treefile, n); return f && cl_eq (f, "types.ff"); }
 /* the name a static takes that another unit defines otherwise: its own, named with the unit (own_name) */
 /* the name a program's function or variable goes by: its asm label (__asm__ ("rpl_printf")) where it has one of its own, else its C name (as cl_pass's own map) */
@@ -1309,7 +1310,8 @@ static void cl_pass_one (struct cs_top *t)
       cl_pass_tags (d, fkey);
       return;
     }
-    if (d->body && !(C->treedefs.count && cl_extern_inline (d) && cl_val (&C->treedefs, cl_ffname (name)))) {
+    /* (F-34 (A), L1: not where the tree's is a gnu_inline body of its own, static: then the unit's is its own too) */
+    if (d->body && !(C->treedefs.count && cl_extern_inline (d) && cl_tree_plain (name))) {
       /* (a program's function defined under another asm name is that name's definition: gnulib's printf __asm__ ("rpl_printf"),
          which its callers in other units call by the asm name too) */
       char *k = cl_own_name (&C->fn, cl_own_asm (name, d), d);

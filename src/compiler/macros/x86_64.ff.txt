@@ -5724,6 +5724,11 @@ rv64:
     align
       1
   comment
+    rv.jitflush: nothing, as rv.fence.i.
+  rv.jitflush:
+    align
+      1
+  comment
     rv.ecall: the number from a7 (136) in rax, the arguments from a0 ... a5 in rdi rsi rdx r10 r8 r9, the result to a0 (80).
   rv.ecall:
     movq.m
@@ -8532,6 +8537,9 @@ rv64jump:
     ret.i
       0
   rv.fence.i.h:
+    align
+      1
+  rv.jitflush.h:
     align
       1
   rv.jr.hm:
