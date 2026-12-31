@@ -2209,8 +2209,19 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         if !self.ety(a).is_box() || !self.p.ty.needs_drop(t) || (t.is_sized(self.tcx(), self.p.ty.env) && self.tcx().type_is_copy_modulo_regions(self.p.ty.env, t)) {
             return;
         }
-        if let Some(n) = self.locals.get(&id).cloned() && let Some(d) = self.drop_entry(&n) {
-            d.shell = true;
+        // moved in a branch or a loop: the contents' live flag (as a part's,
+        // [Box]); on the straight way without one: the box is a shell
+        let straight = self.decl_depth.get(&id).map(|d| *d == self.depth).unwrap_or(false);
+        if !straight {
+            self.parts_moved.insert((id, vec![PProj::Box]));
+        }
+        let Some(n) = self.locals.get(&id).cloned() else { return };
+        let Some(d) = self.drop_entry(&n) else { return };
+        match d.parts.iter().find(|(p, _)| *p == [PProj::Box]).map(|(_, f)| f.clone()) {
+            Some(Some(f)) => self.emit_all(vec![leaf(f), leaf("="), leaf("0")]),
+            Some(None) => {}
+            None if straight => d.shell = true,
+            None => {}
         }
     }
 
@@ -4441,6 +4452,28 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                             }
                             return Ok(None);
                         }
+                        // parts moved out of the old value (*x.sub moved,
+                        // then x.sub = ..): the rest of the old value only (a
+                        // Box's deallocation), and the place is whole again
+                        let pre: Vec<(Vec<PProj>, Option<String>)> = self
+                            .drop_entry(&n)
+                            .map(|d| d.parts.iter().filter(|(p, _)| p.len() > steps.len() && p.starts_with(&steps)).map(|(p, f)| (p[steps.len()..].to_vec(), f.clone())).collect())
+                            .unwrap_or_default();
+                        if !pre.is_empty() {
+                            let tn = self.decl_temp(lt, Some(r))?;
+                            let pl = self.place(*lhs)?;
+                            let calls = self.part_drop(pl.clone(), lt, &pre)?;
+                            self.emit_all(calls);
+                            self.assign(pl, lt, vec![leaf(tn)])?;
+                            for f in pre.iter().filter_map(|(_, f)| f.clone()) {
+                                self.emit_all(vec![leaf(f), leaf("="), leaf("1")]);
+                            }
+                            if straight {
+                                let d = self.drop_entry(&n).unwrap();
+                                d.parts.retain(|(p, f)| f.is_some() || !(p.len() > steps.len() && p.starts_with(&steps)));
+                            }
+                            return Ok(None);
+                        }
                     }
                     let tn = self.decl_temp(lt, Some(r))?;
                     let pl = self.place(*lhs)?;
@@ -4454,11 +4487,24 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         if !parts.is_empty() {
                             calls = self.part_drop(pl.clone(), lt, &parts)?;
                             let straight = self.decl_depth.get(&id.unwrap()).map(|d| *d == self.depth).unwrap_or(false);
+                            // whole again: the parts' live flags set, also
+                            // off the straight way (moved and assigned in a loop)
+                            let d = self.drop_entry(&n).unwrap();
                             if straight {
-                                let d = self.drop_entry(&n).unwrap();
                                 d.parts.retain(|(_, f)| f.is_some());
-                                post = d.parts.iter().filter_map(|(_, f)| f.clone()).collect();
                             }
+                            post = d.parts.iter().filter_map(|(_, f)| f.clone()).collect();
+                        }
+                    }
+                    // a Box local whose contents were moved out (*z, then
+                    // z = ..): the old box's deallocation only
+                    if let Some(n) = id.and_then(|i| self.locals.get(&i).cloned())
+                        && self.drop_entry(&n).is_some_and(|d| d.shell)
+                    {
+                        calls = vec![node(self.p.drop_impl(lt)?, self.addr(pl.clone()))];
+                        let straight = self.decl_depth.get(&id.unwrap()).map(|d| *d == self.depth).unwrap_or(false);
+                        if straight {
+                            self.drop_entry(&n).unwrap().shell = false;
                         }
                     }
                     let gone = id.and_then(|i| self.locals.get(&i).cloned()).and_then(|n| self.drop_entry(&n).map(|d| d.gone)).unwrap_or(false);
@@ -5733,7 +5779,16 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             }
             "write_via_move" | "volatile_store" => {
                 let v = self.arg_vals(args)?;
-                if !v[1].is_empty() {
+                let xt = self.ety(args[1]);
+                if !v[1].is_empty() && matches!(xt.kind(), ty::Array(..)) {
+                    // an array (Box::new([u64; 4])): a C array copies by memcpy
+                    let src = match v[1].as_slice() {
+                        [x] if self.is_path(x) => vec![x.clone(), leaf("& address")],
+                        _ => vec![leaf(self.decl_temp(xt, Some(v[1].clone()))?), leaf("& address")],
+                    };
+                    let size = self.p.ty.size_align(xt)?.0;
+                    self.emit(node("memcpy", vec![wrap(v[0].clone()), wrap(src), leaf(size.to_string())]));
+                } else if !v[1].is_empty() {
                     let mut a = self.pval(Place::Deref(v[0].clone()));
                     a.push(leaf("="));
                     a.push(wrap(v[1].clone()));
