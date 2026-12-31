@@ -828,8 +828,11 @@ static struct node *cl_wide_text (struct cs_ex *n, long long *el, long ne)
   t = cl_ct (n->t);
   while (ne > 0 && el[ne - 1] == 0) ne--;
   while (i < ne) { cl_push (items, cl_num_node (el[i])); i++; }
+  /* (F-34 (A), L1: a text csema names is its unit's, no linkage: static, as the tree's own wide text 1 is not another
+     library folder's) */
+  if (!T->cxx) cl_push (o, cl_n ("static"));
   cl_append (o, t);
-  cl_grouped (255 - t->n, items, o);
+  cl_grouped (255 - o->n, items, o);
   cl_out (cl_nl (cl_cat (name, ":"), o));
   return cl_n1 ("address", cl_n1 (name, cl_n ("0")));
 }
@@ -876,10 +879,12 @@ static void cl_string_bytes (unsigned char *p, long n, struct cl_list *o)
         while (i < n) { cl_push (c, cl_num_node (p[i])); i++; }
         cl_push (c, cl_n ("0"));
       }
+      /* (F-34 (A), L1: static, as a wide text) */
+      if (!T->cxx) cl_push (x, cl_n ("static"));
       cl_push (x, cl_n ("array"));
       cl_push (x, cl_n ("char"));
       cl_push (x, cl_num_node (n + 1));
-      cl_grouped (252, c, x);
+      cl_grouped (255 - x->n, c, x);
       cl_out (cl_nl (cl_cat (nm, ":"), x));
     }
     cl_push (o, cl_n1 ("address", cl_n1 (nm, cl_n ("0"))));
@@ -1381,6 +1386,15 @@ static char *cl_txt (struct node *n);
 static int cl_ends_colon (char *s);
 static char *cl_no_colon (char *s);
 /* the count of parameters of a function of the tree (--index), -1 if it has none to compare: variadic, asm, not found */
+/* (F-34 (A), L1: a tree definition's static mark, first under its name, off, as ttpc takes it off: the -I tree's function
+   read as before, its parameters and its type first) */
+static void cl_tree_unmark (struct cl_list *k)
+{
+  long i = 0;
+  if (k->n < 2 || !cl_leaf (k->v[0]) || !cl_is (k->v[0], "static")) return;
+  while (i + 1 < k->n) { k->v[i] = k->v[i + 1]; i++; }
+  k->n = k->n - 1;
+}
 static long cl_tree_nparams (char *name)
 {
   int hop = 0;
@@ -1421,6 +1435,7 @@ static long cl_tree_nparams (char *name)
     if (!d) return -1;
     k = cl_l ();
     cl_flat_layers (d, k);
+    cl_tree_unmark (k);
     if (k->n && cl_is (k->v[0], "asm")) return -1;
     if (k->n == 2 && cl_is (k->v[0], "alias")) { name = cl_txt (k->v[1]); hop++; continue; }
     while (i < k->n && !cl_ends_colon (cl_txt (k->v[i]))) i++;
@@ -1483,10 +1498,30 @@ static struct cl_list *cl_tree_def (char *name)
     if (!d) return 0;
     k = cl_l ();
     cl_flat_layers (d, k);
+    cl_tree_unmark (k);
     if (k->n == 2 && cl_is (k->v[0], "alias")) { name = cl_txt (k->v[1]); hop++; continue; }
     return k;
   }
   return 0;
+}
+/* (F-34 (A), L1) a name the tree defines with linkage: not one whose definition there has static first, its folder's own,
+   as a gnu_inline body of glibc's headers is (__find_specmb, the _mm_ intrinsics) */
+static int cl_tree_plain (char *name)
+{
+  char *nm = cl_ffname (name), *f;
+  struct cl_map *pg;
+  struct node *d;
+  struct cl_list *k;
+  if (!C->treedefs.count || !cl_val (&C->treedefs, nm)) return 0;
+  f = cl_get (&C->treefile, nm);
+  if (!f) return 1;
+  if (!cl_get (&C->treepage, f)) (void) cl_tree_nparams (nm);
+  pg = cl_get (&C->treepage, f);
+  d = pg ? cl_get (pg, nm) : 0;
+  if (!d) return 1;
+  k = cl_l ();
+  cl_flat_layers (d, k);
+  return !(k->n > 1 && cl_leaf (k->v[0]) && cl_is (k->v[0], "static"));
 }
 /* a record's name without prog and its kind word: what the tree would call the same C record */
 static char *cl_rc_base (char *nm)
@@ -3508,6 +3543,8 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
       ent->num = ent->num + 1;
       g = cl_cat3 (cl_ffname (C->cur_global), " literal ", cl_num (ent->num));
       d->k = DK_VAR;
+      /* (F-34 (A), L1: a compound literal of file scope has no linkage: static) */
+      d->sc = SC_STATIC;
       d->t = n->t;
       d->init = lit;
       cl_out (cl_decl (d, 1, g));
@@ -3522,6 +3559,8 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
       ent->num = ent->num + 1;
       g = cl_cat3 (cl_ffname (C->cur_fn), " literal ", cl_num (ent->num));
       d->k = DK_VAR;
+      /* (F-34 (A), L1: a compound literal of file scope has no linkage: static) */
+      d->sc = SC_STATIC;
       d->t = n->t;
       d->init = il;
       cl_out (cl_decl (d, 1, g));
@@ -3856,6 +3895,8 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
     if (global && v->sp->section && cl_section_name_ok (v->sp->section)) { cl_push (tls, cl_n ("section")); cl_push (tls, cl_n (v->sp->section)); }
   }
   if (global && v->tls) cl_push (tls, cl_n ("thread local"));
+  /* (F-34 (A), L1: a C static global, a function's static too, static first under its name, before constexpr) */
+  if (global && !T->cxx && v->sc == SC_STATIC) cl_push (all, cl_n ("static"));
   /* (C++, Q17: constexpr first under the name (3b); a local written with auto has the word auto for its type run (1b)) */
   if (v->cexpr) cl_push (all, cl_n ("constexpr"));
   if (v->cxauto) {
@@ -4934,6 +4975,8 @@ static void cl_asm_stmt (struct cs_st *n, struct cl_list *o)
     if (!cl_val (&C->asmfn, name)) {
       struct cl_list *d = cl_l ();
       cl_set (&C->asmfn, name);
+      /* (F-34 (A), L1: an asm statement's function, its folder's own: two csema runs do not know each other's signatures of one name) */
+      if (!T->cxx) cl_push (d, cl_n ("static"));
       cl_push (d, cl_n ("asm"));
       cl_push (d, cl_n1 ("comment", cl_n (cl_cat3 ("glibc's asm statement \"", p.tmpl, "\""))));
       cl_asm_keep (code);
@@ -5092,6 +5135,12 @@ static struct node *cl_function (char *name, struct cs_decl *d)
     }
   }
   C->cur_fn = saved_fn;
+  /* (F-34 (A), L1, the user's choice of 2026-12-29: a C static function, static first under its name; ttpc takes every
+     function or global without it as one with linkage, one in a program of two library folders, the first include's) */
+  /* (and a gnu89/gnu_inline extern inline body that no unit of the run defines plainly (it would be the one in C->fn):
+     C gives it no symbol, it is its unit's; two folders may have two bodies of the name, a port's helper, another gcc's
+     intrinsics: F-34 (A), L1) */
+  if (!T->cxx && !d->cls && (d->sc == SC_STATIC || cl_extern_inline (d))) cl_push (ps, cl_n ("static"));
   /* (C++: a method under its struct by its own name, explicit first (Q7's 3a), then const) */
   /* (a member C++ makes, implicit, or one = default, default: first, Q8's 2a, 3) */
   /* (a static method, static first: Q13 (b), as const) */

@@ -53,9 +53,11 @@
    and branch (on x86_64 and arm with an immediate where every def of b is
    one constant), dead code, constants and addresses (FP's, a global's) of a
    loop defined before it (a global's not out of a loop that calls, nor kept
-   past a call: made again after it, but on arm), a global's load at its
-   address in one (x86_64 movq.p / movl.p, its stores mov*.pr, its address
-   leaq.p into any register; riscv64 the shared page's cc_ldg_X), on aarch64 a shift into the operand of an add,
+   past a call: made again after it, but on arm), a global's address into
+   any register (x86_64 leaq.p, arm movw and movt, riscv64 and aarch64 the
+   shared page's cc_gaddr: s5gl.pl) and its load and store at its address
+   in one (x86_64 movq.p / movl.p, mov*.pr; riscv64 cc_gld_X, cc_gst_N),
+   on aarch64 a shift into the operand of an add,
    sub, and, orr or eor and a load at a base and an index, on x86_64 a
    shift by 1..3 into an add (lea), an add into a load's address (base,
    index scaled, displacement) and a load into the operation or compare
@@ -198,6 +200,14 @@ static int cur_abi = 4;   /* the target: targ_abi (arm 1, aarch64 2, x86_64 3, r
                      callee-saved register for it) and not taken out of a loop that calls: riscv64, x86_64, aarch64 (arm: worse) */
 #endif
 #define GKILL (GPOL & (1 << cur_abi))
+#ifndef GREM
+#define GREM 8    /* M2 2b: the targets (1 << targ_abi) where a spilled global's address (O_LI 3) is made again, not stored and
+                     loaded: x86_64 (leaq.p, one instruction, as the load); arm's movw, movt, riscv64's auipc, addi, aarch64's adrp,
+                     addi are two (sha256sum's round loop on arm: +0.8% so) */
+#endif
+#ifndef GA64
+#define GA64 1    /* M2 2: aarch64's global address into any register (s5gl.pl's cc_gaddr) */
+#endif
 #define GLOOP (GPOL & (1 << cur_abi))
 static int WB = 8, WLD = 8, word32;   /* a word's bytes, the sub of its load (arm: 4, 12: ldr); word32: values of 32 bits (arm) */
 /* measuring (emit_rv's first run): no answer, only the most bytes of each part (mpos) */
@@ -1082,12 +1092,25 @@ static struct msz size_rv[] = {
   { "cc_fromsc", 4, 1 },
   { "cc_fsub_d", 16, 1 },
   { "cc_fsub_s", 16, 1 },
+  { "cc_gaddr", 8, 1 },
   { "cc_ge", 8, 1 },
   { "cc_ge_p", 28, 1 },
   { "cc_getreg", 4, 1 },
   { "cc_geu", 8, 1 },
   { "cc_geu_p", 28, 1 },
+  { "cc_gld_i16", 8, 1 },
+  { "cc_gld_i32", 8, 1 },
+  { "cc_gld_i64", 8, 1 },
+  { "cc_gld_i8", 8, 1 },
+  { "cc_gld_u16", 8, 1 },
+  { "cc_gld_u32", 8, 1 },
+  { "cc_gld_u64", 8, 1 },
+  { "cc_gld_u8", 8, 1 },
   { "cc_global", 8, 1 },
+  { "cc_gst_16", 8, 1 },
+  { "cc_gst_32", 8, 1 },
+  { "cc_gst_64", 8, 1 },
+  { "cc_gst_8", 8, 1 },
   { "cc_gt", 4, 1 },
   { "cc_gt_p", 24, 1 },
   { "cc_gtu", 4, 1 },
@@ -1280,6 +1303,7 @@ static struct msz size_rv[] = {
   { "cc_li_big", 20, 1 },
   { "cc_li_neg", 4, 1 },
   { "cc_li_neg32", 8, 1 },
+  { "cc_li_p", 32, 1 },
   { "cc_li_pos", 4, 1 },
   { "cc_li_pos32", 8, 1 },
   { "cc_load_i16", 4, 1 },
@@ -1675,6 +1699,7 @@ static struct msz size_a64[] = {
   { "cc_fromsc", 4, 1 },
   { "cc_fsub_d", 16, 1 },
   { "cc_fsub_s", 16, 1 },
+  { "cc_gaddr", 8, 1 },
   { "cc_ge", 8, 1 },
   { "cc_ge_p", 12, 1 },
   { "cc_getreg", 4, 1 },
@@ -1817,6 +1842,7 @@ static struct msz size_a64[] = {
   { "cc_li_big", 16, 1 },
   { "cc_li_neg", 4, 1 },
   { "cc_li_neg32", 8, 1 },
+  { "cc_li_p", 32, 1 },
   { "cc_li_pos", 4, 1 },
   { "cc_li_pos32", 8, 1 },
   { "cc_load_i16", 4, 1 },
@@ -3706,7 +3732,7 @@ enum {
    flags its setter left (sub the condition, a and b none) */
 enum { F_ADDS, F_ADC, F_SUBS, F_SBC, F_SBCS, F_CMP, F_CMPEQ, F_SET };
 struct ins {
-  int op, sub;          /* O_LI's sub: 0 a short constant, 1 li32's, 2 a word of its own (cc_li_big), 3 (x86_64) a global's
+  int op, sub;          /* O_LI's sub: 0 a short constant, 1 li32's, 2 a word of its own (cc_li_big), 3 a global's
                            address, c its cc_global's record (leaq.p: the address the record's number 1, 0 in pass 1) */
   int d, a, b;          /* registers (-1 none); O_ST: a the value, b the base; O_BR: a b compared */
   long long c;               /* the number, offset, label or cell */
@@ -3719,8 +3745,8 @@ struct ins {
   int mem; long long md;     /* x86_64: O_BIN, O_BR: b is the base of a word at b + md (mem 8); O_BR with b zero: a the base of
                            mem's bytes (+ 8 signed) at a + md */
   int flg, ai;          /* arm: O_BR on the flags; O_FLG's a the number bk */
-  int gl;               /* O_LD, O_ST (x86_64): at a global's address + c (gl - 1 its cc_global's record; rip-relative, no base);
-                           O_LD (riscv64, in gfold only): the load becomes record gl - 1 (cc_ldg_X), then V's copy */
+  int gl;               /* O_LD, O_ST (x86_64, riscv64): at a global's address + c (gl - 1 its cc_global's record;
+                           no base: rip-relative, the shared page's cc_gld_X, cc_gst_N) */
 };
 static struct ins *code;
 static long long ncode, ccap;
@@ -4452,7 +4478,9 @@ static int build (void)
       long long g = 0;
       while (g < ngcse && !(rc->w[4] == 5614165 && rec_same (recs[gcse[g].rec], rc))) g++;
       if (g < ngcse) { i_mov (VV, gcse[g].v); ab_none (&aV); break; }
-      if (cur_abi == 3) {   /* x86_64: leaq.p into any register (O_LI 3: rematerialised as a constant is) */
+      if (cur_abi == 3 || cur_abi == 1 || cur_abi == 4 || (cur_abi == 2 && GA64)) {
+        /* into any register (O_LI 3: rematerialised as a constant is): x86_64 leaq.p, arm movw and movt (its cc_global's
+           own, absolute), riscv64 and aarch64 s5gl.pl's cc_gaddr */
         int v = newv ();
         i = emit_ins (O_LI); i->d = v; i->sub = 3; i->c = r;
         if (ngcse < 32) { gcse[ngcse].rec = r; gcse[ngcse].v = v; ngcse++; }
@@ -5487,56 +5515,22 @@ static long long licm (void)
   }
   return n;
 }
-/* ---- M2 2: a global's load (and on x86_64 its store) at its address in one instruction.
-   x86_64: a load of 8 or 4 bytes (movq.p, movl.p: zero-extended), a store of 1, 2, 4, 8 (mov*.pr) at an O_LI 3's
-   register + c (that register defined once) is the instruction at the global's address + c (O_LD, O_ST gl), rip-relative;
-   the O_LI goes where nothing else reads it. riscv64: a load at the register cc_global's record and its copy out of V
-   define once and only it reads is that record's cc_ldg_X (auipc, the load: optgl.pl's, on the shared page) at the
-   address + c, V then its result, where V is free there */
+/* ---- M2 2: a global's load and store at its address, in one instruction or the shared page's macro.
+   A load or store at an O_LI 3's register + c (that register defined once) is one at the global's address + c (O_LD,
+   O_ST gl, no base); the O_LI goes where nothing else reads it. x86_64: a load of 8 or 4 bytes (movq.p, movl.p:
+   zero-extended), a store of 1, 2, 4, 8 (mov*.pr), rip-relative. riscv64: each load and store, s5gl.pl's cc_gld_X
+   (auipc, the load into its register) and cc_gst_N (auipc into t6, the store). aarch64 none: a load's lo12 is scaled
+   by its size, and a global need not be so aligned (a byte's would do, but T6's tools have none: 12-28) */
 static int fits32 (long long c);
 static long long *gdefi, gdcap;
-static long long nxrec;   /* records of ffopt's own past nrec (this message's) */
-static unsigned char ldgn[16][16];
-static int x_rec (void)   /* a record of ffopt's own: its index (past nrec, never sent unless an instruction passes it) */
+static char *gldn (int sub)
 {
-  long long k = nrec + nxrec;
-  if (k >= rooms) {
-    long long n = 2 * (k + 1), j = 0;
-    struct rec **r = alloc (n * (long long) sizeof (struct rec *));
-    while (j < rooms) { r[j] = recs[j]; j++; }
-    while (j < n) { r[j] = alloc ((long long) sizeof (struct rec)); j++; }
-    recs = r; rooms = n;
-  }
-  nxrec++;
-  return (int) k;
+  static char *n[13] = { 0, "cc_gld_u8", "cc_gld_u16", 0, "cc_gld_u32", 0, 0, 0, "cc_gld_i64", "cc_gld_i8", "cc_gld_i16", 0, "cc_gld_i32" };
+  return sub >= 0 && sub < 13 ? n[sub] : 0;
 }
-static int ldg_rec (struct rec *g, long long off, int sub)   /* cc_ldg_X of cc_global's record g at its address + off */
-{
-  static char *tn[13] = { 0, "u8", "u16", 0, "u32", 0, 0, 0, "i64", "i8", "i16", 0, "i32" };
-  int k = x_rec (), j = 0;
-  struct rec *r = recs[k];
-  char *t = tn[sub];
-  unsigned char *nm = ldgn[sub];
-  if (!nm[0]) { char *p = "cc_ldg_"; while (*p) nm[j++] = (unsigned char) *p++; while (*t) nm[j++] = (unsigned char) *t++; nm[j] = 0; }
-  j = 0; while (j < 8) { r->w[j] = 0; j++; }
-  r->kind = 1; r->w[0] = g->w[0]; r->w[1] = 1; r->w[2] = g->w[2] + off; r->w[6] = slen ((char *) nm);
-  r->bytes = nm; r->nbytes = pad8 (r->w[6] + 1);
-  return k;
-}
-static int blk_of (long long i) { int b = 0; while (b < nblk && !(blks[b].from <= i && i < blks[b].to)) b++; return b; }
-static int live_from (long long i, int b, int r)   /* register r live just before instruction i of block b (or past b's end) */
-{
-  long long k = i;
-  while (k < blks[b].to) {
-    int j = 0, d = 0;
-    uses_defs (&code[k]);
-    while (j < nu) { if (uu[j] == r) return 1; j++; }
-    j = 0; while (j < nd) { if (dd[j] == r) d = 1; j++; }
-    if (d) return 0;
-    k++;
-  }
-  return BIT (lout + (long long) b * words, r) != 0;
-}
+static char *gstn (int sub) { return sub == 1 ? "cc_gst_8" : sub == 2 ? "cc_gst_16" : sub == 4 ? "cc_gst_32" : sub == 8 ? "cc_gst_64" : 0; }
+static int gld_ok (int sub) { return cur_abi == 3 ? sub == 8 || sub == 4 : cur_abi == 4 && gldn (sub) != 0; }
+static int gst_ok (int sub, int a) { return cur_abi == 3 ? a != R_ZERO && gstn (sub) != 0 : cur_abi == 4 && gstn (sub) != 0; }
 static void gfold (void)
 {
   long long i, n = 0;
@@ -5548,51 +5542,21 @@ static void gfold (void)
   i = 0;
   while (i < ncode) {
     struct ins *c = &code[i];
-    if (cur_abi == 3 && c->op == O_LI && c->sub == 3 && c->d >= VBASE && c->d < nreg && defcount[c->d] == 1) gdefi[c->d] = i;
-    if (cur_abi == 4 && c->op == O_MOV && c->a == R_V && c->d >= VBASE && c->d < nreg && defcount[c->d] == 1 && usecount[c->d] == 1) {
-      long long p = i - 1;
-      while (p >= 0 && (code[p].op == O_NOP || code[p].op == O_ROW)) p--;
-      if (p >= 0 && is_global_pass (&code[p])) gdefi[c->d] = i;
-    }
+    if (c->op == O_LI && c->sub == 3 && c->d >= VBASE && c->d < nreg && defcount[c->d] == 1) gdefi[c->d] = i;
     i++;
   }
   i = 0;
   while (i < ncode) {
     struct ins *c = &code[i];
-    if (cur_abi == 3 && c->op == O_LD && !c->gl && c->b < 0 && (c->sub == 8 || c->sub == 4) && c->a >= VBASE && c->a < nreg && gdefi[c->a] >= 0
-        && fits32 (c->c)) { c->gl = (int) code[gdefi[c->a]].c + 1; c->a = -1; n++; }
-    else if (cur_abi == 3 && c->op == O_ST && !c->gl && c->b >= VBASE && c->b < nreg && gdefi[c->b] >= 0 && c->a != R_ZERO
-             && (c->sub == 1 || c->sub == 2 || c->sub == 4 || c->sub == 8) && fits32 (c->c)) { c->gl = (int) code[gdefi[c->b]].c + 1; c->b = -1; n++; }
-    else if (cur_abi == 4 && c->op == O_LD && c->b < 0 && c->a >= VBASE && c->a < nreg && gdefi[c->a] >= 0 && c->sub >= 1 && c->sub <= 12
-             && (c->sub != 3 && c->sub != 5 && c->sub != 6 && c->sub != 7 && c->sub != 11) && fits32 (c->c) && !live_from (i, blk_of (i), R_V) && !live_from (gdefi[c->a] + 1, blk_of (gdefi[c->a]), R_V)) {
-      long long m = gdefi[c->a], p = m - 1;
-      while (code[p].op == O_NOP || code[p].op == O_ROW) p--;
-      c->gl = ldg_rec (recs[code[p].rec], c->c, c->sub) + 1;
-      code[p].op = O_NOP; code[m].op = O_NOP;   /* (the address unread now: neither made) */
-      gdefi[c->a] = -1;
-      n++;
+    if (c->op == O_LD && !c->gl && c->b < 0 && c->a >= VBASE && c->a < nreg && gdefi[c->a] >= 0 && gld_ok (c->sub) && fits32 (c->c)) {
+      c->gl = (int) code[gdefi[c->a]].c + 1; c->a = -1; n++;
+    }
+    else if (c->op == O_ST && !c->gl && c->b >= VBASE && c->b < nreg && gdefi[c->b] >= 0 && gst_ok (c->sub, c->a) && fits32 (c->c)) {
+      c->gl = (int) code[gdefi[c->b]].c + 1; c->b = -1; n++;
     }
     i++;
   }
   if (n == 0) return;
-  if (cur_abi == 4) {   /* each such load: its record (V), then V's copy */
-    long long o = 0;
-    code2 = grow (code2, &code2cap, ncode + n + 1, (long long) sizeof (struct ins));
-    i = 0;
-    while (i < ncode) {
-      struct ins c = code[i];
-      if (c.op == O_LD && c.gl) {
-        struct ins *e = &code2[o++];
-        zero (e, (long long) sizeof (struct ins));
-        e->op = O_PASS; e->d = e->a = e->b = -1; e->cell = -1; e->rec = c.gl - 1; e->nrec = 1;
-        e->defs = 1LL << R_V; e->clob = 1LL << R_V;
-        c.op = O_MOV; c.a = R_V; c.b = -1; c.c = 0; c.gl = 0; c.sub = 0; c.cell = -1;
-      }
-      code2[o++] = c;
-      i++;
-    }
-    { struct ins *t = code; long long tc = ccap; code = code2; ccap = code2cap; code2 = t; code2cap = tc; ncode = o; }
-  }
   find_blocks ();
   live_dce ();
 }
@@ -5890,7 +5854,7 @@ static void remat_costs (void)
   zero (ok, nn + 1);
   while (i < ncode) {
     int d = defreg (&code[i]);
-    if (d >= VBASE && d < nn) { nd2[d]++; ok[d] = code[i].op == O_FPA || (code[i].op == O_LI && (code[i].sub == 0 || code[i].sub == 3)); }
+    if (d >= VBASE && d < nn) { nd2[d]++; ok[d] = code[i].op == O_FPA || (code[i].op == O_LI && (code[i].sub == 0 || (code[i].sub == 3 && (GREM & (1 << cur_abi))))); }
     i++;
   }
   u = VBASE; while (u < nn) { if (nd2[u] == 1 && ok[u]) cost[u] = cost[u] * 0.25; u++; }
@@ -6093,7 +6057,7 @@ static void rewrite_spills (void)
     if (d >= 0 && spilled (d)) {
       int a = getalias (d);
       rdefs[a]++;
-      if (code[i].op == O_FPA || (code[i].op == O_LI && (code[i].sub == 0 || code[i].sub == 3))) rmi[a] = i; else rmi[a] = -2;
+      if (code[i].op == O_FPA || (code[i].op == O_LI && (code[i].sub == 0 || (code[i].sub == 3 && (GREM & (1 << cur_abi)))))) rmi[a] = i; else rmi[a] = -2;
     }
     i++;
   }
@@ -6462,7 +6426,8 @@ static char *stname (int sz) { return sz == 1 ? "sb" : sz == 2 ? "sh" : sz == 4 
 /* a constant in the C layer's own form (its value may be the pass's, an address: its form, so its bytes, never chosen here) */
 static void rv_li (int dr, long long c, int form)
 {
-  if (form == 2) ins2 ("cc_li_big", c, dr);
+  if (form == 3) ins2 ("cc_gaddr", recs[c]->w[2], dr);   /* (a global's address: its cc_global's, 0 in pass 1) */
+  else if (form == 2) ins2 ("cc_li_big", c, dr);
   else if (form == 1) ins2 ("li32", c, dr);
   else if (fits12 (c)) ins3 ("addi", c, R_ZERO, dr);
   else if (c >= -2147483647LL - 1 && c <= 2147481599LL) ins2 ("li32", c, dr);
@@ -6616,6 +6581,7 @@ static void emit_rv (void)
     case O_LD: {
       long long o = ar == R_FP ? fpoff (c->c) : c->c;
       int base;
+      if (c->gl) { ins2 (gldn (c->sub), recs[c->gl - 1]->w[2] + c->c, dr); break; }   /* (a global + c) */
       if (ar == R_FP && o < -spbound) rv_sp (maxdepth + E);
       base = rv_addr (ar, &o);
       ins3 (ldname (c->sub), o, base, dr);
@@ -6624,6 +6590,7 @@ static void emit_rv (void)
     case O_ST: {
       long long o = br == R_FP ? fpoff (c->c) : c->c;
       int base;
+      if (c->gl) { ins3 (gstn (c->sub), ar, recs[c->gl - 1]->w[2] + c->c, R_SCR); break; }   /* (t6 the address's high part) */
       if (br == R_FP && o < -spbound) rv_sp (maxdepth + E);
       base = rv_addr (br, &o);
       ins3 (stname (c->sub), o, ar, base);
@@ -6664,7 +6631,8 @@ static void ins4 (char *name, long long a, long long b, long long c, long long d
 static int acond[NB];   /* the condition codes of a OP b after subs (a - b) */
 static void a_li (int dr, long long c, int form)
 {
-  if (form == 2) ins2 ("cc_li_big", c, dr);
+  if (form == 3) ins2 ("cc_gaddr", recs[c]->w[2], dr);   /* (a global's address: its cc_global's, 0 in pass 1) */
+  else if (form == 2) ins2 ("cc_li_big", c, dr);
   else if (form == 0 && c >= 0 && c < 65536) ins3 ("movz", 0, c, dr);
   else if (form == 0 && c < 0 && c >= -65536) ins3 ("movn", 0, ~c, dr);
   else if (c >= 0 && c <= 4294967295LL) ins2 ("cc_li_pos32", c, dr);
@@ -7156,6 +7124,7 @@ static void r_li (int dr, long long c, int form)   /* the C layer's own forms (l
 {
   unsigned int v = (unsigned int) c;
   int e;
+  if (form == 3) { v = (unsigned int) recs[c]->w[2]; ins2 ("movw", v & 65535, dr); ins2 ("movt", v >> 16, dr); return; }   /* (a global's address: its cc_global's halves, 0 in pass 1) */
   if (form == 0 && v < 65536) { ins2 ("movw", v, dr); return; }
   if (form == 0 && (e = arm_enc (c)) >= 0) { ins3 ("movi", e >> 8, e & 255, dr); return; }
   if (form == 0 && (e = arm_enc (~c)) >= 0) { ins3 ("mvni", e >> 8, e & 255, dr); return; }
@@ -7461,7 +7430,7 @@ static int optimise (void)
   long long round, W;
   long long flags;
   int tries = 0;
-  fail = 0; why = 0; ntried = 0; nown = 0; nxrec = 0;
+  fail = 0; why = 0; ntried = 0; nown = 0;
   note_cut ();
   if (nrec < 2 || recs[0]->kind != 8 || recs[0]->w[0] != 2 || recs[nrec - 1]->kind != 8 || recs[nrec - 1]->w[0] != 4) return 0;
   if (was_cut (recs[0]->w[2])) { why = "cut into regions before"; return 0; }

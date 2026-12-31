@@ -1,0 +1,58 @@
+license
+  GPL-3.0-only
+  Copyright (C) 2026 Nico Verrijdt
+  This file is part of ttp. It is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3 of the License.
+  It comes with no warranty. See the file LICENSE for the full text.
+include
+  glibc
+include
+  cfolda
+include
+  cfoldb
+comment
+  ../compiler/progs/cfolds.ff with glibc's main: glibc's _start, whose apply_irel calls each ifunc's resolver (irelbody's table), so each folder's static
+  pick is its own (libfold.pl's cfas), as its alias's tv and its with's keep: each right one a bit (1 2 4 8 16 32), 63, in both include orders (folds-check).
+main:
+  int
+  return
+    :
+      folda chosen
+        0
+      ==
+      10
+    +
+    :
+      foldb chosen
+        0
+      ==
+      20
+    *
+    2
+    +
+    :
+      folda tv
+      ==
+      100
+    *
+    4
+    +
+    :
+      foldb tv
+      ==
+      200
+    *
+    8
+    +
+    :
+      folda get
+      ==
+      1
+    *
+    16
+    +
+    :
+      foldb get
+      ==
+      2
+    *
+    32

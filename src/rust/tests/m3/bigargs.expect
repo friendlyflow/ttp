@@ -1,0 +1,54 @@
+exit 0
+function
+  drop D1
+take 121
+drops 1
+pass 20 40
+  drop D2
+drops 2
+copies
+change 1035 kept 1
+two 502 kept 2
+fn pointer
+  drop D3
+ptr 123
+ptr copy 1035 kept 1
+generic
+  drop D4
+generic 24
+generic copy 8
+method
+  drop D5
+by value 31
+  drop D6
+dyn 62
+closures
+  drop D7
+Fn 31
+  drop D8
+  drop D9
+FnMut 57
+FnOnce 31
+drops 9
+  drop D11
+Box dyn FnOnce 135
+  drop D12
+Box dyn FnOnce owning 37
+drops 11
+constructor
+wraps 2 34
+  drop D13
+  drop D14
+drops 13
+others
+arr 98 kept 8
+tup 5
+  drop D15
+opt 135 0
+huge 8 kept 4
+huge ptr 3
+extern C
+cfun 11 kept 1
+cfun ptr 11
+drops 14
+  drop D10

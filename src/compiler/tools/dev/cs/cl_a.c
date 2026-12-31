@@ -658,6 +658,8 @@ static void cl_x87 (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
     if (!cl_val (&C->asmfn, name)) {
       struct cl_list *d = cl_l ();
       cl_set (&C->asmfn, name);
+      /* (F-34 (A), L1: an asm statement's function, its folder's own: two csema runs do not know each other's signatures of one name) */
+      if (!T->cxx) cl_push (d, cl_n ("static"));
       cl_push (d, cl_n ("asm"));
       cl_push (d, cl_n1 ("comment", cl_n (cl_cat3 ("glibc's asm statement \"", tmpl, "\" of the x87"))));
       cl_asm_keep (code);
@@ -695,6 +697,8 @@ static void cl_x87_in (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
   if (!cl_val (&C->asmfn, name)) {
     struct cl_list *d = cl_l ();
     cl_set (&C->asmfn, name);
+    /* (F-34 (A), L1: an asm statement's function, its folder's own: two csema runs do not know each other's signatures of one name) */
+    if (!T->cxx) cl_push (d, cl_n ("static"));
     cl_push (d, cl_n ("asm"));
     cl_push (d, cl_n1 ("comment", cl_n ("glibc's empty asm statement of x87 inputs (\"f\"): each loaded, then popped")));
     cl_append (d, code);
@@ -1017,6 +1021,8 @@ static void cl_asm_multi (struct cs_st *n, struct cl_asm *p, struct cl_list *o)
     if (!cl_val (&C->asmfn, name)) {
       struct cl_list *d = cl_l ();
       cl_set (&C->asmfn, name);
+      /* (F-34 (A), L1: an asm statement's function, its folder's own: two csema runs do not know each other's signatures of one name) */
+      if (!T->cxx) cl_push (d, cl_n ("static"));
       cl_push (d, cl_n ("asm"));
       /* (a node holds 255 bytes: a long template is in the name) */
       cl_push (d, cl_n1 ("comment", cl_n (cstrlen (p->tmpl) <= 160 ? cl_cat3 ("the asm statement \"", p->tmpl, "\": its operands' addresses and inputs as arguments") : "an asm statement: its operands' addresses and inputs as arguments")));
@@ -1396,6 +1402,8 @@ static void cl_asm_other (struct cs_st *n, struct cl_list *o)
     if (!cl_val (&C->asmfn, name)) {
       struct cl_list *d = cl_l ();
       cl_set (&C->asmfn, name);
+      /* (F-34 (A), L1: an asm statement's function, its folder's own: two csema runs do not know each other's signatures of one name) */
+      if (!T->cxx) cl_push (d, cl_n ("static"));
       cl_push (d, cl_n ("asm"));
       cl_push (d, cl_n1 ("comment", cl_n (cl_cat3 ("glibc's asm statement \"", tmpl, "\""))));
       cl_asm_keep (code);

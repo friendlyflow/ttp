@@ -34,8 +34,14 @@ ff, the language ttpc compiles
             ret
       a group (a definition whose children are all definitions) is seen by the whole program, on every page, the program page's too: its definitions after the page's own top-level names, before the other pages; a nested function's children stay local
       a section is a group of groups: calling it puts the definitions of its groups in scope
-      the C of a definition page (a library) looks a name up in its function's scopes, then the program page, then its own group, then the other pages in their order: two pages may each have a tok
+      the C of a definition page (a library) looks a name up in its function's scopes, then the program page, then its own group, then the read pages of its own folder, then the other pages in their order: two pages may each have a tok
+        each library folder has its own names (F-34 (A), the user's choice of 2026-12-29): its types, enum constants, static functions and globals and numbered fnN types are the folder's; another folder's come after, in include order
+        a function or global with linkage (no static mark, below) that two folders define is one, the first include's: found in a later folder's own group or pages, the earlier folder's is the one (gen/patches/libfold.pl)
+        a static is found only from its own folder: the program's code and another folder's never see it (a call, a read, an address, a global's item), but a later folder's with linkage of the name
+        where a folder's static is all there is of a name, ttpc stops: unknown name: pick (static in progs/ctwofoldgeo), the folder as the include names it
+        an alias's target, an ifunc's resolver and the names of a with are found as their definition's folder sees them: a folder's alias of its own static has linkage (glibc's __libc_efgcvt_freemem_ptr)
       the asm of a definition page looks a name up in its own labels, its own group (through its layers, then in its groups), the target's section, the shared page and the other pages, and only then on the program page: a program's hi hides no aarch64 hi
+        after its own group the read pages of its own folder, so a library folder's asm sees its own names before another folder's
       an enum constant of another page hides no definition that comes before that page: the program's code sees the program page's definitions and its groups' enum constants first, library code its own group's;
         library code never sees the program page's enum constants (they have no linkage)
       a function whose name is only digits (0: 1: 2: ...) is a layer, the overflow of its parent past the 255 children a node holds: its children count as the parent's, in every scope, code and labels too
@@ -77,6 +83,7 @@ ff, the language ttpc compiles
     include path, first on a program page, reads that tree and puts its pages in front of the program, each path once, from the folder of the tree
       a folder with an index.ff is a library, read lazily: only the files of what the program reaches (index.ff is a page index: of name: / file);
         and those of the runtime functions ttpc calls for a type the program reaches (i128 and u128, float16 and bfloat16: below)
+        a name the index of two folders has is reached in the folder whose code reaches it (the program's code: the first include's whose definition is not static, its file read to know); one with linkage reaches the first include's too, the one it is
   asm
     operands go in the reverse of GNU as, the destination last (stores aside)
       example
@@ -366,6 +373,12 @@ ff, the language ttpc compiles
       its address is the definition's if something else in the program reaches it, else 0 (its value read there, a call through it); csema writes it for every reference C declares weak, also on the page that defines the name
       a weak declaration is no definition, also on a program's page: only ttpc's own placing (apply_irel's __rela_iplt_start) gives it an address; as a value an array is its address (C's decay), a scalar is read there (fault 28);
         it takes only its type: an item, a body or code under it stops ttpc (a weak declaration is no definition: only its type goes with it: NAME)
+      static, first under a function's or a global's name (before with), makes it its library folder's own (csema writes it for a C static, the user's choice L1 of 2026-12-29): ttpc takes the word off as it reads the tree (gen/patches/cstatic.pl)
+        every function or global without it has linkage: in a program of two library folders that both define it, it is one, the first include's (names, above)
+        the tools that read a tree's definitions take it off first too: csema reading a library's tree (-I), the words of before (Words.pm, words.ff) and ff2c, whose C has the name as before
+        csema writes it for what it names itself too, which C gives no linkage: a string (text 1, wide text 1), a compound literal (g literal 1) and an asm statement's function (_asm_...)
+        and a gnu_inline (gnu89) extern inline body that no unit of the run defines plainly (__find_specmb, the _mm_ intrinsics): C gives it no symbol
+        a program's unit whose tree has such a body static writes its own, static too; a plain one of the tree's it calls
       with / names, first under a definition's name (before align, thread local, weak), places those names wherever the definition is placed, as ld's object member brings all its symbols
       csema writes it only where a unit defines what is otherwise only weakly referenced: each definition of a unit whose asm defines glibc's _NL_CURRENT_DEFINE flags (_nl_current_LC_CTYPE_used) has them under with
       alias / target, first under a name, makes the name another for target (C's alias and weak_alias); alias / target / n names target's address and n bytes:
@@ -1525,6 +1538,7 @@ ff, the language ttpc compiles
       an overload's variant has its parameters' types after the full name (Q5): geo::scale int:, geo::scale int, int:
         a constructor is named as its struct: geo::Pt:, a::b::V int:, a::b::V int, int:, and the destructor ~geo::Pt; a method keeps its own name under its struct (get:, f int const:)
       an unnamed namespace's names are the unit's own, as C's static: plain (hidden:), with the unit's name after a space where the tree or another unit has that name
+        csema marks no C++ name static (static, the mark, is C's): an unnamed namespace's names, as a C++ static's, have linkage for ttpc, one in a program of two library folders
       an inline namespace is part of the name: v2::version:; version () where the namespace around v2 sees it is v2::version too
       extern "C" in a namespace keeps the C name: net::c_put is c_put:
       using-declarations (using io::Buf;), using-directives (using namespace std;), aliases (namespace f = io::fmt;) and argument-dependent lookup leave nothing in the tree

@@ -312,11 +312,8 @@ labels::pick:
     _n
     & address
   end:
-  v:
-    u32
-    t 1
   return
-    v
+    t 1
 labels::mini::print:
   void
   s:

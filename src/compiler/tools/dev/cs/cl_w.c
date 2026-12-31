@@ -562,7 +562,9 @@ static int cl_is_with (struct node *n) { return n && !cl_leaf (n) && cl_is (n, "
 static long cl_marks (struct cl_list *k)
 {
   long i = 0;
-  if (k->n && cl_is_with (k->v[0])) i++;
+  /* (F-34 (A), L1: a C static's mark, first, before with) */
+  if (!T->cxx && k->n > 1 && cl_leaf (k->v[0]) && cl_is (k->v[0], "static")) i++;
+  if (i < k->n && cl_is_with (k->v[i])) i++;
   if (i < k->n && cl_is_align (k->v[i])) i++;
   if (i < k->n && cl_is_cleanup (k->v[i])) i++;
   while (i < k->n && cl_leaf (k->v[i]) && cl_is_mark (cl_txt (k->v[i]))) {

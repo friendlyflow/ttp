@@ -1,0 +1,10 @@
+exit 0
+  drop D1
+x.sub 11 n 0
+y.sub 2 n 5
+b.sub [2, 2, 3, 4] v [7]
+z 3
+end
+  drop D3
+  drop D2
+  drop D11

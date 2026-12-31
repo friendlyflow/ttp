@@ -1,0 +1,96 @@
+exit 0
+struct field moved, whole assigned
+  drop D1
+ took a 1
+  drop D2
+ p 3 4 live 2
+  drop D3
+  drop D4
+tuple field moved, whole assigned
+  drop D6
+ took b 6
+  drop D5
+ t 7 8 live 2
+  drop D7
+  drop D8
+struct field moved, field assigned
+  drop D9
+ p 109 10 live 2
+  drop D109
+  drop D10
+enum payload moved, whole assigned
+ first 11
+  drop D11
+ took 11 12
+  drop D12
+ now 13 live 1
+  drop D13
+ no true live 0
+moved on one branch, assigned after
+  drop D20
+ took 20
+ true p 22 21 live 2
+  drop D22
+  drop D21
+ false p 20 21 live 2
+  drop D20
+  drop D21
+  drop D23
+ took 23
+ true x 24 live 1
+  drop D24
+  drop D23
+ false x 24 live 1
+  drop D24
+  drop D25
+ took 25
+ true box live 0
+ false box live 1
+  drop D25
+ param took 26
+  drop D26
+ true param live 0
+  drop D26
+ false param live 0
+moved in a loop
+  drop D30
+ 0 p.a 130 live 2
+  drop D130
+ 1 p.a 230 live 2
+  drop D230
+ 2 p.a 330 live 2
+  drop D32
+ 0 b 132 live 3
+  drop D132
+ 1 b 232 live 3
+  drop D232
+  drop D330
+  drop D31
+box of a box
+ inner 40
+ bb 41 live 2
+  drop D42
+ cc 142 live 3
+  drop D142
+ cc 242 live 3
+  drop D40
+  drop D242
+  drop D41
+vec element replaced
+ old 51 live 4
+  drop D52
+ v 50 53 54 live 4
+ taken 3 left 0 live 4
+  drop D50
+  drop D53
+  drop D54
+  drop D51
+option box taken and set
+ took 60 none true
+ o 61 live 2
+  drop D61
+ o 60 live 1
+  drop D60
+ o 160 live 1
+  drop D160
+end live 0
