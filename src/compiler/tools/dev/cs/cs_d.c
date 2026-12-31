@@ -630,6 +630,18 @@ static void cs_vb_add (struct cs_rec *r, struct cs_rec *v, struct node *w)
   /* (ttpc reads a virtual base's offset in the vtable by its vptr's field: one without is not yet) */
   if (!v->dyn) cs_fail ("not yet: a virtual base class without virtual functions (Q22, batch 3)", w);
   if (v->dyn && v->nvsize == T->pbytes * 8) cs_fail ("not yet: a nearly empty virtual base class (Itanium may make it a primary base)", w);
+  /* (Q22 (c): the vcall offsets are in the virtual base's one vtable group; one with a second group, a dynamic base after
+     its primary one, at any depth of that chain, is not yet) */
+  {
+    struct cs_rec *c = v;
+    while (c) {
+      struct cs_rec *pr = 0;
+      int j, nd = 0;
+      for (j = 0; j < c->nbase; j++) if (c->bases[j]->dyn) { nd++; if (!pr) pr = c->bases[j]; }
+      if (nd > 1) cs_fail ("not yet: a virtual base class with a second dynamic base (Q22 (c): the vcall offsets of its parts)", w);
+      c = pr;
+    }
+  }
   r->vb[r->nvb++] = v;
 }
 static void cs_vb_of (struct cs_rec *r, struct node *w)
@@ -639,15 +651,14 @@ static void cs_vb_of (struct cs_rec *r, struct node *w)
   for (k = 0; k < r->nbase; k++) {
     struct cs_rec *b = r->bases[k];
     /* (Q22 (b): a base with virtual bases of its own is built by its constructor's base variant, its vptrs from the VTT; not
-       yet: one that is virtual (a VTT for it in the class's), one whose own base has virtual bases (a VTT in its VTT), one
-       that overrides a function of its virtual base (its construction vtable's thunk needs the vcall offsets: (c)); stops,
-       not code right only for an object of the base's class itself) */
+       yet: one that is virtual (a VTT for it in the class's), one whose own base has virtual bases (a VTT in its VTT); stops,
+       not code right only for an object of the base's class itself. One that overrides a function of its virtual base is
+       (c): its slot in the virtual base's group is a virtual thunk, through the vcall offset) */
     if (b->nvb && r->bvirt[k]) cs_fail ("not yet: a virtual base class with virtual bases of its own (Q22 (b): its VTT in the class's)", w);
     if (b->nvb) {
       int j;
       for (j = 0; j < b->nbase; j++)
         if (!b->bvirt[j] && b->bases[j]->nvb) cs_fail ("not yet: a base class whose own base has virtual bases (Q22 (b): a VTT in its VTT)", w);
-      if (b->vbover) cs_fail ("not yet: a base class that overrides a function of its virtual base (Q22 (c): virtual thunks)", w);
     }
     if (r->bvirt[k]) cs_vb_add (r, b, w);
     for (i = 0; i < b->nvb; i++) cs_vb_add (r, b->vb[i], w);

@@ -540,13 +540,6 @@ static int cx_conv_canon (struct cs_dinfo *dinf, struct cs_ty *t, struct node *w
 /* C++ (M2 Q19, the user's (a) of 2026-12-20): a method d just declared in r's body: virtual where it says so or where it
    overrides a virtual function of a base (the same name, parameter types and const: g++'s rule, its result the same);
    an override takes its base function's slot and name, a new one the next slot; its class dynamic */
-/* (Q22 (b)) 1 if the class c is one of r's virtual bases or a base of one */
-static int cx_in_vb (struct cs_rec *r, struct cs_rec *c)
-{
-  int i;
-  for (i = 0; i < r->nvb; i++) if (r->vb[i] == c || cx_derives (r->vb[i], c)) return 1;
-  return 0;
-}
 /* M2 Q21: b's virtual function (or its bases', the first in their order) that d (of a derived class) overrides, or 0 */
 static struct cs_decl *cx_virt_in (struct cs_rec *b, struct cs_decl *d)
 {
@@ -581,7 +574,6 @@ static void cx_virt_decl (struct cs_rec *r, struct cs_decl *d, struct cs_spec *s
   /* (Q22 (b): one of a virtual base's that the primary base has, a new slot too) */
   for (k = 0; !m && k < r->nvb; k++) { m = cx_virt_in (r->vb[k], d); prim = 0; }
   if (!m) prim = 1;
-  if (m && cx_in_vb (r, m->cls)) r->vbover = 1;
   if (m) {
     if (!cs_compatible (cs_canon (m->t)->to, cs_canon (d->t)->to)) cs_fail ("not yet: an override whose result differs from its base function's (a covariant result: a question to come)", where);
     if (m->mfinal) cs_fail ("an override of a final function (g++: overriding final function)", where);
@@ -3572,7 +3564,6 @@ static void cx_vdtor_decl (struct cs_rec *r, struct cs_decl *d, struct node *n)
     /* (Q22 (b): a virtual base's that the primary base has) */
     for (bk = 0; !m && bk < r->nvb; bk++) { m = cx_vdtor_in (r->vb[bk]); prim = 0; }
   }
-  if (m && cx_in_vb (r, m->cls)) r->vbover = 1;
   if (m) {
     if (m->mfinal) cs_fail ("an override of a final destructor (g++: overriding final function)", n);
     /* (its own name, ~Square: ttpc puts a destructor in its base's destructor's slots by the ~) */
