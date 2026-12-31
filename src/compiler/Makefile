@@ -183,7 +183,7 @@ aligncheck: $(ALIGNED)
 	    $$4 == "FUNC" { n++ } END { if (!n) { print "aligncheck: " f ": no function symbols"; bad = 1 }; exit bad }' || exit 1; done
 	@echo "aligncheck: every function of the riscv64, aarch64 and arm ttpc is on 4 bytes"
 .PHONY: aligncheck
-check: roundtrip decls langcheck ccgcheck aligncheck $(PROGS:%=$(P)/%.elf) $(PROGS:%=$(P)/%.twin.bin)
+check: expects roundtrip decls langcheck ccgcheck aligncheck $(PROGS:%=$(P)/%.elf) $(PROGS:%=$(P)/%.twin.bin)
 	@for p in $(PROGS); do \
 	    tail -c +121 $(P)/$$p.elf | cmp - $(P)/$$p.twin.bin || exit 1; \
 	    echo "check: $$p: ttpc and GNU as agree"; \
@@ -577,6 +577,16 @@ CSKIP_x86_64 := cldlit cldneg chexinf ccomplex
 CONLY_aarch64 := ctlsa64 ci128 cf16 clit128 clazyrt
 CONLY_x86_64 := cjcfa ci128 cf16 ctlsx64 cfsx64 cfsrun cvecx64 cldlitx87 cldnegx87 chexinfx87 ccomplexx87 clit128 clazyrt
 CONLY_arm := ctlsarm cwgate cctldarm cthumbitem
+# Every C test has its .expect, before anything is built: a name of CPROGS
+# or CPORTABLE its progs/<name>.expect, of CONLY_<target> that or its
+# progs/<name>.<target>.expect (else ctest and chello stop only after the
+# bootstraps).
+EXPECTLESS = $(foreach p,$(sort $(CPROGS) $(CPORTABLE)),$(if $(wildcard progs/$(p).expect),,$(p))) \
+    $(foreach t,$(TARGETS),$(foreach p,$(CONLY_$(t)),$(if $(wildcard progs/$(p).$(t).expect progs/$(p).expect),,$(p)/$(t))))
+expects:
+	@m="$(strip $(EXPECTLESS))"; test -z "$$m" || { echo "expects: no .expect in progs for $$m"; exit 1; }; \
+	echo "expects: every C test of CPROGS, CPORTABLE and CONLY_<target> has its .expect"
+.PHONY: expects
 
 # clazy includes the folder progs/clazylib (its index.ff and a file per
 # page), which it reads lazily: never.ff, which it must not read, is no tree.
