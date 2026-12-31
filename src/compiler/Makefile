@@ -154,6 +154,14 @@ langcheck:
 	@perl gen/fftext.pl txt language.ff | cmp -s - language.ff.txt || { echo "langcheck: language.ff as text is not language.ff.txt"; exit 1; }
 	@echo "langcheck: language.ff.txt and language.ff the same, no line over 255 bytes"
 .PHONY: langcheck
+# gen/slot.sh hands its slots out first come, first served
+# (gen/slottest.sh, each case in a folder of its own): six waiters in order
+# (one killed while it waits) get one slot in their order; a waiter of 2
+# slots passes an older one of 1 for slot 2, never for slot 1; ticket
+# numbers go on past an empty slotq/next; no ticket is left.
+slot-check:
+	@sh gen/slottest.sh
+.PHONY: slot-check
 # Only ccg compiles a definition (calls cc), with lib_grp its own group: one compiled by
 # cc from anywhere else looks its names up as the program's, not its folder's, and so
 # misses its folder's statics (F-34: ctplace's .preinit_array globals did, 2026-12-30).
