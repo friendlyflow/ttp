@@ -2041,14 +2041,20 @@ GLIBC_ROOTLIST = $(if $(filter arm,$(GTARGET)),,$(ROOTS_ldouble)) $(ROOTS_hf) $(
 # LIBGCC_TI's libgcc/_udivdi3.i was the libgcc milestone's since 11-17, so
 # ROOTS_ti and LIBGCC_TI reached no built folder, and the ports-check of
 # 59661f31 passed without them, 2026-12-29)
-GLIBC_LISTS = ALL_C ALL_CRT GLIBC_ASM GLIBC_THEN LIBGCC_glibc GLIBC_ROOTLIST ZEROS_glibc WEAKS_glibc WITH_glibc
+# (EHROOTS_glibc: the libgcc_eh objects, C and asm, whose global names are all
+# roots, below; in the lists so that the folders are made again where it is new)
+EHROOTS_glibc = $(if $(LIBGCC_glibc),$(LIBGCC_EH) $(LIBGCC_EH_ASM))
+GLIBC_LISTS = ALL_C ALL_CRT GLIBC_ASM GLIBC_THEN LIBGCC_glibc GLIBC_ROOTLIST ZEROS_glibc WEAKS_glibc WITH_glibc EHROOTS_glibc
 $(FF)/glibc.lists: FORCE
 	$(shell mkdir -p $(FF))$(file >$@.new,$(foreach v,$(GLIBC_LISTS),$(v): $(strip $($(v)))$(nl)))
 	@cmp -s $@.new $@ || cp $@.new $@
+# (and every global name of libgcc_eh's objects, as gccrt roots libgcc's (libgcc.roots): Rust's std calls
+# _Unwind_FindEnclosingFunction, a frame registry __register_frame_info; F-37's batch, 2026-12-30)
 $(FF)/glibc.roots: $(FF)/glibc.lists $(call csdeps,$(ALL_C)) $(GLIBC_ASM:%=$(I)/%.dump) $(GLIBC_THEN:%=$(I)/%.dump) $(LIBGCC_glibc:%=$(I)/libgcc/%.i)
 	mkdir -p $(FF)
 	{ for o in $(ALL_C); do $(XPRE)nm --defined-only -g $(OBJ)/$$o.o | awk 'NF == 3 { print $$3 }'; done; \
 	  for a in $(GLIBC_ASM); do $(XPRE)objdump -t $(I)/$$a.ref.o | awk '/\*UND\*/ { print $$NF }'; done; \
+	  $(foreach o,$(EHROOTS_glibc),$(XPRE)nm --defined-only -g $(LOBJ)/$(o).o | awk 'NF == 3 { print $$3 }';) \
 	  for r in $(GLIBC_ROOTLIST); do echo $$r; done; } | sort -u > $@
 	for o in $(filter $(ALL_CRT),$(ALL_C)) $(filter-out $(ALL_CRT),$(ALL_C)); do echo "$(I)/$$o.json=$(I)/$$o.i"; done > $(FF)/glibc.units
 	for o in $(LIBGCC_glibc); do echo "$(I)/libgcc/$$o.json=$(I)/libgcc/$$o.i"; done >> $(FF)/glibc.units
