@@ -958,8 +958,14 @@ $(BUILD)/$(1)/mkhost: $(OLDMK) tools/old/mkhost.ff boot/$(1)/shared1.ff $(BUILD)
 	$(RUN_$(1)) $(BUILD)/$(1)/ttpc3 --target $(1) boot/$(1)/shared1.ff $(OLDMK) tools/old/mkhost.ff $$@ > $$@.lst
 	chmod +x $$@
 
+# -k: the immediate forms of the host's rv.fits: (gen/patches/s5ia.pl), for stage1's ttpc only; nk/ is the same without -k,
+# what gen/mkhost.pl makes (copies-check), and where no form takes an immediate (x86_64: rv.hot) the same tree.
 $(BUILD)/$(1)/ttpc.ff: $(BUILD)/$(1)/nl/$(TTPC_FF) $(BUILD)/$(1)/nl/ttpc.defs.ff $(SHARED) $(BUILD)/$(1)/mkhost | $(BUILD)/$(1)
-	$(RUN_$(1)) $(BUILD)/$(1)/mkhost -s $(SHARED) $(1) $(BUILD)/$(1) $(BUILD)/$(1)/nl/ttpc.defs.ff $(BUILD)/$(1)/nl/$(TTPC_FF)
+	$(RUN_$(1)) $(BUILD)/$(1)/mkhost -s $(SHARED) -k $(1) $(BUILD)/$(1) $(BUILD)/$(1)/nl/ttpc.defs.ff $(BUILD)/$(1)/nl/$(TTPC_FF)
+
+$(BUILD)/$(1)/nk/ttpc.ff: $(BUILD)/$(1)/nl/$(TTPC_FF) $(BUILD)/$(1)/nl/ttpc.defs.ff $(SHARED) $(BUILD)/$(1)/mkhost | $(BUILD)/$(1)
+	@mkdir -p $(BUILD)/$(1)/nk
+	$(RUN_$(1)) $(BUILD)/$(1)/mkhost -s $(SHARED) $(1) $(BUILD)/$(1)/nk $(BUILD)/$(1)/nl/ttpc.defs.ff $(BUILD)/$(1)/nl/$(TTPC_FF)
 
 $(BUILD)/$(1)/ttpc.defs.ff: $(BUILD)/$(1)/ttpc.ff
 
@@ -1724,7 +1730,7 @@ copies: $(CT)/unlicense $(CT)/trim $(CT)/frozen $(CT)/mkhost $(CT)/mkwhole
 # the chain is what unlicense.pl makes, so is what a host's ttpc3's mkhost
 # makes for its stage1 what mkhost.pl makes; the links before ttpc3 get at
 # most 3.5 MiB (insize, as insize.pl in tools-check).
-copies-check: $(CT)/unlicense $(CT)/trim $(CT)/frozen $(CT)/mkhost $(CT)/mkwhole $(CT)/insize $(BOOT)/unlicense $(TTPC_SRC:%=$(NL)/%) $(PROGS:%=$(NL)/progs/riscv64/%.ff) $(RUNNABLE:%=$(BUILD)/%/ttpc.ff)
+copies-check: $(CT)/unlicense $(CT)/trim $(CT)/frozen $(CT)/mkhost $(CT)/mkwhole $(CT)/insize $(BOOT)/unlicense $(TTPC_SRC:%=$(NL)/%) $(PROGS:%=$(NL)/progs/riscv64/%.ff) $(RUNNABLE:%=$(BUILD)/%/ttpc.ff) $(RUNNABLE:%=$(BUILD)/%/nk/ttpc.ff)
 	@set -e; d=$(TL)/copies; mkdir -p $$d; \
 	perl gen/unlicense.pl $(SHARED) > $$d/nl.pl; $(RUNT) $(CT)/unlicense $(SHARED) | cmp - $$d/nl.pl; \
 	$(QEMU) $(BOOT)/unlicense $(SHARED) | cmp - $$d/nl.pl; \
@@ -1748,9 +1754,10 @@ copies-check: $(CT)/unlicense $(CT)/trim $(CT)/frozen $(CT)/mkhost $(CT)/mkwhole
 	echo "copies-check: boot/<host>/: the hosts' ttpc2, ttpc3 and whole tree, as the ff tools and the Perl make them"; \
 	for h in $(RUNNABLE); do \
 	    mkdir -p $$d/$$h/st; perl gen/mkhost.pl $$h $$d/$$h/st $(BUILD)/$$h/nl/ttpc.defs.ff $(BUILD)/$$h/nl/$(TTPC_FF); \
-	    cmp $$d/$$h/st/ttpc.defs.ff $(BUILD)/$$h/ttpc.defs.ff; cmp $$d/$$h/st/$(TTPC_FF) $(BUILD)/$$h/$(TTPC_FF); \
+	    cmp $$d/$$h/st/ttpc.defs.ff $(BUILD)/$$h/nk/ttpc.defs.ff; cmp $$d/$$h/st/$(TTPC_FF) $(BUILD)/$$h/nk/$(TTPC_FF); \
+	    if test $$h = x86_64; then cmp $(BUILD)/$$h/ttpc.defs.ff $(BUILD)/$$h/nk/ttpc.defs.ff; cmp $(BUILD)/$$h/$(TTPC_FF) $(BUILD)/$$h/nk/$(TTPC_FF); fi; \
 	done; \
-	echo "copies-check: the mkhost of each host's ttpc3 ($(RUNNABLE)) makes its stage1's ttpc as mkhost.pl"; \
+	echo "copies-check: the mkhost of each host's ttpc3 ($(RUNNABLE)) makes its stage1's ttpc as mkhost.pl (without -k; with -k the same on x86_64)"; \
 	for t in $(OLDTOOLS); do \
 	    perl gen/unlicense.pl $(OLDTYPES) tools/$$t.ff | cmp - tools/old/$$t.ff; \
 	    $(RUNT) $(CT)/unlicense $(OLDTYPES) tools/$$t.ff | cmp - tools/old/$$t.ff; \
