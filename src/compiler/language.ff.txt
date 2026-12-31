@@ -2414,7 +2414,7 @@ ff, the language ttpc compiles
         (P: int a, char b; Q: / struct / base / whole / P / d: / char: d at 8, Q 12), as a C field of the base's type would; an empty base takes no bytes
       by value the C ABI takes the base's fields as the class's, first (riscv64's floats in registers, aarch64's and arm's HFA, x86_64's eightbytes);
         a base that is not trivial for calls makes its class so: passed by the temporary's address (the Itanium C++ ABI)
-      not yet (csema stops): a virtual base beyond step (a) (Q22: below), a template's base,
+      not yet (csema stops): a virtual base beyond step (b) (Q22: below), a template's base,
         virtual functions (Q19), braces for a class with a base (C++17's aggregate), a base without a constructor given values, a base's & reference bound to a temporary
       ttpc drops the mark whole after the layout (gen/patches/cxxbase.pl)
       example
@@ -2501,7 +2501,7 @@ ff, the language ttpc compiles
       a call of a virtual method through a pointer, a reference or this (in a method, by its bare name) goes through the vtable; a call named by its class
         (q / Shape::area / .) is direct; a call on an object (q / area / .) goes through the vtable too: the object's vptr is its own class's, so it calls
         what C++'s direct call calls
-      not yet (csema stops): virtual bases beyond step (a) (question 22: below), RTTI (question 23),
+      not yet (csema stops): virtual bases beyond step (b) (question 22: below), RTTI (question 23),
         an override whose result differs from its base function's (a covariant result), virtual before a constructor or a conversion operator
     virtual destructors and pure virtual functions (C++, the user's choice of 2026-12-20: Q20 (a))
       a virtual destructor has the mark virtual first, a destructor whose base's is virtual too, C++'s own one as well: ~Tri: / virtual / implicit
@@ -2637,10 +2637,14 @@ ff, the language ttpc compiles
       a dynamic class whose bases have no vptr has its own vptr at 0 and its bases after it, in their order (an empty one at 0), as g++ lays
         them out (struct D : E { virtual int f (); }: E after the vptr) (gen/patches/cxxvbase.pl: built)
       the rest of this section is a draft, built in steps: step (a) is (gen/patches/cxxvirtbase.pl): the layout, the vbase offsets, a field of a
-        virtual base and a conversion to one through an address, the virtual bases built first and destroyed last; for a class's own virtual bases,
-        each with virtual functions, the class with virtual functions of its own vtable, a null address kept null; csema stops at the rest: a base
-        with virtual bases of its own needs the base variants and the VTT (step (b)) and the virtual thunks (c), a stop until then, not code right
-        only for an object of that base's class (tests/stop/vbaseover.cc, vbaseboth.cc)
+        virtual base and a conversion to one through an address, the virtual bases built first and destroyed last, a null address kept null; step
+        (b) is (gen/patches/cxxvtt.pl): a base with virtual bases of its own, its base variants, the VTT and the construction vtables; csema stops at
+        the rest: a base whose part overrides a function of its virtual base needs the virtual thunks (c), a stop until then, not code right only
+        for an object of that base's class (tests/stop/vbaseover.cc, vbaseboth.cc); a virtual base with virtual bases of its own and a base whose
+        own base has virtual bases (a VTT in a VTT) stop too
+      the VTT holds its parts' secondary vptrs in the order of the class's vtable groups, not in Itanium's (a class with several has another VTT
+        than g++'s); on arm ttpc's constructors and destructors, base variants too, return nothing, not this as ARM's C++ ABI has it: the same in
+        every program ttpc builds, another ABI than g++'s there
       a virtual base is base / virtual / B (virtual first, the user's Q1 (a) of 2026-12-29); a class holds each virtual base once, at its end (g++'s
         layout), wherever it is named in the hierarchy
       the tree is as the C++ source has it, with no mark on the calls: each constructor calls its virtual bases' constructors first (an indirect one

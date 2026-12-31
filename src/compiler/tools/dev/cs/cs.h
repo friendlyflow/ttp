@@ -109,6 +109,8 @@ struct cs_rec {
      nvsize, nvalign: its non-virtual part's data size and alignment in nbits, what it takes as a base (its dsize and
      alignment where it has no virtual base) */
   int bvirt[16]; struct cs_rec *vb[32]; long long vboff[32]; int nvb; long long nvsize, nvalign;
+  /* (Q22 (b)) 1 where one of its methods (a destructor too) overrides a function of one of its virtual bases */
+  int vbover;
   int final;            /* C++ (M2 Q20): declared final (struct Leaf final : Mid): no class derives from it */
 };
 struct cs_decl {

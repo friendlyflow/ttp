@@ -1,4 +1,4 @@
-// stops, not yet: a base class with virtual bases of its own
+// stops, not yet: a base class that overrides a function of its virtual base
 // (Q22, batch 3) C's override of A's f called through A while the object is a D or an E (C a base part), and from
 // C's constructor while C is built as D's base: right only with the base variants and the virtual thunks (steps (b),
 // (c)); until then csema stops. g++ (x86_64) prints: 37 / 37 / 37 / 37 37 (an m1 test after (c))
