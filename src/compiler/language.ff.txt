@@ -343,6 +343,7 @@ ff, the language ttpc compiles
       with the target's sizes: sizeof and alignof of a long, a pointer or a long double are the program's (4, 4 and 8 on arm), though compile time runs on the host;
         the arithmetic is the host's but a long's, the target's (4 bytes and 32 bits on arm): sizeof (long long) is 8 on every target
         on a host whose word is 4 bytes (ttpc built for arm) i64, u64 and an 8-byte long are pairs while compiling, so the bytes are a 64-bit host's
+        so are the suffixes L and UL, a sizeof's and an alignof's size_t and a pointer difference: the target's on every host (UL 0xffffffff + UL 1 is 0 on arm, - sizeof i64 0xfffffff8)
       no items: zero
       one item on a scalar or an address: its value, converted to the type
       several items only on an array (one element each, the rest zero, more than n is an error) or a struct (one field each, in order)
