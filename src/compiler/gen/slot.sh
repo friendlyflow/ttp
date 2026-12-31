@@ -114,7 +114,7 @@ brake() {
     t=$(heat) || return 0
     test "$t" -ge "${TTP_HEATSTOP:-78}" || return 0
     echo "slot.sh: the SSD is at $t °C, waiting until it is below ${TTP_HEATGO:-70} °C" >&2
-    while t=$(heat) && test "$t" -ge "${TTP_HEATGO:-70}"; do sleep 5; done
+    while t=$(heat) && test "$t" -ge "${TTP_HEATGO:-70}"; do sleep 5 8>&-; done
     echo "slot.sh: the SSD is at $t °C, going on" >&2
 }
 
@@ -130,6 +130,7 @@ take() {
     s=$1; shift
     exec 9>> "$dir/slot.$s"
     if flock -n 9; then
+        rm -f "$me"; exec 8>&-
         test -n "$waited" && echo "slot.sh: got slot $s" >&2
         test -n "${TTP_SLOTLOG:-}" && echo "$(( $(date +%s) - start )) $*" | cut -c1-200 >> "$TTP_SLOTLOG"
         TTP_SLOT=$s; export TTP_SLOT
@@ -137,14 +138,61 @@ take() {
     fi
     exec 9>&-
 }
+# First come, first served. Every waiter used to try the slots once a
+# second, and the first to try after one came free got it, however long
+# the others had waited: with four lanes and the ports-check waiting for
+# three slots, one command could wait through many that came after it.
+# Now a command takes a ticket, a number one past the last one handed
+# out, as the file slotq/NUMBER.N (N its count of slots, TTP_NSLOTS) that
+# it holds a lock on while it waits. It tries slot i only while no older
+# ticket that is still held has an N of i or more: the ports-check's steps
+# (TTP_NSLOTS=2) leave slot 3 to the lanes, so a lane may pass them for
+# slot 3, never for 1 or 2, and none passes an older lane. A waiter that
+# was killed holds its lock no more, so the next one to look removes its
+# ticket. (slot.pc is still tried first, by the ports-check alone: the
+# queue is for slots 1 to N.) A command that finds a slot at once takes a
+# ticket too, for the moment it looks. slotq/lock is held while a ticket
+# is handed out or the queue is read; slotq/next is the last number handed
+# out, and where it is no number (a full disk) the highest ticket in slotq
+# counts. Where no ticket can be made at all, the command waits as before,
+# outside the queue.
+q=$dir/slotq me=
+# the number of a ticket's name, without its leading zeros
+num() { b=${1##*/}; b=${b%%.*}; case $b in ''|*[!0-9]*) b=0 ;; esac; b=${b#"${b%%[!0]*}"}; echo ${b:-0}; }
+if mkdir -p "$q" 2> /dev/null && true 2> /dev/null >> "$q/lock"; then
+    exec 7>> "$q/lock"; flock 7
+    t=$(cat "$q/next" 2> /dev/null); case $t in ''|*[!0-9]*) t=0 ;; esac
+    for f in "$q"/[0-9]*; do test -e "$f" || continue; b=$(num "$f"); test "$b" -gt "$t" && t=$b; done
+    t=$((t + 1))
+    { echo $t > "$q/next.$$" && mv "$q/next.$$" "$q/next"; } 2> /dev/null || rm -f "$q/next.$$"
+    me=$q/$(printf %012d $t).$n
+    if true 2> /dev/null > "$me"; then exec 8> "$me"; flock -n 8; else me=; fi
+    exec 7>&-
+fi
+# lo: the first slot this command may try, one past the highest N of an
+# older ticket still held
+lowest() {
+    lo=1
+    test -n "$me" || return 0
+    exec 7>> "$q/lock"; flock 7
+    for f in "$q"/[0-9]*; do
+        test "$f" = "$me" && break
+        test -e "$f" || continue
+        if flock -n "$f" true 8>&- 7>&-; then rm -f "$f"; continue; fi
+        k=${f##*.}; case $k in ''|*[!0-9]*) k=$n ;; esac
+        test $((k + 1)) -gt $lo && lo=$((k + 1))
+    done
+    exec 7>&-
+}
 while :; do
     brake
     test -n "${TTP_PCSLOT:-}" && take pc "$@"
-    i=1
+    lowest
+    i=$lo
     while test $i -le $n; do
         take $i "$@"
         i=$((i + 1))
     done
     test -n "$waited" || { echo "slot.sh: all $n slots busy, waiting" >&2; waited=1; }
-    sleep 1
+    sleep 1 8>&-
 done
