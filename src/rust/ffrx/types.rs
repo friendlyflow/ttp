@@ -324,14 +324,18 @@ impl<'tcx> Types<'tcx> {
         let sig = self.tcx.normalize_erasing_late_bound_regions(self.env, sig);
         let name = fit_name(&show(t));
         let mut kids = vec![leaf("function")];
-        kids.extend(self.ret_run(sig.output())?);
+        let rust = rust_abi(sig.abi());
+        kids.extend(self.ret_run_abi(sig.output(), rust)?);
         let mut i = 0;
         for a in sig.inputs() {
             if self.is_zst(*a) {
                 continue;
             }
-            kids.push(node(format!("a{}:", i), self.pass_run(*a)?));
+            kids.push(node(format!("a{}:", i), self.arg_run(*a, rust)?));
             i += 1;
+        }
+        if self.sret(sig.output(), rust)? {
+            kids.push(node(format!("a{}:", i), self.ptr_run(sig.output())?));
         }
         self.names.insert(t, name.clone());
         self.defs.push(node(format!("{}:", name), kids));
@@ -340,6 +344,48 @@ impl<'tcx> Types<'tcx> {
 
     pub fn ret_run(&mut self, t: Ty<'tcx>) -> Res<Vec<Node>> {
         if self.is_zst(t) { Ok(vec![leaf("void")]) } else { self.pass_run(t) }
+    }
+
+    // does a Rust-ABI call pass a value of t by address (rustc's
+    // PassMode::Indirect)? A struct, enum, tuple, closure or array (as
+    // its struct, q8 a) past 16 bytes, on every target (a scalar, a pair
+    // of words or less goes as itself). The callee owns what it gets:
+    // it copies it to its own local first
+    pub fn indirect(&mut self, t: Ty<'tcx>) -> Res<bool> {
+        if !matches!(t.kind(), ty::Adt(..) | ty::Tuple(..) | ty::Closure(..) | ty::Array(..)) || self.is_zst(t) || !t.is_sized(self.tcx, self.env) {
+            return Ok(false);
+        }
+        Ok(self.size_align(t)?.0 > INDIRECT)
+    }
+
+    // does a Rust-ABI function give a result of t in the caller's place
+    // (indirect, as an argument): its address the last parameter, the
+    // function void
+    pub fn sret(&mut self, t: Ty<'tcx>, rust: bool) -> Res<bool> {
+        Ok(rust && !t.is_never() && self.indirect(t)?)
+    }
+
+    // a result's type run by the ABI: void for an sret
+    pub fn ret_run_abi(&mut self, t: Ty<'tcx>, rust: bool) -> Res<Vec<Node>> {
+        if self.sret(t, rust)? { Ok(vec![leaf("void")]) } else { self.ret_run(t) }
+    }
+
+    // the address of a value of t as it crosses a call: pass_run, * pointer
+    pub fn ptr_run(&mut self, t: Ty<'tcx>) -> Res<Vec<Node>> {
+        let mut r = self.pass_run(t)?;
+        r.push(leaf("* pointer"));
+        Ok(r)
+    }
+
+    // a parameter's type run, by the call's ABI: a Rust one's big
+    // aggregate by address (indirect)
+    pub fn arg_run(&mut self, t: Ty<'tcx>, rust: bool) -> Res<Vec<Node>> {
+        if rust && self.indirect(t)? {
+            let mut r = self.run(t)?;
+            r.push(leaf("* pointer"));
+            return Ok(r);
+        }
+        self.pass_run(t)
     }
 
     // a parameter's or a result's type run: an array crosses a call as a
@@ -497,6 +543,14 @@ impl<'tcx> Types<'tcx> {
     // the C layer's layout of that order would put a field elsewhere
     fn struct_def(&mut self, name: &str, fl: &[Field<'tcx>], size: u64, align: u64) -> Res<Node> {
         let mut kids = vec![leaf("struct")];
+        // repr(packed): the C layer's packed record, each field aligned to 1
+        // and placed at rustc's offset by pads; repr(packed(N)), N > 1, an
+        // align N after it (the record's alignment and size rustc's), its
+        // fields' offsets still rustc's by pads
+        let packed = self.is_packed(fl, align)?;
+        if packed {
+            kids.push(leaf("packed"));
+        }
         let mut body = Vec::new();
         let mut off = 0u64;
         let mut cal = 1u64;
@@ -527,6 +581,7 @@ impl<'tcx> Types<'tcx> {
                 }
                 None => (0, 1, vec![]),
             };
+            let fa = if packed { 1 } else { fa };
             let at = (off + fa - 1) / fa * fa;
             if at > f.offset {
                 return Err(format!("not yet: {} lays {} at {}, before the C layer's {}", name, f.name, f.offset, at));
@@ -555,14 +610,15 @@ impl<'tcx> Types<'tcx> {
 
     // for each field (in memory order), whether struct_def puts a pad
     // member before it
-    pub fn pads(&mut self, fl: &[Field<'tcx>]) -> Res<Vec<bool>> {
+    pub fn pads(&mut self, fl: &[Field<'tcx>], align: u64) -> Res<Vec<bool>> {
+        let packed = self.is_packed(fl, align)?;
         let mut off = 0u64;
         let mut out = Vec::new();
         for f in fl {
             let (fs, fa) = match f.ty {
                 Some(t) => {
                     let l = self.layout(t)?;
-                    (l.size.bytes(), l.align.abi.bytes())
+                    (l.size.bytes(), if packed { 1 } else { l.align.abi.bytes() })
                 }
                 None => (0, 1),
             };
@@ -571,6 +627,20 @@ impl<'tcx> Types<'tcx> {
             off = f.offset + fs;
         }
         Ok(out)
+    }
+
+    // a repr(packed) record's fields (align its record's, rustc's): one is
+    // more aligned than the record
+    fn is_packed(&mut self, fl: &[Field<'tcx>], align: u64) -> Res<bool> {
+        for f in fl {
+            if let Some(t) = f.ty
+                && t.is_sized(self.tcx, self.env)
+                && self.layout(t)?.align.abi.bytes() > align
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     // a Rust union: name: / union / [align / n] / its fields, all at 0, and a
@@ -860,3 +930,12 @@ pub fn lit_u(v: u128) -> String {
 
 #[allow(dead_code)]
 fn _unused(_: FieldIdx, _: Size) {}
+
+// past this many bytes a Rust-ABI call passes an aggregate by address
+pub const INDIRECT: u64 = 16;
+
+// is a call of this ABI ffrx's own (Rust's, rust-call's): its big
+// aggregates by address; any other is the C ABI's
+pub fn rust_abi(a: rustc_abi::ExternAbi) -> bool {
+    matches!(a, rustc_abi::ExternAbi::Rust | rustc_abi::ExternAbi::RustCall | rustc_abi::ExternAbi::RustCold)
+}

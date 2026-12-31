@@ -7444,22 +7444,29 @@ rv64:
     bx
       r12
   comment
-    rv.jitcall rs: cacheflush (0xf0002) of 64 KiB from rs, then blx: the code of the C layer returns with bx lr, its value in r0:r1 (a pair, jitpairs.pl), all of a0.
+    rv.jitcall rs: cacheflush (0xf0002) from out_end (where jit put the code, its callees first) to 64 KiB past rs, then blx: the code of the C layer returns with bx lr, its value in r0:r1 (a pair, jitpairs.pl), all of a0.
   rv.jitcall:
     rs
+    la
+      out_end
+      r0
+    ldr
+      0
+      r0
+      r0
     ldr
       rv.s
         rs
       r10
-      r0
+      r1
     movw
       0
-      r1
+      r2
     movt
       1
-      r1
+      r2
     add
-      r0
+      r2
       r1
       r1
     movi
@@ -7485,6 +7492,32 @@ rv64:
       80
       r10
       r0
+  comment
+    rv.jitflush: cacheflush (0xf0002) of jit_rng's range, the code compile time made.
+  rv.jitflush:
+    la
+      jit_rng
+      r12
+    ldr
+      0
+      r12
+      r0
+    ldr
+      8
+      r12
+      r1
+    movi
+      0
+      0
+      r2
+    movw
+      2
+      r7
+    movt
+      15
+      r7
+    svc
+      0
   rv.fence.i:
     align
       1

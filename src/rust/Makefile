@@ -239,6 +239,7 @@ all-ref-check:
 FFTEXT := $(TOP)/src/compiler/gen/fftext.pl
 $(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX) $(RLIBS) $(SHARED) $(wildcard $(GFF)/glibc/index.ff) $(FFTEXT)
 	@test -n "$(RUST_FFRX)" || { echo "ff-check: RUST_FFRX is not set: run it in nix develop"; exit 1; }
+	@test -z "$(FFRX_STUBS)" || { echo "ff-check: FFRX_STUBS is set: stubs are a development tool, never a check's"; exit 1; }
 	@mkdir -p $(dir $@) $(NOSYSROOT)
 	@test -e $(GFF)/glibc/index.ff || { echo "ff-check: no glibc in ff in $(GFF)"; exit 1; }
 	ln -sfn $(GFF)/glibc $(dir $@)glibc

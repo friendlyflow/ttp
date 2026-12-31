@@ -1,0 +1,8 @@
+exit 0
+len 100
+k7 Some(49) k100 None
+k3 1009 new 6
+removed Some(2500)
+total 326856
+words 9 has fox true has cat false
+small 20 290

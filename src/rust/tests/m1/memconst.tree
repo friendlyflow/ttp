@@ -61,6 +61,14 @@ memconst::STEPS alloc 1 bytes:
     array
       u8
       24
+main alloc 1 bytes:
+  struct
+  align
+    4
+  at 0:
+    array
+      u8
+      24
 memconst::Pt:
   struct
   x:
@@ -184,6 +192,33 @@ main loc 4:
   49
 memconst::STEPS alloc 1:
   memconst::STEPS alloc 1 bytes
+  :
+    0
+    0
+    0
+    0
+    4
+    0
+    0
+    0
+    1
+    0
+    0
+    0
+    0
+    0
+    0
+    0
+    0
+    0
+    0
+    0
+    30
+    0
+    0
+    0
+main alloc 1:
+  main alloc 1 bytes
   :
     0
     0
@@ -1193,32 +1228,19 @@ main:
     1
   memconst::mini::print
     t 10
-  t 11:
-    array
-      memconst::Step
-      3
-    :
-  memcpy
-    :
-      t 11
-      & address
-    :
-      cast
-        array
-          memconst::Step
-          3
-        * pointer
-      :
-        memconst::STEPS alloc 1
-        & address
-    24
   memconst::mini::print_i64
     memconst::run
       :
-        t 11
-        & address
+        cast
+          array
+            memconst::Step
+            3
+          * pointer
+        :
+          main alloc 1
+          & address
       1
-  t 12:
+  t 11:
     &str
     :
       cast
@@ -1227,7 +1249,7 @@ main:
       \n
     1
   memconst::mini::print
-    t 12
+    t 11
   :
     cast
       u32
@@ -1238,7 +1260,7 @@ main:
   * pointer
   +=
   1
-  t 13:
+  t 12:
     &str
     :
       cast
@@ -1247,7 +1269,7 @@ main:
       counter
     7
   memconst::line
-    t 13
+    t 12
     :
       cast
         u64
@@ -1259,7 +1281,7 @@ main:
           memconst::COUNTER
           & address
       * pointer
-  t 14:
+  t 13:
     &str
     :
       cast
@@ -1288,7 +1310,7 @@ main:
         main loc 6
         & address
   memconst::line
-    t 14
+    t 13
     :
       :
         cast
@@ -1323,7 +1345,7 @@ main:
           * pointer
           .
           1
-  t 15:
+  t 14:
     &str
     :
       :
@@ -1338,8 +1360,8 @@ main:
       .
       name
   memconst::mini::print
-    t 15
-  t 16:
+    t 14
+  t 15:
     &str
     :
       cast
@@ -1348,14 +1370,14 @@ main:
       \n
     1
   memconst::mini::print
-    t 16
+    t 15
   p':
     memconst::Pt
     memconst::P alloc 1
   h:
     double
     0x1p-1
-  t 17:
+  t 16:
     &str
     :
       cast
@@ -1364,7 +1386,7 @@ main:
       pt x
     4
   memconst::line
-    t 17
+    t 16
     :
       :
         cast
@@ -1374,7 +1396,7 @@ main:
           x
         & address
       * pointer
-  t 18:
+  t 17:
     &str
     :
       cast
@@ -1383,7 +1405,7 @@ main:
       pt y
     4
   memconst::line
-    t 18
+    t 17
     :
       cast
         u64
@@ -1395,7 +1417,7 @@ main:
           y
         & address
       * pointer
-  t 19:
+  t 18:
     &str
     :
       cast
@@ -1404,7 +1426,7 @@ main:
       half
     4
   memconst::line
-    t 19
+    t 18
     :
       :
         cast
@@ -1413,7 +1435,7 @@ main:
         h
         & address
       * pointer
-  t 20:
+  t 19:
     &str
     :
       cast
@@ -1421,7 +1443,7 @@ main:
         * pointer
       ops
     3
-  t 21:
+  t 20:
     array
       fn(u32) -> u32
       * pointer
@@ -1429,7 +1451,7 @@ main:
     :
   memcpy
     :
-      t 21
+      t 20
       & address
     :
       cast
@@ -1452,16 +1474,16 @@ main:
       :
         main loc 7
         & address
-  t 22:
+  t 21:
     fn(u32) -> u32
     * pointer
-    t 21
+    t 20
       0
-  t 23:
+  t 22:
     u32
-    t 22
+    t 21
       5
-  t 24:
+  t 23:
     array
       fn(u32) -> u32
       * pointer
@@ -1469,7 +1491,7 @@ main:
     :
   memcpy
     :
-      t 24
+      t 23
       & address
     :
       cast
@@ -1492,25 +1514,25 @@ main:
       :
         main loc 8
         & address
-  t 25:
+  t 24:
     fn(u32) -> u32
     * pointer
-    t 24
+    t 23
       1
-  t 26:
+  t 25:
     u32
-    t 25
+    t 24
       5
   memconst::line
-    t 20
+    t 19
     :
       cast
         u64
       :
-        t 23
+        t 22
         +
-        t 26
-  t 27:
+        t 25
+  t 26:
     u32
     * pointer
     :
@@ -1522,15 +1544,11 @@ main:
         & address
   switch
     memconst::Maybe variant
-      t 27
+      t 26
       & address
     case
       0
-      r:
-        u32
-        * pointer
-        t 27
-      t 28:
+      t 27:
         &str
         :
           cast
@@ -1539,16 +1557,16 @@ main:
           some
         4
       memconst::line
-        t 28
+        t 27
         :
           cast
             u64
-          r
+          t 26
           * pointer
       break
     case
       1
-      t 29:
+      t 28:
         &str
         :
           cast
@@ -1557,10 +1575,10 @@ main:
           none
         4
       memconst::line
-        t 29
+        t 28
         0
       break
-  t 30:
+  t 29:
     &str
     :
       cast
@@ -1568,24 +1586,24 @@ main:
         * pointer
       dyn
     3
-  t 31:
+  t 30:
     &dyn memconst::Speak
     memconst::D alloc 1
   method:
     <memconst::Speak>::n fn
     * pointer
-    t 31
+    t 30
       vtable
       n'
   memconst::line
-    t 30
+    t 29
     :
       cast
         u64
       method
-        t 31
+        t 30
           data
-  t 32:
+  t 31:
     &str
     :
       cast
@@ -1593,7 +1611,7 @@ main:
         * pointer
       long
     4
-  t 33:
+  t 32:
     &str
     :
       cast
@@ -1604,13 +1622,13 @@ main:
         & address
     300
   memconst::line
-    t 32
+    t 31
     :
       cast
         u64
       memconst::mini::len
-        t 33
-  t 34:
+        t 32
+  t 33:
     &str
     :
       cast
@@ -1618,73 +1636,73 @@ main:
         * pointer
       bytes
     5
-  t 35:
+  t 34:
     &[u8]
     memconst::BYTES alloc 1
   if
     0
     >=
-    t 35
+    t 34
       len
     memconst::mini::panic_bounds_check
       0
-      t 35
+      t 34
         len
       :
         main loc 9
         & address
-  t 36:
+  t 35:
     &[u8]
     memconst::BYTES alloc 1
   if
     1
     >=
-    t 36
+    t 35
       len
     memconst::mini::panic_bounds_check
       1
-      t 36
+      t 35
         len
       :
         main loc 10
         & address
-  t 37:
+  t 36:
     &[u8]
     memconst::BYTES alloc 1
   if
     2
     >=
-    t 37
+    t 36
       len
     memconst::mini::panic_bounds_check
       2
-      t 37
+      t 36
         len
       :
         main loc 11
         & address
   memconst::line
-    t 34
+    t 33
     :
       :
         :
           cast
             u64
-          t 35
+          t 34
             ptr
             0
         +
         :
           cast
             u64
-          t 36
+          t 35
             ptr
             1
       +
       :
         cast
           u64
-        t 37
+        t 36
           ptr
           2
   return

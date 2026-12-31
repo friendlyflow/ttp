@@ -1433,6 +1433,8 @@ static void definitions (struct node *page)
     /* (a definition twice over, c2ff's static of one name in a function: one; if they differ, C says so) */
     if ((prev = h_pv (firstdef, name)) && same_text (prev, d)) continue;
     h_setp (firstdef, name, d);
+    /* (static first: a C static's mark, csema's (F-34 (A), L1), which ttpc takes off; the C again has the name as before) */
+    if (d->count > 1 && is (d->kids[0], "static") && leaf (d->kids[0])) { long j; for (j = 1; j < d->count; j++) d->kids[j - 1] = d->kids[j]; d->count--; }
     /* (with / names first: what placing it places too, which C does not say) */
     if (d->count && is (d->kids[0], "with") && !leaf (d->kids[0])) { long j; for (j = 1; j < d->count; j++) d->kids[j - 1] = d->kids[j]; d->count--; }
     dk = kids (d);

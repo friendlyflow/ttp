@@ -147,6 +147,8 @@ for my $page (@top) {
         # strfrom's or e_acosh's blocks have: one; if they differ, C says so)
         if (my $prev = $firstdef{$name}) { next if node_text($prev) eq node_text($d) }
         $firstdef{$name} = $d;
+        # (static first: a C static's mark, csema's (F-34 (A), L1), which ttpc takes off; the C again has the name as before)
+        shift @{ $d->{children} } if @{ $d->{children} } > 1 && c($d->{children}[0]) eq 'static' && leaf($d->{children}[0]);
         # (with / names first: what placing it places too, which C does not say)
         shift @{ $d->{children} } if @{ $d->{children} } && c($d->{children}[0]) eq 'with' && !leaf($d->{children}[0]);
         my @k = kids($d);
