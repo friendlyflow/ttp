@@ -57,7 +57,7 @@ X86GNU := x86_64gnu.ff
 WHOLE := $(TTPC1_FF) $(PROGS:%=progs/riscv64/%.ff)
 TREES := $(WHOLE) $(SHARED) ttpc.defs.ff $(TTPC_FF) $(TTPC2_SRC) $(TTPC3_SRC) $(filter-out $(WHOLE) progs/clazylib/never.ff progs/clazyrtlib/never.ff,$(wildcard progs/*/*.ff)) $(wildcard tools/*.ff) $(wildcard isa/*.ff) $(CPROGS:%=progs/%.ff) progs/cnowfail.ff progs/creserved.ff progs/cmisplaced.ff progs/cgfoldfail.ff \
 	progs/cws.ff progs/cinclude.ff progs/cwsnofile.ff progs/cwsplace.ff progs/cincludelate.ff \
-	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/cinitarraydefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff progs/caliasoffdefs.ff progs/caliasofffail1.ff progs/caliasofffail2.ff progs/casmsavedefs.ff progs/callocaaddr.ff progs/cptrdecldefs.ff progs/cleafdot.ff progs/cleafpc.ff progs/cstructargdefs.ff progs/cjcfadefs.ff progs/cselfretdefs.ff progs/cselffail1.ff progs/cselffail2.ff progs/csecjvarsdefs.ff progs/cowndefs.ff progs/cownchaindefs.ff progs/cownleak.ff progs/cavxfail.ff progs/cwidelibdefs.ff progs/cfnlayersdefs.ff progs/cenumambfail1.ff progs/cenumambfail2.ff progs/cenumambfail3.ff progs/cnestfail1.ff progs/cnestfail2.ff progs/cautofail1.ff progs/cautofail2.ff progs/cautofail3.ff progs/cautofail4.ff progs/cconstfail1.ff progs/cconstfail2.ff progs/cweakbodyfail1.ff progs/cweakbodyfail2.ff progs/cweakbodyfail3.ff progs/cweakbodyfail4.ff progs/cweakbodyfail5.ff progs/clit128fail1.ff progs/clit128fail2.ff progs/clit128fail3.ff progs/clibword.ff progs/clibwordwords.ff progs/cstructptrfail.ff progs/ctwofoldfail.ff progs/cjstatedefs.ff progs/cvecitemfail1.ff progs/cvecitemfail2.ff progs/cvecitemfail3.ff progs/cvecitemfail4.ff progs/cldctfail.ff
+	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/cinitarraydefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff progs/caliasoffdefs.ff progs/caliasofffail1.ff progs/caliasofffail2.ff progs/casmsavedefs.ff progs/callocaaddr.ff progs/cptrdecldefs.ff progs/cleafdot.ff progs/cleafpc.ff progs/cstructargdefs.ff progs/cjcfadefs.ff progs/cselfretdefs.ff progs/cselffail1.ff progs/cselffail2.ff progs/csecjvarsdefs.ff progs/cowndefs.ff progs/cownchaindefs.ff progs/cownleak.ff progs/cavxfail.ff progs/cwidelibdefs.ff progs/cfnlayersdefs.ff progs/cenumambfail1.ff progs/cenumambfail2.ff progs/cenumambfail3.ff progs/cnestfail1.ff progs/cnestfail2.ff progs/cautofail1.ff progs/cautofail2.ff progs/cautofail3.ff progs/cautofail4.ff progs/cconstfail1.ff progs/cconstfail2.ff progs/cweakbodyfail1.ff progs/cweakbodyfail2.ff progs/cweakbodyfail3.ff progs/cweakbodyfail4.ff progs/cweakbodyfail5.ff progs/clit128fail1.ff progs/clit128fail2.ff progs/clit128fail3.ff progs/clibword.ff progs/clibwordwords.ff progs/cstructptrfail.ff progs/ctwofoldfail.ff progs/cjstatedefs.ff progs/cvecitemfail1.ff progs/cvecitemfail2.ff progs/cvecitemfail3.ff progs/cvecitemfail4.ff progs/cldctfail.ff progs/cfwalk.ff progs/cfwalkdefs.ff
 P := $(BUILD)/progs
 
 # The trees as the frozen ttpcs read them (stage0 and the seeds of the
@@ -501,6 +501,24 @@ $(P)/clookups.ff: gen/mklookups.pl | $(P)
 	perl gen/mklookups.pl 20000 1000 20 > $(P)/clookups.ff.txt
 	perl gen/fftext.pl ff $(P)/clookups.ff.txt > $@
 
+# fault 48: find_label's walk of the program page's groups, where the index
+# can't answer, is pgroups (gen/patches/clfwalk.pl). A ttpc whose index takes
+# nothing (IDX_PROBES 0 in ttpc.defs.ff: every owner is walked) makes
+# progs/cfwalk.ff, whose code calls a function of a group of the program page
+# and whose library asm loads a global of it, into the bytes stage2 makes;
+# before the fix it stopped (unknown function: add2)
+$(P)/cfwalk.defs.ff: ttpc.defs.ff | $(P)
+	perl gen/fftext.pl txt ttpc.defs.ff | awk '{ if (n == 2 && /^      256$$/) $$0 = "      0"; print; n = n ? n + 1 : 0 } /^  IDX_PROBES:$$/ { n = 1 }' > $(P)/cfwalk.defs.ff.txt
+	grep -A2 "^  IDX_PROBES:$$" $(P)/cfwalk.defs.ff.txt | tail -1 | grep -qx "      0"
+	perl gen/fftext.pl ff $(P)/cfwalk.defs.ff.txt > $@
+$(P)/cfwalk.ttpc: $(P)/cfwalk.defs.ff $(SHARED) $(TTPC_FF) $(BOOT)/stage2 | $(P)
+	$(QEMU) $(BOOT)/stage2 $(J) --target riscv64 $(SHARED) $(P)/cfwalk.defs.ff $(TTPC_FF) $@ > $@.lst
+cfwalk: $(P)/cfwalk.celf $(P)/cfwalk.ttpc
+	$(QEMU) $(P)/cfwalk.ttpc $(J) $(SHARED) progs/cfwalk.ff $(P)/cfwalk.i0.celf > $(P)/cfwalk.i0.lst
+	cmp $(P)/cfwalk.celf $(P)/cfwalk.i0.celf
+	$(QEMU) $(P)/cfwalk.celf; test $$? -eq 42
+	@echo "cfwalk: without its index ttpc finds the names of the program page's groups"
+
 # Build files. progs/cws.ff is one, run as ttpc progs/cws.ff with nothing
 # else on the command line, here from the build folder (its paths are from
 # its own folder): it includes ../shared.ff and makes three workspaces,
@@ -681,6 +699,8 @@ own-glibc: | $(BUILD)
 .PHONY: own-glibc
 # cwidelib includes progs/cwidelibdefs.ff, its library
 $(P)/cwidelib.celf $(TARGETS:%=$(P)/%/cwidelib.celf): progs/cwidelibdefs.ff
+# cfwalk includes progs/cfwalkdefs.ff, its library
+$(P)/cfwalk.celf: progs/cfwalkdefs.ff
 # cjstate includes progs/cjstatedefs.ff, its page
 $(P)/cjstate.celf $(TARGETS:%=$(P)/%/cjstate.celf): progs/cjstatedefs.ff
 # cfnlayers includes progs/cfnlayersdefs.ff, its library
@@ -1811,7 +1831,7 @@ endif
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test roundtrip decls check check-Ol check-O2 rvv simd run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
+.PHONY: all test roundtrip decls check check-Ol check-O2 rvv simd run bootstrap ctest ctime cfwalk cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
 
 # compiler-check's tools-check-<t> through ports-check's cache of results
 include pccache.mk
