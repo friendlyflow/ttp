@@ -609,6 +609,16 @@ static struct cs_rec *cx_names_rec (struct node *w)
   }
   return r;
 }
+/* (M2 Q21) every base class of r, its bases' too, into all (*na of them; at most 64, more stops at w) */
+static void cs_d_bases (struct cs_rec *r, struct cs_rec **all, int *na, struct node *w)
+{
+  int k;
+  for (k = 0; k < r->nbase; k++) {
+    if (*na == 64) cs_fail ("not yet: more than 64 base class subobjects", w);
+    all[(*na)++] = r->bases[k];
+    cs_d_bases (r->bases[k], all, na, w);
+  }
+}
 static struct cs_rec *cx_base_rec (struct node *w)
 {
   struct cs_rec *r = cx_names_rec (w);
@@ -634,7 +644,8 @@ static int cx_layout_pod (struct cs_rec *r)
 static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone)
 {
   int k = cs_is (n, "union") ? TY_UNION : TY_STRUCT;
-  struct node *tag = 0, *body = 0, *basen = 0, *finaln = 0;
+  struct node *tag = 0, *body = 0, *basen = 0, *finaln = 0, *basens[16];
+  int nbasen = 0;
   struct cs_rec *r = 0;
   struct cs_spec ratt;
   long i = 0;
@@ -643,7 +654,12 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
   while (i < n->count) {
     struct node *w = n->kids[i];
     if (cs_is (w, "{")) body = w;
-    else if (T->cxx && cs_is (w, "base") && (w->count == 1 || w->count == 2)) basen = w;
+    else if (T->cxx && cs_is (w, "base") && (w->count == 1 || w->count == 2)) {
+      /* (M2 Q21: several bases, a node for each, in their order) */
+      if (nbasen == 16) cs_fail ("not yet: more than 16 base classes", w);
+      if (!basen) basen = w;
+      basens[nbasen++] = w;
+    }
     else if (T->cxx && cs_is (w, "final class")) finaln = w;
     else if (cs_is (w, "__attribute__")) cs_attrs (w, &ratt);
     else if (w->count == 0 && !cs_is (w, "[[]]")) tag = w;
@@ -689,24 +705,56 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
     /* (C++, Q15: its members public, a class's private, until a label) */
     if (T->cxx) cx_acc_begin (r, n);
     if (finaln) r->final = 1;
-    /* (C++, M2 Q18: its base class, its field first: no name, isbase) */
-    if (basen) {
-      struct cs_rec *br = cx_base_rec (basen->kids[basen->count - 1]);
-      struct cs_field *f = alloc (sizeof (struct cs_field));
-      if (br == r) cs_fail ("a class as its own base (g++: invalid use of incomplete type)", basen);
-      /* (M2 Q20: no class derives from a final one) */
-      if (br->final) cs_fail ("a class derived from a final class (g++: cannot derive from 'final' base)", basen);
-      f->t = cs_rec_ty (br);
-      f->width = -1;
-      f->isbase = 1;
-      r->first = r->last = f;
-      r->base = br;
-      r->bwhole = cx_layout_pod (br);
-      /* (M2 Q24 (a): a private or protected base, cparse's leaf first) */
-      if (basen->count == 2) r->bacc = cs_is (basen->kids[0], "private") ? 2 : 1;
-      /* (M2 Q19: a dynamic base's vptr is the class's, its slots the first of the class's) */
-      r->dyn = br->dyn;
-      r->nvirt = br->nvirt;
+    /* (C++, M2 Q18: its base class, its field first: no name, isbase; M2 Q21: each base's, in their order) */
+    {
+      int bk = 0;
+      if (nbasen) r->first = r->last = 0;
+      while (bk < nbasen) {
+        struct node *bn = basens[bk];
+        struct cs_rec *br = cx_base_rec (bn->kids[bn->count - 1]);
+        struct cs_field *f = alloc (sizeof (struct cs_field));
+        int j = 0;
+        if (br == r) cs_fail ("a class as its own base (g++: invalid use of incomplete type)", bn);
+        /* (M2 Q20: no class derives from a final one) */
+        if (br->final) cs_fail ("a class derived from a final class (g++: cannot derive from 'final' base)", bn);
+        while (j < bk) { if (r->bases[j] == br) cs_fail ("a class named twice as a base (g++: duplicate base type)", bn); j++; }
+        f->t = cs_rec_ty (br);
+        f->width = -1;
+        f->isbase = 1;
+        f->bwhole = cx_layout_pod (br);
+        if (r->last) r->last->nxt = f; else r->first = f;
+        r->last = f;
+        r->bases[bk] = br;
+        r->bfld[bk] = f;
+        /* (M2 Q24 (a): a private or protected base, cparse's leaf first) */
+        r->baccs[bk] = bn->count == 2 ? (cs_is (bn->kids[0], "private") ? 2 : 1) : 0;
+        r->nbase = ++bk;
+      }
+      if (nbasen) {
+        struct cs_rec *br = r->bases[0];
+        r->base = br;
+        r->bwhole = r->bfld[0]->bwhole;
+        r->bacc = r->baccs[0];
+        /* (M2 Q19: a dynamic base's vptr is the class's, its slots the first of the class's; M2 Q21: the first base's,
+           the primary one; a later dynamic base after a first that is not would be laid out first: not yet) */
+        r->dyn = br->dyn;
+        r->nvirt = br->nvirt;
+        bk = 1;
+        while (bk < nbasen) {
+          if (r->bases[bk]->dyn && !br->dyn) cs_fail ("not yet: a dynamic base class after a first base that is not dynamic (Itanium lays the dynamic one out first)", basens[bk]);
+          if (r->bases[bk]->dyn) r->dyn = 1;
+          bk++;
+        }
+        /* (M2 Q21: each base class once among all the subobjects; one twice is Q22's: not yet) */
+        if (nbasen > 1) {
+          struct cs_rec *all[64];
+          int na = 0, i, j;
+          cs_d_bases (r, all, &na, basens[0]);
+          for (i = 0; i < na; i++)
+            for (j = i + 1; j < na; j++)
+              if (all[i] == all[j]) cs_fail ("not yet: a class that holds a base class twice (Q22)", basens[1]);
+        }
+      }
     }
     {
       struct cs_rec *outer = T->currec, *scls = T->cls;

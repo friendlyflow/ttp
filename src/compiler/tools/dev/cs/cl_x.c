@@ -144,7 +144,8 @@ static char *cl_vname_key (char *k)
     if (d->cls) {
       struct cs_decl *o = d;
       while (o->mover) o = o->mover;
-      w = cl_cat3 (cl_copy (d->cls->tag, d->cls->tlen), "::", cx_named_by_types (o) ? cl_vfull (cl_mbase (o), o) : cl_mbase (o));
+      /* (its own name as the class's member is written: push' on arm, where push is a word of the target, cl_vmeth's) */
+      w = cl_cat3 (cl_copy (d->cls->tag, d->cls->tlen), "::", cx_named_by_types (o) ? cl_vfull (cl_mbase (o), o) : o->mkind >= 2 ? cl_mbase (o) : cl_ffname (cl_mbase (o)));
     }
     else w = cl_vfree (d);
     cl_put (&C->vname, pre, w);
@@ -5028,9 +5029,14 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   C->cur_fn = name;
   /* (M2 Q19: a constructor of a dynamic class stores its vptr: its vtable's functions, its bases' too, in the tree) */
   if (d->cls && d->mkind == 2 && d->cls->dyn) {
-    struct cs_rec *r = d->cls;
-    while (r) {
+    /* (M2 Q21: every base's, each class once on the way) */
+    struct cs_rec *stk[64], *r;
+    int ns = 0;
+    stk[ns++] = d->cls;
+    while (ns) {
       long j = 0;
+      int bk = 0;
+      r = stk[--ns];
       while (j < r->nmeth) {
         struct cs_decl *m = r->meth[j++];
         /* (M2 Q20: a pure one without a body has none to want; its slot is __cxa_pure_virtual's, the C++ runtime's
@@ -5047,7 +5053,7 @@ static struct node *cl_function (char *name, struct cs_decl *d)
           cl_want (cl_own (cl_dn (od)));
         }
       }
-      r = r->base;
+      while (bk < r->nbase && ns < 64) stk[ns++] = r->bases[bk++];
     }
   }
   /* (C++: a constructor or destructor has no type run, Q2) */

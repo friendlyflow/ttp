@@ -8,6 +8,22 @@
    for the generic (System V) ABI lays them out, in nbits */
 static long long cs_up (long long v, long long a) { return a <= 1 ? v : (v + a - 1) / a * a; }
 static long long cs_maxl (long long a, long long b) { return a > b ? a : b; }
+/* (M2 Q21) 1 where a subobject of the class b is at offset 0 of the class a: a itself, or a base of it there */
+static int cs_at0 (struct cs_rec *a, struct cs_rec *b)
+{
+  struct cs_field *f;
+  if (a == b) return 1;
+  for (f = a->first; f; f = f->nxt) if (f->isbase && f->off == 0 && cs_at0 (f->t->rec, b)) return 1;
+  return 0;
+}
+/* 1 where the classes a and b have a subobject of one class both at their offset 0 */
+static int cs_share0 (struct cs_rec *a, struct cs_rec *b)
+{
+  struct cs_field *f;
+  if (cs_at0 (a, b)) return 1;
+  for (f = b->first; f; f = f->nxt) if (f->isbase && f->off == 0 && cs_share0 (a, f->t->rec)) return 1;
+  return 0;
+}
 static void cs_layout (struct cs_rec *r)
 {
   struct cs_field *f;
@@ -40,8 +56,17 @@ static void cs_layout (struct cs_rec *r)
          an empty base takes no bytes) */
       struct cs_rec *b = f->t->rec;
       cs_layout (b);
-      f->off = 0;
-      dsize = cs_maxl (dsize, r->bwhole ? tsize : b->dsize);
+      /* (M2 Q21: a later base at its alignment after the data size so far; an empty one at 0, as Itanium puts it
+         where no subobject of one of its classes is at 0 already: else it moves, not yet) */
+      if (f == r->first) f->off = 0;
+      else if (!b->dsize && !f->bwhole) {
+        struct cs_field *g;
+        f->off = 0;
+        for (g = r->first; g != f; g = g->nxt)
+          if (g->isbase && g->off == 0 && cs_share0 (g->t->rec, b))
+            cs_fail ("not yet: an empty base class where a subobject of its class is at offset 0 already (Itanium moves it)", 0);
+      } else f->off = cs_up (dsize, talign);
+      dsize = cs_maxl (dsize, f->off + (f->bwhole ? tsize : b->dsize));
       unfilled = 0;
       sz = cs_maxl (sz, dsize);
       algn = cs_maxl (algn, talign);

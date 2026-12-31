@@ -689,16 +689,18 @@ static struct cs_field *cs_find_field (struct cs_rec *r, unsigned char *p, long 
 }
 static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm);
 /* C++ (M2 Q18): the base subobject of b (of class r, through -> if arrow): a member without a name, the base's field */
-static struct cs_ex *cx_base_sub (struct cs_ex *b, int arrow, struct cs_rec *r)
+static struct cs_ex *cx_base_sub (struct cs_ex *b, int arrow, struct cs_rec *r) { return cx_base_subk (b, arrow, r, 0); }
+/* M2 Q21: the subobject of b's base k (r's bases[k]), its field */
+static struct cs_ex *cx_base_subk (struct cs_ex *b, int arrow, struct cs_rec *r, int k)
 {
   struct cs_ty *rty, *t;
   struct cs_ex *m;
   int lv;
   if (arrow) { b = cs_rv (b); rty = cs_canon (cs_canon (b->t)->to); lv = 1; }
   else { rty = cs_canon (b->t); lv = b->lv; }
-  t = cs_qual (r->first->t, cs_quals (rty));
+  t = cs_qual (r->bfld[k]->t, cs_quals (rty));
   m = cs_mk1 (E_MEM, t, lv, b);
-  m->fd = r->first;
+  m->fd = r->bfld[k];
   m->arrow = arrow;
   return m;
 }
@@ -709,10 +711,13 @@ static struct cs_ex *cx_up_to (struct cs_ex *b, int *arrow, struct cs_rec *from,
   /* (M2 Q24: through bases that may be used here) */
   if (cx_derives (from, to)) cx_up_check (from, to, b->src);
   while (from != to) {
-    if (!from->base) return 0;
-    b = cx_base_sub (b, *arrow, from);
+    /* (M2 Q21: through the base that is to or has it; to twice in from is an ambiguous base, as g++ says) */
+    int k = 0, n = cx_base_to (from, to, &k);
+    if (!n) return 0;
+    if (n > 1) cx_ambiguous_base (from, to, b->src);
+    b = cx_base_subk (b, *arrow, from, k);
     *arrow = 0;
-    from = from->base;
+    from = from->bases[k];
   }
   return b;
 }
@@ -768,11 +773,13 @@ static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm)
   }
   /* (C++, M2 Q18: a name the class does not declare is its base's, through the base subobject: no hop in the tree;
      M2 Q24: through a base that may be used here) */
-  if (!f && T->cxx && rty->rec->base) {
+  if (!f && T->cxx && rty->rec->base && cx_name_k (rty->rec, nm->text, nm->len, nm) >= 0) {
     struct cs_ex *be;
-    cx_hop_check (rty->rec, cx_mdepth == 0, nm->text, nm->len, nm);
+    /* (M2 Q21: through the base that has the name) */
+    int bk = cx_name_k (rty->rec, nm->text, nm->len, nm);
+    cx_hop_check (rty->rec, bk, cx_mdepth == 0, nm->text, nm->len, nm);
     cx_mdepth++;
-    be = cs_member_of (cx_base_sub (b, arrow, rty->rec), 0, nm);
+    be = cs_member_of (cx_base_subk (b, arrow, rty->rec, bk), 0, nm);
     cx_mdepth--;
     return be;
   }

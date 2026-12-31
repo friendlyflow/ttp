@@ -400,13 +400,18 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
   if (hasal) cl_push (x, cl_n1 ("align", cl_num_node (alnv)));
   /* (C++, M2 Q18, the user's "b, L1": its base class after its kind, base / Shape; a base POD for layout keeps its tail
      padding: base / whole / A1) */
+  /* (M2 Q21 (a): a node base for each base, in their order) */
   if (d && d->base) {
-    struct cl_list *y = cl_l ();
-    /* (M2 Q24 (a): a private or protected base, the mark first: base / private / Counter) */
-    if (d->bacc) cl_push (y, cl_n (d->bacc == 1 ? "protected" : "private"));
-    if (d->bwhole && d->base->first) cl_push (y, cl_n ("whole"));
-    cl_ctype (d->first->t, y);
-    cl_push (x, cl_nl ("base", y));
+    int bk = 0;
+    while (bk < d->nbase) {
+      struct cl_list *y = cl_l ();
+      /* (M2 Q24 (a): a private or protected base, the mark first: base / private / Counter) */
+      if (d->baccs[bk]) cl_push (y, cl_n (d->baccs[bk] == 1 ? "protected" : "private"));
+      if (d->bfld[bk]->bwhole && d->bases[bk]->first) cl_push (y, cl_n ("whole"));
+      cl_ctype (d->bfld[bk]->t, y);
+      cl_push (x, cl_nl ("base", y));
+      bk++;
+    }
   }
   while (i < nf) {
     struct cl_list *y = cl_l ();
