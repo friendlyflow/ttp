@@ -339,6 +339,7 @@ ff, the language ttpc compiles
         a number or constant, - and one, name / & address (of a global or a function), a text (cast / char / * pointer and a leaf, or the leaf alone for an address), a cast and its value, a sizeof or an alignof, a : of one expression
           the leaf after the cast is the text whatever it spells (. = += too)
           a cast to a floating type of a suffix word and a number (cast / double / LL / 5, C's (double) 5LL) is the number's value converted, 5.0, not its bits
+        a long double of more than 8 bytes (x86_64, riscv64, aarch64) is a literal, - and one, or a cast of a number: one that needs a run while compiling (cast / long double / : 5) stops ttpc, naming its place
         not a call of a function of the program (the user's rule: never of one defined after it; today of none): g: / long / : / f / 4 stops ttpc, naming g and f
       with the target's sizes: sizeof and alignof of a long, a pointer or a long double are the program's (4, 4 and 8 on arm), though compile time runs on the host;
         the arithmetic is the host's but a long's, the target's (4 bytes and 32 bits on arm): sizeof (long long) is 8 on every target
