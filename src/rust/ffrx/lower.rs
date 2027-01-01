@@ -2072,8 +2072,12 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             }
             // an array comes as its struct (q8 a): the array is its _0
             let is_arr = matches!(t.kind(), ty::Array(..));
-            if is_arr && self.p.ty.needs_drop(t) && !self.header_only {
-                return Err("not yet: an array that needs a drop as a parameter".into());
+            // (one that needs a drop: its binding owns it, dropped at the
+            // struct's address, the array's; other patterns not yet)
+            if is_arr && self.p.ty.needs_drop(t) && !self.header_only
+                && !matches!(prm.pat.as_deref().map(|p| &p.kind), Some(PatKind::Binding { mode, subpattern: None, .. }) if mode.0 == rustc_ast::ByRef::No)
+            {
+                return Err("not yet: an array that needs a drop as a parameter's pattern".into());
             }
             match prm.pat.as_deref().map(|p| &p.kind) {
                 Some(PatKind::Binding { name, mode, var, subpattern: None, .. }) if mode.0 == rustc_ast::ByRef::No => {
@@ -2082,7 +2086,10 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     self.locals.insert(*var, n.clone());
                     if is_arr {
                         self.arr_vars.insert(*var);
-                        self.arr_names.insert(n);
+                        self.arr_names.insert(n.clone());
+                        if self.p.ty.needs_drop(t) {
+                            self.own(*var, n, t);
+                        }
                     } else {
                         self.own(*var, n, t);
                     }
@@ -2842,6 +2849,44 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
         }
     }
 
+    // a binding by value that needs a drop, of a place (n its copy): the
+    // binding owns it, and the place is moved
+    fn bind_moved(&mut self, var: LocalVarId, name: &str, n: String, t: Ty<'tcx>, pl: &Place) -> Res<()> {
+        // a move out of a temp made for its place (for's
+        // `mut iter` of the iterator): the binding owns it
+        match pl {
+            Place::Path(r, _) if self.rv_temps.contains(r) => {
+                self.own(var, n.clone(), t);
+                self.temp_moved(&r.clone());
+            }
+            // out of a local (Option::unwrap's match self { Some(val) .. }):
+            // the binding owns it, the local is moved (its live
+            // flag cleared; one on the straight way: nothing left
+            // to drop). A partial move leaks the local's other parts.
+            Place::Path(r, _) if self.locals.iter().any(|(_, x)| x == r) => {
+                let id = *self.locals.iter().find(|(_, x)| *x == r).unwrap().0;
+                let straight = self.decl_depth.get(&id).map(|d| *d == self.depth).unwrap_or(false);
+                if !straight {
+                    self.moved.insert(id);
+                }
+                if let Some(f) = self.flags.get(&id).cloned() {
+                    self.emit_all(vec![leaf(f), leaf("="), leaf("0")]);
+                } else if straight {
+                    let rn = r.clone();
+                    if let Some(d) = self.drop_entry(&rn) {
+                        d.gone = true;
+                    }
+                }
+                self.own(var, n.clone(), t);
+            }
+            _ => {
+                let what = match &pl { Place::Path(r, _) => format!("path {}", r), Place::Deref(v) => format!("deref {:?}", v.first().map(|x| x.content_str())) };
+                return Err(format!("not yet: a binding ({}) that moves out of a place ({})", name, what));
+            }
+        }
+        Ok(())
+    }
+
     // the bindings of an irrefutable pattern (or a matched one) on a place
     fn bind(&mut self, pat: &Pat<'tcx>, pl: Place) -> Res<()> {
         match &pat.kind {
@@ -2859,7 +2904,8 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     self.emit(node("memcpy", vec![node(":", vec![leaf(n.clone()), leaf("& address")]), wrap(src), leaf(size.to_string())]));
                     self.locals.insert(*var, n.clone());
                     if self.p.ty.needs_drop(t) {
-                        return Err("not yet: a binding that moves out of a place".into());
+                        // (Result<[Vec<_>; 8], _>::unwrap's Ok(t) => t)
+                        self.bind_moved(*var, &name.to_string(), n.clone(), t, &pl)?;
                     }
                 } else if self.p.ty.is_zst(t) && mode.0 == rustc_ast::ByRef::No && self.p.ty.needs_drop(t) {
                     return Err(format!("not yet: a pattern's binding of a ZST that needs a drop ({})", show(t)));
@@ -2888,38 +2934,7 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     }
                     self.locals.insert(*var, n.clone());
                     if mode.0 == rustc_ast::ByRef::No && self.p.ty.needs_drop(t) {
-                        // a move out of a temp made for its place (for's
-                        // `mut iter` of the iterator): the binding owns it
-                        match &pl {
-                            Place::Path(r, _) if self.rv_temps.contains(r) => {
-                                self.own(*var, n.clone(), t);
-                                self.temp_moved(&r.clone());
-                            }
-                            // out of a local (Option::unwrap's match self { Some(val) .. }):
-                            // the binding owns it, the local is moved (its live
-                            // flag cleared; one on the straight way: nothing left
-                            // to drop). A partial move leaks the local's other parts.
-                            Place::Path(r, _) if self.locals.iter().any(|(_, x)| x == r) => {
-                                let id = *self.locals.iter().find(|(_, x)| *x == r).unwrap().0;
-                                let straight = self.decl_depth.get(&id).map(|d| *d == self.depth).unwrap_or(false);
-                                if !straight {
-                                    self.moved.insert(id);
-                                }
-                                if let Some(f) = self.flags.get(&id).cloned() {
-                                    self.emit_all(vec![leaf(f), leaf("="), leaf("0")]);
-                                } else if straight {
-                                    let rn = r.clone();
-                                    if let Some(d) = self.drop_entry(&rn) {
-                                        d.gone = true;
-                                    }
-                                }
-                                self.own(*var, n.clone(), t);
-                            }
-                            _ => {
-                                let what = match &pl { Place::Path(r, _) => format!("path {}", r), Place::Deref(v) => format!("deref {:?}", v.first().map(|x| x.content_str())) };
-                                return Err(format!("not yet: a binding ({}) that moves out of a place ({})", name, what));
-                            }
-                        }
+                        self.bind_moved(*var, &name.to_string(), n.clone(), t, &pl)?;
                     }
                 }
                 if let Some(sp) = subpattern {
@@ -5727,9 +5742,8 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
     // an array's value as the struct it crosses a call as (q8 a): such a
     // struct's own _0 is the struct; else the array's address read as one
     fn arr_out(&mut self, v: Vec<Node>, t: Ty<'tcx>) -> Res<Vec<Node>> {
-        if self.p.ty.needs_drop(t) {
-            return Err("not yet: an array that needs a drop passed by value".into());
-        }
+        // (one that needs a drop: its move was taken where its value was,
+        // as for any value; the callee or the caller's place owns it now)
         let s = self.p.ty.arr_struct(t)?;
         let addr = match v.as_slice() {
             [x] if self.is_path(x) => {
