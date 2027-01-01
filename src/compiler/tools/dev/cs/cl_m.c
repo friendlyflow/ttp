@@ -466,6 +466,7 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
       if (o && o != d->meth[i] && o->cls && o->mnode) d->meth[i]->mnode = o->mnode;
     }
     if (d->meth[i]->mnode) cl_push (x, d->meth[i]->mnode);
+    else if (d->meth[i]->mdel && d->meth[i]->mimpl == 1) ;  /* (the constructor C++ makes deleted: not written, cx_dflt_blocked) */
     else if (d->meth[i]->mdel) cl_push (x, cl_deleted (d->meth[i]));
     /* (M2 Q20 (a): a pure virtual function without a body, in a dynamic class: as a deleted one, marked virtual and
        pure, no body: its vtable's slot is ttpc's) */

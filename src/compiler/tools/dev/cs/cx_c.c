@@ -1878,6 +1878,28 @@ static void cx_method_body (struct cs_decl *d)
 /* 1 if r's member = default of kind (cx_impl_node's) is trivial, as g++ has it: a copy or move constructor of fields
    that copy as C copies, a destructor of fields without one, an assignment of fields without operator= (the
    constructor without parameters is never: it is written) */
+/* 1 if c has a constructor a call of no arguments can take (none deleted) */
+static int cx_noarg_ctor (struct cs_rec *c)
+{
+  long i;
+  for (i = 0; i < c->nmeth; i++) if (c->meth[i]->mkind == 2 && !c->meth[i]->mdel && cx_nreq (c->meth[i]) == 0) return 1;
+  return 0;
+}
+/* 1 if the constructor without parameters C++ would make for r is deleted: a base, virtual base or field (without a
+   default member initializer) of a class with constructors, none of which takes no arguments */
+static int cx_dflt_blocked (struct cs_rec *r)
+{
+  struct cs_field *f;
+  long k;
+  for (f = r->first; f; f = f->nxt) {
+    struct cs_rec *c;
+    if (f->dmi) continue;
+    c = cx_class_with (f->t, 2);
+    if (c && !cx_noarg_ctor (c)) return 1;
+  }
+  for (k = 0; k < r->nvb; k++) if (cx_structor_of (r->vb[k], 2) && !cx_noarg_ctor (r->vb[k])) return 1;
+  return 0;
+}
 static int cx_default_trivial (struct cs_rec *r, int kind)
 {
   struct cs_field *f = r->first;
@@ -1941,7 +1963,19 @@ static void cx_class_done (struct cs_rec *r)
        built, its default member initializer or its class's constructor; the destructor where a field needs one) */
     /* (M2 Q19: a dynamic class's constructor stores its vptr) */
     if (r->dyn) need |= 1;
-    if ((need & 1) && !cx_structor_of (r, 2)) cx_impl_add (r, 0, 1, 0);
+    if ((need & 1) && !cx_structor_of (r, 2)) {
+      /* (C++: the one C++ makes is deleted where a base or field has no constructor without arguments to build it by
+         (or a deleted one): a = delete of its own, not written in the tree (cl_record_node), which a use of it stops on,
+         as g++ does; before, csema stopped on the class itself) */
+      if (cx_dflt_blocked (r)) {
+        struct node *m = cx_impl_node (r, 0, 0);
+        long n0 = r->nmeth;
+        m->kids[m->count - 1] = nd ("= delete");
+        cx_member (m, r);
+        if (r->nmeth != n0 + 1) cs_fail ("a member C++ makes that the class has already", 0);
+        r->meth[n0]->mimpl = 1;
+      } else cx_impl_add (r, 0, 1, 0);
+    }
     if ((need & 2) && !cx_structor_of (r, 3)) cx_impl_add (r, 5, 1, 0);
   }
   while (i < r->nmeth) {
