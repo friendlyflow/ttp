@@ -1,0 +1,16 @@
+exit 0
+cmd box 0 0 0 scroll 0 focus 1 height 3..24 width 3..80 visible 0
+rerender cmd 10
+cmd: no scroll
+cmd: horizontal -2
+refresh cmd
+cmd box 0 0 0 scroll 0 focus 1 height 3..24 width 3..80 visible 1
+status box 0 0 0 scroll 0 focus 0 height 1..1 width 3..80 visible 0
+status line 70 st
+status: no scroll
+status: horizontal -2
+refresh status
+status box 0 0 0 scroll 0 focus 0 height 1..1 width 3..80 visible 0
+9 10 1 0
+0 0 cmd 
+72

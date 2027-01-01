@@ -405,6 +405,8 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
     int bk = 0;
     while (bk < d->nbase) {
       struct cl_list *y = cl_l ();
+      /* (Q22 (batch 3, 12-29's Q1): a virtual base, the mark virtual first: base / virtual / private / B) */
+      if (d->bvirt[bk]) cl_push (y, cl_n ("virtual"));
       /* (M2 Q24 (a): a private or protected base, the mark first: base / private / Counter) */
       if (d->baccs[bk]) cl_push (y, cl_n (d->baccs[bk] == 1 ? "protected" : "private"));
       if (d->bfld[bk]->bwhole && d->bases[bk]->first) cl_push (y, cl_n ("whole"));

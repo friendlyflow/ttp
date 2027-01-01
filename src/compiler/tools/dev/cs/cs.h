@@ -101,6 +101,14 @@ struct cs_rec {
   /* C++ (M2 Q21, the user's (a) of 2026-12-20): its bases in their order (struct Square : Shape, Named): their classes,
      their fields (the first nbase of its fields), their access (as bacc); base, bwhole and bacc are the first's */
   struct cs_rec *bases[16]; struct cs_field *bfld[16]; int baccs[16]; int nbase;
+  /* C++ (M2 Q22a (a), the user's of 2026-12-30): the index of its primary base among bases, the first dynamic one (0 where
+     none is): base, bwhole and bacc are that one's, laid out at 0 (Itanium's primary base) */
+  int pk;
+  /* C++ (Q22, batch 3): bvirt: its base k virtual (base / virtual / B); vb: each virtual base of its whole graph once, in
+     Itanium's inheritance graph order, and vboff its offset in nbits in an object of the class itself (cs_layout);
+     nvsize, nvalign: its non-virtual part's data size and alignment in nbits, what it takes as a base (its dsize and
+     alignment where it has no virtual base) */
+  int bvirt[16]; struct cs_rec *vb[32]; long long vboff[32]; int nvb; long long nvsize, nvalign;
   int final;            /* C++ (M2 Q20): declared final (struct Leaf final : Mid): no class derives from it */
 };
 struct cs_decl {

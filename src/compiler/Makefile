@@ -175,6 +175,23 @@ ccgcheck:
 	    { prev = $$0 } END { if (!n) { print "ccgcheck: no call of cc in ccg"; bad = 1 }; exit bad }'
 	@echo "ccgcheck: only ccg calls cc"
 .PHONY: ccgcheck
+# No name is defined twice in one group of ttpc.ff (its numbered layers are transparent): ttpc's
+# assembler takes a name where it finds it first and says nothing, so a patch's second definition
+# of a name another has in that group is never used, and its calls run the other's (cxxvtt.pl's
+# cxyfix and cxy_s, cxxnest.pl's in the group cxmmeth: progs/cnested stopped, 2027-01-01). One
+# name in two groups (cxv_s of cxmmeth and cc) is two names, each its group's.
+namecheck:
+	@perl gen/fftext.pl txt $(TTPC_FF) | LC_ALL=C awk ' \
+	    function done(d) { while (sp > 0 && dep[sp] >= d) { if (!grp[sp] && nm[sp] !~ /^[0-9]+$$/) { k = sc[sp] "/" nm[sp]; \
+	      if (k in at) { print "namecheck: $(TTPC_FF): " nm[sp] " is defined twice in " (sc[sp] == "" ? "the page" : sc[sp]) ", lines " at[k] " and " ln[sp]; bad = 1 } \
+	      else { at[k] = ln[sp]; n++ } } sp-- } } \
+	    { i = match($$0, /[^ ]/); d = (i - 1) / 2; t = substr($$0, i); done(d); \
+	      if (t ~ /^[a-z0-9_][A-Za-z0-9_.]*:$$/) { if (sp > 0 && dep[sp] == d - 1) grp[sp] = 1; s = ""; \
+	        for (j = 1; j <= sp; j++) if (nm[j] !~ /^[0-9]+$$/) s = s "/" nm[j]; \
+	        sp++; dep[sp] = d; nm[sp] = substr(t, 1, length(t) - 1); grp[sp] = 0; sc[sp] = s; ln[sp] = NR } } \
+	    END { done(0); if (n < 1000) { print "namecheck: only " n " definitions in $(TTPC_FF)"; bad = 1 }; exit bad }'
+	@echo "namecheck: no name is defined twice in a group of $(TTPC_FF)"
+.PHONY: namecheck
 # Every function of the ttpc of the fixed-width hosts (riscv64, aarch64, arm) starts on 4
 # bytes (ttpc's own code has no compressed instructions): data among the code (an ascii)
 # needs an align after it, or a call to what follows is cut (aarch64's bl, arm's b: the
@@ -191,7 +208,7 @@ aligncheck: $(ALIGNED)
 	    $$4 == "FUNC" { n++ } END { if (!n) { print "aligncheck: " f ": no function symbols"; bad = 1 }; exit bad }' || exit 1; done
 	@echo "aligncheck: every function of the riscv64, aarch64 and arm ttpc is on 4 bytes"
 .PHONY: aligncheck
-check: expects roundtrip decls langcheck ccgcheck aligncheck $(PROGS:%=$(P)/%.elf) $(PROGS:%=$(P)/%.twin.bin)
+check: expects roundtrip decls langcheck ccgcheck namecheck aligncheck $(PROGS:%=$(P)/%.elf) $(PROGS:%=$(P)/%.twin.bin)
 	@for p in $(PROGS); do \
 	    tail -c +121 $(P)/$$p.elf | cmp - $(P)/$$p.twin.bin || exit 1; \
 	    echo "check: $$p: ttpc and GNU as agree"; \

@@ -1,0 +1,19 @@
+exit 0
+W () 10 4
+noscroll () 201 201 6
+nobox () 3008
+cmd () 201 3009
+~cmd () 201 3010
+~noscroll () 201 7
+~W () 10 5
+W () 10 4
+noscroll () 201 201 6
+~noscroll () 201 7
+~W () 10 5
+W () 10 4
+noscroll () 201 201 6
+nobox () 3008
+cmd () 201 3009
+~cmd () 201 3010
+~noscroll () 201 7
+~W () 10 5
