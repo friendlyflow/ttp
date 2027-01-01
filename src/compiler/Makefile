@@ -1648,8 +1648,9 @@ tools-dev-check: | $(BUILD)
 # 2026-11-22 cs_spec's used was never set: gcc's csema read it from the stack
 # and wrote other with lists than the ttpc-built one, which zeroes a local
 # (src/glibc's csema-crosscheck holds the two against each other on all of
-# glibc). Some seconds.
-CSVG := $(BUILD)/../dev/cs
+# glibc). Some seconds. CSVG: where mk.sh writes it, the worktree's build/dev
+# (not beside BUILD: a BUILD elsewhere has no dev/ of its own)
+CSVG := $(abspath ../../build/dev/cs)
 CSVG_UNITS := $(addprefix $(TL)/cparse/in/,weakref.i statics-a.i statics-b.i units-a.i units-b.i units-c.i stdio.i)
 tools-dev-valgrind: tools-dev-check $(CSVG_UNITS)
 	@test -n "$(GLIBC_SRC)" || { echo "tools-dev-valgrind needs nix develop (GLIBC_SRC, valgrind)"; exit 1; }
