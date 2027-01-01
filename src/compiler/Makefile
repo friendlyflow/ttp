@@ -837,7 +837,7 @@ check-Ol: $(LCK)/ttpc
 .PHONY: check-Ol
 #pccache> checkol
 
-targets: $(TARGETS:%=check-%) $(TARGETS:%=ctest-%) x86gnu
+targets: $(TARGETS:%=check-%) $(TARGETS:%=ctest-%) x86gnu li32
 	! $(QEMU) $(BOOT)/stage2 $(J) --target mips $(SHARED) progs/cexit.ff $(P)/mips.celf 2> $(P)/mips.err
 	grep -q "compile time: mips is not a target" $(P)/mips.err
 	@echo "targets: $(TARGETS) and riscv64"
@@ -1681,6 +1681,22 @@ cpp-test-ref:
 CT := $(TL)/$(TOOLT)
 RUNT := $(RUN_$(TOOLT))
 
+# li32 (F-47): li32 imm rd loads imm's low 32 bits sign-extended, on every target and host. progs/riscv64/li32.ff
+# writes its registers for riscv64 and, made by mkhost, for the x86_64, aarch64 and arm hosts (their rv.li32);
+# progs/x86_64/li32.ff with x86_64's own li32. Each run writes the same bytes (LI32, in hex).
+LI32 := ffffff7f0000000000000080ffffffffc59d1c81ffffffff
+$(P)/%.relf: progs/riscv64/%.ff $(SHARED) $(BOOT)/stage2 | $(P)
+	$(QEMU) $(BOOT)/stage2 $(J) $(SHARED) $< $@ > $(P)/$*.lst
+
+li32: $(P)/li32.relf $(P)/x86_64/li32.elf $(CT)/mkhost
+	test "$$(qemu-riscv64 $(P)/li32.relf | od -An -tx1 -v | tr -d ' \n')" = $(LI32)
+	test "$$(qemu-x86_64 $(P)/x86_64/li32.elf | od -An -tx1 -v | tr -d ' \n')" = $(LI32)
+	@set -e; for h in $(TARGETS); do mkdir -p $(P)/li32-$$h; \
+	    $(RUNT) $(CT)/mkhost -s $(SHARED) $$h $(P)/li32-$$h progs/riscv64/li32.ff; \
+	    $(QEMU) $(BOOT)/stage2 $(J) --target $$h $(SHARED) $(P)/li32-$$h/li32.ff $(P)/li32-$$h/li32.elf > $(P)/li32-$$h/li32.lst; \
+	    test "$$(qemu-$$h $(P)/li32-$$h/li32.elf | od -An -tx1 -v | tr -d ' \n')" = $(LI32) || { echo "li32: the $$h host differs"; exit 1; }; done
+	@echo "li32: the same registers on riscv64, x86_64 and the x86_64, aarch64 and arm hosts"
+
 # Every name ttpc takes itself (its words, operators and types) is declared
 # on the shared page, with its parameters, even one that does nothing
 # (comment:), so that an editor can offer a call of it. decls is
@@ -1811,7 +1827,7 @@ endif
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test roundtrip decls check check-Ol check-O2 rvv simd run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
+.PHONY: all test roundtrip decls check check-Ol check-O2 rvv simd li32 run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
 
 # compiler-check's tools-check-<t> through ports-check's cache of results
 include pccache.mk
