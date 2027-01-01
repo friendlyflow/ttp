@@ -2253,7 +2253,9 @@ static struct node *block_item1 (void)
     if (isp (0, P_SEMI)) { next (); a->text = (unsigned char *) ";"; a->len = 1; return a; }
     S->at = save;
   }
-  if (starts_decl (0) && !(is_typename (0) && isp (1, P_COLON)) && !cls_member_at (0)) {
+  /* (C++: a type's name and () is a temporary, no declarator, an expression statement: del () (p), a call of a class's
+     temporary, gdb's tui) */
+  if (starts_decl (0) && !(is_typename (0) && isp (1, P_COLON)) && !cls_member_at (0) && !(c_cxx && is_typename (0) && isp (1, P_LPAR) && isp (2, P_RPAR))) {
     int f = 0;
     struct node *s = decl_specs (&f);
     return decl_rest (s, f, 1);

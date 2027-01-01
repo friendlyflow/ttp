@@ -1389,8 +1389,9 @@ static void cs_fill (struct cs_ty *t, struct cs_ex *il, struct cs_ex **slots0, l
   long long cap = -1;
   if (isrec) {
     struct cs_field *f = ct->rec->first;
-    /* (C++, M2 Q18: C++17's aggregate with a base, its base's items first) */
-    if (ct->rec->base) cs_fail ("not yet: braces for an object of a class with a base class (C++17's aggregate)", 0);
+    /* (C++, M2 Q18: C++17's aggregate with a base, its base's items first; empty braces, C++'s T () of a class without a
+       constructor, all zero, are its name alone (cl_new_fields)) */
+    if (ct->rec->base && il->nk) cs_fail ("not yet: braces for an object of a class with a base class (C++17's aggregate)", 0);
     n = cs_rec_count (ct->rec);
     flds = alloc ((n + 1) * sizeof (struct cs_field *));
     i = 0;

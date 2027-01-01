@@ -6,7 +6,7 @@
 
 /* cl_w.c (in cs.c): the words of now, as gen/Words.pm's newwords: what was made in the words of before, written in them */
 struct cl_wf { char *name; struct cl_list *run; int pad, anon; };
-struct cl_wrec { char *kind; struct cl_wf **f; long nf; };
+struct cl_wrec { char *kind; struct cl_wf **f; long nf; int base; };
 static int cl_w_scalar (char *s)
 {
   static char *w[] = { "char", "short", "int", "long", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "i128", "u128", "float16", "bfloat16", "short fract", "fract", "long fract", "short accum", "accum", "long accum", "unsigned short fract", "unsigned fract", "unsigned long fract", "unsigned short accum", "unsigned accum", "unsigned long accum", "sat short fract", "sat fract", "sat long fract", "sat short accum", "sat accum", "sat long accum", "sat unsigned short fract", "sat unsigned fract", "sat unsigned long fract", "sat unsigned short accum", "sat unsigned accum", "sat unsigned long accum", "void", "type", "va_list", "float", "double", "long double", "float128", 0 };
@@ -95,6 +95,7 @@ static void cl_typenames (struct node *n)
       while (k < n->count) {
         char *kt = cl_txt (n->kids[k]);
         if (cl_ends_colon (kt) && (!cls || cl_val (&C->recfld, cl_cat3 (name, "|", kt)))) { r->f[r->nf] = cl_field (n->kids[k]); r->nf = r->nf + 1; }
+        else if (cl_eq (kt, "base") && !cl_leaf (n->kids[k])) r->base = 1;
         k++;
       }
       cl_put (&C->recw, name, r);
@@ -629,6 +630,10 @@ static void cl_new_fields (char *name, struct cl_items *items, int depth, struct
 {
   struct cl_wrec *r = cl_wrec_of (name);
   long i = 0;
+  /* (C++: a class's value all zero, the one item 0, of a class without fields or with a base: no items, its name alone is
+     its temporary, all zero (del () of an empty del, gdb's tui); a base's place takes no items yet) */
+  if ((!r->nf || r->base) && items->n == 1 && items->v[0]->n == 1 && same (items->v[0]->v[0]->text, items->v[0]->v[0]->len, "0") && !items->v[0]->v[0]->count) return;
+  if (r->base) cl_fail ("not yet: words: the items of a class with a base:", name);
   if (items->n > r->nf) cl_fail ("words: more items than the record has fields:", name);
   while (i < r->nf) {
     struct cl_wf *f = r->f[i];

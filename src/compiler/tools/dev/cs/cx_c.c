@@ -1233,6 +1233,9 @@ static struct cs_ex *cx_construct (struct node *n)
   cx_abs_check (t, 3, 0, 0, n);
   if (!r) {
     struct node *c;
+    /* (T () of a class without a constructor: its temporary value-initialized, C's compound literal (T) {}, all zero:
+       del () (p), a call of the temporary's operator (), gdb's tui) */
+    if (cs_is_rec (t) && args->count == 0) { c = nd ("compound literal"); nd_add (c, n->kids[0]); nd_add (c, nd ("{}")); return cs_ex_of (c); }
     if (cs_is_rec (t)) cs_fail ("not yet: T (args) of a class without a constructor", n);
     if (args->count != 1) cs_fail ("not yet: T (args) of a scalar type but with one argument", n);
     c = nd ("cast");

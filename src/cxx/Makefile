@@ -21,6 +21,9 @@
 #                      ff, GLIBC_FROM's), qemu: as its expect (all-ff-check: 4);
 #                      O=1 the same with ttpc -O (NAME.oprog); GLIBC_FF=DIR reads a
 #                      snapshot of the glibc pages (make glibc-ff-snapshot)
+#                      tests/known/NAME.cc is a known difference, a fault not closed
+#                      yet (its first line names it): out of TESTS and the green
+#                      count; by hand make ff-check TESTS=known/NAME fails until it is
 #   make cpp-check     cpp's C++ mode (-x c++, ../compiler/tools/dev/pp) on
 #                      every test and tests/pp/*.cc (the libstdc++ headers,
 #                      the lexer's C++): its .ii must be g++ -E's, byte for byte
@@ -84,7 +87,7 @@ CPARSE ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/cparse
 PREDEF := predef-$(GTARGET).txt
 PPUNITS = $(TESTS) $(patsubst tests/%.cc,%,$(sort $(wildcard tests/pp/*.cc)))
 
-TESTS := $(filter-out pp/% stop/% abi/%,$(patsubst tests/%.cc,%,$(sort $(wildcard tests/*/*.cc))))
+TESTS := $(filter-out pp/% stop/% abi/% known/%,$(patsubst tests/%.cc,%,$(sort $(wildcard tests/*/*.cc))))
 expect = $(firstword $(wildcard tests/$(1).$(GTARGET).expect) tests/$(1).expect)
 
 CSEMA ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/csema
