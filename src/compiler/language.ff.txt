@@ -113,6 +113,7 @@ ff, the language ttpc compiles
   C
     a function on the program page whose first child is a type is C; C lowers to the primitives of the target (cc_push, cc_jz, ...)
     a node holds one thing: one name, number, operator, type word; no text to parse, no quotes, no brackets
+    a stop of the C layer names the function being compiled (ttpc: MESSAGE: NODE, in F (PATH line N)), also with no node to name: 1 / + is "ttpc: an operand is missing, in f"
     items
       siblings without an operator between them are separate items: statements, arguments, elements
       an operator node joins its neighbours into one expression, with C precedence

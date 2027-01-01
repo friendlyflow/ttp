@@ -350,6 +350,9 @@ ctest: $(CPROGS:%=$(P)/%.celf)
 # progs/clibwordlib's definition of its name (libword.pl): it compiles and exits 81 on every target.
 # cstructptrfail, a struct given where its parameter is a * pointer (tagof / (p / * pointer)): stops, naming the
 # function and the struct (on every target, structptr.pl).
+# copmissfail, an operator with nothing after it (1 / +), and carritemfail, a local array of structs declared from a
+# struct's array field (t 17 / _0): stop, naming the function, and the item and its line (on every target; before,
+# "ttpc: cannot compile: " and no more).
 # ctwofoldfail, a name that is only a static of a folder the program includes (ctwofoldgeo's pick): stops,
 # unknown name: pick (static in progs/ctwofoldgeo), the folder as the include names it, on every target (libfold.pl).
 # cmanyargs3 and cmanyargs4, calls of 600 and 10000 arguments in layers (manyargs3.pl): their stack arguments past what a load off sp holds go through a base of their own (rvfar2.pl, a64far.pl, armfar.pl).
@@ -464,6 +467,11 @@ ctime: $(P)/cnow.celf $(P)/cct.celf $(P)/ctasm.celf $(P)/ctmix.celf $(P)/cmanyty
 	for t in riscv64 $(TARGETS); do \
 	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/cstructptrfail.ff $(P)/cstructptrfail.$$t.celf 2> $(P)/cstructptrfail.$$t.err || exit 1; \
 	    grep -q "a struct as the argument of a \* pointer parameter: tagof: big$$" $(P)/cstructptrfail.$$t.err || exit 1; done
+	for t in riscv64 $(TARGETS); do \
+	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/copmissfail.ff $(P)/copmissfail.$$t.celf 2> $(P)/copmissfail.$$t.err || exit 1; \
+	    grep -q "^ttpc: an operand is missing, in f$$" $(P)/copmissfail.$$t.err || exit 1; \
+	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/carritemfail.ff $(P)/carritemfail.$$t.celf 2> $(P)/carritemfail.$$t.err || exit 1; \
+	    grep -q "^ttpc: a struct or an array given a value of another type (an array: copy its bytes): t 17, in f (progs/carritemfail.ff line 43)$$" $(P)/carritemfail.$$t.err || exit 1; done
 	for t in riscv64 $(TARGETS); do \
 	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/ctwofoldfail.ff $(P)/ctwofoldfail.$$t.celf 2> $(P)/ctwofoldfail.$$t.err || exit 1; \
 	    grep -q "unknown name: pick (static in progs/ctwofoldgeo)$$" $(P)/ctwofoldfail.$$t.err || exit 1; done
