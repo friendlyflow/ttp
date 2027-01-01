@@ -31,7 +31,9 @@
 # The secondary vptrs are in the vtable's group order, not Itanium's (a
 # virtual base's where the walk first meets it): the same in ttpc's code
 # throughout, another layout than g++'s VTT for a class with several.
-# Tests: src/cxx tests/m1/vbasevtt (ff-check).
+# (Its names are cxy*, but cxyvfix and cxyv_s: cxxnest.pl has cxyfix and
+# cxy_s, and a second of one name took their place: progs/cnested.)
+# Tests: src/cxx tests/m1/vbasevtt (ff-check), progs/cnested (ctest).
 our ($t, $tf); do "$ENV{PATCHLIB}" or die $@;
 
 sub cfn {
@@ -75,7 +77,7 @@ $off{the} = $off{thec}; $len{the} = $len{thec} - 1;
 my $wtext = join '', map { $_->[1] } @words;
 $wtext =~ s/:/\\x3a/g;
 $wtext =~ s/ /\\x20/g;
-my $data = "      cxy_s:\n        ascii\n          $wtext\n";
+my $data = "      cxyv_s:\n        ascii\n          $wtext\n";
 for my $m (@msgs) {
     (my $plain = $m->[1]) =~ s/\\x20/ /g;
     $plain =~ s/\\'/'/g;
@@ -84,8 +86,8 @@ for my $m (@msgs) {
     $data .= "        ascii\n          $a\n";
 }
 $data .= "      align\n        8\n";
-sub txt { my ($w, $p, $l) = @_; "la cxy_s $p\naddi $off{$w} $p $p\nli $len{$w} $l\n" }
-sub msg { my ($m, $node) = @_; "la cxy_s a1\naddi $off{$m} a1 a1\nli $len{$m} a2\nld NODE_content $node a3\nlbu NODE_content_len $node a4\ncall die_name\n" }
+sub txt { my ($w, $p, $l) = @_; "la cxyv_s $p\naddi $off{$w} $p $p\nli $len{$w} $l\n" }
+sub msg { my ($m, $node) = @_; "la cxyv_s a1\naddi $off{$m} a1 a1\nli $len{$m} a2\nld NODE_content $node a3\nlbu NODE_content_len $node a4\ncall die_name\n" }
 # a leaf of the text $w added to the node in $reg
 sub addleaf { my ($w, $reg) = @_; txt($w, 'a0', 'a1') . "call cxvleaf\nmv a0 a1\nmv $reg a0\ncall cxvadd\n" }
 
@@ -698,7 +700,7 @@ YA9:
     mv s8 a0
     leave8
 ", 6)
-. cfn('cxyfix', "the calls in the constructor or destructor a1 of the struct a0 of its bases' constructors and destructors: a base's that is not\nvirtual and has virtual bases its base variant's (cxycall; a2 1: a1 a base variant); a virtual base's taken out where a2 is 1", "
+. cfn('cxyvfix', "the calls in the constructor or destructor a1 of the struct a0 of its bases' constructors and destructors: a base's that is not\nvirtual and has virtual bases its base variant's (cxycall; a2 1: a1 a base variant); a virtual base's taken out where a2 is 1", "
     enter8
     mv a0 s4
     mv a1 s5
@@ -822,7 +824,7 @@ YP8:
 YP9:
     leave8
 ", 6)
-. cfn('cxyclone', "a0 the base variant of the constructor or destructor a1 of the struct a0: base X, X's copy, void and the parameter the VTT\nfirst, X's marks left out, its calls (cxyfix) and vptr stores (cxystore) a base variant's", "
+. cfn('cxyclone', "a0 the base variant of the constructor or destructor a1 of the struct a0: base X, X's copy, void and the parameter the VTT\nfirst, X's marks left out, its calls (cxyvfix) and vptr stores (cxystore) a base variant's", "
     enter8
     mv a0 s4
     mv a1 s5
@@ -868,14 +870,14 @@ YL2:
     mv s4 a0
     mv s6 a1
     li 1 a2
-    call cxyfix
+    call cxyvfix
     mv s4 a0
     mv s6 a1
     call cxystore
     mv s6 a0
     leave8
 ", 6)
-. cfn('cxyvtt', "the struct a0 (dynamic, its vtable made, its vptr stores in its constructors and destructors): where it has virtual bases,\nits construction vtables (cxycv), its VTT (cxyvttn), each constructor's and destructor's base variant (cxyclone), their calls\nof bases' constructors and destructors their base variants' (cxyfix)", "
+. cfn('cxyvtt', "the struct a0 (dynamic, its vtable made, its vptr stores in its constructors and destructors): where it has virtual bases,\nits construction vtables (cxycv), its VTT (cxyvttn), each constructor's and destructor's base variant (cxyclone), their calls\nof bases' constructors and destructors their base variants' (cxyvfix)", "
     enter8
     mv a0 s4
     call cxznvb
@@ -924,7 +926,7 @@ YV4:
     mv s4 a0
     mv s7 a1
     li 0 a2
-    call cxyfix
+    call cxyvfix
     mv s4 a0
     mv s8 a1
     call cxtadd
