@@ -1,0 +1,27 @@
+exit 0
+take 39
+drop 10 [10]
+drop 11 [10, 10]
+drop 12 [10, 10, 10]
+took 39
+made 20 21 22
+drop 20 [20]
+drop 21 [20, 20]
+drop 22 [20, 20, 20]
+drop 31 [30, 30]
+first 30
+drop 30 [30]
+read 40 2
+drop 40 [40]
+drop 41 [40, 40]
+picked [[1, 2], [3]]
+some 51
+drop 50 [50]
+drop 51 [50, 50]
+drop 70 [70]
+drop 71 [70, 70]
+branch 141
+kept
+drop 70 [70]
+drop 71 [70, 70]
+branch 0
