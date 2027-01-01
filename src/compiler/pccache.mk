@@ -1,11 +1,11 @@
-# pccache.mk (included by the Makefile, at its end) — compiler-check's
-# tools-check-<t> (and ports-check's step check-Ol, at the end) through
+# pccache.mk (included by the Makefile, at its end) — tools-check-<t>
+# (each a step of ports-check of its own, and ports-check's step check-Ol, at the end) through
 # ports-check's cache of results (gen/pccache.sh, gen/pckey.pl, and
 # ../glibc/pccache.mk for the steps of src/glibc): where
 # TTP_PCCACHE is set (ports-check sets it, unless PC_NOCACHE=1), tools-check
 # runs pc-tools-check-<t>, which takes tools-check-<t>'s PASS from the cache
 # when its inputs are byte for byte those of one that passed; its line in
-# compiler-check's log is then "PASS tools-check-<t> cached (<key>)".
+# its step's log is then "PASS tools-check-<t> cached (<key>)".
 #
 # The inputs of tools-check-<t>, all of them (when in doubt, one more: a
 # needless run costs time, a missing input gives a false PASS):
@@ -55,7 +55,7 @@ pck-tools-check-%:
 pc-keys: $(TOOLTARGETS:%=pck-tools-check-%)
 .PHONY: pc-keys
 
-# check-Ol (a step of ports-check of its own, after compiler-check, which
+# check-Ol (a step of ports-check of its own, after bootstrap, which
 # makes stage2) through the cache, its inputs all of them: the ttpc it
 # checks and the check build's source (TTPC_FF, ttpc.defs.ff, SHARED:
 # stage2 is ttpc.ff assembled by itself), what makes the check build

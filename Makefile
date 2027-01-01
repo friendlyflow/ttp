@@ -93,8 +93,11 @@ compiler-test: compiler
 # agree with ttpc.s; the hex seed is its texts and binutils' seed (hex);
 # ttp's own tools in ff (src/compiler/tools) agree with their Perl versions;
 # shared.ff and x86_64gnu.ff are what make refresh makes of their sources.
+# (CC_TOOLS: ports-check's step compiler-check leaves out tools-check-<t>,
+# each a step of its own there)
+CC_TOOLS := tools-check
 compiler-check: compiler
-	$(MAKE) -C src/compiler BUILD=$(BUILD)/compiler check licenses rvv simd run ctest check-O ctime cws targets seeds hex abi debug tools-check refresh-check copies-check
+	$(MAKE) -C src/compiler BUILD=$(BUILD)/compiler check licenses rvv simd run ctest check-O ctime cws targets seeds hex abi debug $(CC_TOOLS) refresh-check copies-check
 
 # ttpc.s (stage0) assembles ttpc in ff into stage1, stage1 assembles it into
 # stage2: they must be the same. So too from the seed of each other host
@@ -152,10 +155,12 @@ patch:
 
 # Every check of the ports branch, as one command for the master and the
 # lanes: bootstrap first (nothing runs without its ttpc); then at once
-# compiler-check, riscv64's glibc (units-ready, then each milestone's check
-# followed by its round trip, and the generic program's), aarch64's (the
-# same for its milestones, LINKED_aarch64, and its asm check) and x86_64's
-# (units-ready, its milestones of LINKED_x86_64 as aarch64's, then the
+# compiler-check (less tools-check), the tools of this machine (tools-host)
+# and after them each target's tools-check-<t>, riscv64's glibc
+# (units-ready, then each milestone's check followed by its round trip,
+# and the generic program's), aarch64's (the same for its milestones,
+# LINKED_aarch64, and its asm check) and x86_64's (units-ready, its
+# milestones of LINKED_x86_64 as aarch64's, then the
 # generic program's; its asm check; libgcc's tree's licenses and asm check,
 # as each target's) and arm's (units-ready, LINKED_arm's
 # milestones, its asm check), each asm check with the frames' (asmcfi-check,
@@ -179,8 +184,8 @@ patch:
 # PC_CACHED whose inputs are byte for byte those of one that passed (in any
 # worktree) is not run again: "PASS <step> cached (<key>)". Its key is
 # sha256 over exactly its inputs, which src/glibc/pccache.mk lists for each
-# (src/compiler/pccache.mk for compiler-check's tools-check-<t>, cached
-# inside that step, and for check-Ol); only a PASS is kept, and no build
+# (src/compiler/pccache.mk for the steps tools-check-<t>, cached inside
+# their makes, and for check-Ol); only a PASS is kept, and no build
 # output. The round trips (ff2c.pl, clang, roundtrip.pl on a page and its
 # units' .i: never ttpc), asm-check (s2ff and ttpc on the asm parts;
 # riscv64's and aarch64's before units-<target>, whose units-ready and
@@ -201,6 +206,7 @@ PC_SLOT := sh src/compiler/gen/slot.sh -v 8000000 -t 3600
 # which load took it past in 706ece7f's check, S5's needing 8847 s)
 PC_SLOT_CC := sh src/compiler/gen/slot.sh -v 8000000 -t 14400
 PC_MS := $(shell sed -n 's/^MILESTONES := //p' src/glibc/Makefile)
+PC_TT := riscv64 aarch64 x86_64 arm
 # (src/glibc runs the tools the tools step made, this BUILD's: mki, cpp, s2ff,
 # csema; every step that runs src/glibc waits for that step, through
 # pc-units-<target> or itself: a fresh BUILD's asm steps ran before mki was
@@ -209,7 +215,7 @@ PC_GLIBC = $(MAKE) --no-print-directory -C src/glibc BUILD=$(GBUILD)$(if $(1),/$
 PC_A64 := $(shell sed -n 's/^LINKED_aarch64 := //p' src/glibc/Makefile)
 PC_X64 := $(shell sed -n 's/^LINKED_x86_64 := //p' src/glibc/Makefile)
 PC_ARM := $(shell sed -n 's/^LINKED_arm := //p' src/glibc/Makefile)
-PC_STEPS := bootstrap tools compiler-check check-Ol check-O2 asm-riscv64 units-riscv64 $(foreach m,$(PC_MS),$(m)-check $(m)-roundtrip) generic-riscv64 libgcc-riscv64 cparse-riscv64 csema-riscv64 \
+PC_STEPS := bootstrap tools tools-host compiler-check $(PC_TT:%=tools-check-%) check-Ol check-O2 asm-riscv64 units-riscv64 $(foreach m,$(PC_MS),$(m)-check $(m)-roundtrip) generic-riscv64 libgcc-riscv64 cparse-riscv64 csema-riscv64 \
 	asm-aarch64 units-aarch64 $(foreach m,$(PC_A64),$(m)-aarch64 $(m)-roundtrip-aarch64) generic-aarch64 libgcc-aarch64 csema-aarch64 \
 	units-x86_64 $(foreach m,$(PC_X64),$(m)-x86_64 $(m)-roundtrip-x86_64) generic-x86_64 asm-x86_64 libgcc-x86_64 csema-x86_64 \
 	units-arm $(foreach m,$(PC_ARM),$(m)-arm $(m)-roundtrip-arm) asm-arm libgcc-arm csema-arm \
@@ -272,18 +278,38 @@ PC_SLOT_RUST := sh src/compiler/gen/slot.sh -v 8000000 -t 5400
 pc-rust-m0-riscv64: pc-bootstrap pc-whole-riscv64
 	@rm -rf $(PC_RUST)
 	$(call pc_step,rust-m0-riscv64,$(PC_SLOT_RUST) $(MAKE) -j1 --no-print-directory rust-m0 RUST_TARGETS=riscv64 RUST_FLAGS="BUILD=$(PC_RUST) GLIBC_BUILD=$(GBUILD) TTPC=$(PC_RUST_TTPC) TTPC_HOST=$(PC_HOST)")
-pc-compiler-check: pc-bootstrap pc-tools
-	$(call pc_step,compiler-check,$(PC_SLOT_CC) $(MAKE) -j1 compiler-check)
+# (compiler-check less tools-check-<t>, 14208 s of its 14400 in C++'s check
+# of 2027-01-01 with them: each is a step of its own, beside it, below)
+pc-compiler-check: pc-bootstrap pc-tools pc-tools-host
+	$(call pc_step,compiler-check,$(PC_SLOT_CC) $(MAKE) -j1 compiler-check CC_TOOLS="tools-dev-check tools-dev-valgrind")
+# this machine's build of every tool of src/compiler (tools: those of the
+# tools step and the rest, cparse, cprint and ffopt among them) and what
+# each tools-check-<t> reads of them (NIST's vectors, the C units): made
+# once, first, so that the steps beside each other make none of it twice
+PC_SLOT_TH := sh src/compiler/gen/slot.sh -v 8000000 -t 7200
+pc-tools-host: pc-bootstrap pc-tools
+	$(call pc_step,tools-host,$(PC_SLOT_TH) $(PC_COMPILER) tools tools-inputs)
+# each target's tools-check (src/compiler's tools-check-<t>: its tools, built
+# for it by stage2, against their Perl), through the cache (its key
+# src/compiler's pckey-tools-check-<t>, pccache.mk, as before), each with a
+# time limit of its own; the refs of the C parser and csema against clang
+# the first one that needs them makes, under a lock (src/compiler's tools-refs)
+PC_SLOT_TC := sh src/compiler/gen/slot.sh -v 8000000 -t 14400
+define pc_toolscheck
+pc-tools-check-$(1): pc-tools-host
+	$$(call pc_step,tools-check-$(1),$$(PC_SLOT_TC) $$(PC_COMPILER) $$(if $$(TTP_PCCACHE),pc-)tools-check-$(1))
+endef
+$(foreach t,$(PC_TT),$(eval $(call pc_toolscheck,$(t))))
 # -O's check build (src/compiler's check-Ol): every C program of check-O
 # built with -O by a copy of ttpc that stops where L or X is read after a
 # fused primitive, byte for byte stage2 -O's. It needs stage2 (made by
-# compiler-check) and no glibc: one slot, beside the glibc steps (about 4
+# bootstrap) and no glibc: one slot, beside the glibc steps (about 4
 # minutes to build the check ttpc, then 30-35 on one slot), through the
 # cache (its key src/compiler's pckey-check-Ol, pccache.mk). It was no step
 # before: ports 78a16fd broke it (a data layer past 255 children) unseen.
 PC_COMPILER = $(MAKE) --no-print-directory -C src/compiler BUILD=$(BUILD)/compiler
 PC_SLOT_OL := sh src/compiler/gen/slot.sh -v 8000000 -t 7200
-pc-check-Ol: pc-compiler-check
+pc-check-Ol: pc-bootstrap
 	@sh src/compiler/gen/pccache.sh check-Ol $(CHECKLOG) '$(PC_COMPILER) pckey-check-Ol' $(PC_SLOT_OL) $(PC_COMPILER) check-Ol
 pck-check-Ol:
 	@sh src/compiler/gen/pccache.sh -n check-Ol $(CHECKLOG)-keys '$(PC_COMPILER) pckey-check-Ol' true
@@ -293,9 +319,9 @@ pck-check-Ol:
 # verified) every C program of ctest and ctest-<target> built with -O2 runs
 # as its .expect says, -j4, -j0 and -g; ttpc -O2's messages where the
 # optimiser is missing, cannot start or fails. It needs stage2 and the
-# host's ffopt (made by compiler-check's tools) and no glibc: one slot.
+# host's ffopt (made by tools-host) and no glibc: one slot.
 PC_SLOT_O2 := sh src/compiler/gen/slot.sh -v 8000000 -t 21600
-pc-check-O2: pc-compiler-check
+pc-check-O2: pc-tools-host
 	$(call pc_step,check-O2,$(PC_SLOT_O2) $(PC_COMPILER) check-O2)
 # the translator, csema -l (src/compiler/tools, this machine's build): every
 # page of glibc and libgcc is its, so it is made first, alone (compiler-check
@@ -334,20 +360,20 @@ pc-generic-riscv64: pc-units-riscv64
 pc-libgcc-riscv64: pc-units-riscv64
 	$(call pc_step,libgcc-riscv64,$(call PC_GLIBC) libgcc-licenses libgcc-asmcfi-check)
 # the C parser in ff (T3a) on every unit and milestone program's .i
-pc-cparse-riscv64: pc-compiler-check $(PC_MS:%=pc-%-check)
+pc-cparse-riscv64: pc-tools-host $(PC_MS:%=pc-%-check)
 	$(call pc_step,cparse-riscv64,$(call PC_GLIBC) cparse-check)
 # the types and semantics of C in ff (T3b) against clang on the same units
-# (after compiler-check, which makes the tools: not the tools of before)
-pc-csema-riscv64: pc-compiler-check $(PC_MS:%=pc-%-check)
+# (after tools-host: this build's tools, not the tools of before)
+pc-csema-riscv64: pc-tools-host $(PC_MS:%=pc-%-check)
 	$(call pc_step,csema-riscv64,$(call PC_GLIBC) csema-check)
 # (the C layer is csema's now, the translator's: c2ff.pl against it is
 # c2ff-crosscheck, below, not a step of ports-check)
 # (csema on the other targets' units, a minute or two each)
-pc-csema-aarch64: pc-compiler-check $(PC_A64:%=pc-%-aarch64)
+pc-csema-aarch64: pc-tools-host $(PC_A64:%=pc-%-aarch64)
 	$(call pc_step,csema-aarch64,$(call PC_GLIBC,aarch64) csema-check)
-pc-csema-x86_64: pc-compiler-check $(PC_X64:%=pc-%-x86_64)
+pc-csema-x86_64: pc-tools-host $(PC_X64:%=pc-%-x86_64)
 	$(call pc_step,csema-x86_64,$(call PC_GLIBC,x86_64) csema-check)
-pc-csema-arm: pc-compiler-check $(PC_ARM:%=pc-%-arm)
+pc-csema-arm: pc-tools-host $(PC_ARM:%=pc-%-arm)
 	$(call pc_step,csema-arm,$(call PC_GLIBC,arm) csema-check)
 pc-asm-aarch64: pc-bootstrap pc-tools pc-gbuild
 	$(call pc_cstep,asm-aarch64,aarch64,asmcfi-check)
@@ -413,7 +439,7 @@ pc-asm-arm: pc-bootstrap pc-tools pc-gbuild
 # statics of the same names beside glibc, each its own folder's (F-34).
 PC_CSPROGS := $(shell sed -n 's/^PC_CSPROGS := //p' src/glibc/Makefile)
 define pc_whole
-pc-whole-$(1): pc-compiler-check pc-units-$(1)
+pc-whole-$(1): pc-tools-host pc-units-$(1)
 	$$(call pc_step,whole-$(1),$$(call PC_GLIBC,$(filter-out riscv64,$(1))) reachall-check folds-check $$(PC_CSPROGS:%=%-check))
 endef
 $(foreach t,riscv64 aarch64 x86_64 arm,$(eval $(call pc_whole,$(t))))
@@ -452,7 +478,7 @@ $(foreach t,riscv64 aarch64 x86_64 arm,$(eval $(call pc_textcount,$(t))))
 # where one name or one place stands for two things (progs/roundnames.c, progs/units-a.c and -b.c) on each target,
 # and a global of sizeof (progs/globsize.c)
 define pc_roundnames
-pc-roundnames-$(1): pc-units-$(1) pc-compiler-check
+pc-roundnames-$(1): pc-units-$(1) pc-tools-host
 	$$(call pc_step,roundnames-$(1),$$(call PC_GLIBC,$(filter-out riscv64,$(1))) roundnames-check roundnames-roundtrip units-check globsize-check)
 endef
 $(foreach t,riscv64 aarch64 x86_64 arm,$(eval $(call pc_roundnames,$(t))))

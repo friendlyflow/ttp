@@ -1381,7 +1381,7 @@ $(TL)/$(1)/csema: tools/csema-$(1).ff tools/csema.ff $(TOOLLIB) $(CLIB) $(CSLIB)
 # (the units themselves too: each is a secondary file (.SECONDARY), so one
 # that is missing did not make the refs' result older than its .c, and
 # cparsecheck then could not open it: a progs/*.c that came after a result)
-tools-check-$(1): $(TOOLS:%=$(TL)/$(1)/%) $(SHAV)/want $(CPREF)/result $(CSREF)/result $(CPUNITS)
+tools-check-$(1): $(TOOLS:%=$(TL)/$(1)/%) $(SHAV)/want tools-refs $(CPUNITS)
 	cd $(SHAV) && $(RUN_$(1)) $(abspath $(TL))/$(1)/sha256sum $(SHAVFILES) > ../$(1).sha
 	cmp $(TL)/$(1).sha $(SHAV)/want
 	@echo "tools-check-$(1): sha256 agrees with NIST's vectors and Digest::SHA"
@@ -1629,6 +1629,15 @@ check-O2: $(BOOT)/stage2 $(TL)/$(TOOLT)/ffopt $(SHARED)
 .PHONY: check-O2
 
 tools: $(TOOLS:%=$(TL)/$(TOOLT)/%)
+# what every tools-check-<t> reads besides its tools (ports-check's step
+# tools-host makes it, with tools, before the steps tools-check-<t>)
+tools-inputs: $(SHAV)/want $(CPUNITS) $(CPLIST)
+# the refs of the C parser and csema (CPREF, CSREF) under a lock: the
+# tools-check-<t> of ports-check run side by side, each in a make of its
+# own; the first makes them, the others then find them made
+tools-refs:
+	@mkdir -p $(TL) && flock $(TL)/refs.lock $(MAKE) --no-print-directory $(CPREF)/result $(CSREF)/result
+.PHONY: tools-inputs tools-refs
 # (where ports-check's cache is, TTP_PCCACHE, each through it: pccache.mk)
 tools-check: $(TOOLTARGETS:%=$(if $(TTP_PCCACHE),pc-)tools-check-%) tools-dev-check tools-dev-valgrind
 # tools/c.ff, cparse.ff, cprint.ff, csem.ff, csema*.ff against their dev C
