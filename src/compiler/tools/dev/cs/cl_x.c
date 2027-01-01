@@ -2127,6 +2127,15 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
     cl_push (o, cl_n (cs_pick (cl_bcp (cl_k (n, 1)), "1", "0")));
     return;
   }
+  /* (C++: __builtin_is_constant_evaluated, libstdc++'s std::__is_constant_evaluated and std::is_constant_evaluated: 0 in
+     a function's code, which runs when the program does (the path libstdc++ takes for it: its other one is for a constant
+     evaluation); a global's initializer, which g++ evaluates as a constant where it can, where it is 1, stops (not
+     csema's cs_eval either: a condition folded to 1 would take the other path when the program runs)) */
+  if (cl_eq (name, "__builtin_is_constant_evaluated")) {
+    if (C->in_global) cl_fail ("__builtin_is_constant_evaluated in a global's initializer (g++ evaluates it as a constant, 1)", 0);
+    cl_push (o, cl_n ("0"));
+    return;
+  }
   if (cl_eq (name, "__builtin_mempcpy")) {
     char *mc = cl_own ("memcpy");
     struct cl_list *t = cl_l (), *v = cl_l (), *w = cl_l ();
