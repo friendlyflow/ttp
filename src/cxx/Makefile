@@ -115,11 +115,18 @@ $(B)/%.ii: tests/%.cc $(PREDEF)
 # csema's roots: main, and for abi/main.ff the callees g++'s side calls (its asm names them, csema does not see it)
 CSROOTS = main
 $(B)/abi/main.ff: CSROOTS = main t_take t_keep t_give t_small t_sv t_pt t_many t_dval t_fder t_mkf t_nder
-$(B)/%.ff: $(B)/%.ii
+# a test of several units (the multi-unit tests of batch 4's item 1): tests/mN/NAME.cc the first, tests/mN/NAME/*.cc the
+# others, in their order after it: csema reads them all into one page, g++ links them all
+.SECONDEXPANSION:
+XUNITS = $(sort $(wildcard tests/$(1)/*.cc))
+# (their .ii through a variable: a % written in a pattern rule's prerequisites is the stem, also inside a patsubst)
+XUNITII = $(patsubst tests/%.cc,$(B)/%.ii,$(call XUNITS,$(1)))
+$(B)/%.ff: $(B)/%.ii $$(call XUNITII,$$*)
 	@test -n "$(GLIBC_SRC)" || { echo "ff-check: GLIBC_SRC is not set: run it in nix develop"; exit 1; }
 	ln -sfn $(GFF)/glibc $(dir $@)glibc
 	$(RUN) -v 9000000 -t 600 $(CPRUN) $(CSEMA) -l -t $(GTARGET) -s "$(GLIBC_SRC)" -S $(TOP)/src/compiler/shared.ff -P glibc \
-	    -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics $<=$(notdir $<) -- $(CSROOTS) > $@.txt 2> $@.err || { tail -5 $@.err; exit 1; }
+	    -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics $<=$(notdir $<) \
+	    $(foreach u,$(call XUNITS,$*),$(patsubst tests/%.cc,$(B)/%.ii,$(u))=$(notdir $*).$(notdir $(u:.cc=.ii))) -- $(CSROOTS) > $@.txt 2> $@.err || { tail -5 $@.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $@.txt > $@
 $(B)/%.prog: $(B)/%.ff
 	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
@@ -164,10 +171,10 @@ lex-check:
 	    else echo "lex-check: $$n: not its expect"; diff $(BUILD)/lex/$$n.tokens tests/lex/$$n.expect | head; bad=1; fi; \
 	done; exit $$bad
 
-$(B)/%.ref: tests/%.cc
+$(B)/%.ref: tests/%.cc $$(call XUNITS,$$*)
 	@test -d "$(SYSROOT)/usr/include" || { echo "cxx: no sysroot $(SYSROOT): set GLIBC_FROM to a ports glibc build"; exit 1; }
 	@mkdir -p $(dir $@)
-	$(RUN) -t 300 $(GPP) $(CXXFLAGS) $(CXXINC) -static -B$(SYSLIB)/ -L$(SYSLIB) $< -o $@
+	$(RUN) -t 300 $(GPP) $(CXXFLAGS) $(CXXINC) -static -B$(SYSLIB)/ -L$(SYSLIB) $< $(call XUNITS,$*) -o $@
 
 # a test's g++ program run: its output and exit status (the last line, exit N)
 $(B)/%.ref.out: $(B)/%.ref
@@ -217,18 +224,29 @@ predef:
 
 
 # tests/stop/NAME.cc: C++ that g++ rejects (a call of a function = delete, a copy C++ deletes): csema must stop on it
-# too, with the message its first line names (// stops: TEXT); g++ -fsyntax-only must refuse it
+# too, with the message its first line names (// stops: TEXT); g++ -fsyntax-only must refuse it. With other units,
+# tests/stop/NAME/*.cc (csema reads them after NAME.cc): // stops, no link: TEXT, g++ links them and fails (an
+# undefined reference); // stops, one definition: TEXT, C++'s one-definition rule broken, which g++ need not see
 STOPS := $(patsubst tests/stop/%.cc,%,$(sort $(wildcard tests/stop/*.cc)))
 stop-check: $(PREDEF)
 	@test -n "$(GLIBC_SRC)" || { echo "stop-check: GLIBC_SRC is not set: run it in nix develop"; exit 1; }
 	@mkdir -p $(B)/stop; ln -sfn $(GFF)/glibc $(B)/stop/glibc; bad=0; for t in $(STOPS); do m=$$(sed -n '1s|^// stops: ||p' tests/stop/$$t.cc); \
 	    y=$$(sed -n '1s|^// stops, not yet: ||p' tests/stop/$$t.cc); w="g++ refuses it"; \
-	    if test -n "$$y"; then m=$$y; w="g++ takes it, not yet"; \
+	    l=$$(sed -n '1s|^// stops, no link: ||p' tests/stop/$$t.cc); o=$$(sed -n '1s|^// stops, one definition: ||p' tests/stop/$$t.cc); \
+	    x=$$(ls tests/stop/$$t/*.cc 2> /dev/null); a=; \
+	    if test -n "$$l"; then m=$$l; w="g++ does not link it"; \
+	      if $(RUN) -t 300 $(GPP) $(CXXFLAGS) $(CXXINC) -static -B$(SYSLIB)/ -L$(SYSLIB) tests/stop/$$t.cc $$x -o $(B)/stop/$$t.ref > $(B)/stop/$$t.gxx 2>&1; then echo "stop-check: $$t: g++ links it"; bad=1; continue; fi; \
+	      grep -q "undefined reference" $(B)/stop/$$t.gxx || { echo "stop-check: $$t: g++ does not link it, but for another reason"; bad=1; continue; }; \
+	    elif test -n "$$o"; then m=$$o; w="C++'s one-definition rule (g++ need not see it)"; \
+	    elif test -n "$$y"; then m=$$y; w="g++ takes it, not yet"; \
 	      $(RUN) -t 120 $(GPP) $(CXXFLAGS) $(CXXINC) -fsyntax-only tests/stop/$$t.cc > $(B)/stop/$$t.gxx 2>&1 || { echo "stop-check: $$t: g++ refuses it (a limit is C++ it takes)"; bad=1; continue; }; \
 	    elif $(RUN) -t 120 $(GPP) $(CXXFLAGS) $(CXXINC) -fsyntax-only tests/stop/$$t.cc > $(B)/stop/$$t.gxx 2>&1; then echo "stop-check: $$t: g++ takes it"; bad=1; continue; fi; \
 	    $(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E tests/stop/$$t.cc -o $(B)/stop/$$t.ii || { echo "stop-check: $$t: cpp stops"; bad=1; continue; }; \
+	    for u in $$x; do mkdir -p $(B)/stop/$$t; b=$$(basename $$u .cc); \
+	      $(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E $$u -o $(B)/stop/$$t/$$b.ii || { echo "stop-check: $$t: cpp stops on $$u"; bad=1; continue 2; }; \
+	      a="$$a $(B)/stop/$$t/$$b.ii=$$t.$$b.ii"; done; \
 	    if $(RUN) -v 9000000 -t 600 $(CPRUN) $(CSEMA) -l -t $(GTARGET) -s "$(GLIBC_SRC)" -S $(TOP)/src/compiler/shared.ff -P glibc \
-	        -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics $(B)/stop/$$t.ii=$$t.ii -- main > $(B)/stop/$$t.ff.txt 2> $(B)/stop/$$t.err; then echo "stop-check: $$t: csema takes it"; bad=1; \
+	        -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics $(B)/stop/$$t.ii=$$t.ii $$a -- main > $(B)/stop/$$t.ff.txt 2> $(B)/stop/$$t.err; then echo "stop-check: $$t: csema takes it"; bad=1; \
 	    elif test -n "$$m" && grep -qF "$$m" $(B)/stop/$$t.err; then echo "stop-check: $$t: $$w, csema stops: $$m"; \
 	    else echo "stop-check: $$t: csema stops, not with: $$m"; tail -2 $(B)/stop/$$t.err; bad=1; fi; \
 	done; exit $$bad

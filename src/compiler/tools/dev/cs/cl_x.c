@@ -163,9 +163,9 @@ static void cl_want_structors (struct cs_ty *t, struct cs_decl *c)
     while (i < r->nmeth) { if (r->meth[i]->mkind == 2) { c = r->meth[i]; n++; } i++; }
     if (n != 1) c = 0;
   }
-  if (c) cl_want (c->mkey);
+  if (c) cl_want_m (c);
   c = cx_structor_of (r, 3);
-  if (c) cl_want (c->mkey);
+  if (c) cl_want_m (c);
 }
 /* (C++, Q8's step C: a class a function takes or returns by value: its destructor and copy and move constructors in the
    tree, its fields' classes' too, so that ttpc tells a class not trivial for calls as g++ does, gen/patches/cxxabi.pl) */
@@ -180,7 +180,7 @@ static void cl_want_abi (struct cs_ty *t, int depth)
   r = c->rec;
   while (i < r->nmeth) {
     struct cs_decl *m = r->meth[i];
-    if (!m->mdel && m->mkey && m->body && (m->mkind == 3 || cx_is_copy_ctor (m, r))) cl_want (m->mkey);
+    if (!m->mdel && m->mkey && m->body && (m->mkind == 3 || cx_is_copy_ctor (m, r))) cl_want_m (m);
     i++;
   }
   f = r->first;
@@ -3401,7 +3401,7 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
         }
         /* (C++: a method named on an object is written by its name, the method itself wanted; a member named
            alone in a method is written alone, the path from it as its children: n, a / x) */
-        if (base->d && base->d->cls) cl_want (base->d->mkey);
+        if (base->d && base->d->cls) cl_want_m (base->d);
         if (base->bare) { bare = 1; break; }
         /* (-> on an array is its first element's field, arr->f: written arr / 0 / f, as a leaf after an
            array could be an index, a local of that name: fault 41's other side) */
@@ -3559,7 +3559,7 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
     if (n->d) cl_want (cl_own (cl_dn (n->d)));
     if (r) {
       struct cs_decl *x = cx_structor_of (r, 3);
-      if (x) cl_want (x->mkey);
+      if (x) cl_want_m (x);
     }
     if (k == E_DELETE) { cl_arg (cl_k (n, 0), a); cl_push (o, cl_nl (w, a)); return; }
     if (n->op == 2) { cl_arg (cl_k (n, 0), a); q = 1; }
@@ -3572,7 +3572,7 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
       if (cx_class_with (n->resty, 2)) {
         long i = 0;
         struct cs_rec *rc = cx_class_with (n->resty, 2);
-        while (i < rc->nmeth) { if (rc->meth[i]->mkind == 2 && rc->meth[i]->np == 0) cl_want (rc->meth[i]->mkey); i++; }
+        while (i < rc->nmeth) { if (rc->meth[i]->mkind == 2 && rc->meth[i]->np == 0) cl_want_m (rc->meth[i]); i++; }
       }
     }
     /* (the type, but where its item is a class value, which names it: new / Buf int / 7) */
@@ -5207,7 +5207,7 @@ static struct node *cl_function (char *name, struct cs_decl *d)
         /* (M2 Q20: a pure one without a body has none to want; its slot is __cxa_pure_virtual's, the C++ runtime's
            (csema's prelude); a virtual destructor's deleting one (ttpc's) calls the class's operator delete, its own
            or the global one) */
-        if (m->mvirt && m->mkey && !m->mdel && !(m->mpure && !m->mdef)) cl_want (m->mkey);
+        if (m->mvirt && m->mkey && !m->mdel && !(m->mpure && !m->mdef)) cl_want_m (m);
         if (m->mvirt && m->mpure) {
           struct cs_decl *pv = cs_nlook ((unsigned char *) "__cxa_pure_virtual", 18, 0);
           if (!pv || pv->k != DK_FUNC) cl_fail ("no __cxa_pure_virtual (the C++ runtime's) for a pure virtual function", 0);

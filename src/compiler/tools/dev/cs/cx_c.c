@@ -62,7 +62,8 @@ static void cx_sig (struct cs_buf *b, struct cs_ty *t)
   if (c->to) { cs_b_byte (b, '_'); cx_sig (b, c->to); }
 }
 /* a function's key among the C layer's functions (never written in a tree: cl_vname writes its name): its class's tag and
-   :: for a method, its name, then byte 1, its parameters' signatures, ;K for a const method, byte 2 */
+   :: for a method, its name, then byte 1, its parameters' signatures, ;K for a const method, ;U and a number for a
+   method of a class that is its unit's own (cs_rec's ownid), byte 2 */
 static char *cx_vkey (struct cs_rec *r, unsigned char *p, long n, struct cs_ty *ft, int cnst)
 {
   struct cs_buf b;
@@ -75,6 +76,9 @@ static char *cx_vkey (struct cs_rec *r, unsigned char *p, long n, struct cs_ty *
   while (i < c->np) { if (i) cs_b_byte (&b, ','); cx_sig (&b, cs_unqual (c->ps[i])); i++; }
   if (c->var) cs_b_str (&b, ",...");
   if (cnst) cs_b_str (&b, ";K");
+  /* (a method of a class that is its unit's own: ;U and the class's number, so another unit's class of the name has
+     other keys, its own methods: C->fn held one of them and the other class was written without its bodies) */
+  if (r && r->ownid) { char u[24]; long q = r->ownid, j = 0, a; while (q) { u[j++] = '0' + q % 10; q = q / 10; } cs_b_str (&b, ";U"); a = j; while (a > 0) { a--; cs_b_byte (&b, u[a]); } }
   cs_b_byte (&b, 2);
   cs_b_byte (&b, 0);
   return (char *) b.p;

@@ -71,6 +71,13 @@ static void cl_want (char *n)
   C->todo[C->ntodo] = (struct node *) n;
   C->ntodo = C->ntodo + 1;
 }
+/* (C++: a method wanted, by its key; its declaration noted: a method no unit defines stops, cl_m.c) */
+static void cl_want_m (struct cs_decl *m)
+{
+  if (!m->mkey) return;
+  cl_put_new (&C->mwant, m->mkey, m);
+  cl_want (m->mkey);
+}
 static void cl_local_name (unsigned char *p, long n) { if (p && n) cl_set (&C->localname, cl_copy (p, n)); }
 /* ---- records and enums ---- */
 static char *cl_rec_kind (struct cs_rec *r)
@@ -1040,6 +1047,11 @@ static int cl_reg_rec (char *key, struct cs_rec *d)
     s->key = key; s->d = d; s->nxt = C->cu->shared; C->cu->shared = s;
     return 0;
   }
+  /* (C++: a class two C++ units define otherwise is no program, C++'s one-definition rule: csema stops naming both
+     units (C's way, each unit's own, would give one class two layouts); not a class of a function or of an unnamed
+     namespace, which is its unit's own) */
+  if (C->cu && C->cu->t && C->cu->t->cxx && ru->t && ru->t->cxx && !d->infn && !o->infn && !d->unnamed && !o->unnamed)
+    cs_fail (cl_cat3 (cl_cat3 ("two units define ", key, " otherwise (C++'s one-definition rule): "), cl_unit_name_of (ru), cl_cat (" and ", cl_unit_name ())), 0);
   cl_rec_own (key, d);
   /* (its fields' anonymous records and enums its own too, as own_by_names's: liblzma's stream_decoder_mt.c,
      struct lzma_stream_coder { enum { ... SEQ_ERROR } sequence; ... }, a tag another unit has otherwise) */

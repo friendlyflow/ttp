@@ -97,6 +97,7 @@ struct cl_state {
      with keys (vfirst: the first key; vmany: two keys or more) and with the plain name (vplain), over every unit; vready: the
      units read, the names can be written */
   struct cl_map vdecl, vname, vfirst, vmany, vplain, vtaken;
+  struct cl_map mwant;   /* C++: each method wanted by its key (cl_want_m), its declaration: one no unit defines stops (cl_m.c) */
   int vready;
   /* C++'s friends (Q15): the records with friends and their nodes, a node friend added to each when the page is known */
   struct cs_rec **frrec; struct node **frnode; long nfr, roomfr;

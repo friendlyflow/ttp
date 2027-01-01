@@ -704,6 +704,8 @@ ff, the language ttpc compiles
       each method is one function of the program, named by its struct and its own name (S::get, its label and its name in -g): two structs' methods of one name are two functions
         ttpc moves it out of the struct to the page, right after the struct, first in compiling, with this: first; a page or layer that would then hold more than 255 children stops ttpc
       csema writes every method under its struct, also one C++ defines outside its class (void S::add (int k) { ... }, gdb's own way): one struct for the program, its methods' bodies from the units that define them
+        whichever unit comes first: a unit that only declares a method takes its body from the one that defines it; a method declared and reached that no unit defines stops csema, C++'s undefined reference (S::add is declared, reached, and defined in no unit)
+        one class that two C++ units define otherwise stops csema, C++'s one-definition rule (two units define struct S otherwise (C++'s one-definition rule): a.ii and b.ii), but a class of a function or of an unnamed namespace, its unit's own
       example
         S:
           struct

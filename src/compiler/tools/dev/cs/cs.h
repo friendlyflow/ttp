@@ -72,6 +72,8 @@ struct cs_rec {
   int delcopy;
   int mdone;               /* its methods' bodies read (cx_class_done): a member C++ makes later gets its body at once */
   struct cs_nsp *nsp;      /* C++ (Q9): the namespace it is declared in (its methods' names are looked up there) */
+  int unnamed;             /* C++: defined in an unnamed namespace, the unit's own (no other unit's one class: no one-definition rule) */
+  long ownid;              /* C++: a class of a function or of an unnamed namespace (its unit's own): a number of its own, in its methods' keys (cx_vkey): two units' classes of one name are two classes, each with its methods */
   struct cs_decl *ops[4];  /* C++ (Q10): its own operator new, delete, new[], delete[] (functions of the page, S::operator new) */
   /* C++ (Q13): its static data members, in their order (their declarations in the class) */
   struct cs_decl **sdat; long nsdat, roomsdat;

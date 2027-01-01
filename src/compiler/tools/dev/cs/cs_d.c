@@ -534,12 +534,15 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
   spc->t = t;
   return t;
 }
+static long cs_ownrecs;   /* C++: the count of classes that are their unit's own, over all units (cs_rec's ownid) */
 static struct cs_rec *cs_new_rec (int k, struct node *tag, struct node *where)
 {
   struct cs_rec *r = alloc (sizeof (struct cs_rec));
   struct cs_buf b;
   r->k = k;
   r->nsp = T->nsp;
+  r->unnamed = T->unnamed > 0;
+  if (T->cxx && (r->unnamed || T->fn)) r->ownid = ++cs_ownrecs;
   if (tag) { r->tag = tag->text; r->tlen = tag->len; }
   else {
     cs_b_init (&b);

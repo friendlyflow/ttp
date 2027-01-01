@@ -266,6 +266,11 @@ static void cl_reach (void)
       struct cl_list *l = cl_get (&C->section, sec);
       if (l) { long i = 0; while (i < l->n) { cl_want ((char *) l->v[i]->text); i++; } continue; }
     }
+    /* (C++: a method that is declared and reached and that no unit defines: C++'s undefined reference at link time;
+       left out, its class would lose it, a virtual one its slot; a deleted one and a pure one without a body have none) */
+    d = cl_get (&C->mwant, name);
+    if (d && d->cls && !d->mdel && !(d->mpure && !d->mdef))
+      cs_fail (cl_cat3 (cl_copy (d->cls->tag, d->cls->tlen), "::", cl_cat (cl_mbase (d), " is declared, reached, and defined in no unit")), 0);
     /* no definition: left out, as c2ff says */
   }
 }
@@ -453,6 +458,13 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
   /* (C++: its methods that something reached, after its fields, in their order) */
   i = 0;
   while (d && i < d->nmeth) {
+    /* (a method the record's unit declares and another unit defines out of the class: that one's body, the definition
+       the page has by its name (plan's "the body moves under S"; it was left out, and without a virtual one the class had
+       no slot for it, or no vptr)) */
+    if (!d->meth[i]->mnode && d->meth[i]->mkey) {
+      struct cs_decl *o = cl_get (&C->fn, d->meth[i]->mkey);
+      if (o && o != d->meth[i] && o->cls && o->mnode) d->meth[i]->mnode = o->mnode;
+    }
     if (d->meth[i]->mnode) cl_push (x, d->meth[i]->mnode);
     else if (d->meth[i]->mdel) cl_push (x, cl_deleted (d->meth[i]));
     /* (M2 Q20 (a): a pure virtual function without a body, in a dynamic class: as a deleted one, marked virtual and
