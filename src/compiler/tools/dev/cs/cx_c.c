@@ -8,6 +8,7 @@
    struct, its body there (also one defined outside its class, S::get), a member named alone inside a
    method is this object's, a method is called as a path (s / get / .) (Q1, 2026-12-05) */
 static int cx_via_vbase (struct cs_rec *d, struct cs_rec *b);   /* (Q22, batch 3) */
+static int cx_derives (struct cs_rec *d, struct cs_rec *b);   /* (new of a copy, batch 4) */
 
 static void cx_add_meth (struct cs_rec *r, struct cs_decl *d)
 {
@@ -1414,7 +1415,18 @@ static struct cs_ex *cx_new_item (struct cs_ty *t, struct cs_ex **a, long na, st
     e->src = where;
     return e;
   }
-  if (cs_is_rec (t)) cs_fail ("not yet: new of a class without a constructor, with a value", where);
+  /* (a class without a constructor, of one value of the class itself: C++'s copy, the user's (a) of 2027-01-01 09:32,
+     new box (g), new box { g }, new box (mk ()): the value right after the type, new / box / g, which ttpc tells from
+     the fields' values by its type; of a class derived from it, the base part C++ copies, not yet: csema stops, as
+     ttpc would read the derived value as the first field's) */
+  if (cs_is_rec (t)) {
+    struct cs_ty *xt = na == 1 ? cs_canon (a[0]->t) : 0;
+    struct cs_rec *r = cs_canon (t)->rec;
+    if (xt && xt->ref) xt = cs_canon (xt->to);
+    if (xt && cs_is_rec (xt) && xt->rec == r) return cs_assign_conv (cs_unqual (t), a[0]);
+    if (xt && cs_is_rec (xt) && cx_derives (xt->rec, r)) cs_fail ("not yet: new of a class without a constructor, of a value of a class derived from it (its base part)", where);
+    cs_fail ("not yet: new of a class without a constructor, with a value", where);
+  }
   if (na != 1) cs_fail ("not yet: new of a C type with more than one value", where);
   return cs_assign_conv (cs_unqual (t), a[0]);
 }
@@ -1483,9 +1495,26 @@ static struct cs_ex *cx_new (struct node *n)
     long na = 0;
     el = t;
     if (!e->op) { e->d = cx_own_op (el, "operator new", n); if (!e->d) e->d = cx_global_op ("operator new", n); }
-    if (init && cs_is (init, "()")) { xs = cx_args_of (init->kids, init->count); na = init->count; }
+    int agg = !cx_class_with (el, 2) && cs_is_rec (el) && init && (cs_is (init, "{}") || !init->count);
+    /* (but new T { x } of one x that is itself a T, or of a class derived from T, is C++'s copy of x (CWG 1467), no
+       literal: as new T (x); x typed here for its type alone, as decltype's is) */
+    if (agg && cs_is (init, "{}") && init->count == 1 && !cs_is (init->kids[0], "{}") && !cs_is (init->kids[0], "designated")) {
+      struct cs_ty *xt = cs_canon (cs_ex_of (init->kids[0])->t);
+      if (xt->ref) xt = cs_canon (xt->to);
+      if (cs_is_rec (xt) && (xt->rec == cs_canon (el)->rec || cx_derives (xt->rec, cs_canon (el)->rec))) agg = 0;
+    }
+    if (agg) ;
+    else if (init && cs_is (init, "()")) { xs = cx_args_of (init->kids, init->count); na = init->count; }
     else if (init) { xs = cx_args_of (init->kids, init->count); na = init->count; }
-    if (cx_class_with (el, 2)) cs_add (e, cx_new_item (el, xs, na, n));
+    /* (new T { items } and new T () of a class without a constructor (an aggregate: new window { h }, gdb's tui): its
+       value C's compound literal (T) { items }, stored in the new object as a C type's value is) */
+    if (agg) {
+      struct node *lit = nd ("compound literal");
+      nd_add (lit, ty);
+      nd_add (lit, cs_is (init, "{}") ? init : nd ("{}"));
+      cs_add (e, cs_assign_conv (cs_unqual (el), cs_ex_of (lit)));
+    }
+    else if (cx_class_with (el, 2)) cs_add (e, cx_new_item (el, xs, na, n));
     else if (init && !na && !cs_is_rec (el)) { struct cs_ex *z = cs_num_lit (nd_text ((unsigned char *) "0", 1)); cx_zinit = 1; cs_add (e, cs_assign_conv (cs_unqual (el), z)); cx_zinit = 0; }
     else if (na) cs_add (e, cx_new_item (el, xs, na, n));
     else if (init && cs_is_rec (el)) cs_fail ("not yet: new of a class without a constructor, with () or {}", n);

@@ -1707,6 +1707,11 @@ ff, the language ttpc compiles
       new and delete have words of their own; csema writes the expression, ttpc makes its calls (gen/patches/cxxnew.pl)
         new / Buf int / 7: operator new (the size of Buf), then Buf (int) built there: a class value, its constructor's variant (or the class's name) and its arguments; its value the address
         new / int / 5: operator new (4), then 5 stored there; new / int: nothing stored (C++'s new int); new int () is new / int / 0, written out
+        new / Pt / 1 / 2: a class without a constructor (C++'s new Pt {1, 2}, the user's (b) of 2027-01-01): operator new, then the items stored as a compound literal's (Pt / 1 / 2), its fields in order, a missing one 0
+          a nested record or an array field in a literal's own form, only the outermost type not written again; new Pt () is new / Pt / 0 / 0, new / Pt alone (new Pt) stores nothing, a class with no fields has no items
+          which form follows the type, ttpc knows by the class: one with a constructor has its variant and arguments there, one without has its fields
+        new / box / g: one value of the class itself (C++'s new box (g), new box { g }, new box (mk ())): a copy of it, not its fields' values; ttpc tells the two by the type of the first value
+          a value of a class derived from box: not yet (csema stops), C++ copies its box part
         new array / Buf / 3 / (Buf int / 1) / (Buf int / 2), the items siblings: operator new[], then each item built first to last as a class value (a value of the class itself, Buf int / 2 for Buf (2), is the element itself, C++17's, no copy)
           the rest by the constructor without parameters (a C type with items: zeroed, as C's rest); no items: a class's each by that constructor, a C type's nothing (new array / int / 4)
           the count any expression (new array / Pt / * pointer / m); new int[4] () is new array / int / 4 / 0
@@ -1726,7 +1731,7 @@ ff, the language ttpc compiles
           a program's own global one replaces the runtime's in every unit and in the runtime's other three (csema keeps the definition that is no runtime's)
         the operator new and operator delete of one parameter (the size, the address) keep their plain names, overloaded or not; ttpc calls only those
       not yet (csema stops): placement arguments other than one address (new (std::nothrow) T, new (a, b) T), ::new and ::delete, aligned new (align_val_t),
-        a class's own operator new or delete declared in it and defined outside it, or of other parameters; new of a class without a constructor with a value (new Pt {1, 2}, new Pt ());
+        a class's own operator new or delete declared in it and defined outside it, or of other parameters;
         new array items in braces or designated; delete of a void * pointer; new in of an array
         and in neither: the new handler (std::set_new_handler), the sized delete (C++14's operator delete (p, size): the unsized one is called),
         exceptions (a constructor that throws frees nothing: M4)

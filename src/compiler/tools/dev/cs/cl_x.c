@@ -3584,8 +3584,10 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
         while (i < rc->nmeth) { if (rc->meth[i]->mkind == 2 && rc->meth[i]->np == 0) cl_want_m (rc->meth[i]); i++; }
       }
     }
-    /* (the type, but where its item is a class value, which names it: new / Buf int / 7) */
-    else if (!(q < n->nk && cl_k (n, q)->k == E_CONSTRUCT)) cl_append (a, cl_ct (n->resty));
+    /* (the type, but where its item is a class value, which names it: new / Buf int / 7; or a literal of a class without
+       a constructor, new window { 7 }, the user's (b) of 2027-01-01: the literal, which names it too, new / window / 7 / 0,
+       the items right after the type as a literal's, its fields in order, a missing one 0) */
+    else if (!(q < n->nk && (cl_k (n, q)->k == E_CONSTRUCT || cl_strip (cl_k (n, q))->k == E_CLIT))) cl_append (a, cl_ct (n->resty));
     while (q < n->nk) { cl_arg (cl_k (n, q), a); q++; }
     cl_push (o, cl_nl (w, a));
     return;
