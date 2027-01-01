@@ -184,6 +184,38 @@ namecheck:
 	    END { done(0); if (n < 1000) { print "namecheck: only " n " definitions in $(TTPC_FF)"; bad = 1 }; exit bad }'
 	@echo "namecheck: no name is defined twice in a group of $(TTPC_FF)"
 .PHONY: namecheck
+# No function of ttpc.ff writes an s register its enterN does not save: enterN saves ra and
+# s4..s(3+N) (enter1 s4, enter8 s4..s11), so a write to one above them spoils its caller's
+# (cxxrtti.pl's cxtjti, enter3 with s7: cxtidc's end lost, dynamic_cast<S1 *> (pa) != 0 without
+# its !=, 2027-01-01). A function is a named node whose first instruction is enterN, with its
+# labels after it (names not in lower case); a write is an instruction's last operand, but for
+# stores, branches, jumps and calls. One inside another may write what the one around it saves
+# (its helpers share its registers). Not covered: a function with a prologue by hand (addi -N sp sp
+# first, 112 of them on 2027-01-01), and a leaf helper without enterN, which works in its caller's
+# registers (abivaarg).
+regcheck:
+	@perl gen/fftext.pl txt $(TTPC_FF) | LC_ALL=C awk ' \
+	    function flush() { if (ins != "" && sp > 0 && ins !~ /^(sd|sw|sh|sb|fsd|fsw|beq|bne|blt|bge|bltu|bgeu|beqz|bnez|bltz|bgez|blez|bgtz|j|jr|call|tail|ret|ecall)$$/ && last ~ /^s[0-9]+$$/) { \
+	      r = substr(last, 2) + 0; m = 0; for (k = 1; k <= sp; k++) if (top[k] > m) m = top[k]; \
+	      if (r > m && r >= 4) { print "regcheck: $(TTPC_FF): " fn[sp] " (line " fl[sp] ", enter" en[sp] " saves s4..s" top[sp] "): line " il ": " ins ops; bad++ } } \
+	      ins = ""; ops = ""; last = "" } \
+	    { i = match($$0, /[^ ]/); if (!i) next; d = (i - 1) / 2; t = substr($$0, i); \
+	      if (incom && d > cd) next; incom = 0; \
+	      if (ins != "" && d == id + 1) { ops = ops " " t; last = t; next } \
+	      flush(); \
+	      while (sp > 0 && (d < fd[sp] || d == fd[sp] && t ~ /^[a-z0-9_][A-Za-z0-9_.]*:$$/)) sp--; \
+	      if (pend != "" && d == pd + 1) { \
+	        if (t ~ /^enter[0-9]+$$/) { if (sp > 0 && fd[sp] == pd) sp--; sp++; fn[sp] = pend; fd[sp] = pd; fl[sp] = pl; en[sp] = substr(t, 6) + 0; top[sp] = 3 + en[sp]; nf++; pend = ""; next } \
+	        if (t == "addi") { hp = 1; hd = d; next } if (t != "comment") pend = "" } \
+	      if (hp) { if (d == hd + 1) { ha = ha " " t; if (++hn < 3) next; \
+	          if (ha ~ /^ -[0-9]+ sp sp$$/) { if (sp > 0 && fd[sp] == pd) sp--; sp++; fn[sp] = pend; fd[sp] = pd; fl[sp] = pl; en[sp] = "-"; top[sp] = 11; nh++ } } \
+	        hp = 0; ha = ""; hn = 0; pend = "" } \
+	      if (t == "comment") { incom = 1; cd = d; next } \
+	      if (t ~ /:$$/) { pend = substr(t, 1, length(t) - 1); pd = d; pl = NR; next } \
+	      ins = t; id = d; il = NR } \
+	    END { flush(); if (nf < 500) { print "regcheck: only " nf " functions with enterN in $(TTPC_FF)"; bad++ }; exit bad > 0 }'
+	@echo "regcheck: no function of $(TTPC_FF) writes an s register its enterN does not save"
+.PHONY: regcheck
 # Every function of the ttpc of the fixed-width hosts (riscv64, aarch64, arm) starts on 4
 # bytes (ttpc's own code has no compressed instructions): data among the code (an ascii)
 # needs an align after it, or a call to what follows is cut (aarch64's bl, arm's b: the
@@ -200,7 +232,7 @@ aligncheck: $(ALIGNED)
 	    $$4 == "FUNC" { n++ } END { if (!n) { print "aligncheck: " f ": no function symbols"; bad = 1 }; exit bad }' || exit 1; done
 	@echo "aligncheck: every function of the riscv64, aarch64 and arm ttpc is on 4 bytes"
 .PHONY: aligncheck
-check: expects roundtrip decls langcheck ccgcheck namecheck aligncheck $(PROGS:%=$(P)/%.elf) $(PROGS:%=$(P)/%.twin.bin)
+check: expects roundtrip decls langcheck ccgcheck namecheck regcheck aligncheck $(PROGS:%=$(P)/%.elf) $(PROGS:%=$(P)/%.twin.bin)
 	@for p in $(PROGS); do \
 	    tail -c +121 $(P)/$$p.elf | cmp - $(P)/$$p.twin.bin || exit 1; \
 	    echo "check: $$p: ttpc and GNU as agree"; \
