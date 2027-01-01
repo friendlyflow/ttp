@@ -169,7 +169,10 @@ ff, the language ttpc compiles
         aarch64: 8 or 16 bytes in a v register (its low half for 8); more by the address of a copy, as a struct
         arm: 8 or 16 bytes as a homogeneous aggregate of 1 or 2 doubles (a d register; a q register, d0 / q0 for a result); more as a struct
         riscv64: as a struct of its size (general registers; past 16 bytes by the address of a copy)
-      | ^ & == != of two vectors of one type are element by element (== gives an element all ones where they are equal, else 0; != the other way; the elements 1, 2 or 4 bytes); a cast to another vector type keeps the bits
+      | ^ & == != of two vectors of one type are element by element (== gives an element all ones where they are equal, else 0; != the other way; elements of any size); a cast to another vector type keeps the bits
+        so are + - * << >> and the compares, also of a vector and a scalar (either side, the scalar for each element); on arm an i64 or u64 element is a pair of words, kept whole
+        a vector where a scalar or another vector type goes (an item, a field, a declaration's one value) stops ttpc, as a struct's does: a vector of another type is no copy
+        so does an operator of one vector (- ~ + !): csema writes -v, ~v and +v as gcc computes them, the binary operator in a cast to the vector's type (0 - v, v ^ -1, the sign bits)
       the vector node as a value, its count's items after it, is a vector literal, as an array's temporary: (vector / char / 16), then 16 items, is C's (__v16qi){ ... }
       a struct name is a type: point:, struct, then its fields, each name: and a type run, laid out as C does
       a list longer than a node holds (255) comes in groups, each an items word holding at most 255: a declaration's items, a : group's, an enum's constants
@@ -335,10 +338,13 @@ ff, the language ttpc compiles
       a global's items are worked out while compiling:
         a number or constant, - and one, name / & address (of a global or a function), a text (cast / char / * pointer and a leaf, or the leaf alone for an address), a cast and its value, a sizeof or an alignof, a : of one expression
           the leaf after the cast is the text whatever it spells (. = += too)
+          a cast to a floating type of a suffix word and a number (cast / double / LL / 5, C's (double) 5LL) is the number's value converted, 5.0, not its bits
+        a long double of more than 8 bytes (x86_64, riscv64, aarch64) is a literal, - and one, or a cast of a number: one that needs a run while compiling (cast / long double / : 5) stops ttpc, naming its place
         not a call of a function of the program (the user's rule: never of one defined after it; today of none): g: / long / : / f / 4 stops ttpc, naming g and f
       with the target's sizes: sizeof and alignof of a long, a pointer or a long double are the program's (4, 4 and 8 on arm), though compile time runs on the host;
         the arithmetic is the host's but a long's, the target's (4 bytes and 32 bits on arm): sizeof (long long) is 8 on every target
         on a host whose word is 4 bytes (ttpc built for arm) i64, u64 and an 8-byte long are pairs while compiling, so the bytes are a 64-bit host's
+        so are the suffixes L and UL, a sizeof's and an alignof's size_t and a pointer difference: the target's on every host (UL 0xffffffff + UL 1 is 0 on arm, - sizeof i64 0xfffffff8)
       no items: zero
       one item on a scalar or an address: its value, converted to the type
       several items only on an array (one element each, the rest zero, more than n is an error) or a struct (one field each, in order)

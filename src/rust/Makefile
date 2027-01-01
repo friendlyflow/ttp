@@ -21,6 +21,8 @@
 #                      GLIBC_FROM's or GLIBC_BUILD's), qemu: as its expect
 #   make tree-check    ffrx's tree of each test that has tests/mN/NAME.tree
 #                      (riscv64): the forms the user chose, as ffrx writes them
+#   make break-check   ffrx's check of its own tree stops on a wrong node of
+#                      each kind (FFRX_BREAK, which ff-check refuses)
 #   make all-ref-check, all-ff-check   on the four targets
 #
 # The top Makefile's rust-m0 is ref-check, tree-check and ff-check of M0.
@@ -240,6 +242,7 @@ FFTEXT := $(TOP)/src/compiler/gen/fftext.pl
 $(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX) $(RLIBS) $(SHARED) $(wildcard $(GFF)/glibc/index.ff) $(FFTEXT)
 	@test -n "$(RUST_FFRX)" || { echo "ff-check: RUST_FFRX is not set: run it in nix develop"; exit 1; }
 	@test -z "$(FFRX_STUBS)" || { echo "ff-check: FFRX_STUBS is set: stubs are a development tool, never a check's"; exit 1; }
+	@test -z "$(FFRX_BREAK)" || { echo "ff-check: FFRX_BREAK is set: it breaks the tree on purpose, for break-check only"; exit 1; }
 	@mkdir -p $(dir $@) $(NOSYSROOT)
 	@test -e $(GFF)/glibc/index.ff || { echo "ff-check: no glibc in ff in $(GFF)"; exit 1; }
 	ln -sfn $(GFF)/glibc $(dir $@)glibc
@@ -264,6 +267,21 @@ ff-check: $(FFTESTS:%=$(B)/%.prog.out)
 	done; exit $$bad
 all-ff-check:
 	@for t in $(TARGETS); do $(MAKE) --no-print-directory GTARGET=$$t ff-check || exit 1; done
+
+# ffrx's check of its own tree (ffrx/check.rs) against one wrong node of each
+# kind, which FFRX_BREAK writes into m0/hello's main: ffrx must stop with
+# the function's name ("main: ffrx's tree check: ...") and write no tree
+BREAKS := op call array
+break-check:
+	@$(MAKE) --no-print-directory GTARGET=riscv64 M=m0 break-run
+break-run: $(B)/m0/hello.ff
+	@bad=0; d=$(B)/break; mkdir -p $$d; for k in $(BREAKS); do rm -f $$d/$$k.ff.txt; \
+	    if RUSTC_BOOTSTRAP=1 FFRX_BREAK=$$k FFRX_OUT=$$d/$$k.ff.txt FFRX_SHARED=$(B)/shared.ff.txt FFRX_INCLUDE=glibc FFRX_STORES=$(LIBDIR) \
+	        FFRX_INDEX=$(B)/glibc-index.ff.txt $(RUN) -t 300 $(FFRX) --target $(RTRIPLE) $(RFLAGS) $(SYSFLAGS) -Copt-level=0 -L $(LIBDIR) \
+	        tests/m0/hello.rs -o /dev/null 2> $$d/$$k.err; then echo "break-check: $$k: ffrx did not stop"; bad=1; \
+	    elif grep -q "^ffrx: main: ffrx's tree check: " $$d/$$k.err && test ! -e $$d/$$k.ff.txt; then echo "break-check: $$k: $$(grep -m1 "tree check" $$d/$$k.err)"; \
+	    else echo "break-check: $$k: ffrx stopped, but not by the tree check"; tail -3 $$d/$$k.err; bad=1; fi; \
+	done; exit $$bad
 
 # ffrx's tree of a test (tests/mN/NAME.tree, riscv64's): the forms the user chose
 TREES := $(patsubst tests/%.tree,%,$(sort $(wildcard tests/*/*.tree)))

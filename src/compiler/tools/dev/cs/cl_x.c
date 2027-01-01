@@ -233,6 +233,22 @@ static int cl_scalar_word (char *s)
   return C->target == 1 && (cl_eq (s, "float128") || cl_eq (s, "complex float128"));
 }
 
+/* (F-37: a vector's value that is one : group, a variable's or a temporary's: in a cast to its type, cast T : ..., since under a
+   declaration a : is its items, and a vector's item list took the group's value as its first item: _mm_movemask_epi8
+   (_mm_cmpeq_epi8 (x, y)) gave 24, not 15, its argument's temporary one) */
+static struct node *cl_cast_node (struct cl_list *t, struct cl_list *v);
+/* (F-37: cl_iv_temp's) */
+static struct cl_list *cl_iv_out;
+static struct cs_ex *cl_iv_top, **cl_iv_set;
+static long cl_iv_n, cl_iv_count;
+static void cl_vec_one (struct cs_ty *t, struct cl_list *l)
+{
+  struct cl_list *v;
+  if (cs_kind (t) != TY_VECTOR || l->n != 1 || !cl_is (l->v[0], ":") || !l->v[0]->count) return;
+  v = cl_l ();
+  cl_push (v, l->v[0]);
+  l->v[0] = cl_cast_node (cl_ct (t), v);
+}
 static void cl_item (struct cl_list *l, struct cl_list *o)
 {
   if (l->n && cl_isop ((char *) l->v[0]->text) && !l->v[0]->count) { cl_push (o, cl_nl (":", l)); return; }
@@ -2337,6 +2353,7 @@ static void cl_call (struct cs_ex *n, struct cl_list *o)
             struct cl_list *it = cl_l ();
             char *tj = cl_join (cl_ct (cl_k (n, a)->t));
             cl_itemx (cl_k (n, a), it);
+            cl_vec_one (cl_k (n, a)->t, it);
             if (cl_textj (tj) && it->n
                 && (!it->v[0]->count || cl_is (it->v[0], "content") || cl_is (it->v[0], "address"))) cl_push (x, cl_nl (":", it));
             else cl_append (x, it);
@@ -2878,9 +2895,40 @@ static void cl_expr (struct cs_ex *n, struct cl_list *o)
   cl_append (t, x);
   cl_push (o, cl_nl (cl_ncast_w[c], t));
 }
+/* (F-37: an operator of one vector: ttpc has none (it stops on one), so csema writes the binary one, in a cast to the vector's type,
+   as C's (VT) (0 - v): ~v as v ^ -1, -v of integers as 0 - v, of floats as its sign bits flipped, (VT) ((VU) v ^ the sign bit), as
+   gcc does (0 - v and -0.0 - v are other values at 0 and at NaN); +v is v) */
+static struct cs_ex *cl_vec_unary (struct cs_ex *n)
+{
+  struct cs_ex *x = cl_k (n, 0), *m, *b, *c;
+  struct cs_ty *vt = cs_unqual (n->t), *et = cs_canon (cs_canon (n->t)->to);
+  if (cl_name_is (n, "+")) return x;
+  if (cl_name_is (n, "~") || cs_is_int (et)) {
+    m = cs_mk (E_INT, cs_basic (TY_INT), 0);
+    m->val = cl_name_is (n, "~") ? -1 : 0;
+    m->isval = 1;
+    b = cl_name_is (n, "~") ? cs_binary ("^", x, m) : cs_binary ("-", m, x);
+  } else {
+    long es = cs_ty_size (et);
+    struct cs_ty *vu = cs_ty_new (TY_VECTOR);
+    if (es != 4 && es != 8) cl_fail ("- of a vector whose floats are not 4 or 8 bytes", 0);
+    vu->n = cs_canon (n->t)->n;
+    vu->to = cs_basic (es == 8 ? TY_ULLONG : TY_UINT);
+    c = cs_mk1 (E_CAST, vu, 0, x);
+    c->op = CK_BITCAST;
+    m = cs_mk (E_INT, cs_basic (es == 8 ? TY_ULLONG : TY_UINT), 0);
+    m->val = es == 8 ? (long long) 0x8000000000000000ULL : 0x80000000LL;
+    m->isval = 1;
+    b = cs_binary ("^", c, m);
+  }
+  c = cs_mk1 (E_CAST, vt, 0, cs_mk1 (E_PAREN, b->t, 0, b));
+  c->op = CK_BITCAST;
+  return c;
+}
 static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
 {
   int k = n->k;
+  if (k == E_UN && n->nk == 1 && cs_kind (n->t) == TY_VECTOR && (cl_name_is (n, "-") || cl_name_is (n, "~") || cl_name_is (n, "+"))) { cl_expr (cl_vec_unary (n), o); return; }
   /* (C++: a name of overloads that is not called means one by the type it goes to: Q5 has no choice of it yet) */
   if (k == E_REF && n->ovl) cl_fail ("the name of overloaded functions not called (its address):", cl_name_of (n));
   /* (C's complex values: their conversions and operators of their parts) */
@@ -3570,17 +3618,21 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
     {
       struct cl_list *t = cl_ct (n->t), *i = cl_l ();
       char *h = (char *) t->v[0]->text;
+      struct cl_list *ivo = cl_iv_out;
+      if (n != cl_iv_top) cl_iv_out = 0;
       if (cl_eq (h, "array") || cl_eq (h, "vector")) {
         struct node *a = cl_n (h);
         long j = 1;
         while (j < t->n) { nd_add (a, t->v[j]); j++; }
         cl_init (il, i);
+        cl_iv_out = ivo;
         cl_add_all (a, i);
         cl_push (o, a);
         return;
       }
       if (t->n != 1 || !(!cl_scalar_word (h) || (!cl_eq (h, "address") && !cl_eq (h, "array")))) cl_fail ("a compound literal of that type", 0);
       cl_init (il, i);
+      cl_iv_out = ivo;
       if (!i->n) cl_push (i, cl_n ("0"));
       cl_push (o, cl_nl (h, i));
     }
@@ -3626,6 +3678,76 @@ static int cl_char_enum (struct cs_ex *n, struct cl_list *o)
   return 1;
 }
 static void cl_init_item (struct cs_ex *n, struct cl_list *o);
+/* (F-37: a brace list's item of a vector type that is an expression, not a variable, a member, an index or a *: ttpc's item
+   list takes a : there as the vector's own items, as it does for a struct, and there is no one-value form in it. So csema
+   writes it in a temporary of the function before the declaration, __iv_N: T value, and its name as the item, a copy. The
+   statement before the declaration is where its initializer is evaluated (a goto or a case past the declaration passes the
+   temporary too; a for's first clause is the for's); its items before that one go to temporaries too, in their order, so the
+   order of their effects stays C's as gcc evaluates it. A compound literal in an expression has no such place: csema stops
+   there, as for a static's value, which is constant) */
+static int cl_inlined_call (struct cs_ex *e);
+static int cl_iv_needs (struct cs_ex *n)
+{
+  struct cs_ex *s = cl_strip (n);
+  while (s->k == E_PAREN && s->nk) s = cl_strip (cl_k (s, 0));
+  if (cs_kind (n->t) != TY_VECTOR) return 0;
+  if (s->k == E_REF || s->k == E_MEM || s->k == E_IDX || (s->k == E_UN && cl_name_is (s, "*")) || s->k == E_CLIT) return 0;
+  if (s->k == E_CALL && !cl_inlined_call (s)) return 0;
+  return 1;
+}
+/* (an item as csema wrote it that is no one value there: more than one node, or a :) */
+static int cl_iv_bad (struct cs_ex *n, struct cl_list *e) { return cs_kind (n->t) == TY_VECTOR && (e->n != 1 || cl_is (e->v[0], ":")); }
+static int cl_iv_lit (struct cs_ex *n)
+{
+  struct cs_ex *s = cl_strip (n);
+  long long v;
+  while (s->k == E_PAREN && s->nk) s = cl_strip (cl_k (s, 0));
+  return s->k == E_FLT || s->k == E_IVI || cl_int_const (s, &v) || cl_bare_string (n);
+}
+/* the items of an initializer in their order, its lists' items in theirs */
+static void cl_iv_items (struct cs_ex *e, struct cl_list *l)
+{
+  struct cs_ex *s = cl_strip (e);
+  long i = 0;
+  if (s->k == E_INIT) { while (i < s->nk) { cl_iv_items (cl_k (s, i), l); i++; } return; }
+  cl_push (l, (struct node *) e);
+}
+/* a local's initializer: its items that go to temporaries (cl_iv_set), the last vector expression's and the ones before it */
+static void cl_iv_mark (struct cs_ex *init)
+{
+  struct cl_list *l = cl_l ();
+  struct cs_ex *s;
+  long i = 0, last = -1;
+  cl_iv_n = 0;
+  cl_iv_top = 0;
+  if (!init) return;
+  s = cl_strip (init);
+  while (s->k == E_PAREN && s->nk) s = cl_strip (cl_k (s, 0));
+  if (s->k == E_CLIT) { cl_iv_top = s; s = cl_k (s, 0); }
+  if (cl_strip (s)->k != E_INIT) return;
+  cl_iv_items (s, l);
+  while (i < l->n) { if (cl_iv_needs ((struct cs_ex *) l->v[i])) last = i; i++; }
+  if (last < 0) return;
+  cl_iv_set = alloc ((last + 1) * sizeof (struct cs_ex *));
+  i = 0;
+  while (i <= last) { struct cs_ex *x = (struct cs_ex *) l->v[i]; if (!cl_iv_lit (x)) cl_iv_set[cl_iv_n++] = x; i++; }
+}
+static int cl_iv_has (struct cs_ex *n) { long i = 0; while (i < cl_iv_n) { if (cl_iv_set[i] == n) return 1; i++; } return 0; }
+/* an item to its temporary: __iv_N: its type, its value (written as the __ia_ temporaries'), the name the item */
+static void cl_iv_temp (struct cs_ex *n, struct cl_list *done, struct cl_list *o)
+{
+  struct cl_list *x = cl_l (), *it = cl_l ();
+  char *nm, *tj = cl_join (cl_ct (n->t));
+  cl_iv_count = cl_iv_count + 1;
+  nm = cl_cat ("__iv_", cl_num (cl_iv_count));
+  cl_append (x, cl_ct (n->t));
+  if (done) cl_append (it, done); else cl_itemx (n, it);
+  cl_vec_one (n->t, it);
+  if (cl_textj (tj) && it->n && (!it->v[0]->count || cl_is (it->v[0], "content") || cl_is (it->v[0], "address"))) cl_push (x, cl_nl (":", it));
+  else cl_append (x, it);
+  cl_push (cl_iv_out, cl_nl (cl_cat (nm, ":"), x));
+  cl_push (o, cl_n (nm));
+}
 static void cl_init_items (struct cs_ex *l, struct cl_list *o)
 {
   long nk = l->nk, i = 0;
@@ -3667,10 +3789,16 @@ static void cl_init_item (struct cs_ex *n, struct cl_list *o)
     else cl_push (o, cl_n (":"));
     return;
   }
+  if (cl_iv_out && cl_iv_has (n)) { cl_iv_temp (n, 0, o); return; }
   if (cl_char_enum (n, o)) return;
   {
     struct cl_list *e = cl_l ();
     cl_itemx (n, e);
+    if (cl_iv_bad (n, e)) {
+      if (!cl_iv_out) cl_fail ("a vector's item that is an expression, in a compound literal inside an expression or in a static's value: no place for its temporary (F-37)", 0);
+      cl_iv_temp (n, e, o);
+      return;
+    }
     /* a byte's item that is a leaf naming a variable (grep's char eolbytes[3]
        = { 0, eolbyte, 0 }): in a : , since to ttpc a leaf item of a char
        array is its text, whatever it names; a number stays a leaf */
@@ -3692,7 +3820,12 @@ static void cl_init (struct cs_ex *n, struct cl_list *o)
   if (s->k == E_INIT) { cl_init_items (s, o); return; }
   str = cl_bare_string (n);
   if (str) { cl_array_text (str, o); return; }
-  cl_itemx (n, o);
+  {
+    struct cl_list *e = cl_l ();
+    cl_itemx (n, e);
+    cl_vec_one (n->t, e);
+    cl_append (o, e);
+  }
 }
 static struct node *cl_align_node (int has, long long v)
 {
@@ -4226,6 +4359,20 @@ static int cl_agg_split (struct cs_decl *d)
   }
   return 0;
 }
+/* (F-37: a local's declaration, its items' temporaries (cl_iv_temp) before it) */
+static void cl_iv_decl (struct cs_decl *d, struct cl_list *o)
+{
+  struct cl_list *ivo = cl_iv_out, *t = cl_l ();
+  struct cs_ex *top = cl_iv_top, **set = cl_iv_set;
+  long n = cl_iv_n;
+  struct node *dn;
+  cl_iv_mark (d->init);
+  cl_iv_out = t;
+  dn = cl_decl (d, 0, 0);
+  cl_iv_out = ivo; cl_iv_top = top; cl_iv_set = set; cl_iv_n = n;
+  cl_append (o, t);
+  if (dn) cl_push (o, dn);
+}
 static void cl_decl_stmt (struct cs_st *n, struct cl_list *o)
 {
   struct cs_dl *x = n->dl;
@@ -4249,7 +4396,17 @@ static void cl_decl_stmt (struct cs_st *n, struct cl_list *o)
       cl_put (&C->staticcount, cl_dn (d), (char *) k);
       if (k > 1) g = cl_cat3 (g, " ", cl_num (k));
       d->global = g;
-      cl_out (cl_decl (d, 1, g));
+      /* (F-37: its compound literals statics too, g literal N, as a file scope global's: written in place they were the
+         struct's items, (struct S) { 7, (v2) { 8, 9 }, 10 }'s vector ttpc: unknown name: v) */
+      {
+        char *cg = C->cur_global;
+        int hg = C->has_cur_global;
+        C->cur_global = g;
+        C->has_cur_global = 1;
+        cl_out (cl_decl (d, 1, g));
+        C->cur_global = cg;
+        C->has_cur_global = hg;
+      }
     } else if (d->init && cl_agg_split (d)) {
       struct cs_ex *v = d->init;
       d->init = 0;
@@ -4261,7 +4418,7 @@ static void cl_decl_stmt (struct cs_st *n, struct cl_list *o)
       cl_itemx (cl_p (v), o);
     } else {
       if (!o->n && cl_eq (cl_lname (cl_dn (d)), "header")) d->hdrq = 1;
-      cl_push (o, cl_decl (d, 0, 0));
+      cl_iv_decl (d, o);
     }
     x = x->nxt;
   }

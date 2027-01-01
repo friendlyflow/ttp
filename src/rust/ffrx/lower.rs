@@ -335,6 +335,8 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
     for n in top.iter_mut() {
         crate::tree::wrap_values(n);
     }
+    // the forms checked before the tree is written (check.rs)
+    crate::check::check_tree(&mut top)?;
     let mut out = Vec::new();
     crate::tree::write_txt(&top, &mut out);
     Ok(out)
@@ -1331,11 +1333,15 @@ impl<'tcx> Prog<'tcx> {
                 self.cur_locs = None;
                 crate::thir_of(tcx, local).ok_or_else(|| format!("no THIR of the stub {}", show(inst)))?
             }
-            None => {
-                let (t, r, l, _, _) = self.ty.store.body(d).map_err(|e| format!("the stub {}: {}", show(inst), e))?;
-                self.cur_locs = Some(l);
-                (t, r)
-            }
+            None => match self.ty.store.body(d) {
+                Ok((t, r, l, _, _)) => {
+                    self.cur_locs = Some(l);
+                    (t, r)
+                }
+                // a body its store has not (core_arch's cpuid, inline asm):
+                // the stub by the instance's signature
+                Err(e) => return self.sig_stub(inst, name).map_err(|e2| format!("the stub {}: {} ({})", show(inst), e, e2)),
+            },
         };
         let mut cx = FnCx::new(self, &thir, inst, name.to_string(), HashSet::new());
         cx.header_only = true;
@@ -1361,6 +1367,36 @@ impl<'tcx> Prog<'tcx> {
         let g = self.lit_global(name, msg.as_bytes())?;
         let vp = node(":", vec![node("cast", vec![leaf("void"), leaf("* pointer")]), node(":", vec![leaf(g), leaf("& address")])]);
         Ok(vec![node("write", vec![leaf("2"), vp, leaf(msg.len().to_string())]), leaf("abort")])
+    }
+
+    // FFRX_STUBS: the stub of a Rust function whose body was not stored, by
+    // its instance's signature, as the calls pass the arguments (not a
+    // closure's, a rust-call's, a track_caller's or a variadic's)
+    fn sig_stub(&mut self, inst: Instance<'tcx>, name: &str) -> Res<Node> {
+        let tcx = self.tcx;
+        let d = inst.def_id();
+        if tcx.is_closure_like(d) || !matches!(tcx.def_kind(d), DefKind::Fn | DefKind::AssocFn) || !matches!(inst.def, InstanceKind::Item(_)) || self.ty.needs_track_caller(inst) {
+            return Err("no stub by its signature for it".into());
+        }
+        let sig = tcx.normalize_erasing_late_bound_regions(self.ty.env, tcx.fn_sig(d).instantiate(tcx, inst.args).skip_normalization());
+        if sig.c_variadic() || sig.abi() == rustc_abi::ExternAbi::RustCall {
+            return Err("no stub by its signature for a variadic or rust-call one".into());
+        }
+        let rust = def_rust(tcx, d);
+        let out = crate::types::unpat(sig.output());
+        let mut kids = self.ty.ret_run_abi(out, rust)?;
+        for (k, t) in sig.inputs().iter().enumerate() {
+            let t = crate::types::unpat(*t);
+            if self.ty.is_zst(t) {
+                continue;
+            }
+            kids.push(node(format!("arg {}:", k), self.ty.arg_run(t, rust)?));
+        }
+        if self.ty.sret(out, rust)? {
+            kids.push(node("result at:", self.ty.ptr_run(out)?));
+        }
+        kids.extend(self.stub_tail(name)?);
+        Ok(node(format!("{}:", name), kids))
     }
 
     // FFRX_STUBS: the stub of a foreign function the library has not, by
@@ -1760,6 +1796,17 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             self.big_temps.insert(n.clone(), t);
         }
         if let Some(v) = &v && self.copy_decl(&n, t, v)? {
+            return Ok(n);
+        }
+        // a C array from an array's place (teddy's [Mask; 1] of t._0, on
+        // x86_64): an empty one, then memcpy; ttpc has no array value to
+        // declare it with (it stopped: "cannot compile: ")
+        if matches!(t.kind(), ty::Array(..)) && let Some(v) = &v && let Some(src) = self.src_addr(v) {
+            let mut k = self.p.ty.run(t)?;
+            k.push(node(":", vec![]));
+            self.emit(node(format!("{}:", n), k));
+            let size = self.p.ty.size_align(t)?.0;
+            self.emit(node("memcpy", vec![node(":", vec![leaf(n.clone()), leaf("& address")]), src, leaf(size.to_string())]));
             return Ok(n);
         }
         let mut k = self.p.ty.run(t)?;
@@ -4697,6 +4744,50 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 self.emit_fill(&n);
                 Some(vec![leaf(n)])
             }
+            ExprKind::InlineAsm(a) => {
+                // an asm! whose template is only comments (zmij's compiler
+                // barriers, asm!("/*{0}*/", inout(reg) p)): no instruction
+                // but the barrier, its operands' values as they are (a
+                // split inout's output the input)
+                let mut text = String::new();
+                for piece in a.template.iter() {
+                    match piece {
+                        rustc_ast::InlineAsmTemplatePiece::String(x) => text.push_str(x),
+                        rustc_ast::InlineAsmTemplatePiece::Placeholder { .. } => text.push('x'),
+                    }
+                }
+                let mut rest = text.trim();
+                while let Some(r) = rest.strip_prefix("/*") {
+                    let Some(end) = r.find("*/") else { break };
+                    rest = r[end + 2..].trim_start();
+                }
+                if !rest.is_empty() || a.options.contains(rustc_ast::InlineAsmOptions::NORETURN) {
+                    return Err(format!("not yet: inline asm, {:?}", text));
+                }
+                // without nomem it is a compiler barrier (memory read and
+                // written as far as the compiler knows): a signal fence,
+                // compiler_fence's call (glibc in ff's asm function, which
+                // ttpc does not see into), so no load or store moves across
+                if !a.options.contains(rustc_ast::InlineAsmOptions::NOMEM) {
+                    self.emit(node("__atomic_signal_fence", vec![leaf("5")]));
+                }
+                for o in a.operands.iter() {
+                    match o {
+                        InlineAsmOperand::In { expr, .. } => {
+                            self.value(*expr)?;
+                        }
+                        InlineAsmOperand::InOut { .. } | InlineAsmOperand::SplitInOut { out_expr: None, .. } => {}
+                        InlineAsmOperand::SplitInOut { in_expr, out_expr: Some(o), .. } => {
+                            let ot = self.ety(*o);
+                            let v = self.value(*in_expr)?.ok_or("inline asm: an input of nothing")?;
+                            let pl = self.place(*o)?;
+                            self.assign(pl, ot, v)?;
+                        }
+                        _ => return Err(format!("not yet: inline asm with an output only, {:?}", text)),
+                    }
+                }
+                None
+            }
             k => return Err(format!("not yet: the expression {}", expr_kind_name(k))),
         })
     }
@@ -5342,6 +5433,19 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             let d = i.def_id();
             if matches!(i.def, InstanceKind::Item(_)) && tcx.crate_name(d.krate).as_str() == "core" && matches!(tcx.opt_item_name(d).as_ref().map(|s| s.as_str()), Some("spin_loop" | "pause")) {
                 return Ok(None);
+            }
+            // llvm.prefetch (core_arch's _mm_prefetch, aho-corasick's): a hint only
+            if matches!(i.def, InstanceKind::LlvmIntrinsic(_)) && tcx.opt_item_name(d).is_some_and(|s| s.as_str() == "prefetch") {
+                return Ok(None);
+            }
+            // core_arch's x86 cpuid (inline asm): all zero, a CPU that
+            // reports no leaf, so std_detect (memchr's runtime choice)
+            // finds no feature beyond the target's own
+            if matches!(i.def, InstanceKind::Item(_)) && tcx.crate_name(d.krate).as_str() == "core" && matches!(tcx.opt_item_name(d).as_ref().map(|s| s.as_str()), Some("__cpuid" | "__cpuid_count")) && tcx.def_path_str(d).contains("cpuid") {
+                let r = self.decl_temp(t, None)?;
+                let size = self.p.ty.size_align(t)?.0;
+                self.emit(node("memset", vec![node(":", vec![leaf(r.clone()), leaf("& address")]), leaf("0"), leaf(size.to_string())]));
+                return Ok(Some(vec![leaf(r)]));
             }
             if let InstanceKind::Intrinsic(d) = i.def {
                 if let Some(r) = self.intrinsic(d, i, args, span, t)? {
@@ -6465,6 +6569,10 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             "simd_add" => Some(("+", false)),
             "simd_sub" => Some(("-", false)),
             "simd_mul" => Some(("*", false)),
+            // (a shift's count is below the lane's bits: core_arch checks
+            // its immediate first; >> of a signed lane is arithmetic)
+            "simd_shl" => Some(("<<", false)),
+            "simd_shr" => Some((">>", false)),
             _ => None,
         };
         if let Some((op, cmp)) = bin {
@@ -6533,6 +6641,80 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                         ],
                     ),
                 ];
+                lp(self, n, body);
+                Ok(Some(vec![leaf(o)]))
+            }
+            "simd_reduce_or" | "simd_reduce_and" | "simd_reduce_xor" => {
+                let (_, n, f) = self.simd_lanes(vs[0].1)?;
+                let (op, init) = match name {
+                    "simd_reduce_or" => ("|", "0"),
+                    "simd_reduce_xor" => ("^", "0"),
+                    _ => ("&", "-1"),
+                };
+                let mut c = vec![node("cast", self.p.ty.run(t)?)];
+                c.push(leaf(init));
+                let r = self.decl_temp(t, Some(vec![node(":", c)]))?;
+                lp(self, n, vec![leaf(r.clone()), leaf("="), node(":", vec![leaf(r.clone()), leaf(op), lane(&vs[0].0, &f, &i)])]);
+                Ok(Some(vec![leaf(r)]))
+            }
+            "simd_cast" | "simd_as" => {
+                // each lane converted (integers: truncated or extended, as `as`)
+                let (et, n, f) = self.simd_lanes(t)?;
+                let (at, _, fa) = self.simd_lanes(vs[0].1)?;
+                if !(et.is_integral() && at.is_integral()) {
+                    return Err(format!("not yet: {} of {} to {}", name, show(at), show(et)));
+                }
+                let o = self.decl_temp(t, None)?;
+                let mut c = vec![node("cast", self.p.ty.run(et)?)];
+                c.push(lane(&vs[0].0, &fa, &i));
+                lp(self, n, vec![lane(&o, &f, &i), leaf("="), node(":", c)]);
+                Ok(Some(vec![leaf(o)]))
+            }
+            "simd_saturating_sub" | "simd_saturating_add" => {
+                // unsigned lanes: clamped at 0 and the maximum; signed ones
+                // (below 64 bits) by an i64 clamped to the lane's range
+                let (et, n, f) = self.simd_lanes(t)?;
+                let bits = self.p.ty.size_align(et)?.0 * 8;
+                let sub = name == "simd_saturating_sub";
+                let (a, b) = (lane(&vs[0].0, &f, &i), lane(&vs[1].0, &f, &i));
+                let o = self.decl_temp(t, None)?;
+                let body = if !et.is_signed() {
+                    let max = if bits == 64 { u64::MAX.to_string() } else { ((1u64 << bits) - 1).to_string() };
+                    let (test, then, other) = if sub {
+                        (node(":", vec![a.clone(), leaf(">="), b.clone()]), node(":", vec![a.clone(), leaf("-"), b.clone()]), leaf("0"))
+                    } else {
+                        (node(":", vec![a.clone(), leaf("<="), node(":", vec![node(":", vec![node("cast", self.p.ty.run(et)?), leaf(max.clone())]), leaf("-"), b.clone()])]), node(":", vec![a.clone(), leaf("+"), b.clone()]), leaf(max))
+                    };
+                    let mut c1 = vec![node("cast", self.p.ty.run(et)?)];
+                    c1.push(then);
+                    let mut c2 = vec![node("cast", self.p.ty.run(et)?)];
+                    c2.push(other);
+                    vec![
+                        node("if", vec![test.clone(), lane(&o, &f, &i), leaf("="), node(":", c1)]),
+                        node("if", vec![node(":", vec![leaf("!"), test]), lane(&o, &f, &i), leaf("="), node(":", c2)]),
+                    ]
+                } else {
+                    if bits >= 64 {
+                        return Err(format!("not yet: {} of {}", name, show(et)));
+                    }
+                    let w = self.decl_temp(tcx.types.i64, None)?;
+                    let min = -(1i64 << (bits - 1));
+                    let max = (1i64 << (bits - 1)) - 1;
+                    let wa = node(":", vec![node("cast", vec![leaf("i64")]), a]);
+                    let wb = node(":", vec![node("cast", vec![leaf("i64")]), b]);
+                    let mut c = vec![node("cast", self.p.ty.run(et)?)];
+                    c.push(leaf(w.clone()));
+                    vec![
+                        leaf(w.clone()),
+                        leaf("="),
+                        node(":", vec![wa, leaf(if sub { "-" } else { "+" }), wb]),
+                        node("if", vec![node(":", vec![leaf(w.clone()), leaf("<"), leaf(min.to_string())]), leaf(w.clone()), leaf("="), leaf(min.to_string())]),
+                        node("if", vec![node(":", vec![leaf(w.clone()), leaf(">"), leaf(max.to_string())]), leaf(w.clone()), leaf("="), leaf(max.to_string())]),
+                        lane(&o, &f, &i),
+                        leaf("="),
+                        node(":", c),
+                    ]
+                };
                 lp(self, n, body);
                 Ok(Some(vec![leaf(o)]))
             }

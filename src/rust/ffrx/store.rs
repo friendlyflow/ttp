@@ -860,12 +860,66 @@ impl<'tcx> S<'tcx> for Option<Box<PatExtra<'tcx>>> {
     }
 }
 
+// inline asm: asm! with register operands only (zmij's compiler barriers,
+// asm!("/*{0}*/", inout(reg) p)); lower.rs takes those whose template is
+// only comments. Others (consts, syms, labels, global or naked asm): not
+// stored
 impl<'tcx> S<'tcx> for Box<InlineAsmExpr<'tcx>> {
     fn e(&self, s: &mut Enc<'tcx>) {
-        s.unsupported = Some("inline asm");
+        let regs = self.operands.iter().all(|o| matches!(o, InlineAsmOperand::In { .. } | InlineAsmOperand::Out { .. } | InlineAsmOperand::InOut { .. } | InlineAsmOperand::SplitInOut { .. }));
+        if !matches!(self.asm_macro, rustc_ast::AsmMacro::Asm) || !regs {
+            s.unsupported = Some("inline asm");
+            return;
+        }
+        self.template.to_vec().encode(s);
+        self.options.encode(s);
+        s.emit_usize(self.operands.len());
+        for o in self.operands.iter() {
+            match o {
+                InlineAsmOperand::In { reg, expr } => {
+                    s.emit_u8(0);
+                    reg.encode(s);
+                    expr.e(s);
+                }
+                InlineAsmOperand::Out { reg, late, expr } => {
+                    s.emit_u8(1);
+                    reg.encode(s);
+                    late.e(s);
+                    expr.e(s);
+                }
+                InlineAsmOperand::InOut { reg, late, expr } => {
+                    s.emit_u8(2);
+                    reg.encode(s);
+                    late.e(s);
+                    expr.e(s);
+                }
+                InlineAsmOperand::SplitInOut { reg, late, in_expr, out_expr } => {
+                    s.emit_u8(3);
+                    reg.encode(s);
+                    late.e(s);
+                    in_expr.e(s);
+                    out_expr.e(s);
+                }
+                _ => unreachable!(),
+            }
+        }
     }
-    fn d(_: &mut Dec<'_, 'tcx>) -> Self {
-        unreachable!("ffrx store: inline asm")
+    fn d(d: &mut Dec<'_, 'tcx>) -> Self {
+        let template: Vec<rustc_ast::InlineAsmTemplatePiece> = Decodable::decode(d);
+        let options: rustc_ast::InlineAsmOptions = Decodable::decode(d);
+        let n = d.read_usize();
+        let mut operands = Vec::with_capacity(n);
+        for _ in 0..n {
+            let o = match d.read_u8() {
+                0 => InlineAsmOperand::In { reg: Decodable::decode(d), expr: S::d(d) },
+                1 => InlineAsmOperand::Out { reg: Decodable::decode(d), late: S::d(d), expr: S::d(d) },
+                2 => InlineAsmOperand::InOut { reg: Decodable::decode(d), late: S::d(d), expr: S::d(d) },
+                _ => InlineAsmOperand::SplitInOut { reg: Decodable::decode(d), late: S::d(d), in_expr: S::d(d), out_expr: S::d(d) },
+            };
+            operands.push(o);
+        }
+        let tcx = d.tcx;
+        Box::new(InlineAsmExpr { asm_macro: rustc_ast::AsmMacro::Asm, template: tcx.arena.alloc_from_iter(template), operands: operands.into_boxed_slice(), options, line_spans: &[] })
     }
 }
 
