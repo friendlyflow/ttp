@@ -3883,6 +3883,14 @@ static struct node *cl_decl (struct cs_decl *v, int global, char *name)
     i = cl_l ();
     cl_push (i, h);
   }
+  /* (C++, batch 3: under char, u8 or i8 a leaf that names no local is text to ttpc: a member's bare name, char o = fill_;,
+     goes in a :) */
+  else if (T->cxx && (cl_eq (j, "char") || cl_eq (j, "u8") || cl_eq (j, "i8")) && i->n == 1 && !i->v[0]->count && i->v[0]->len
+           && ((i->v[0]->text[0] >= 'a' && i->v[0]->text[0] <= 'z') || (i->v[0]->text[0] >= 'A' && i->v[0]->text[0] <= 'Z') || i->v[0]->text[0] == '_')) {
+    struct node *h = cl_nl (":", i);
+    i = cl_l ();
+    cl_push (i, h);
+  }
   C->in_global = saved;
   if (v->sp) {
     struct node *alnv = cl_align_node (v->sp->hasaln, v->sp->alnmax);

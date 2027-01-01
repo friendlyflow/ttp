@@ -30,6 +30,7 @@ static struct cs_decl *cx_find_meth (struct cs_rec *r, unsigned char *p, long n,
   }
   return 0;
 }
+static struct cs_rec *cx_decl_cls (struct cs_rec *r, unsigned char *p, long n);
 /* ---- overloads' keys (Q5) ---- */
 /* the signature of a type in a key (never written): its kinds, const and volatile, a record by its tag */
 static void cx_sig (struct cs_buf *b, struct cs_ty *t)
@@ -137,6 +138,8 @@ static void cx_value_ics (struct cs_ex *x, struct cs_ty *at, struct cs_ty *pt, s
   if (ak == TY_PTR && pk == TY_PTR) {
     struct cs_ty *f = cs_canon (ac->to), *g = cs_canon (pc->to);
     int fq = cs_quals (ac->to) & (Q_CONST | Q_VOLATILE), gq = cs_quals (pc->to) & (Q_CONST | Q_VOLATILE);
+    /* (batch 3: nullptr, a void * leaf, to any pointer: C++'s null pointer conversion, ostream (nullptr) of two) */
+    if (x && x->k == E_TRAIT && !pc->ref) { s->ok = 1; s->rank = 2; return; }
     if (ac->ref || pc->ref || (fq & ~gq)) return;
     if (cs_same_ty (cs_unqual (f), cs_unqual (g))) { s->ok = 1; s->qual = fq != gq; return; }
     if (g->k == TY_VOID && f->k != TY_FUNC) { s->ok = 1; s->rank = 2; }
@@ -2840,6 +2843,9 @@ static struct cs_ex *cx_operator (unsigned char *sign, long slen, struct cs_ex *
     struct cs_rec *r = cs_canon (a[0]->t)->rec;
     /* (an assignment of an object of r: the copy and move assignments C++ makes, where it makes them, Q8's 2a) */
     if (same (sign, slen, "=") && na == 2 && r && cs_is_rec (a[1]->t) && cs_canon (a[1]->t)->rec == r) cx_impl_assigns (r, where);
+    /* (batch 3: where r declares none, the operator functions of the base that does, as a member's name is found,
+       ostringstream's << ostream's; not =, which r's own implicit one hides) */
+    if (r && !same (sign, slen, "=") && !cx_find_meth (r, name, nl, 1)) { struct cs_rec *d = cx_decl_cls (r, name, nl); if (d) r = d; }
     i = 0;
     while (r && i < r->nmeth) {
       struct cs_decl *m = r->meth[i];
@@ -3471,6 +3477,7 @@ static struct cs_decl *cx_over_of (struct cs_rec *x, struct cs_rec *c, struct cs
 {
   long i = 0;
   int k = 0;
+  struct cs_decl *own = 0;
   if (x == c) return m;
   if (m->mkind == 3) return 0;
   while (i < x->nmeth) {
@@ -3478,11 +3485,13 @@ static struct cs_decl *cx_over_of (struct cs_rec *x, struct cs_rec *c, struct cs
     if (y->mkind == 1 && y->mvirt && cs_eqb (y->name, y->nlen, m->name, m->nlen) && y->mconst == m->mconst
         && cx_same_ps (cs_canon (y->t), cs_canon (m->t))) return y;
   }
+  /* (Q22, batch 3: a path that reaches only c's own m goes on to the next: an override on another path to a virtual
+     base dominates it, tui_status_window's do_scroll_vertical tui_noscroll_window's, not tui_nofocus_window's pure one) */
   while (k < x->nbase) {
     struct cs_rec *b = x->bases[k++];
-    if (b == c || cx_derives (b, c)) { struct cs_decl *y = cx_over_of (b, c, m); if (y) return y; }
+    if (b == c || cx_derives (b, c)) { struct cs_decl *y = cx_over_of (b, c, m); if (y && y != m) return y; if (y) own = y; }
   }
-  return 0;
+  return own;
 }
 /* the first pure virtual function of c (or its bases) that nothing in r overrides, or 0 */
 static struct cs_decl *cx_abstract_in (struct cs_rec *r, struct cs_rec *c)

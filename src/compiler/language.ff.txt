@@ -1149,6 +1149,9 @@ ff, the language ttpc compiles
         the postfix ++ and -- have an int parameter more (operator++ int:), and d++ passes it 0: d / operator++ int / 0; the prefix one keeps the plain name (operator++:)
       csema picks the operator function as an overload: of the left operand's struct's methods of that name and the functions of that name in scope, by C++'s ranking
         (a method's object counts as its first argument); =, [] and () only among the methods
+        a struct that declares no operator function of that name takes its base's, as a member's name is found (ostringstream's << is
+          ostream's; one it declares hides the base's, = never: its own implicit one); nullptr as an argument converts to any pointer, a
+          conversion in the ranking (O (sb *) beside O ())
       C's own operators stay infix: on ints, doubles, pointers (1 + 2, n < 3), and on a struct where no operator function is declared: a = b (C's copy), a , b, & a
         on an enum's operands an operator function of exact parameters is called (E1 | E4 is operator| / E1 / E4); else C's own (E1 + E2)
       a local declared with a call's value of its struct, or a struct value, is that value (C++17's, the user's choice of 2026-12-12): C's declared-with-value form
@@ -2656,7 +2659,9 @@ ff, the language ttpc compiles
         (gen/patches/cxxvcall.pl): a function of a virtual base overridden by the class or by a base's part, the vcall offsets and the virtual
         thunks (tests/m1/vbaseover.cc, vbaseboth.cc, vbasethunk.cc, vbasepath.cc, vbasector.cc); csema stops at the rest: a virtual base with
         virtual bases of its own, a base whose own base has virtual bases (a VTT in a VTT), a virtual base with a second dynamic base (its part's
-        own group: tests/stop/vbasetwo.cc)
+        own group: tests/stop/vbasetwo.cc), a virtual base without virtual functions (vbasenovirt.cc) and a nearly empty one (vbaseempty.cc);
+        step (d)'s tests are gdb's tui windows and the std streams' shape as libstdc++ has it (tests/m1/vbasetui.cc, vbasestream.cc); a class
+        is abstract only where a pure function of its virtual base has no override on any path (tui_status_window's from its second base)
       the VTT holds its parts' secondary vptrs in the order of the class's vtable groups, not in Itanium's (a class with several has another VTT
         than g++'s); on arm ttpc's constructors and destructors, base variants too, return nothing, not this as ARM's C++ ABI has it: the same in
         every program ttpc builds, another ABI than g++'s there
