@@ -7,7 +7,7 @@ macros:
   comment
     macros/x86_64.ff.txt: the groups of the x86_64 section that isa/x86_64.pl does not make: the pseudo-instructions (macros:), the ELF header and frame (elf:), the system calls (linux:), the C layer (c:).
     The instructions are in isa/x86_64.pl, operands in AT&T order, the destination last.
-    li imm rd: rd = any 64-bit imm (movabs, 10 bytes). li32 imm rd: rd = imm32 sign-extended (7 bytes). la sym rd: rd = the address of sym (rip-relative lea). mv rs rd: rd = rs.
+    li imm rd: rd = any 64-bit imm (movabs, 10 bytes). li32 imm rd: rd = imm's low 32 bits sign-extended (7 bytes, rv.sx32). la sym rd: rd = the address of sym (rip-relative lea). mv rs rd: rd = rs.
     j target: jmp rel32. beqz / bnez target rs: to target if rs is zero / not zero.
   li:
     imm
@@ -19,7 +19,8 @@ macros:
     imm
     rd
     movq.i
-      imm
+      rv.sx32
+        imm
       rd
   la:
     sym
@@ -4892,6 +4893,18 @@ rv64:
       imm
       a0
       a0
+  comment
+    rv.sx32 imm: imm's low 32 bits sign-extended, what li32 loads (0x811c9dc5 as -2128831035): movq's imm32 is signed
+  rv.sx32:
+    imm
+    slli
+      32
+      imm
+      a0
+    srai
+      32
+      a0
+      a0
   rv.lui32:
     imm
     andi
@@ -4944,7 +4957,8 @@ rv64:
     imm
     rd
     movq.mi
-      imm
+      rv.sx32
+        imm
       rv.slot
         rd
       rbx
@@ -7823,7 +7837,8 @@ rv64alu:
     imm
     rd
     movq.i
-      imm
+      rv.sx32
+        imm
       rd
   rv.lui.hm:
     imm

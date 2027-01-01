@@ -416,8 +416,9 @@ def("addhn.8b", "x=0", "q=0", "u=0", "x=01110", "size=00", "x=1", "rm", "opcode=
 # A field that computes its bits from an operand (not a slice of it):
 # "shr16[6:0](shift)", 16 - shift in 7 bits. Its function is in the group.
 my %computed_done;
-my %computed = (shr16 => [node("shift"), call("addi", qw(-16 shift t0)), call("sub", qw(t0 zero t1))],
-    shr128 => [node("shift"), call("addi", qw(-128 shift t0)), call("sub", qw(t0 zero t1))]);
+# (range: computed: encode's range check takes nothing of it)
+my %computed = (shr16 => [node("shift"), node("range:", node("computed")), call("addi", qw(-16 shift t0)), call("sub", qw(t0 zero t1))],
+    shr128 => [node("shift"), node("range:", node("computed")), call("addi", qw(-128 shift t0)), call("sub", qw(t0 zero t1))]);
 sub cdef {
     my ($name, @fields) = @_;
     my (%seen, @params, @nodes);

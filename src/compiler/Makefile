@@ -837,7 +837,7 @@ check-Ol: $(LCK)/ttpc
 .PHONY: check-Ol
 #pccache> checkol
 
-targets: $(TARGETS:%=check-%) $(TARGETS:%=ctest-%) x86gnu li32
+targets: $(TARGETS:%=check-%) $(TARGETS:%=ctest-%) x86gnu li32 range
 	! $(QEMU) $(BOOT)/stage2 $(J) --target mips $(SHARED) progs/cexit.ff $(P)/mips.celf 2> $(P)/mips.err
 	grep -q "compile time: mips is not a target" $(P)/mips.err
 	@echo "targets: $(TARGETS) and riscv64"
@@ -1681,10 +1681,31 @@ cpp-test-ref:
 CT := $(TL)/$(TOOLT)
 RUNT := $(RUN_$(TOOLT))
 
+# The range check (F-39): in the pass that writes the bytes every operand must be what its field holds. Per target
+# progs/<target>/range.ff, operands at the edges of each kind of field (signed, unsigned, either sign for data,
+# magnitude, scaled), is its GNU twin range.s byte for byte after the ELF header; riscv64's begins with a forward branch
+# out of range only in pass 1, where its label is not placed yet. Each progs/<target>/rangefailN.ff, one operand past
+# its field or with bits below a scaled field's lowest, stops naming the operand, its value, the instruction and the
+# function.
+
+range: $(P)/range.relf $(P)/range.twin.bin $(TARGETS:%=$(P)/%/range.elf) $(TARGETS:%=$(P)/%/range.twin.bin)
+	tail -c +121 $(P)/range.relf | head -c $$(wc -c < $(P)/range.twin.bin) | cmp - $(P)/range.twin.bin
+	$(foreach t,$(TARGETS),tail -c +$$(($(THDR_$(t)) + 1)) $(P)/$(t)/range.elf | head -c $$(wc -c < $(P)/$(t)/range.twin.bin) | cmp - $(P)/$(t)/range.twin.bin;)
+	@set -e; for t in riscv64 $(TARGETS); do for i in 1 2; do f=progs/$$t/rangefail$$i.ff; test -f $$f || continue; \
+	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) $$f $(P)/rangefail$$i.$$t.elf 2> $(P)/rangefail$$i.$$t.err || exit 1; done; done
+	grep -qx "ttpc: an operand out of its field's range: imm 2048, of addi, in _start" $(P)/rangefail1.riscv64.err
+	grep -qx "ttpc: an operand out of its field's range: imm 5004, of beq, in _start" $(P)/rangefail2.riscv64.err
+	grep -qx "ttpc: an operand out of its field's range: imm 2147483648, of simm32, in _start" $(P)/rangefail1.x86_64.err
+	grep -qx "ttpc: an operand out of its field's range: uimm -1, of addi, in _start" $(P)/rangefail1.aarch64.err
+	grep -qx "ttpc: an operand with bits set below its field's lowest bit: uimm 1, of ldr, in _start" $(P)/rangefail2.aarch64.err
+	grep -qx "ttpc: an operand out of its field's range: imm 4096, of ldr, in _start" $(P)/rangefail1.arm.err
+	grep -qx "ttpc: an operand with bits set below its field's lowest bit: imm 1021, of vldr.64, in _start" $(P)/rangefail2.arm.err
+	@echo "range: ttpc and GNU as agree at the edges of the fields, and one past them stops"
+
 # li32 (F-47): li32 imm rd loads imm's low 32 bits sign-extended, on every target and host. progs/riscv64/li32.ff
 # writes its registers for riscv64 and, made by mkhost, for the x86_64, aarch64 and arm hosts (their rv.li32);
 # progs/x86_64/li32.ff with x86_64's own li32. Each run writes the same bytes (LI32, in hex).
-LI32 := ffffff7f0000000000000080ffffffffc59d1c81ffffffff
+LI32 := ffffff7f0000000000000080ffffffffc59d1c81ffffffffffffffffffffffff
 $(P)/%.relf: progs/riscv64/%.ff $(SHARED) $(BOOT)/stage2 | $(P)
 	$(QEMU) $(BOOT)/stage2 $(J) $(SHARED) $< $@ > $(P)/$*.lst
 
@@ -1827,7 +1848,7 @@ endif
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test roundtrip decls check check-Ol check-O2 rvv simd li32 run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
+.PHONY: all test roundtrip decls check check-Ol check-O2 rvv simd li32 range run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
 
 # compiler-check's tools-check-<t> through ports-check's cache of results
 include pccache.mk

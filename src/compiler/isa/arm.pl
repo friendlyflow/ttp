@@ -79,7 +79,9 @@ my $isa = ISA->new(width => sub {
 our @WIDE;
 
 # Fields that compute their bits (not a plain slice), by name: the brackets
-# give the width and the reach of their first operand, for the range check.
+# give their width. For encode's range check (range:) mag is a magnitude,
+# |imm| < 2^(top + 1) and its low bits zero; the others are computed and
+# give it nothing (up's U bit, j1/j2, msb and wm1 are no bits of an operand).
 my (%custom, @custom);
 
 sub segs {
@@ -105,17 +107,17 @@ sub custom_def {
     return if $custom{$name}++;
     my @body;
     if ($fn eq "up") {            # U: 1 for imm >= 0
-        @body = (node("imm"), call("srai", qw(63 imm a0)), call("addi", qw(1 a0 a0)));
+        @body = (node("imm"), node("range:", node("computed")), call("srai", qw(63 imm a0)), call("addi", qw(1 a0 a0)));
     } elsif ($fn eq "mag") {      # bits of |imm|
-        @body = (node("imm"), call("srai", qw(63 imm t0)), call("xor", qw(t0 imm a0)),
+        @body = (node("imm"), node("range:", node("magnitude")), call("srai", qw(63 imm t0)), call("xor", qw(t0 imm a0)),
                  call("sub", qw(t0 a0 t1)), bits_of_t1($bits));
     } elsif ($fn eq "j1" || $fn eq "j2") {   # NOT(I xor S), I = bit 23 / 22, S = bit 24
-        @body = (node("imm"), call("srai", $bits, "imm", "t0"), call("srai", qw(24 imm a0)),
+        @body = (node("imm"), node("range:", node("computed")), call("srai", $bits, "imm", "t0"), call("srai", qw(24 imm a0)),
                  call("xor", qw(a0 t0 a0)), call("xori", qw(1 a0 a0)));
     } elsif ($fn eq "msb") {      # lsb + width - 1
-        @body = (node("lsb"), node("width"), call("add", qw(width lsb a0)), call("addi", qw(-1 a0 a0)));
+        @body = (node("lsb"), node("width"), node("range:", node("computed")), call("add", qw(width lsb a0)), call("addi", qw(-1 a0 a0)));
     } elsif ($fn eq "wm1") {      # width - 1
-        @body = (node("width"), call("addi", qw(-1 width a0)));
+        @body = (node("width"), node("range:", node("computed")), call("addi", qw(-1 width a0)));
     } else { die "arm: no custom field $fn\n" }
     push @custom, node("$name:", @body);
 }

@@ -33,10 +33,10 @@
 #   system ones) have no REX unless they need W.
 #
 # Range checks: an imm8 that is sign-extended (the .i8 forms, push .i8,
-# rel8) goes through simm8 and must be -128..127; byte, half and word take
-# a value signed or unsigned, so an imm32 sign-extended to 64 bits is not
-# checked against 0x80000000..0xffffffff. Register numbers are checked by
-# rex (0..15).
+# rel8) goes through simm8 and must be -128..127, an imm32 sign-extended to
+# 64 bits (the q forms, push) through simm32, -2^31..2^31-1; byte, half and
+# word take a value signed or unsigned (data: either sign). Register
+# numbers are checked by rex (0..15).
 #
 # Names: the AT&T mnemonic with its size suffix (b w l q: 8 16 32 64 bits,
 # the 16-bit forms with the 0x66 prefix), then a dot and the form when the
@@ -134,6 +134,7 @@ $isa->add("registers",
 $isa->group("encodings");
 $isa->add("encodings", node("comment", node(
     "rex w r x b: the REX prefix, 0100 W R X B, from bit 3 of r (ModRM.reg), x (SIB.index), b (ModRM.rm or SIB.base); W 1 for 64 bits.")));
+$isa->range($_, "low bits cut") for "r[3]", "x[3]", "b[3]";   # rex takes bit 3 of a register (0..15)
 $isa->def("rex", "fixed=0100", "w[0]", "r[3]", "x[3]", "b[3]");
 $isa->add("encodings", node("comment", node(
     "modrm mod reg rm: a ModRM byte; mod 3 is a register, reg a register or an opcode digit.")));
@@ -150,6 +151,9 @@ $isa->def("opreg", "op[7:3]", "r'[2:0]");
 $isa->add("encodings", node("comment", node(
     "simm8 imm: a sign-extended imm8 or rel8: an operand called imm is range checked as signed only, -128..127 (byte takes 0..255 too).")));
 $isa->def("simm8", "imm[7:0]");
+$isa->add("encodings", node("comment", node(
+    "simm32 imm: a sign-extended imm32 (a q form's, push's): -2^31..2^31-1, where word takes 0..2^32-1 too.")));
+$isa->def("simm32", "imm[31:0]");
 $isa->add("encodings",
     node("comment", node("scale'[1:0]: the 2-bit SIB scale of 1, 2, 4 or 8: (scale >> 1) - (scale >> 3).")),
     node("scale'[1:0]:", node("scale'"),
@@ -196,7 +200,7 @@ sub pf { $_[0] eq "p" ? "{rex}" : "{disp32} {rex}" }
 sub imm {
     my ($size, $p) = @_;
     $p //= "imm";
-    C({ 1 => "byte", 2 => "half", 4 => "word", 8 => "dword" }->{$size}, $p);
+    C({ 1 => "byte", 2 => "half", 4 => "word", 5 => "simm32", 8 => "dword" }->{$size}, $p);
 }
 
 # Sizes: the prefixes, REX.W, the low opcode bit (0 for bytes), imm bytes.
@@ -204,7 +208,7 @@ my %SZ = (
     b => { pre => [],     w => 0, lo => 0, isz => 1 },
     w => { pre => [0x66], w => 0, lo => 1, isz => 2 },
     l => { pre => [],     w => 0, lo => 1, isz => 4 },
-    q => { pre => [],     w => 1, lo => 1, isz => 4 },
+    q => { pre => [],     w => 1, lo => 1, isz => 5 },   # 5: simm32 (imm)
 );
 sub ikind { my ($s) = @_; { b => "ib", w => "i16", l => "i32", q => "i32" }->{$s} }
 
@@ -254,7 +258,7 @@ for my $s (qw(b w l q)) {
     form($nm, ["rs:$s", "rd:$s"], "{rex} $nm <rs>, <rd>", modrm_body($pre, $w, [0x88 + $lo], "rs", "rd"));
     if ($s eq "q") {
         form("$nm.i", ["imm:i32", "rd:q"], "{rex} $nm \$<imm>, <rd>",
-            modrm_body($pre, $w, [0xc7], 0, "rd"), imm(4));
+            modrm_body($pre, $w, [0xc7], 0, "rd"), imm(5));
     } else {
         form("$nm.i", ["imm:$ik", "rd:$s"], "{rex} $nm \$<imm>, <rd>",
             bytes(@$pre), rex(0, 0, 0, "rd"), C("opreg", hex2($lo ? 0xb8 : 0xb0), "rd"), imm($z->{isz}));
@@ -498,7 +502,7 @@ for my $n (0 .. 15) {
 $isa->group("stack");
 form("pushq", ["rs:q"], "{rex} pushq <rs>", rex(0, 0, 0, "rs"), C("opreg", "0x50", "rs"));
 form("popq",  ["rd:q"], "{rex} popq <rd>",  rex(0, 0, 0, "rd"), C("opreg", "0x58", "rd"));
-form("pushq.i", ["imm:i32"], "pushq \$<imm>", bytes(0x68), imm(4));
+form("pushq.i", ["imm:i32"], "pushq \$<imm>", bytes(0x68), imm(5));
 form("pushq.i8", ["imm:i8"], "pushq \$<imm>", bytes(0x6a), C("simm8", "imm"));
 for my $m (qw(m x)) {
     form("pushq.$m", [mp($m)], pf($m) . " pushq " . mg($m), modrm_body([], 0, [0xff], 6, $m));

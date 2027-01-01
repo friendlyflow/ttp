@@ -68,6 +68,12 @@ sub FUX  { my ($f7, $f3) = @_; ("funct7=$f7", "rs2=00000", "rs1", "funct3=$f3", 
 $isa->group("integer");
 
 # RV64I
+# encode's range check (ISA.pm's range): the U-type's imm is the whole
+# value, its low 12 bits dropped on purpose (lui and auipc of a %hi), of
+# either sign (li32's 32-bit values: 0x811c9dc5); the C forms' nzimm is
+# signed as an imm is.
+$isa->range("imm[31:12]", "either sign", "low bits cut");
+$isa->range($_, "signed") for "nzimm[5]", "nzimm[4:0]", "nzimm[9]", "nzimm[4|6|8:7|5]", "nzimm[17]", "nzimm[16:12]";
 def("lui",   U("0110111"));
 def("auipc", U("0010111"));
 def("jal",   J());
