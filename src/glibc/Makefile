@@ -228,6 +228,15 @@ csheap = $(or $(CSHEAP_$(GTARGET)_$(1)),$(CSHEAP_$(1)))
 # more, its RSS 8.1 GB, 2026-11-22: 72 GB, not 70)
 csmem = -v $(if $(call csheap,$(1)),72000000,9000000)
 cstrans = $(CPRUN) $(CSEMA) -l $(CSFLAGS) $(if $(call csheap,$(1)),-M $(FF)/$(1).heap $(call csheap,$(1)))
+# A csema with a heap: 3600 s (cstime; arm's libgcc and gccrt, each a minute
+# of CPU, went past libgcc's 900 s twice on 2027-01-01: both at once, each
+# with its 64 GB heap file, they waited on the disk), and one at a time
+# where CSHEAPLOCK names a lock (cslock: ports-check gives its own,
+# CHECKLOG/csheap.lock, so that the heaps of gccrt-arm, libgcc-arm and
+# whole-<t> are never written at once); the wait for the lock comes before
+# the slot and its time limit
+cstime = $(if $(call csheap,$(1)),3600,$(2))
+cslock = $(if $(and $(CSHEAPLOCK),$(call csheap,$(1))),flock $(CSHEAPLOCK))
 # (a unit as csema reads it: x86_64's of gcc's SSE4.2 intrinsics through
 # clang's copy, CLANGVEC below, as clang reads it)
 csread = $(if $(filter $(1),$(CLANGVEC)),$(I)/$(1).vec.i=)$(I)/$(1).i
@@ -928,7 +937,7 @@ $$(FF)/$(1).ff: $$(FF)/$(1).lists $$(call csdeps,$$(OBJS_all_$(1))) $$(CSEMA) $$
 	$$(file >$$(FF)/$(1).rootlist,$$(foreach r,$$(ROOTS_$(1)) $$(if $$(call startms,$(1)),$$(ROOTS_start)),$$(r)$$(nl)))
 	# (1800 s: arm's gccrt takes 383 s alone, and past 600 s while three
 	# lanes and a ports-check of three slots share the machine, 2026-11-15)
-	$$(RUN) $$(call csmem,$(1)) -t 1800 $$(call cstrans,$(1)) $$(call csflags,$(1)) @$$(FF)/$(1).csunits \
+	$$(call cslock,$(1)) $$(RUN) $$(call csmem,$(1)) -t $$(call cstime,$(1),1800) $$(call cstrans,$(1)) $$(call csflags,$(1)) @$$(FF)/$(1).csunits \
 	    -- @$$(FF)/$(1).rootlist $$$$(for a in $$(ASMS_all_$(1)); do $(XPRE)objdump -t $$(I)/$$$$a.ref.o | awk '/\*UND\*/ { print $$$$NF }'; done | sort -u) >> $$(FF)/$(1).ff.txt
 	echo 'glibc asm:' > $$(FF)/$(1).asm.page.txt
 	$$(if $$(ASMS_all_$(1)),$$(S2FFH) $$(filter-out $$(I)/gccq/gccq.s,$$(ASMS_all_$(1):%=$$(I)/%.s)) > $$(FF)/$(1).asm.hdr && sed 's/^/  /' $$(FF)/$(1).asm.hdr >> $$(FF)/$(1).asm.page.txt)
@@ -1370,7 +1379,7 @@ csema-crosscheck:
 	@mkdir -p $(CSX) && cp ../compiler/tools/dev/cs/* ../compiler/tools/dev/c/c.h ../compiler/tools/dev/c/c.c ../compiler/tools/dev/c/cpr.c $(CSX)/ \
 	    && cd $(CSX) && gcc -O1 -w -o csema shim.c c.c cs.c csema_main.c
 	@cp $(if $(LIBGCC_glibc),license-libgcc.ff.txt,license.ff.txt) $(CSX)/glibc.ff.txt
-	@$(SLOT) $(call csmem,glibc) -t 3600 $(CSX)/csema -l $(CSFLAGS) -M $(CSX)/glibc.heap $(call csheap,glibc) -k @$(FF)/glibc.asmnames -K $(CSX)/glibc.statics $(foreach z,$(ZEROS_glibc),-Z $(z)) $(foreach w,$(WEAKS_glibc),-W $(w)) $(foreach w,$(WITH_glibc),--with $(w)) \
+	@$(call cslock,glibc) $(SLOT) $(call csmem,glibc) -t $(call cstime,glibc,3600) $(CSX)/csema -l $(CSFLAGS) -M $(CSX)/glibc.heap $(call csheap,glibc) -k @$(FF)/glibc.asmnames -K $(CSX)/glibc.statics $(foreach z,$(ZEROS_glibc),-Z $(z)) $(foreach w,$(WEAKS_glibc),-W $(w)) $(foreach w,$(WITH_glibc),--with $(w)) \
 	    @$(FF)/glibc.csunits -- @$(FF)/glibc.roots >> $(CSX)/glibc.ff.txt 2> $(CSX)/glibc.csema.err || { tail -5 $(CSX)/glibc.csema.err; exit 1; }
 	@n=$$(wc -c < $(CSX)/glibc.ff.txt); cmp -n $$n $(CSX)/glibc.ff.txt $(FF)/glibc.ff.txt \
 	    && tail -c +$$((n + 1)) $(FF)/glibc.ff.txt | head -1 | grep -qx 'glibc asm:' \
@@ -2069,7 +2078,7 @@ $(FF)/glibc.asmnames: $(FF)/glibc.lists $(GLIBC_ASM:%=$(I)/%.dump)
 $(FF)/glibc.ff: $(FF)/glibc.roots $(FF)/glibc.asmnames $(CSEMA) $(CSVIEW) $(GLIBC_ASM:%=$(I)/%$(SSRC)) builtins.ff.txt $(X87B) $(ARMB) $(STDBIT) $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) license.ff.txt license-libgcc.ff.txt $(S2FFDEPS) | $(FFTEXTT)
 	cp $(if $(LIBGCC_glibc),license-libgcc.ff.txt,license.ff.txt) $(FF)/glibc.ff.txt
 	$(file >$(FF)/glibc.csunits,$(foreach o,$(filter $(ALL_CRT),$(ALL_C)) $(filter-out $(ALL_CRT),$(ALL_C)) $(LIBGCC_glibc:%=libgcc/%),$(call csread,$(o))$(nl)))
-	$(SLOT) $(call csmem,glibc) -t 3600 $(call cstrans,glibc) -k @$(FF)/glibc.asmnames -K $(FF)/glibc.statics $(foreach z,$(ZEROS_glibc),-Z $(z)) $(foreach w,$(WEAKS_glibc),-W $(w)) $(foreach w,$(WITH_glibc),--with $(w)) \
+	$(call cslock,glibc) $(SLOT) $(call csmem,glibc) -t $(call cstime,glibc,3600) $(call cstrans,glibc) -k @$(FF)/glibc.asmnames -K $(FF)/glibc.statics $(foreach z,$(ZEROS_glibc),-Z $(z)) $(foreach w,$(WEAKS_glibc),-W $(w)) $(foreach w,$(WITH_glibc),--with $(w)) \
 	    @$(FF)/glibc.csunits -- @$(FF)/glibc.roots >> $(FF)/glibc.ff.txt 2> $(FF)/glibc.csema.err \
 	    || { tail -5 $(FF)/glibc.csema.err; exit 1; }
 	@# (each asm object's s2ff, a tenth of a second, in no slot: slot.sh -n; through the slots
@@ -2203,7 +2212,7 @@ $(FF)/libgcc.roots $(FF)/libgcc.units &: $(FF)/libgcc.lists $(LIBGCC_C:%=$(LI)/%
 $(FF)/libgcc.ff: $(FF)/libgcc.roots $(FF)/libgcc.units $(CSEMA) $(CSVIEW) builtins.ff.txt $(X87B) $(ARMB) $(STDBIT) $(wildcard builtins-$(GTARGET).ff.txt) $(ATOMICS) ../libgcc/license.ff.txt $(S2FFDEPS) | $(FFTEXTT)
 	cp ../libgcc/license.ff.txt $(FF)/libgcc.ff.txt
 	$(file >$(FF)/libgcc.csunits,$(foreach o,$(LIBGCC_C),$(LI)/$(o).i$(nl)))
-	$(RUN) $(call csmem,libgcc) -t 900 $(call cstrans,libgcc) -k -p gcc @$(FF)/libgcc.csunits -- @$(FF)/libgcc.roots \
+	$(call cslock,libgcc) $(RUN) $(call csmem,libgcc) -t $(call cstime,libgcc,900) $(call cstrans,libgcc) -k -p gcc @$(FF)/libgcc.csunits -- @$(FF)/libgcc.roots \
 	    >> $(FF)/libgcc.ff.txt 2> $(FF)/libgcc.csema.err || { tail -5 $(FF)/libgcc.csema.err; exit 1; }
 	echo 'gcc asm:' > $(FF)/libgcc.asm.page.txt
 	@# (s2ff --header's stop stops the page, as in the milestones' and glibc's: through

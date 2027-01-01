@@ -211,7 +211,7 @@ PC_TT := riscv64 aarch64 x86_64 arm
 # csema; every step that runs src/glibc waits for that step, through
 # pc-units-<target> or itself: a fresh BUILD's asm steps ran before mki was
 # made, 2026-11-13)
-PC_GLIBC = $(MAKE) --no-print-directory -C src/glibc BUILD=$(GBUILD)$(if $(1),/$(1)) $(if $(1),GTARGET=$(1)) CPTOOLS=$(BUILD)/compiler/tools/$(PC_HOST)
+PC_GLIBC = $(MAKE) --no-print-directory -C src/glibc BUILD=$(GBUILD)$(if $(1),/$(1)) $(if $(1),GTARGET=$(1)) CPTOOLS=$(BUILD)/compiler/tools/$(PC_HOST) CSHEAPLOCK=$(CHECKLOG)/csheap.lock
 PC_A64 := $(shell sed -n 's/^LINKED_aarch64 := //p' src/glibc/Makefile)
 PC_X64 := $(shell sed -n 's/^LINKED_x86_64 := //p' src/glibc/Makefile)
 PC_ARM := $(shell sed -n 's/^LINKED_arm := //p' src/glibc/Makefile)
