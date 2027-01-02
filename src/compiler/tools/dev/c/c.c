@@ -1030,9 +1030,9 @@ static struct node *primary (void)
     return c;
   }
   /* C++ (Q11, the user's (b)): static_cast<T> (x), const_cast<T> (x), reinterpret_cast<T> (x): the nodes static cast, const
-     cast, reinterpret cast, holding the type and the value as C's cast does; dynamic_cast not yet (M2) */
-  if (k == K_CXX && (iskw (0, "static_cast") || iskw (0, "const_cast") || iskw (0, "reinterpret_cast"))) {
-    struct node *c = nd (iskw (0, "static_cast") ? "static cast" : iskw (0, "const_cast") ? "const cast" : "reinterpret cast");
+     cast, reinterpret cast, holding the type and the value as C's cast does; dynamic_cast<T> (x) the node dynamic cast (Q23) */
+  if (k == K_CXX && (iskw (0, "static_cast") || iskw (0, "const_cast") || iskw (0, "reinterpret_cast") || iskw (0, "dynamic_cast"))) {
+    struct node *c = nd (iskw (0, "static_cast") ? "static cast" : iskw (0, "const_cast") ? "const cast" : iskw (0, "dynamic_cast") ? "dynamic cast" : "reinterpret cast");
     next ();
     expect (P_LT);
     nd_add (c, type_name ());
@@ -1042,7 +1042,15 @@ static struct node *primary (void)
     expect (P_RPAR);
     return c;
   }
-  if (k == K_CXX && iskw (0, "dynamic_cast")) perr ("not yet: dynamic_cast (M2)");
+  /* C++ (Q23): typeid (T) and typeid (x): the node typeid holding the node type or the value */
+  if (k == K_CXX && iskw (0, "typeid")) {
+    struct node *c = nd ("typeid");
+    next ();
+    expect (P_LPAR);
+    nd_add (c, starts_type (0) ? type_name () : expr ());
+    expect (P_RPAR);
+    return c;
+  }
   if (t->kind == T_ID && k == K_NONE) return take ();
   /* C++: operator+ (a, b), an operator function called by its name (Q6) */
   if (is_opname (0)) return op_name (0);

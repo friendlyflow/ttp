@@ -112,6 +112,9 @@ struct cs_rec {
      alignment where it has no virtual base) */
   int bvirt[16]; struct cs_rec *vb[32]; long long vboff[32]; int nvb; long long nvsize, nvalign;
   int final;            /* C++ (M2 Q20): declared final (struct Leaf final : Mid): no class derives from it */
+  /* C++ (Q23): ttpc makes its type_info where the program has dynamic cast or typeid: a dynamic class, a base of one, a class
+     typeid (T) or dynamic_cast names (cx_ti_want); its node then has typeinfo name / its Itanium name (cl_ti_name) */
+  int tiwant;
 };
 struct cs_decl {
   int k;                /* DK_ */
@@ -234,6 +237,10 @@ struct cs_top { int k; struct cs_decl *d; struct cs_rec *r; struct node *src; st
 void cl_options (char *page, char *glibc_src, char *libgcc_src, char *shared, char **roots, long nroots);
 void cl_new_unit (char *name, int object);
 void cl_unit_path (char *path);
+/* (C++, Q23c: 1 once a unit has a dynamic_cast or a typeid, the tree's words dynamic cast and typeid: the runtime's unit
+   (csema -R) is read after the program's, its __dynamic_cast and the classes' vtables wanted (cl_rtti_roots)) */
+extern int cs_rtti_used;
+void cl_rtti_roots (void);
 void cl_finish (void);
 void cl_options2 (char *program, char *indexf, int start, char **zero, long nzero, char **weak, long nweak, int keep_going);
 void cl_option_with (char *spec);

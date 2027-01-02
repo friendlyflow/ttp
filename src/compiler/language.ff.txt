@@ -1829,7 +1829,7 @@ ff, the language ttpc compiles
           return
             0
     casts by name (C++, the user's choices of 2026-12-17: Q11 (b), and b b b for the class casts)
-      a cast by name keeps its name as a word where C's cast stands, holding the type run as cast does: static cast, const cast, reinterpret cast
+      a cast by name keeps its name as a word where C's cast stands, holding the type run as cast does: static cast, const cast, reinterpret cast, dynamic cast
         static_cast<int> (d) is i: / int / static cast / int / d; const_cast<char *> (s) is const cast / char / * pointer, then : / s; reinterpret_cast<unsigned long> (p) is reinterpret cast / u64, then p
         ttpc takes each as cast: the same conversion, the same code, a leaf after one to char / * pointer text as after cast (gen/patches/cxxcast.pl); csema stops on the misuses g++ refuses (const_cast of a value, static_cast of an address to a number, ...)
       where the cast is no conversion C's cast makes, the word stands before the value, and ttpc drops it (it converts nothing):
@@ -1838,8 +1838,28 @@ ff, the language ttpc compiles
         ttpc drops a cast by name whose type run holds & reference or && moved, or is a struct of the program page (not its address: static cast / B /
           * pointer converts, between bases too), before it compiles anything (gen/patches/cxxmulti.pl keeps the address's)
       a conversion operator's call inside one is C's cast of its result: static_cast<int> (f) is static cast / int, then f / operator int / . (2b), explicit ones too
+      dynamic cast / D / * pointer, then p (C++'s dynamic_cast<D *> (p), Q23a of 2027-01-01): p as the address of a D, or 0 where the object at p is none
+        ttpc calls the runtime's __dynamic_cast (the C++ ABI's) with the type_infos of p's class and of D; to a base it is static cast (no call); to void * (dynamic cast / void / * pointer) the most derived object's address, by its vtable
+        typeid / T (C++'s typeid (T)) is the type's std::type_info; typeid / p / * pointer (typeid (*p), an object reached through an address or a reference of a class with virtual functions) is its real class's, read through its vtable
+        a named object, a member or an element is its own class: typeid (c) is typeid / cmd_window; the type_infos and their names are Itanium's, as g++'s (Q23b)
+        the runtime (dynamic cast's search, and the classes of the type_infos) is a unit of its own, read after the program's only where the program has a dynamic cast or a typeid
+          ttpc then makes the RTTI words (each vtable's second word, typeinfo for S) and the type_infos for every class with virtual functions; elsewhere the word is 0 and a program's output is as before, byte for byte
+          a type_info is the C++ ABI's: __class_type_info's for a class without bases, __si_class_type_info's for one with one base, public, not virtual, at offset 0 (a base with virtual functions, a class without, or an empty base), else __vmi_class_type_info's
+        typeid of *p where p is 0: g++'s message for the std::bad_typeid nothing catches (terminate called after throwing an instance of 'std::bad_typeid', what(): std::bad_typeid), then abort, until M4
+        typeinfo name / its text, a child of a class after struct: the class's name as the C++ ABI mangles it, g++'s _ZTS word for word, in ASCII (2S1, N2ns1KE, St9type_info)
+          a class of the unit's own (an unnamed namespace's, a function's) has a * first, as g++'s: *N12_GLOBAL__N_11UE, *Z4mainE1L; a second local class of one name in a function _0 after it, the third _1
+          csema writes it only where the runtime unit is read, in each class that gets a type_info: one with virtual functions, a base of one, one dynamic cast or typeid names
+          ttpc has no mangler: it takes the text as it stands into the class's typeinfo name for S, and takes the child out; a class it needs a type_info of without one stops ttpc, naming the class
+          a class template's instance has none yet (M3)
+        example
+          S1 struct prog:
+            struct
+            typeinfo name
+              2S1
+            base
+              A
       C's cast (T) x and the functional cast T (x) of a C type (int (d), unsigned (2), size_t (n), Color (4)) are C's cast; of a class T (x) is the class value (Q2)
-      not yet (csema stops): dynamic_cast (virtual classes, M2); a cast by name to a reference but an object's to its class's &&; of a class's object to its own class (a copy);
+      not yet (csema stops): dynamic_cast to a reference; typeid of a type that is no class (int, a pointer: their type_infos are M4's); a cast by name to a reference but an object's to its class's &&; of a class's object to its own class (a copy);
         between addresses of other types (class hierarchies, question 16); T () of a C type; casts to a template's type (M5)
       example
         Fd:

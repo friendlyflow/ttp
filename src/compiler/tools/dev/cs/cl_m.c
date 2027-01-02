@@ -154,6 +154,44 @@ static void cl_with_first (struct node *x, struct cl_unit *u, char *self)
   while (i > j) { x->kids[i] = x->kids[i - 1]; i--; }
   x->kids[j] = w;
 }
+/* (C++'s RTTI, Q23: each dynamic class the tree has that gets a type_info, a constructor reaching it or not, its
+   vtable's functions (cl_want_vt), until no more: a class only typeid or dynamic cast names is dynamic in the tree as
+   g++ has it, its type_info's words g++'s (__vmi for one whose base is not at 0), where its virtual functions are
+   all defined (cl_vt_defined); without RTTI nothing new) */
+static void cl_reach (void);
+/* 1 if every virtual function of the class c and its bases that its vtable calls has a definition in a unit (else
+   the class is written as a constructor leaves it: libstdc++'s std::bad_cast, its destructor in no unit) */
+static int cl_vt_defined (struct cs_rec *c)
+{
+  struct cs_rec *stk[64], *r;
+  int ns = 0;
+  stk[ns++] = c;
+  while (ns) {
+    long j = 0;
+    int bk = 0;
+    r = stk[--ns];
+    while (j < r->nmeth) {
+      struct cs_decl *m = r->meth[j++];
+      if (m->mvirt && m->mkey && !m->mdel && !(m->mpure && !m->mdef) && !cl_get (&C->fn, m->mkey)) return 0;
+    }
+    while (bk < r->nbase && ns < 64) stk[ns++] = r->bases[bk++];
+  }
+  return 1;
+}
+static void cl_want_vts (void)
+{
+  while (cs_rtti_used) {
+    long nt, k = 0, before = C->ntodo;
+    char **keys = cl_keys (&C->wanttag, &nt);
+    while (k < nt) {
+      struct cs_rec *r = cl_get (&C->rec, keys[k]);
+      if (r && r->dyn && r->tiwant && cl_vt_defined (r)) cl_want_vt (r);
+      k++;
+    }
+    if (C->ntodo == before) return;
+    cl_reach ();
+  }
+}
 static void cl_reach (void)
 {
   char *name;
@@ -352,6 +390,223 @@ static void cl_nest_at (struct cl_list *x, struct cs_rec *r, long at, int last)
     k++;
   }
 }
+/* (Q23, the user's (a) of 2027-01-01 10:14) the Itanium name of the class r, as g++'s type_info holds it (_ZTS without
+   _ZTS; name () is it without a leading *): its namespaces (std as St), an unnamed one's _GLOBAL__N_1, the classes it is
+   nested in, then its own name, each as its length and text, N ... E where it is nested in anything; a class of a
+   function Z (the function's name and its parameters' types) E, then its name and its discriminator (_0, _1 for the
+   second, third of the name in the function); a * first where the class is its unit's own (an unnamed namespace's, a
+   function's: g++'s type_info equality then takes the address, not the name). Names and types seen before are written
+   as Itanium's substitutions (S_, S0_ ...). A template's instance, a function that is a constructor, a destructor or
+   an operator, a parameter's type of another kind: not yet */
+struct cl_mg { char *sub[512]; long nsub; };
+static char *cl_mg_dup (struct cs_buf *b) { char *r = alloc (b->n + 1); long i = 0; while (i < b->n) { r[i] = b->p[i]; i++; } r[i] = 0; return r; }
+static long cl_mg_find (struct cl_mg *m, char *x)
+{
+  long i = 0;
+  while (i < m->nsub) { if (cl_eq (m->sub[i], x)) return i; i++; }
+  return -1;
+}
+static void cl_mg_add (struct cl_mg *m, char *x)
+{
+  if (cl_mg_find (m, x) >= 0) return;
+  if (m->nsub == 512) cl_fail ("the type_info name of a class: more than 512 substitutions", 0);
+  m->sub[m->nsub++] = x;
+}
+/* S_ for the first, then S0_ S1_ ... (base 36, digits then capitals) */
+static void cl_mg_ref (struct cs_buf *o, long i)
+{
+  char d[16];
+  long k = 0, v = i - 1;
+  cs_b_byte (o, 'S');
+  if (i > 0) {
+    do { long c = v % 36; d[k++] = c < 10 ? '0' + c : 'A' + c - 10; v /= 36; } while (v);
+    while (k) cs_b_byte (o, d[--k]);
+  }
+  cs_b_byte (o, '_');
+}
+/* a source name: its length and text */
+static void cl_mg_src (struct cs_buf *o, unsigned char *p, long n) { cs_b_ll (o, n); cs_b_bytes (o, p, n); }
+/* the parts of a qualified name p (n bytes), split at ::, into v (at most 32) */
+static long cl_mg_split (unsigned char *p, long n, unsigned char **v, long *vl, long k)
+{
+  long i = 0, st = 0;
+  while (i <= n) {
+    if (i == n || (p[i] == ':' && i + 1 < n && p[i + 1] == ':')) {
+      if (i > st) { if (k == 32) cl_fail ("the type_info name of a class: more than 32 names", 0); v[k] = p + st; vl[k] = i - st; k++; }
+      i += 2; st = i;
+    } else i++;
+  }
+  return k;
+}
+/* a nested name of the parts v (k of them, the last the entity's own) into o: the longest prefix seen before as its
+   substitution, the rest as source names, each prefix a candidate; cand: the whole a candidate too (a class's, not a
+   function's); std first is St, no candidate of its own; N ... E where more than one part is written (or St and one) */
+static char *cl_mg_nested (struct cl_mg *m, unsigned char **v, long *vl, long k, int cand, char *cvq, struct cs_buf *o)
+{
+  struct cs_buf e, w;
+  long i = 0, best = -1, bi = 0, st = 0;
+  int isstd = k > 1 && vl[0] == 3 && same (v[0], 3, "std");
+  char **pre = alloc ((k + 1) * sizeof (char *));
+  cs_b_init (&e);
+  if (isstd) { cs_b_str (&e, "St"); st = 1; }
+  /* the expanded prefixes */
+  i = st;
+  while (i < k) {
+    cl_mg_src (&e, v[i], vl[i]);
+    pre[i] = cl_mg_dup (&e);
+    i++;
+  }
+  /* the longest prefix seen before (the whole only where it is a candidate) */
+  i = k - (cand ? 1 : 2);
+  while (i >= st) { long f = cl_mg_find (m, pre[i]); if (f >= 0) { best = f; bi = i; break; } i--; }
+  cs_b_init (&w);
+  if (best >= 0 && bi == k - 1 && !(cvq && *cvq)) { cl_mg_ref (o, best); return pre[k - 1]; }
+  if (k - st > 1 || (cvq && *cvq)) cs_b_byte (&w, 'N');
+  if (cvq) cs_b_str (&w, cvq);
+  if (best >= 0) { cl_mg_ref (&w, best); i = bi + 1; }
+  else { if (isstd) cs_b_str (&w, "St"); i = st; }
+  while (i < k) {
+    cl_mg_src (&w, v[i], vl[i]);
+    if (i < k - 1 || cand) cl_mg_add (m, pre[i]);
+    i++;
+  }
+  if (k - st > 1 || (cvq && *cvq)) cs_b_byte (&w, 'E');
+  cs_b_buf (o, &w);
+  return pre[k - 1];
+}
+static void cl_mg_check_rec (struct cs_rec *r)
+{
+  long i = 0;
+  if (!r->tag && !r->td) cl_fail ("the type_info name of a class without a name", 0);
+  while (r->tag && i < r->tlen) { if (r->tag[i] == '<') cl_fail ("the type_info name of a template's instance (M3)", 0); i++; }
+}
+/* the parts of the class r's name (not of a function's: its infn stops) */
+static long cl_mg_rparts (struct cs_rec *r, unsigned char **v, long *vl)
+{
+  long k = 0;
+  cl_mg_check_rec (r);
+  if (r->outer) { if (r->outer->infn) cl_fail ("the type_info name of a class nested in a class of a function", 0); k = cl_mg_rparts (r->outer, v, vl); }
+  else {
+    if (r->nsp && r->nsp->flen) k = cl_mg_split (r->nsp->full, r->nsp->flen, v, vl, 0);
+    if (r->unnamed) { if (k == 32) cl_fail ("the type_info name of a class: more than 32 names", 0); v[k] = (unsigned char *) "_GLOBAL__N_1"; vl[k] = 12; k++; }
+  }
+  if (r->tag) {
+    /* (a tag csema keeps qualified, ns::K: its last part) */
+    unsigned char *w[32]; long wl[32], n = cl_mg_split (r->tag, r->tlen, w, wl, 0);
+    if (k == 32) cl_fail ("the type_info name of a class: more than 32 names", 0);
+    v[k] = w[n - 1]; vl[k] = wl[n - 1]; k++;
+  } else { v[k] = r->td; vl[k] = r->tdlen; k++; }
+  return k;
+}
+static char *cl_mg_type (struct cl_mg *m, struct cs_ty *t, struct cs_buf *o);
+static char *cl_mg_class (struct cl_mg *m, struct cs_rec *r, struct cs_buf *o)
+{
+  unsigned char *v[32]; long vl[32], k;
+  if (r->infn) cl_fail ("the type_info name of a parameter of a class of a function", 0);
+  k = cl_mg_rparts (r, v, vl);
+  return cl_mg_nested (m, v, vl, k, 1, 0, o);
+}
+static char *cl_mg_type (struct cl_mg *m, struct cs_ty *t, struct cs_buf *o)
+{
+  struct cs_ty *c = cs_canon (t);
+  struct cs_buf e, w;
+  char *x = 0, *q = 0;
+  int qs = c->q & (Q_CONST | Q_VOLATILE);
+  static char *bt[] = { "v", "b", "c", "a", "h", "s", "t", "i", "j", "l", "m", "x", "y", "n", "o" };
+  cs_b_init (&w);
+  if (qs) {
+    /* (a qualified type: V K, then the type; itself a candidate) */
+    struct cs_buf u;
+    struct cs_ty *un = cs_unqual (c);
+    cs_b_init (&e);
+    if (qs & Q_VOLATILE) cs_b_byte (&e, 'V');
+    if (qs & Q_CONST) cs_b_byte (&e, 'K');
+    cs_b_init (&u);
+    x = cl_mg_type (m, un, &u);
+    cs_b_str (&e, x);
+    q = cl_mg_dup (&e);
+    { long f = cl_mg_find (m, q); if (f >= 0) { cl_mg_ref (o, f); return q; } }
+    if (qs & Q_VOLATILE) cs_b_byte (o, 'V');
+    if (qs & Q_CONST) cs_b_byte (o, 'K');
+    cs_b_buf (o, &u);
+    cl_mg_add (m, q);
+    return q;
+  }
+  if (c->k >= TY_VOID && c->k <= TY_UINT128) { cs_b_str (o, bt[c->k]); return bt[c->k]; }
+  if (c->k == TY_FLOAT) { cs_b_byte (o, 'f'); return "f"; }
+  if (c->k == TY_DOUBLE) { cs_b_byte (o, 'd'); return "d"; }
+  if (c->k == TY_LDOUBLE) { cs_b_byte (o, 'e'); return "e"; }
+  if ((c->k == TY_STRUCT || c->k == TY_UNION || c->k == TY_ENUM) && c->rec) return cl_mg_class (m, c->rec, o);
+  if (c->k == TY_PTR) {
+    struct cs_buf u;
+    char *y;
+    cs_b_init (&e);
+    cs_b_byte (&e, c->ref == 1 ? 'R' : c->ref == 2 ? 'O' : 'P');
+    cs_b_init (&u);
+    y = cl_mg_type (m, c->to, &u);
+    cs_b_str (&e, y);
+    x = cl_mg_dup (&e);
+    { long f = cl_mg_find (m, x); if (f >= 0) { cl_mg_ref (o, f); return x; } }
+    cs_b_byte (o, c->ref == 1 ? 'R' : c->ref == 2 ? 'O' : 'P');
+    cs_b_buf (o, &u);
+    cl_mg_add (m, x);
+    return x;
+  }
+  cl_fail ("the type_info name of a class of a function whose parameter's type is of this kind", cl_join (cl_ct (t)));
+  return 0;
+}
+/* a class of the function f: Z, f's name (N ... E for a method, K first for a const one; L for a static function of the
+   global namespace) and its parameters' types (none for main and a function of C's linkage; v for none), E */
+static void cl_mg_local (struct cl_mg *m, struct cs_rec *r, struct cs_buf *o)
+{
+  struct cs_decl *f = r->infn;
+  unsigned char *v[32]; long vl[32], k = 0, i, disc = 0;
+  cs_b_byte (o, 'Z');
+  if (f->mkind == 2 || f->mkind == 3 || f->conv || (f->nlen > 8 && same (f->name, 8, "operator"))) cl_fail ("the type_info name of a class of a constructor, destructor or operator", 0);
+  if (f->cls) {
+    k = cl_mg_rparts (f->cls, v, vl);
+    { unsigned char *w[32]; long wl[32], n = cl_mg_split (f->name, f->nlen, w, wl, 0); v[k] = w[n - 1]; vl[k] = wl[n - 1]; k++; }
+    cl_mg_nested (m, v, vl, k, 0, f->mconst ? "K" : "", o);
+  } else {
+    k = cl_mg_split (f->name, f->nlen, v, vl, 0);
+    if (k == 1) { if (f->sc == SC_STATIC) cs_b_byte (o, 'L'); cl_mg_src (o, v[0], vl[0]); }
+    else { if (f->sc == SC_STATIC) cl_fail ("the type_info name of a class of a static function of a namespace", 0); cl_mg_nested (m, v, vl, k, 0, 0, o); }
+  }
+  if (!f->clink) {
+    struct cs_ty *ft = cs_canon (f->t);
+    if (!ft->np) cs_b_byte (o, 'v');
+    for (i = 0; i < ft->np; i++) cl_mg_type (m, ft->ps[i], o);
+    if (ft->var) cs_b_byte (o, 'z');
+  }
+  cs_b_byte (o, 'E');
+  { unsigned char *w[32]; long wl[32], n = cl_mg_split (r->tag ? r->tag : r->td, r->tag ? r->tlen : r->tdlen, w, wl, 0); cl_mg_src (o, w[n - 1], wl[n - 1]); }
+  /* (the discriminator: the count of the function's earlier classes of the name, the first none, then _0 _1 ..., __10_ on) */
+  for (i = 0; i < f->ntags && f->tags[i] != r; i++) {
+    struct cs_rec *y = f->tags[i];
+    long b = 0;
+    if (!y->tag || !r->tag || y->tlen != r->tlen) continue;
+    while (b < y->tlen && y->tag[b] == r->tag[b]) b++;
+    if (b == y->tlen) disc++;
+  }
+  if (disc) {
+    if (disc - 1 < 10) { cs_b_byte (o, '_'); cs_b_ll (o, disc - 1); }
+    else { cs_b_str (o, "__"); cs_b_ll (o, disc - 1); cs_b_byte (o, '_'); }
+  }
+}
+static int cl_mg_own (struct cs_rec *r) { while (r) { if (r->unnamed || r->infn) return 1; r = r->outer; } return 0; }
+static char *cl_ti_name (struct cs_rec *r)
+{
+  struct cl_mg m;
+  struct cs_buf o;
+  m.nsub = 0;
+  cs_b_init (&o);
+  if (cl_mg_own (r)) cs_b_byte (&o, '*');
+  cl_mg_check_rec (r);
+  if (r->infn && !r->outer) cl_mg_local (&m, r, &o);
+  else cl_mg_class (&m, r, &o);
+  cs_b_byte (&o, 0);
+  return (char *) o.p;
+}
 static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
 {
   struct cl_list *x = cl_l ();
@@ -403,6 +658,9 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
   /* (a packed record, C's packed attribute after its braces: packed right after its kind) */
   if (d && d->packed) cl_push (x, cl_n ("packed"));
   if (hasal) cl_push (x, cl_n1 ("align", cl_num_node (alnv)));
+  /* (C++, Q23: where the program has dynamic cast or typeid, a class ttpc makes a type_info of has its Itanium name, as
+     g++'s name (): typeinfo name / 13status_window, right after its kind) */
+  if (d && cs_rtti_used && d->tiwant) cl_push (x, cl_n1 ("typeinfo name", cl_n (cl_ti_name (d))));
   /* (C++, M2 Q18, the user's "b, L1": its base class after its kind, base / Shape; a base POD for layout keeps its tail
      padding: base / whole / A1) */
   /* (M2 Q21 (a): a node base for each base, in their order) */
@@ -1134,6 +1392,7 @@ void cl_finish (void)
     }
   }
   cl_reach ();
+  cl_want_vts ();
   if (C->staticsout) cl_write_statics ();
   /* (an alias of what was left out is left out too: libgcc's __nehf2, of __eqhf2, a function of _Float16) */
   for (;;) {
@@ -1373,6 +1632,21 @@ void cl_options (char *page, char *glibc_src, char *libgcc_src, char *shared, ch
   C->w_addr = cl_cat ("& ", "address");
   C->w_lref = cl_cat ("& ", "reference");
   C->w_rref = cl_cat ("&& ", "moved");
+}
+/* (Q23c) the runtime's RTTI roots, after its unit: __dynamic_cast, __csema_dynamic_whole (dynamic_cast<void *>),
+   __csema_typeid (typeid through the vptr), and __csema_rtti_keep, which reaches the three class
+   type_infos' destructors (so their classes and vtables, which ttpc's type_infos point into); it is never called */
+void cl_rtti_roots (void)
+{
+  char **v = alloc ((C->nroots + 4) * sizeof (char *));
+  long i;
+  for (i = 0; i < C->nroots; i++) v[i] = C->roots[i];
+  v[i++] = "__dynamic_cast";
+  v[i++] = "__csema_dynamic_whole";
+  v[i++] = "__csema_typeid";
+  v[i++] = "__csema_rtti_keep";
+  C->roots = v;
+  C->nroots = i;
 }
 /* the last unit's .i by its own path: the --tree tree it is of (cl_unit_build) */
 void cl_unit_path (char *path) { if (C->nunits) C->units[C->nunits - 1]->ipath = path; }

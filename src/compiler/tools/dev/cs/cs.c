@@ -33,7 +33,12 @@ enum {
   E_CONSTRUCT,  /* C++: T (args) of a class with a constructor, a temporary: d the constructor, the kids its arguments */
   E_NEW,        /* C++ (Q10): new (op 0), new array (op 1), new in (op 2): resty the type built, d operator new (0 for new in);
                    the kids: the count (new array) or the address (new in) first, then the items (class values or values) */
-  E_DELETE      /* C++ (Q10): delete (op 0), delete array (op 1): its kid the address, resty the type it points at, d operator delete */
+  E_DELETE,     /* C++ (Q10): delete (op 0), delete array (op 1): its kid the address, resty the type it points at, d operator delete */
+  E_DYNCAST,    /* C++ (Q23): a dynamic_cast checked when the program runs: its kid the value (an address of an object of a
+                   dynamic class, or the object), t the type cast to (an lvalue of the class, to a reference), resty the
+                   class cast to (0: void *, the most derived object's address) */
+  E_TYPEID      /* C++ (Q23): typeid, a const std::type_info lvalue: resty the type (cv and reference left out); op 1: of the
+                   object its kid, of a dynamic class, known when the program runs */
 };
 enum {
   CK_LVALUETORVALUE, CK_INTEGRALCAST, CK_FUNCTIONTOPOINTERDECAY, CK_ARRAYTOPOINTERDECAY, CK_NOOP, CK_BITCAST,
@@ -967,6 +972,7 @@ static struct cs_rec *cx_class_with (struct cs_ty *t, int kind);
 static struct cs_ex *cx_decl_ctor (struct cs_decl *d, struct node *init, struct node *cargs, struct node *where, int at);
 static struct cs_ex *cx_construct (struct node *n);
 static struct cs_ex *cx_named_cast (struct node *n);
+static struct cs_ex *cx_typeid (struct node *n);
 static struct cs_ex *cx_new (struct node *n);
 static int cx_usual_op (struct cs_decl *d);
 static int cx_newdel_name (unsigned char *p, long n);

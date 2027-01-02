@@ -1277,13 +1277,104 @@ static struct cs_ty *cx_nc_to (struct cs_ty *t)
   if (c->k == TY_FUNC) return t;
   return 0;
 }
+/* C++ (Q23): dynamic_cast<T> (x), checked as g++ checks it: T an address of a complete class or void *, or a reference to a
+   complete class; up to a base, or to its own class, the conversion itself (static_cast's); else x's class dynamic, the
+   node E_DYNCAST, which checks when the program runs (0, or std::bad_cast of a reference, where the object is none) */
+int cs_rtti_used;
+/* (Q23) the class r and its bases want a type_info (a base's is its class's __base_info's) */
+static void cx_ti_want (struct cs_rec *r)
+{
+  int k = 0;
+  if (!r || r->tiwant) return;
+  r->tiwant = 1;
+  while (k < r->nbase) { cx_ti_want (r->bases[k]); k++; }
+}
+static struct cs_ex *cx_dynamic_cast (struct node *n, struct cs_ty *t, struct cs_ex *v)
+{
+  struct cs_ty *ct = cs_canon (t), *tto, *vto;
+  struct cs_rec *tr = 0, *vr;
+  struct cs_ex *e;
+  int ref;
+  if (ct->k != TY_PTR) cs_fail ("dynamic_cast to what is no address nor reference (g++: target is not pointer or reference)", n);
+  if (ct->ref == 2) cs_fail ("not yet: dynamic_cast to an rvalue reference", n);
+  ref = ct->ref == 1;
+  tto = ct->to;
+  if (ref) {
+    vto = v->t;
+    if (cs_canon (vto)->k == TY_PTR && cs_canon (vto)->ref) vto = cs_canon (vto)->to;
+    if (!v->lv) cs_fail ("dynamic_cast to a reference of what is no object (g++: source is not an lvalue)", n);
+  } else {
+    struct cs_ty *vt;
+    v = cs_rv (v);
+    vt = cs_canon (v->t);
+    if (vt->k != TY_PTR || vt->ref) cs_fail ("dynamic_cast to an address of what is no address (g++: source is not a pointer)", n);
+    vto = vt->to;
+  }
+  if (!cs_is_rec (vto) || !cs_canon (vto)->rec || !cs_canon (vto)->rec->complete) cs_fail ("dynamic_cast of what is no object of a complete class (g++: source is not a pointer to complete class type)", n);
+  if (ref || !cs_is_void (tto)) {
+    if (!cs_is_rec (tto) || !cs_canon (tto)->rec || !cs_canon (tto)->rec->complete) cs_fail ("dynamic_cast to what is no complete class (g++: target is not pointer or reference to complete type)", n);
+    tr = cs_canon (tto)->rec;
+  }
+  if (cs_quals (vto) & ~cs_quals (tto)) cs_fail ("dynamic_cast takes const or volatile away (g++: casts away qualifiers)", n);
+  vr = cs_canon (vto)->rec;
+  if (tr && (tr == vr || cx_derives (vr, tr))) {
+    if (tr != vr) { if (cx_base_count (vr, tr) > 1) cx_ambiguous_base (vr, tr, n); cx_up_check (vr, tr, n); }
+    if (ref) cs_fail ("not yet: dynamic_cast to a reference of its base or its own class (the conversion itself)", n);
+    e = cs_cast_v (n, t, v);
+    e->ncast = 1;
+    e->ncty = t;
+    return e;
+  }
+  if (!vr->dyn) cs_fail ("dynamic_cast of an object of a class that is not dynamic (g++: source type is not polymorphic)", n);
+  e = cs_mk (E_DYNCAST, ref ? tto : t, ref);
+  cs_rtti_used = 1;
+  cx_ti_want (vr);
+  cx_ti_want (tr);
+  cs_add (e, v);
+  e->resty = tr ? tto : 0;
+  e->src = n;
+  return e;
+}
+/* C++ (Q23): typeid (T), typeid (x): a const std::type_info lvalue, <typeinfo>'s class (g++: must #include <typeinfo>
+   before using typeid); the type's cv and reference left out; of an object of a dynamic class, known when the program
+   runs (its vtable's), else the type's own */
+static struct cs_ex *cx_typeid (struct node *n)
+{
+  struct node *a = n->kids[0];
+  struct cs_bind *b = cs_lookup_b ((unsigned char *) "std::type_info", 14, 1);
+  struct cs_ex *e, *v = 0;
+  struct cs_ty *ty;
+  if (!b || !b->v || !((struct cs_rec *) b->v)->complete) cs_fail ("typeid without std::type_info (g++: must #include <typeinfo> before using typeid)", n);
+  if (cs_is (a, "type") && a->count) ty = cs_type_in_ex (a);
+  else { v = cs_ex_of (a); ty = v->t; }
+  if (cs_canon (ty)->k == TY_PTR && cs_canon (ty)->ref) ty = cs_canon (ty)->to;
+  ty = cs_unqual (ty);
+  if (cs_is_rec (ty) && (!cs_canon (ty)->rec || !cs_canon (ty)->rec->complete)) cs_fail ("typeid of an incomplete class (g++: invalid use of incomplete type)", n);
+  /* (a type_info of a type that is no class, libsupc++'s __fundamental_type_info and the others: not yet) */
+  if (!cs_is_rec (ty)) cs_fail ("not yet: typeid of a type that is no class", n);
+  cx_ti_want (cs_canon (ty)->rec);
+  e = cs_mk (E_TYPEID, cs_qual (cs_rec_ty (b->v), Q_CONST), 1);
+  cs_rtti_used = 1;
+  e->resty = ty;
+  e->src = n;
+  /* (only an object reached through an address or a reference (*p, a reference's object, E_UN *) can be of a class
+     derived from its type: a named object, a member or an element is its own class, the type form, typeid (c) typeid /
+     cmd_window, as the paper's trees) */
+  if (v && v->lv && cs_is_rec (ty) && cs_canon (ty)->rec->dyn) {
+    struct cs_ex *x = v;
+    while ((x->k == E_PAREN || x->k == E_ICE) && x->nk) x = x->kid[0];
+    if (x->k == E_UN && x->name && same (x->name, x->nlen, "*")) { e->op = 1; cs_add (e, v); }
+  }
+  return e;
+}
 static struct cs_ex *cx_named_cast (struct node *n)
 {
-  int nc = cs_is (n, "static cast") ? 1 : cs_is (n, "const cast") ? 2 : 3;
+  int nc = cs_is (n, "static cast") ? 1 : cs_is (n, "const cast") ? 2 : cs_is (n, "dynamic cast") ? 4 : 3;
   struct cs_ty *t = cs_type_in_ex (n->kids[0]), *ct = cs_canon (t);
   struct cs_ex *v = cs_ex_of (n->kids[1]), *e;
   struct cs_ty *vt = v->t, *tto = cx_nc_to (t), *vto = vt ? cx_nc_to (vt) : 0;
   if (!vt) cs_fail ("a cast by name of what has no type", n);
+  if (nc == 4) return cx_dynamic_cast (n, t, v);
   if (ct->k == TY_PTR && ct->ref && !(nc == 1 && ct->ref == 2 && cs_is_rec (ct->to)))
     cs_fail ("not yet: a cast by name to a reference (but static_cast<T &&> of an object of the class T)", n);
   if (cs_is_rec (t) && cs_is_rec (vt) && cs_same_ty (cs_canon (cs_unqual (t)), cs_canon (cs_unqual (vt))))
@@ -2016,6 +2107,8 @@ static void cx_class_done (struct cs_rec *r)
     i++;
   }
   r->mdone = 1;
+  /* (Q23: a dynamic class's type_info, and its bases', where the program has dynamic cast or typeid) */
+  if (r->dyn) cx_ti_want (r);
   /* (Q15: its friend functions defined in it) */
   cx_friend_defs (r);
 }

@@ -245,7 +245,7 @@ int csema_main (int argc0, char **argv0)
   long a = 1, argc;
   char **argv = expand_args (argc0, argv0, &argc);
   int target = 0, mode = 0;
-  char *page = "glibc", *gsrc = 0, *lsrc = 0, *shared = 0, *iname = 0, *program = 0, *indexf = 0, *staticsf = 0, *staticsout = 0;
+  char *page = "glibc", *gsrc = 0, *lsrc = 0, *shared = 0, *iname = 0, *program = 0, *indexf = 0, *staticsf = 0, *staticsout = 0, *rtfile = 0;
   char **zero = alloc (argc * sizeof (char *)), **weak = alloc (argc * sizeof (char *)), **asmn = alloc (argc * sizeof (char *));
   long nzero = 0, nweak = 0, nasmn = 0, nwith = 0, wi;
   char **with = alloc (argc * sizeof (char *));
@@ -268,6 +268,7 @@ int csema_main (int argc0, char **argv0)
     else if (same ((unsigned char *) argv[a], 2, "-S") && a + 1 < argc) shared = argv[++a];
     else if (same ((unsigned char *) argv[a], 2, "-n") && a + 1 < argc) iname = argv[++a];
     else if (same ((unsigned char *) argv[a], 2, "-P") && a + 1 < argc) program = argv[++a];
+    else if (same ((unsigned char *) argv[a], 2, "-R") && a + 1 < argc) rtfile = argv[++a];
     else if (same ((unsigned char *) argv[a], 2, "-I") && a + 1 < argc) indexf = argv[++a];
     else if (same ((unsigned char *) argv[a], 2, "-J") && a + 1 < argc) staticsf = argv[++a];
     else if (same ((unsigned char *) argv[a], 2, "-K") && a + 1 < argc) staticsout = argv[++a];
@@ -340,6 +341,15 @@ int csema_main (int argc0, char **argv0)
         one_unit (f, nm, target, mode);
         i++;
       }
+    }
+    /* (C++, Q23c, the master's (ii) of 2027-01-01: -R rt.ii, the C++ runtime's RTTI, a unit of its own after the
+       program's, read only where a unit has a dynamic_cast or a typeid; <typeinfo>'s std::type_info in it and in a unit
+       of the program is one class, as any class two units define alike) */
+    if (rtfile && cs_rtti_used) {
+      cl_new_unit ("csema-rtti.ii", 0);
+      cl_unit_path (rtfile);
+      one_unit (rtfile, "csema-rtti.ii", target, mode);
+      cl_rtti_roots ();
     }
     cl_finish ();
     return 0;

@@ -68,6 +68,7 @@ struct cl_state {
   int groups;
   struct cl_map treedefs, treerec, zero, forceweak, constint, recfn, ownfn;
   struct cl_map ownfnof;      /* a function's own tag (struct vet f) -> that function: its fields' tags its own too */
+  struct cl_map recnth;       /* C++ (Q23): a class of a function of a name an earlier class of the function has, by its record's address -> its own tag (struct L f 2) */
   struct cl_list rcpairs;      /* (b): the program's record, then the tree's, of each call copied between them (cl_rc_copy): their layouts compared at the end */
   struct cl_map treerecn;      /* the tree's records (types.ff), name to node: a program's record that is the same uses its name (cl_tree_types) */
   struct cl_map ainlown;       /* the units' own always_inline wrappers (cl_pass), own name to C name */

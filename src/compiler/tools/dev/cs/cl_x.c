@@ -145,7 +145,8 @@ static char *cl_vname_key (char *k)
       struct cs_decl *o = d;
       while (o->mover) o = o->mover;
       /* (its own name as the class's member is written: push' on arm, where push is a word of the target, cl_vmeth's) */
-      w = cl_cat3 (cl_copy (d->cls->tag, d->cls->tlen), "::", cx_named_by_types (o) ? cl_vfull (cl_mbase (o), o) : o->mkind >= 2 ? cl_mbase (o) : cl_ffname (cl_mbase (o)));
+      /* (its class's name as the tree has it: M struct prog::s where the class is renamed, as the methods' place is) */
+      w = cl_cat3 (cl_tag (d->cls), "::", cx_named_by_types (o) ? cl_vfull (cl_mbase (o), o) : o->mkind >= 2 ? cl_mbase (o) : cl_ffname (cl_mbase (o)));
     }
     else w = cl_vfree (d);
     cl_put (&C->vname, pre, w);
@@ -3557,6 +3558,25 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
     cl_push (o, cl_nl ("construct", a));
     return;
   }
+  /* (C++, Q23a (a) of 2027-01-01: dynamic cast / T / * pointer, then the value, beside Q11's static cast (a cast down, across
+     or to void *: one up is static cast, cx_dynamic_cast); typeid / T (the type, cv and references left out) or typeid
+     holding the value (an object of a dynamic class, known when the program runs); ttpc makes the type_infos) */
+  if (k == E_DYNCAST) {
+    struct cl_list *t;
+    if (n->lv) cl_fail ("dynamic_cast to a reference", 0);
+    t = cl_ct (n->t);
+    cl_append (t, cl_ex (cl_k (n, 0)));
+    cl_push (o, cl_nl ("dynamic cast:", t));
+    return;
+  }
+  if (k == E_TYPEID) {
+    /* (the value one item, as a call's argument: a member after it, typeid (*p).name (), reads as after a call's,
+       typeid / p / * pointer / . / name / .) */
+    struct cl_list *v = cl_l ();
+    if (n->op) cl_itemx (cl_k (n, 0), v);
+    cl_push (o, cl_nl ("typeid", n->op ? v : cl_ct (n->resty)));
+    return;
+  }
   if (k == E_NEW || k == E_DELETE) {
     /* (C++, Q10: new / Buf int / 7, new / int / 5, new array / Buf / 3 / items, new in / place / Buf int / 9, delete / b,
        delete array / a: ttpc makes the calls; the operator function, constructors and destructor they call are wanted
@@ -5191,6 +5211,38 @@ static void cl_asm_stmt (struct cs_st *n, struct cl_list *o)
   }
 }
 
+/* (M2 Q19: a constructor of a dynamic class stores its vptr: its vtable's functions, its bases' too, in the tree; and
+   C++'s RTTI, Q23: a dynamic class with a type_info that no constructor reaches is written dynamic all the same,
+   its vtable's functions wanted so, cl_want_vts) */
+static void cl_want_vt (struct cs_rec *c)
+{
+  /* (M2 Q21: every base's, each class once on the way) */
+  struct cs_rec *stk[64], *r;
+  int ns = 0;
+  stk[ns++] = c;
+  while (ns) {
+    long j = 0;
+    int bk = 0;
+    r = stk[--ns];
+    while (j < r->nmeth) {
+      struct cs_decl *m = r->meth[j++];
+      /* (M2 Q20: a pure one without a body has none to want; its slot is __cxa_pure_virtual's, the C++ runtime's
+         (csema's prelude); a virtual destructor's deleting one (ttpc's) calls the class's operator delete, its own
+         or the global one) */
+      if (m->mvirt && m->mkey && !m->mdel && !(m->mpure && !m->mdef)) cl_want_m (m);
+      if (m->mvirt && m->mpure) {
+        struct cs_decl *pv = cs_nlook ((unsigned char *) "__cxa_pure_virtual", 18, 0);
+        if (!pv || pv->k != DK_FUNC) cl_fail ("no __cxa_pure_virtual (the C++ runtime's) for a pure virtual function", 0);
+        cl_want (cl_own (cl_dn (pv)));
+      }
+      if (m->mvirt && m->mkind == 3) {
+        struct cs_decl *od = r->ops[1] ? r->ops[1] : cx_global_op ("operator delete", 0);
+        cl_want (cl_own (cl_dn (od)));
+      }
+    }
+    while (bk < r->nbase && ns < 64) stk[ns++] = r->bases[bk++];
+  }
+}
 static struct node *cl_function (char *name, struct cs_decl *d)
 {
   struct cl_list *head = cl_l (), *ps = cl_l (), *st = cl_l ();
@@ -5204,34 +5256,7 @@ static struct node *cl_function (char *name, struct cs_decl *d)
   struct cl_list **sts;
   C->cur_fn = name;
   /* (M2 Q19: a constructor of a dynamic class stores its vptr: its vtable's functions, its bases' too, in the tree) */
-  if (d->cls && d->mkind == 2 && d->cls->dyn) {
-    /* (M2 Q21: every base's, each class once on the way) */
-    struct cs_rec *stk[64], *r;
-    int ns = 0;
-    stk[ns++] = d->cls;
-    while (ns) {
-      long j = 0;
-      int bk = 0;
-      r = stk[--ns];
-      while (j < r->nmeth) {
-        struct cs_decl *m = r->meth[j++];
-        /* (M2 Q20: a pure one without a body has none to want; its slot is __cxa_pure_virtual's, the C++ runtime's
-           (csema's prelude); a virtual destructor's deleting one (ttpc's) calls the class's operator delete, its own
-           or the global one) */
-        if (m->mvirt && m->mkey && !m->mdel && !(m->mpure && !m->mdef)) cl_want_m (m);
-        if (m->mvirt && m->mpure) {
-          struct cs_decl *pv = cs_nlook ((unsigned char *) "__cxa_pure_virtual", 18, 0);
-          if (!pv || pv->k != DK_FUNC) cl_fail ("no __cxa_pure_virtual (the C++ runtime's) for a pure virtual function", 0);
-          cl_want (cl_own (cl_dn (pv)));
-        }
-        if (m->mvirt && m->mkind == 3) {
-          struct cs_decl *od = r->ops[1] ? r->ops[1] : cx_global_op ("operator delete", 0);
-          cl_want (cl_own (cl_dn (od)));
-        }
-      }
-      while (bk < r->nbase && ns < 64) stk[ns++] = r->bases[bk++];
-    }
-  }
+  if (d->cls && d->mkind == 2 && d->cls->dyn) cl_want_vt (d->cls);
   /* (C++: a constructor or destructor has no type run, Q2) */
   /* (C++, Q17's 1b: a result written auto is the word auto, ttpc finds its type from the returns; the type is still noted) */
   if (d->mkind < 2 && d->cxauto) { struct cl_list *unused = cl_l (); cl_ctype (f->to, unused); cl_push (head, cl_n ("auto")); }

@@ -107,7 +107,7 @@ static int cl_word (char *s) { return cl_val (&C->word, s) != 0; }
 static struct cl_list *cl_newnode (struct node *n, int ctx);
 static void cl_newlist (struct cl_list *l, int ctx, struct cl_list *o);
 enum { CX_NONE, CX_PAGE, CX_FN, CX_REC };
-static int cl_is_castw (struct node *n) { return !cl_leaf (n) && (cl_is (n, "cast") || cl_is (n, "static cast") || cl_is (n, "const cast") || cl_is (n, "reinterpret cast")); }
+static int cl_is_castw (struct node *n) { return !cl_leaf (n) && (cl_is (n, "cast") || cl_is (n, "static cast") || cl_is (n, "const cast") || cl_is (n, "reinterpret cast") || cl_is (n, "dynamic cast")); }
 static int cl_is_prefix (struct node *n) { return (cl_leaf (n) && cl_suffix_type (cl_txt (n))) || cl_is_castw (n); }
 /* (C++'s cast by name, Q11: the first cast node in *p or under it, in order, renamed nw (a new node); 1 if there was one) */
 static int cl_cast_named (struct node **p, char *nw)
@@ -315,7 +315,7 @@ static int cl_ncast_bare (struct node *n)
 {
   long j;
   struct cl_list *k;
-  if (!(cl_is (n, "static cast:") || cl_is (n, "const cast:") || cl_is (n, "reinterpret cast:"))) return 0;
+  if (!(cl_is (n, "static cast:") || cl_is (n, "const cast:") || cl_is (n, "reinterpret cast:") || cl_is (n, "dynamic cast:"))) return 0;
   k = cl_sub (n, 0);
   return cl_newrun (k, 0, &j) && j == k->n;
 }
@@ -439,7 +439,7 @@ static struct cl_list *cl_newnode1 (struct node *n, int ctx)
   }
   /* (C++'s casts by name, Q11: as cast:, with their own word; one with no value (before a class value or a move's object,
      the value after it) the word and the type run alone) */
-  if (cl_eq (w, "static cast:") || cl_eq (w, "const cast:") || cl_eq (w, "reinterpret cast:")) {
+  if (cl_eq (w, "static cast:") || cl_eq (w, "const cast:") || cl_eq (w, "reinterpret cast:") || cl_eq (w, "dynamic cast:")) {
     struct cl_list *k = cl_sub (n, 0), *r = cl_newrun (k, 0, &j), *x = cl_l ();
     char *nw = cl_copy ((unsigned char *) w, cstrlen (w) - 1);
     long i = 0;

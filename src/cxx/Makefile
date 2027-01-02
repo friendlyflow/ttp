@@ -124,11 +124,16 @@ $(B)/abi/main.ff: CSROOTS = main t_take t_keep t_give t_small t_sv t_pt t_many t
 XUNITS = $(sort $(wildcard tests/$(1)/*.cc))
 # (their .ii through a variable: a % written in a pattern rule's prerequisites is the stem, also inside a patsubst)
 XUNITII = $(patsubst tests/%.cc,$(B)/%.ii,$(call XUNITS,$(1)))
-$(B)/%.ff: $(B)/%.ii $$(call XUNITII,$$*)
+# the C++ runtime's RTTI (Q23c, rt/rtti-rt.cc, M4 reads libsupc++'s in its place): a unit of its own, which csema -R reads
+# after the program's only where the program has a dynamic_cast or a typeid
+$(B)/rtti-rt.ii: rt/rtti-rt.cc rt/dyncast.inc $(PREDEF)
+	@mkdir -p $(dir $@)
+	$(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E $< -o $@
+$(B)/%.ff: $(B)/%.ii $$(call XUNITII,$$*) $(B)/rtti-rt.ii
 	@test -n "$(GLIBC_SRC)" || { echo "ff-check: GLIBC_SRC is not set: run it in nix develop"; exit 1; }
 	ln -sfn $(GFF)/glibc $(dir $@)glibc
 	$(RUN) -v 9000000 -t 600 $(CPRUN) $(CSEMA) -l -t $(GTARGET) -s "$(GLIBC_SRC)" -S $(TOP)/src/compiler/shared.ff -P glibc \
-	    -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics $<=$(notdir $<) \
+	    -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics -R $(B)/rtti-rt.ii $<=$(notdir $<) \
 	    $(foreach u,$(call XUNITS,$*),$(patsubst tests/%.cc,$(B)/%.ii,$(u))=$(notdir $*).$(notdir $(u:.cc=.ii))) -- $(CSROOTS) > $@.txt 2> $@.err || { tail -5 $@.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $@.txt > $@
 $(B)/%.prog: $(B)/%.ff
@@ -231,7 +236,7 @@ predef:
 # tests/stop/NAME/*.cc (csema reads them after NAME.cc): // stops, no link: TEXT, g++ links them and fails (an
 # undefined reference); // stops, one definition: TEXT, C++'s one-definition rule broken, which g++ need not see
 STOPS := $(patsubst tests/stop/%.cc,%,$(sort $(wildcard tests/stop/*.cc)))
-stop-check: $(PREDEF)
+stop-check: $(PREDEF) $(B)/rtti-rt.ii
 	@test -n "$(GLIBC_SRC)" || { echo "stop-check: GLIBC_SRC is not set: run it in nix develop"; exit 1; }
 	@mkdir -p $(B)/stop; ln -sfn $(GFF)/glibc $(B)/stop/glibc; bad=0; for t in $(STOPS); do m=$$(sed -n '1s|^// stops: ||p' tests/stop/$$t.cc); \
 	    y=$$(sed -n '1s|^// stops, not yet: ||p' tests/stop/$$t.cc); w="g++ refuses it"; \
@@ -249,7 +254,7 @@ stop-check: $(PREDEF)
 	      $(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E $$u -o $(B)/stop/$$t/$$b.ii || { echo "stop-check: $$t: cpp stops on $$u"; bad=1; continue 2; }; \
 	      a="$$a $(B)/stop/$$t/$$b.ii=$$t.$$b.ii"; done; \
 	    if $(RUN) -v 9000000 -t 600 $(CPRUN) $(CSEMA) -l -t $(GTARGET) -s "$(GLIBC_SRC)" -S $(TOP)/src/compiler/shared.ff -P glibc \
-	        -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics $(B)/stop/$$t.ii=$$t.ii $$a -- main > $(B)/stop/$$t.ff.txt 2> $(B)/stop/$$t.err; then echo "stop-check: $$t: csema takes it"; bad=1; \
+	        -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics -R $(B)/rtti-rt.ii $(B)/stop/$$t.ii=$$t.ii $$a -- main > $(B)/stop/$$t.ff.txt 2> $(B)/stop/$$t.err; then echo "stop-check: $$t: csema takes it"; bad=1; \
 	    elif test -n "$$m" && grep -qF "$$m" $(B)/stop/$$t.err; then echo "stop-check: $$t: $$w, csema stops: $$m"; \
 	    else echo "stop-check: $$t: csema stops, not with: $$m"; tail -2 $(B)/stop/$$t.err; bad=1; fi; \
 	done; exit $$bad

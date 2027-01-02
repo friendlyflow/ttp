@@ -355,6 +355,8 @@ static char *cl_tag (struct cs_rec *r)
   char *nm = cl_rname (r);
   if (nm) {
     char *kind = cl_rec_kind (r), *key = cl_cat3 (kind, " ", nm), *f;
+    /* (C++, Q23: the second class of its name in its function, by its address: its own tag, L' f 2) */
+    { char *nk = C->recnth.count ? cl_get (&C->recnth, cl_num ((long long) (long) r)) : 0; if (nk) { cl_set (&C->wanttag, nk); return cl_get (&C->tagname, nk); } }
     /* (a function's own definition of the tag) */
     if (C->cur_fn) {
       char *ownk = cl_get (&C->ownfn, cl_cat3 (C->cur_fn, "\t", key));
@@ -1042,6 +1044,13 @@ static int cl_reg_rec (char *key, struct cs_rec *d)
   if (!o) { cl_put (&C->rec, key, d); cl_put (&C->recunit, key, C->cu); return 1; }
   ru = cl_get (&C->recunit, key);
   if (!ru || ru == C->cu) return 0;
+  /* (C++, Q23: a class of an unnamed namespace is its unit's own, another unit's of that name and fields too: two classes,
+     two type_infos, as g++'s, each with its own methods; named with its unit, as one defined otherwise) */
+  if (C->cu && C->cu->t && C->cu->t->cxx && (d->unnamed || o->unnamed) && d != o) {
+    cl_rec_own (key, d);
+    { char *kn = key; while (*kn != ' ') kn++; cl_own_anon_fields (d, cl_cat3 (kn + 1, " ", cl_unit_name ())); }
+    return 0;
+  }
   if (cl_same_def (d, o)) {
     struct cl_shared *s = alloc (sizeof (struct cl_shared));
     s->key = key; s->d = d; s->nxt = C->cu->shared; C->cu->shared = s;
@@ -1123,13 +1132,39 @@ static void cl_pass_tags (struct cs_decl *d, char *fk)
     else if (t->tag) {
       char *nm = cl_copy (t->tag, t->tlen), *key = cl_cat3 (cl_rec_kind (t), " ", nm);
       struct cs_rec *o = cl_get (&C->rec, key);
-      /* (a tag that another function of the unit defines otherwise is this function's own, named with it) */
-      if (fk && o && cl_get (&C->recunit, key) == C->cu && !cl_same_def (t, o)) {
+      /* (C++, Q23: a class of a name an earlier class of the function has, in another block, is another class, as
+         Itanium's discriminator says (L_0): named with the function and its number, L' f 2, L' f 3; by its address) */
+      long nth = 0, q = 0;
+      while (C->cu && C->cu->t && C->cu->t->cxx && fk && q < i) {
+        struct cs_rec *y = d->tags[q++];
+        long b = 0;
+        if (y->k == TY_ENUM || !y->tag || y->tlen != t->tlen) continue;
+        while (b < y->tlen && y->tag[b] == t->tag[b]) b++;
+        if (b == y->tlen) nth++;
+      }
+      if (nth) {
+        char *ownk = cl_cat3 (cl_cat3 (key, " ", cl_ffname (fk)), " ", cl_num (nth + 1));
+        cl_put_new (&C->rec, ownk, t);
+        cl_put_new (&C->recunit, ownk, C->cu);
+        cl_put (&C->ownfnof, ownk, fk);
+        cl_put (&C->recnth, cl_num ((long long) (long) t), ownk);
+        cl_put (&C->tagname, ownk, cl_cat3 (cl_cat3 (cl_ffname (nm), " ", cl_ffname (fk)), " ", cl_num (nth + 1)));
+        i++;
+        continue;
+      }
+      /* (a tag that another function of the unit defines otherwise is this function's own, named with it; in C++ one
+         defined alike too: two functions' classes are two classes, two type_infos (Q23)) */
+      if (fk && o && o != t && cl_get (&C->recunit, key) == C->cu && ((C->cu->t && C->cu->t->cxx) || !cl_same_def (t, o))) {
         char *ownk = cl_cat3 (key, " ", cl_ffname (fk));
         cl_put_new (&C->rec, ownk, t);
         cl_put_new (&C->recunit, ownk, C->cu);
         cl_put (&C->ownfn, cl_cat3 (fk, "\t", key), ownk);
         cl_put (&C->ownfnof, ownk, fk);
+        /* (C++: its name outside the function too, by its address, as L' f 2's: its members', a destructor's ~L' f) */
+        if (C->cu->t && C->cu->t->cxx && t->k != TY_ENUM) {
+          cl_put (&C->recnth, cl_num ((long long) (long) t), ownk);
+          cl_put (&C->tagname, ownk, cl_cat3 (cl_ffname (nm), " ", cl_ffname (fk)));
+        }
       } else if (cl_reg_rec (key, t)) {
         cl_anon_fields (t, nm);
         if (fk) cl_put (&C->recfn, key, fk);

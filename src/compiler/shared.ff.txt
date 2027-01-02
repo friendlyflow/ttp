@@ -329,6 +329,21 @@ comment
 reinterpret cast:
   to
 comment
+  dynamic cast to: C++, dynamic_cast<T *> (p), Q23a: the address p as one of a class derived from it or beside it, found at run time by its vtable's type_info, or 0 (p / dynamic cast / D / * pointer).
+  An upcast, to a base, is written static cast; ttpc calls the runtime's __dynamic_cast with the two classes' type_infos (Itanium's).
+dynamic cast:
+  to
+comment
+  typeid of: C++, typeid (T) or typeid (x), Q23a: the std::type_info of the type, or of the object x is through an address or a reference (its class's, by its vtable: typeid / p / * pointer).
+  ttpc makes the type_infos (typeinfo for S, its name () Itanium's mangled name, as g++'s).
+typeid:
+  of
+comment
+  typeinfo name text: C++, Q23, a child of a class: its name as the C++ ABI mangles it (g++'s _ZTS, ASCII), written by csema only where the program has dynamic cast or typeid.
+  ttpc has no mangler: it takes the text as it stands into the class's typeinfo name for S; a class it needs one of without it stops ttpc, naming the class.
+typeinfo name:
+  text
+comment
   array element count: C, a type: count elements of the type element, a type run, both array's children (no count: C's [], no elements of its own).
   As a value, the count's items after it, siblings, are a compound literal (C's (char *[]){ "sh", 0 } is (array / char / * pointer / 2), then sh, then 0).
 array:
