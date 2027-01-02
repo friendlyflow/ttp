@@ -16,7 +16,8 @@
 #    CPCC, clang and the region cpref of the Makefile);
 #  - what they and the Perl read: every tree (TREES), every licensed file
 #    (LICENSED, LICENSES), boot/, isa/, macros/, shared.ff.txt, the C units
-#    (../glibc/progs, progs/abi: CPUNITS are their gcc -E), progs/pp,
+#    (../glibc/progs, progs/abi: CPUNITS are their gcc -E), csema's own
+#    units progs/*.i, progs/pp,
 #    progs/mki, progs/s2ff, NIST's vectors (SHAV), ../glibc's mki.pl,
 #    s2ffcheck.sh, predef-riscv64.txt, builtins and atomics, clang-prelude.h,
 #    ../libgcc/mki.pl;
@@ -32,8 +33,8 @@ define pck_nl
 
 endef
 PCK_GEN := fftext.pl unlicense.pl trim.pl frozen.pl mkhost.pl mkwhole.pl mkff.pl decls.pl licenses.pl insize.pl ffmerge.sh \
-	cparsecheck.sh csemacheck.sh clangsema.pl csemacmp.pl s2ff.pl s2ff-aarch64.pl s2ff-arm.pl ffsplit.pl headers.pl ff2c.pl $(notdir $(wildcard gen/*.pm))
-PCK_FILES := $(TREES) $(LICENSED) LICENSES shared.ff.txt $(X86GNU) $(PCK_GEN:%=gen/%) ../glibc/mki.pl ../glibc/s2ffcheck.sh \
+	cparsecheck.sh csemacheck.sh clangsema.pl csemacmp.pl s2ff.pl s2ff-aarch64.pl s2ff-arm.pl ffsplit.pl headers.pl ff2c.pl ffown.pl csavx.pl $(notdir $(wildcard gen/*.pm))
+PCK_FILES := $(TREES) $(LICENSED) LICENSES shared.ff.txt $(X86GNU) $(wildcard progs/*.i) $(PCK_GEN:%=gen/%) ../glibc/mki.pl ../glibc/s2ffcheck.sh \
 	../glibc/predef-riscv64.txt ../glibc/builtins.ff.txt ../glibc/atomics.ff.txt ../glibc/clang-prelude.h ../libgcc/mki.pl
 PCK_DIRS := boot isa macros progs/pp progs/mki progs/s2ff progs/ff2c progs/abi ../glibc/progs
 PCK_VARS := TOOLS TOOLT CPCC C2FF_CLANG CSCLANG PPKEY PPTEST PPTF MKITEST MKILTEST SHAVFILES TTPC_FF TTPC2_SRC TTPC3_SRC HOSTS \
