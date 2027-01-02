@@ -16,8 +16,10 @@
 // - an array declared with values has no more of them than its length
 //
 // A function's parameters are its first declarations that have a type and
-// no value: ffrx gives every local a value (its zero if nothing else).
-// FFRX_BREAK=op|call|array (a test of the check, never a check's: ff-check
+// no value: ffrx gives every local a value (its zero if nothing else). An
+// asm function declares none: __ffrx_cpuid's 3 and __ffrx_xgetbv's 1 are
+// the check's own; a call of any other asm function stops it.
+// FFRX_BREAK=op|call|array|asm (a test of the check, never a check's: ff-check
 // refuses it) writes one such node into main, which must stop ffrx.
 
 use crate::tree::{leaf, node, write_txt, Node};
@@ -27,6 +29,8 @@ const BIN: &[&str] = &[
     "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", "==", "!=", "<", ">", "<=", ">=", "&&", "||",
     "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>",
 ];
+// the count of an asm function's parameters that the check does not know
+const ASM_UNKNOWN: usize = usize::MAX;
 const POST: &[&str] = &["& address", "* pointer", "++", "--"];
 
 fn layer(n: &Node) -> bool {
@@ -148,6 +152,9 @@ fn walk(n: &Node, f: &Node, arity: &HashMap<Vec<u8>, usize>) -> Result<(), Strin
         }
     }
     if !n.kids.is_empty() && !decl(n) && !std::ptr::eq(n, f) && let Some(&p) = arity.get(&n.content) {
+        if p == ASM_UNKNOWN {
+            return at(format!("a call of the asm function {}, whose parameters the check does not know", n.text()), n);
+        }
         let a = exprs(&ks, &tx);
         if a != p {
             return at(format!("a call of {} with {} arguments; it has {} parameters", n.text(), a, p), n);
@@ -160,15 +167,20 @@ fn walk(n: &Node, f: &Node, arity: &HashMap<Vec<u8>, usize>) -> Result<(), Strin
 }
 
 // FFRX_BREAK: one wrong node of the kind asked for, written into main
-fn breakage(funcs: &mut [Node]) -> Result<(), String> {
+fn breakage(funcs: &mut Vec<Node>) -> Result<(), String> {
     let Ok(what) = std::env::var("FFRX_BREAK") else { return Ok(()) };
-    let Some(m) = funcs.iter_mut().find(|f| f.is("main:")) else { return Err("FFRX_BREAK: the tree has no main".into()) };
     let k = match what.as_str() {
         "op" => node(":", vec![leaf("1"), leaf("+")]),
         "call" => node("main", vec![leaf("0")]),
         "array" => node("broken':", vec![node("array", vec![leaf("u8"), leaf("1")]), leaf("1"), leaf("2")]),
-        _ => return Err(format!("FFRX_BREAK={}: one of op, call, array", what)),
+        // an asm function the check does not know, and a call of it
+        "asm" => {
+            funcs.push(node("broken':", vec![leaf("asm"), leaf("ret")]));
+            node("broken'", vec![leaf("0")])
+        }
+        _ => return Err(format!("FFRX_BREAK={}: one of op, call, array, asm", what)),
     };
+    let Some(m) = funcs.iter_mut().find(|f| f.is("main:")) else { return Err("FFRX_BREAK: the tree has no main".into()) };
     let at = m.kids.len().saturating_sub(1);
     m.kids.insert(at, k);
     Ok(())
@@ -176,10 +188,28 @@ fn breakage(funcs: &mut [Node]) -> Result<(), String> {
 
 // the check of every function of the tree (the functions: definitions whose
 // first child is no struct or union)
-pub fn check_tree(top: &mut [Node]) -> Result<(), String> {
+pub fn check_tree(top: &mut Vec<Node>) -> Result<(), String> {
     breakage(top)?;
     let fs: Vec<&Node> = flat(top).into_iter().filter(|f| decl(f) && !f.kids.is_empty() && !(f.kids[0].kids.is_empty() && (f.kids[0].is("struct") || f.kids[0].is("union")))).collect();
-    let arity: HashMap<Vec<u8>, usize> = fs.iter().map(|f| (f.content[..f.content.len() - 1].to_vec(), params(f))).collect();
+    // an asm function declares no parameters: those ffrx writes have their
+    // own count (a missing argument would read a stale register), a call of
+    // any other stops the check
+    let arity: HashMap<Vec<u8>, usize> = fs
+        .iter()
+        .map(|f| {
+            let name = f.content[..f.content.len() - 1].to_vec();
+            let n = if !f.kids[0].is("asm") {
+                params(f)
+            } else {
+                match &name[..] {
+                    b"__ffrx_cpuid" => 3,
+                    b"__ffrx_xgetbv" => 1,
+                    _ => ASM_UNKNOWN,
+                }
+            };
+            (name, n)
+        })
+        .collect();
     for f in fs {
         walk(f, f, &arity).map_err(|e| format!("{}: ffrx's tree check: {}", f.text().trim_end_matches(':'), e))?;
     }
