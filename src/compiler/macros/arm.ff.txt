@@ -6730,11 +6730,14 @@ rv64:
         rd
       r10
       r0
+  comment
+    rv.li32 imm rd: rd = imm's low 32 bits sign-extended (rv.sx32), as RV64's lui and addiw make it
   rv.li32:
     imm
     rd
     rv.pair
-      imm
+      rv.sx32
+        imm
       r0
       r1
     strd

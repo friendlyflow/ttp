@@ -375,6 +375,9 @@ ctest: $(CPROGS:%=$(P)/%.celf)
 # progs/clibwordlib's definition of its name (libword.pl): it compiles and exits 81 on every target.
 # cstructptrfail, a struct given where its parameter is a * pointer (tagof / (p / * pointer)): stops, naming the
 # function and the struct (on every target, structptr.pl).
+# copmissfail, an operator with nothing after it (1 / +), and carritemfail, a local array of structs declared from a
+# struct's array field (t 17 / _0): stop, naming the function, and the item and its line (on every target; before,
+# "ttpc: cannot compile: " and no more).
 # ctwofoldfail, a name that is only a static of a folder the program includes (ctwofoldgeo's pick): stops,
 # unknown name: pick (static in progs/ctwofoldgeo), the folder as the include names it, on every target (libfold.pl).
 # cmanyargs3 and cmanyargs4, calls of 600 and 10000 arguments in layers (manyargs3.pl): their stack arguments past what a load off sp holds go through a base of their own (rvfar2.pl, a64far.pl, armfar.pl).
@@ -489,6 +492,11 @@ ctime: $(P)/cnow.celf $(P)/cct.celf $(P)/ctasm.celf $(P)/ctmix.celf $(P)/cmanyty
 	for t in riscv64 $(TARGETS); do \
 	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/cstructptrfail.ff $(P)/cstructptrfail.$$t.celf 2> $(P)/cstructptrfail.$$t.err || exit 1; \
 	    grep -q "a struct as the argument of a \* pointer parameter: tagof: big$$" $(P)/cstructptrfail.$$t.err || exit 1; done
+	for t in riscv64 $(TARGETS); do \
+	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/copmissfail.ff $(P)/copmissfail.$$t.celf 2> $(P)/copmissfail.$$t.err || exit 1; \
+	    grep -q "^ttpc: an operand is missing, in f$$" $(P)/copmissfail.$$t.err || exit 1; \
+	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/carritemfail.ff $(P)/carritemfail.$$t.celf 2> $(P)/carritemfail.$$t.err || exit 1; \
+	    grep -q "^ttpc: a struct or an array given a value of another type (an array: copy its bytes): t 17, in f (progs/carritemfail.ff line 43)$$" $(P)/carritemfail.$$t.err || exit 1; done
 	for t in riscv64 $(TARGETS); do \
 	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/ctwofoldfail.ff $(P)/ctwofoldfail.$$t.celf 2> $(P)/ctwofoldfail.$$t.err || exit 1; \
 	    grep -q "unknown name: pick (static in progs/ctwofoldgeo)$$" $(P)/ctwofoldfail.$$t.err || exit 1; done
@@ -882,7 +890,7 @@ check-Ol: $(LCK)/ttpc
 .PHONY: check-Ol
 #pccache> checkol
 
-targets: $(TARGETS:%=check-%) $(TARGETS:%=ctest-%) x86gnu
+targets: $(TARGETS:%=check-%) $(TARGETS:%=ctest-%) x86gnu li32 range
 	! $(QEMU) $(BOOT)/stage2 $(J) --target mips $(SHARED) progs/cexit.ff $(P)/mips.celf 2> $(P)/mips.err
 	grep -q "compile time: mips is not a target" $(P)/mips.err
 	@echo "targets: $(TARGETS) and riscv64"
@@ -1424,7 +1432,7 @@ $(TL)/$(1)/csema: tools/csema-$(1).ff tools/csema.ff $(TOOLLIB) $(CLIB) $(CSLIB)
 # (the units themselves too: each is a secondary file (.SECONDARY), so one
 # that is missing did not make the refs' result older than its .c, and
 # cparsecheck then could not open it: a progs/*.c that came after a result)
-tools-check-$(1): $(TOOLS:%=$(TL)/$(1)/%) $(SHAV)/want $(CPREF)/result $(CSREF)/result $(CPUNITS)
+tools-check-$(1): $(TOOLS:%=$(TL)/$(1)/%) $(SHAV)/want tools-refs $(CPUNITS)
 	cd $(SHAV) && $(RUN_$(1)) $(abspath $(TL))/$(1)/sha256sum $(SHAVFILES) > ../$(1).sha
 	cmp $(TL)/$(1).sha $(SHAV)/want
 	@echo "tools-check-$(1): sha256 agrees with NIST's vectors and Digest::SHA"
@@ -1672,6 +1680,15 @@ check-O2: $(BOOT)/stage2 $(TL)/$(TOOLT)/ffopt $(SHARED)
 .PHONY: check-O2
 
 tools: $(TOOLS:%=$(TL)/$(TOOLT)/%)
+# what every tools-check-<t> reads besides its tools (ports-check's step
+# tools-host makes it, with tools, before the steps tools-check-<t>)
+tools-inputs: $(SHAV)/want $(CPUNITS) $(CPLIST)
+# the refs of the C parser and csema (CPREF, CSREF) under a lock: the
+# tools-check-<t> of ports-check run side by side, each in a make of its
+# own; the first makes them, the others then find them made
+tools-refs:
+	@mkdir -p $(TL) && flock $(TL)/refs.lock $(MAKE) --no-print-directory $(CPREF)/result $(CSREF)/result
+.PHONY: tools-inputs tools-refs
 # (where ports-check's cache is, TTP_PCCACHE, each through it: pccache.mk)
 tools-check: $(TOOLTARGETS:%=$(if $(TTP_PCCACHE),pc-)tools-check-%) tools-dev-check tools-dev-valgrind
 # tools/c.ff, cparse.ff, cprint.ff, csem.ff, csema*.ff against their dev C
@@ -1691,8 +1708,9 @@ tools-dev-check: | $(BUILD)
 # 2026-11-22 cs_spec's used was never set: gcc's csema read it from the stack
 # and wrote other with lists than the ttpc-built one, which zeroes a local
 # (src/glibc's csema-crosscheck holds the two against each other on all of
-# glibc). Some seconds.
-CSVG := $(BUILD)/../dev/cs
+# glibc). Some seconds. CSVG: where mk.sh writes it, the worktree's build/dev
+# (not beside BUILD: a BUILD elsewhere has no dev/ of its own)
+CSVG := $(abspath ../../build/dev/cs)
 CSVG_UNITS := $(addprefix $(TL)/cparse/in/,weakref.i statics-a.i statics-b.i units-a.i units-b.i units-c.i stdio.i)
 tools-dev-valgrind: tools-dev-check $(CSVG_UNITS)
 	@test -n "$(GLIBC_SRC)" || { echo "tools-dev-valgrind needs nix develop (GLIBC_SRC, valgrind)"; exit 1; }
@@ -1731,6 +1749,43 @@ cpp-test-ref:
 # stage2's tools after a source of theirs changed: shared.ff, a tool.
 CT := $(TL)/$(TOOLT)
 RUNT := $(RUN_$(TOOLT))
+
+# The range check (F-39): in the pass that writes the bytes every operand must be what its field holds. Per target
+# progs/<target>/range.ff, operands at the edges of each kind of field (signed, unsigned, either sign for data,
+# magnitude, scaled), is its GNU twin range.s byte for byte after the ELF header; riscv64's begins with a forward branch
+# out of range only in pass 1, where its label is not placed yet. Each progs/<target>/rangefailN.ff, one operand past
+# its field or with bits below a scaled field's lowest, stops naming the operand, its value, the instruction and the
+# function.
+
+range: $(P)/range.relf $(P)/range.twin.bin $(TARGETS:%=$(P)/%/range.elf) $(TARGETS:%=$(P)/%/range.twin.bin)
+	tail -c +121 $(P)/range.relf | head -c $$(wc -c < $(P)/range.twin.bin) | cmp - $(P)/range.twin.bin
+	$(foreach t,$(TARGETS),tail -c +$$(($(THDR_$(t)) + 1)) $(P)/$(t)/range.elf | head -c $$(wc -c < $(P)/$(t)/range.twin.bin) | cmp - $(P)/$(t)/range.twin.bin;)
+	@set -e; for t in riscv64 $(TARGETS); do for i in 1 2; do f=progs/$$t/rangefail$$i.ff; test -f $$f || continue; \
+	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) $$f $(P)/rangefail$$i.$$t.elf 2> $(P)/rangefail$$i.$$t.err || exit 1; done; done
+	grep -qx "ttpc: an operand out of its field's range: imm 2048, of addi, in _start" $(P)/rangefail1.riscv64.err
+	grep -qx "ttpc: an operand out of its field's range: imm 5004, of beq, in _start" $(P)/rangefail2.riscv64.err
+	grep -qx "ttpc: an operand out of its field's range: imm 2147483648, of simm32, in _start" $(P)/rangefail1.x86_64.err
+	grep -qx "ttpc: an operand out of its field's range: uimm -1, of addi, in _start" $(P)/rangefail1.aarch64.err
+	grep -qx "ttpc: an operand with bits set below its field's lowest bit: uimm 1, of ldr, in _start" $(P)/rangefail2.aarch64.err
+	grep -qx "ttpc: an operand out of its field's range: imm 4096, of ldr, in _start" $(P)/rangefail1.arm.err
+	grep -qx "ttpc: an operand with bits set below its field's lowest bit: imm 1021, of vldr.64, in _start" $(P)/rangefail2.arm.err
+	@echo "range: ttpc and GNU as agree at the edges of the fields, and one past them stops"
+
+# li32 (F-47): li32 imm rd loads imm's low 32 bits sign-extended, on every target and host. progs/riscv64/li32.ff
+# writes its registers for riscv64 and, made by mkhost, for the x86_64, aarch64 and arm hosts (their rv.li32);
+# progs/x86_64/li32.ff with x86_64's own li32. Each run writes the same bytes (LI32, in hex).
+LI32 := ffffff7f0000000000000080ffffffffc59d1c81ffffffffffffffffffffffff
+$(P)/%.relf: progs/riscv64/%.ff $(SHARED) $(BOOT)/stage2 | $(P)
+	$(QEMU) $(BOOT)/stage2 $(J) $(SHARED) $< $@ > $(P)/$*.lst
+
+li32: $(P)/li32.relf $(P)/x86_64/li32.elf $(CT)/mkhost
+	test "$$(qemu-riscv64 $(P)/li32.relf | od -An -tx1 -v | tr -d ' \n')" = $(LI32)
+	test "$$(qemu-x86_64 $(P)/x86_64/li32.elf | od -An -tx1 -v | tr -d ' \n')" = $(LI32)
+	@set -e; for h in $(TARGETS); do mkdir -p $(P)/li32-$$h; \
+	    $(RUNT) $(CT)/mkhost -s $(SHARED) $$h $(P)/li32-$$h progs/riscv64/li32.ff; \
+	    $(QEMU) $(BOOT)/stage2 $(J) --target $$h $(SHARED) $(P)/li32-$$h/li32.ff $(P)/li32-$$h/li32.elf > $(P)/li32-$$h/li32.lst; \
+	    test "$$(qemu-$$h $(P)/li32-$$h/li32.elf | od -An -tx1 -v | tr -d ' \n')" = $(LI32) || { echo "li32: the $$h host differs"; exit 1; }; done
+	@echo "li32: the same registers on riscv64, x86_64 and the x86_64, aarch64 and arm hosts"
 
 # Every name ttpc takes itself (its words, operators and types) is declared
 # on the shared page, with its parameters, even one that does nothing
@@ -1863,7 +1918,7 @@ endif
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test roundtrip decls check check-Ol check-O2 rvv simd run bootstrap ctest ctime cfwalk cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
+.PHONY: all test roundtrip decls check check-Ol check-O2 rvv simd li32 range run bootstrap ctest ctime cfwalk cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
 
 # compiler-check's tools-check-<t> through ports-check's cache of results
 include pccache.mk

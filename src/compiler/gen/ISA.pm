@@ -20,7 +20,7 @@ use FF qw(node call read_txt layers);
 
 sub new {
     my ($class, %opt) = @_;
-    bless { width => $opt{width}, slices => [], seen => {}, groups => [], current => undef }, $class;
+    bless { width => $opt{width}, slices => [], seen => {}, ranges => {}, groups => [], current => undef }, $class;
 }
 
 # A new group, or back to one; def and add put their nodes in it.
@@ -68,10 +68,22 @@ sub def {
     push @{ $self->{current}{children} }, $self->insn(@insn);
 }
 
+# The range of the slice name for encode's range check, as data in its
+# function (range: and the marks after its parameter): signed (an operand
+# not named imm that is signed), magnitude (|v| fits, its sign elsewhere:
+# arm's U bit), either sign (signed or unsigned: data), low bits cut (the
+# bits below its lowest are dropped on purpose: lui's hi20, rex's bit 3),
+# computed (worked out of its operand, checked where it is worked out).
+sub range {
+    my ($self, $name, @marks) = @_;
+    $self->{ranges}{$name} = [@marks];
+}
+
 # "imm[20|10:1|11|19:12]" -> its function with parameter imm: one bits call
-# per segment, or-ed together, the first segment in the field's top bits.
+# per segment, or-ed together, the first segment in the field's top bits;
+# a range (sub range) follows the parameter.
 sub slice {
-    my ($name) = @_;
+    my ($name, $marks) = @_;
     my ($base, $list) = $name =~ /^(.+)\[(.+)\]$/ or die "ISA: bad slice $name\n";
     my @segs = map { /^(\d+)(?::(\d+))?$/ or die "ISA: bad slice $name\n"; [$1, $2 // $1] }
         split /\|/, $list;
@@ -83,8 +95,9 @@ sub slice {
         $pos -= $hi - $lo + 1;
         push @args, [63 - $hi, 63 - $hi + $lo, $pos];
     }
-    return node("$name:", node($base), call("bits", $base, @{ $args[0] })) if @args == 1;
-    node("$name:", node($base),
+    my @range = $marks ? (node("range:", map { node($_) } @$marks)) : ();
+    return node("$name:", node($base), @range, call("bits", $base, @{ $args[0] })) if @args == 1;
+    node("$name:", node($base), @range,
         call("addi", 0, $base, "t1"),       # keep base, a0 is overwritten
         (map { (call("bits", "t1", @{ $args[$_] }),
                 $_ ? call("or", qw(a0 t0 t0)) : call("addi", qw(0 a0 t0))) } 0 .. $#args),
@@ -103,7 +116,7 @@ sub slurp {
 sub section {
     my ($self, $name, $macros) = @_;
     my @groups = @{ $self->{groups} };
-    push @groups, node("slices:", map { slice($_) } @{ $self->{slices} }) if @{ $self->{slices} };
+    push @groups, node("slices:", map { slice($_, $self->{ranges}{$_}) } @{ $self->{slices} }) if @{ $self->{slices} };
     push @groups, read_txt(slurp(dirname(__FILE__) . "/../$macros"), $macros) if $macros;
     # a group of more than a node holds is in layers (0: 1: ..., FF.pm),
     # which every scope looks through
