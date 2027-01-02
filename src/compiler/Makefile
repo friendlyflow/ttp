@@ -1756,17 +1756,22 @@ RUNT := $(RUN_$(TOOLT))
 # out of range only in pass 1, where its label is not placed yet. Each progs/<target>/rangefailN.ff, one operand past
 # its field or with bits below a scaled field's lowest, stops naming the operand, its value, the instruction and the
 # function.
+# aarch64's rangelo12.ff, an ldr of :lo12: of an 8-aligned label 328 bytes into its page, runs and exits 42 (the
+# field holds 328 / 8); its rangefail3.ff, the same at 332, stops (before the check it loaded from 328, silently).
 
 range: $(P)/range.relf $(P)/range.twin.bin $(TARGETS:%=$(P)/%/range.elf) $(TARGETS:%=$(P)/%/range.twin.bin)
 	tail -c +121 $(P)/range.relf | head -c $$(wc -c < $(P)/range.twin.bin) | cmp - $(P)/range.twin.bin
 	$(foreach t,$(TARGETS),tail -c +$$(($(THDR_$(t)) + 1)) $(P)/$(t)/range.elf | head -c $$(wc -c < $(P)/$(t)/range.twin.bin) | cmp - $(P)/$(t)/range.twin.bin;)
-	@set -e; for t in riscv64 $(TARGETS); do for i in 1 2; do f=progs/$$t/rangefail$$i.ff; test -f $$f || continue; \
+	@set -e; for t in riscv64 $(TARGETS); do for i in 1 2 3; do f=progs/$$t/rangefail$$i.ff; test -f $$f || continue; \
 	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) $$f $(P)/rangefail$$i.$$t.elf 2> $(P)/rangefail$$i.$$t.err || exit 1; done; done
 	grep -qx "ttpc: an operand out of its field's range: imm 2048, of addi, in _start" $(P)/rangefail1.riscv64.err
 	grep -qx "ttpc: an operand out of its field's range: imm 5004, of beq, in _start" $(P)/rangefail2.riscv64.err
 	grep -qx "ttpc: an operand out of its field's range: imm 2147483648, of simm32, in _start" $(P)/rangefail1.x86_64.err
 	grep -qx "ttpc: an operand out of its field's range: uimm -1, of addi, in _start" $(P)/rangefail1.aarch64.err
 	grep -qx "ttpc: an operand with bits set below its field's lowest bit: uimm 1, of ldr, in _start" $(P)/rangefail2.aarch64.err
+	grep -qx "ttpc: an operand with bits set below its field's lowest bit: uimm 332, of ldr, in _start" $(P)/rangefail3.aarch64.err
+	$(QEMU) $(BOOT)/stage2 $(J) --target aarch64 $(SHARED) progs/aarch64/rangelo12.ff $(P)/rangelo12.aarch64.elf > /dev/null
+	chmod +x $(P)/rangelo12.aarch64.elf; s=0; $(RUN_aarch64) $(P)/rangelo12.aarch64.elf || s=$$?; test $$s = 42
 	grep -qx "ttpc: an operand out of its field's range: imm 4096, of ldr, in _start" $(P)/rangefail1.arm.err
 	grep -qx "ttpc: an operand with bits set below its field's lowest bit: imm 1021, of vldr.64, in _start" $(P)/rangefail2.arm.err
 	@echo "range: ttpc and GNU as agree at the edges of the fields, and one past them stops"
