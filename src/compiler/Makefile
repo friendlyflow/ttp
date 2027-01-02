@@ -56,7 +56,7 @@ SHARED := shared.ff
 X86GNU := x86_64gnu.ff
 WHOLE := $(TTPC1_FF) $(PROGS:%=progs/riscv64/%.ff)
 TREES := $(WHOLE) $(SHARED) ttpc.defs.ff $(TTPC_FF) $(TTPC2_SRC) $(TTPC3_SRC) $(filter-out $(WHOLE) progs/clazylib/never.ff progs/clazyrtlib/never.ff,$(wildcard progs/*/*.ff)) $(wildcard tools/*.ff) $(wildcard isa/*.ff) $(CPROGS:%=progs/%.ff) progs/cnowfail.ff progs/creserved.ff progs/cmisplaced.ff progs/cgfoldfail.ff \
-	progs/cws.ff progs/cinclude.ff progs/cwsnofile.ff progs/cwsplace.ff progs/cincludelate.ff \
+	progs/cws.ff progs/cinclude.ff progs/cwsnofile.ff progs/cwsplace.ff progs/cincludelate.ff progs/crnws.ff progs/crnweak0.ff progs/crnweak1.ff \
 	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/cinitarraydefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff progs/caliasoffdefs.ff progs/caliasofffail1.ff progs/caliasofffail2.ff progs/casmsavedefs.ff progs/callocaaddr.ff progs/cptrdecldefs.ff progs/cleafdot.ff progs/cleafpc.ff progs/cstructargdefs.ff progs/cjcfadefs.ff progs/cselfretdefs.ff progs/cselffail1.ff progs/cselffail2.ff progs/csecjvarsdefs.ff progs/cowndefs.ff progs/cownchaindefs.ff progs/cownleak.ff progs/cavxfail.ff progs/cwidelibdefs.ff progs/cfnlayersdefs.ff progs/cenumambfail1.ff progs/cenumambfail2.ff progs/cenumambfail3.ff progs/cnestfail1.ff progs/cnestfail2.ff progs/cautofail1.ff progs/cautofail2.ff progs/cautofail3.ff progs/cautofail4.ff progs/cconstfail1.ff progs/cconstfail2.ff progs/cweakbodyfail1.ff progs/cweakbodyfail2.ff progs/cweakbodyfail3.ff progs/cweakbodyfail4.ff progs/cweakbodyfail5.ff progs/clit128fail1.ff progs/clit128fail2.ff progs/clit128fail3.ff progs/clibword.ff progs/clibwordwords.ff progs/cstructptrfail.ff progs/ctwofoldfail.ff progs/cjstatedefs.ff progs/cvecitemfail1.ff progs/cvecitemfail2.ff progs/cvecitemfail3.ff progs/cvecitemfail4.ff progs/cldctfail.ff progs/cfwalk.ff progs/cfwalkdefs.ff
 P := $(BUILD)/progs
 
@@ -563,12 +563,13 @@ cfwalk: $(P)/cfwalk.celf $(P)/cfwalk.ttpc
 # run with -j3 both the same again. cinclude is chello including its shared page,
 # --print prints a tree as stage0 does, and cwsnofile, cwsplace and cincludelate fail to compile
 # with their message. cws.ff writes into ../../../build/compiler/progs, the
-# default BUILD.
+# default BUILD. crnws.ff (s5rn.pl's test) compiles crnweak0, crnweak1 and crnweak0 again in one run: a weak
+# reference to fib missed (exit 40), found where fib is defined (42), missed again (40), each the command line's bytes.
 # gsame A B: the -g file A is B up to B's .debug_abbrev (past the ELF
 # header: its program, symbols and their names; the line table names the
 # trees by their paths, which differ in a build file)
 gsame = n=$$(readelf -SW $(2) | sed -n 's/.* \.debug_abbrev  *PROGBITS  *[0-9a-f]* \([0-9a-f]*\) .*/\1/p'); test -n "$$n" && cmp -i 64 -n $$((0x$$n - 64)) $(1) $(2) && readelf -SW $(1) | grep -q ' \.debug_line '
-cws: $(P)/chello.celf $(P)/x86_64/chello.celf $(P)/cexit.celf $(P)/cfib.celf
+cws: $(P)/chello.celf $(P)/x86_64/chello.celf $(P)/cexit.celf $(P)/cfib.celf $(P)/crnweak0.celf $(P)/crnweak1.celf
 	rm -f progs/cexit
 	cd $(P) && $(QEMU) $(abspath $(BOOT))/stage2 $(J) $(CURDIR)/progs/cws.ff > cws.lst
 	mv progs/cexit $(P)/cws-cexit
@@ -609,6 +610,15 @@ cws: $(P)/chello.celf $(P)/x86_64/chello.celf $(P)/cexit.celf $(P)/cfib.celf
 	grep -q "cannot compile: set target" $(P)/cwsplace.err
 	! $(QEMU) $(BOOT)/stage2 $(J) progs/cincludelate.ff $(P)/cincludelate.celf 2> $(P)/cincludelate.err
 	grep -q "include goes first" $(P)/cincludelate.err
+	rm -f progs/crnws-1 progs/crnws-2 progs/crnws-3
+	cd $(P) && $(QEMU) $(abspath $(BOOT))/stage2 $(J) $(CURDIR)/progs/crnws.ff > crnws.lst
+	mv progs/crnws-1 progs/crnws-2 progs/crnws-3 $(P)
+	cmp $(P)/crnws-1 $(P)/crnweak0.celf
+	cmp $(P)/crnws-2 $(P)/crnweak1.celf
+	cmp $(P)/crnws-3 $(P)/crnweak0.celf
+	$(QEMU) $(P)/crnws-1; test $$? -eq 40
+	$(QEMU) $(P)/crnws-2; test $$? -eq 42
+	$(QEMU) $(P)/crnws-3; test $$? -eq 40
 	@echo "cws: a build file runs its workspaces, include reads a tree"
 
 # The other targets ttpc builds for (--target). Per target: its asm
