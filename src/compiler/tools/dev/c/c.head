@@ -15,3 +15,8 @@ Statements: block, expr, if, while, do, for (init: ; or expr or decl; condition;
 Expressions: an operator with its operands (one: prefix; post ++ and post -- postfix), () call, [] index, . and ->, cast (type, value), sizeof / alignof (type or value), ?, ?: , ",", compound literal (type, {}), stmt expr, _Generic (assoc),
 __builtin_offsetof, __builtin_va_arg, __builtin_types_compatible_p, __builtin_convertvector; type is specs then a declarator.
 Initializers: an expression or {} of items, an item designated (. name, [] index, [...] range, then the value).
+C++ (-x c++, lane A-cxx) M3's templates, parsed: cparse's own nodes, not part of ff (csema reads them; none is in its output, ttpc never sees them). template (params: typename, template param or a declaration each;
+then the declaration), template instance and extern (explicit instantiations), deduction guide; <> (a name, then its arguments: type or value), typename (a dependent type's name), ... (a pack), fold, sizeof....
+Statements and expressions: lambda ([] of captures: = & or capture; template params; (); mutable, constexpr; -> type; block), try (block, then catch: param or ..., block), throw, for range (decl, range, body),
+[] bind (a structured binding's names), attributed (q of [[attributes]], statement), noexcept (e), a builtin trait of g++'s as its name's node (__is_same, __remove_cv: types or values).
+Declarations: member * (a pointer to member), the methods' () volatile, () &, () const && and the like, using typename, using (:: of a class, then operator holding a type: a conversion operator's), :: before a global tag.

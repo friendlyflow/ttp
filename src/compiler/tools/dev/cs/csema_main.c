@@ -97,8 +97,7 @@ static void put (unsigned char *b, long *n, char *s, int target)
     b[(*n)++] = *s++;
   }
 }
-/* setjmp and longjmp, each target's (tools/csema-T.ff's _start sets them): what -k cannot translate goes back to the reach */
-long cp_jump[2];
+/* (setjmp and longjmp: cp_jump, c.c's; what -k cannot translate goes back to the reach through them) */
 /* (arm's fixed-bit.c of an unsigned mode, whose INTunion has unsigned members: its INTunion
    and INTstruct as INTunioU and INTstrucU, of the same length, the names clangfix.pl gives
    them in clang's copy, which c2ff.pl's pages have) */
@@ -253,6 +252,17 @@ int csema_main (int argc0, char **argv0)
   char *tree = 0, *tree_spdx = 0, *tree_copying = 0, *tree_build = 0;
   char **xt = alloc ((argc + 1) * sizeof (char *));
   long nxt = 0, xi;
+  /* (M3 step 2: -C file.ii, the count of tests/hdr: the unit's C++ parsed, each declaration at a namespace's scope alone,
+     a line for each: T (a template's) or D, its line, ok, or stop, the stop's line and message; nothing made) */
+  if (argc == 3 && same ((unsigned char *) argv[1], 2, "-C")) {
+    long size = 0;
+    unsigned char *src = cp_file (argv[2], &size);
+    c_lang (1);
+    c_tcount_on ();
+    c_parse (src, size, argv[2]);
+    out_flush ();
+    return 0;
+  }
   while (a < argc && argv[a][0] == '-') {
     /* (-O belongs to the file after it: tst-printf-format-*'s first object lost it, its destructor no root) */
     if (same ((unsigned char *) argv[a], 2, "-O")) break;

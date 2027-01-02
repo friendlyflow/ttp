@@ -513,6 +513,8 @@ has builtin __builtin_is_pointer_interconvertible_with_class 1
 has builtin __builtin_is_structural 1
 has builtin __builtin_is_virtual_base_of 1
 has builtin __builtin_launder 1
+has builtin __builtin_nansf128 1
+has builtin __builtin_nansq 1
 has builtin __builtin_observable_checkpoint 1
 has builtin __builtin_operator_new 201802
 has builtin __builtin_popcountg 1

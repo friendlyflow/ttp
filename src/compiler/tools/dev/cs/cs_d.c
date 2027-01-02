@@ -853,11 +853,14 @@ static void cs_layout_and_dump (struct cs_rec *r)
   }
   if (T->dump) T->recs[T->nrecs++] = r;
 }
+static void cs_tmpl_names (struct node *n);
 static void cs_member_decl (struct node *m, struct cs_rec *r)
 {
   struct cs_spec spc;
   long i = 1;
   if (cs_is (m, "__extension__")) { cs_member_decl (m->kids[0], r); return; }
+  /* (M3 step 2: a member template, a specialization of one, left out: step 3 makes their instances) */
+  if (T->cxx && cs_is (m, "template")) { cs_tmpl_names (m); return; }
   if (T->cxx && (cx_acc_item (m, r) || cx_member_type (m, r) || cx_static_member (m, r) || cx_using_member (m, r) || cx_member (m, r))) return;
   if (cs_is (m, "_Static_assert") || cs_is (m, "directive") || cs_is (m, ";")) {
     if (cs_is (m, "_Static_assert")) { struct cs_ex *c = cs_rv (cs_ex_of (m->kids[0])); int k = cs_scalar_kind (&c, cs_basic (TY_BOOL)); c = cs_ice (c, cs_basic (TY_BOOL), k); if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("static_assert"); cs_o_str ("\n"); cs_dump_in (c); } { struct cs_ex *msg = 0; if (m->count > 1) msg = cs_ex_of (m->kids[1]); cx_static_assert (c, msg, m); } }
@@ -2204,8 +2207,62 @@ static void cs_using_dir (struct node *nm)
   u->in = T->nsp;
   u->level = T->level;
 }
+/* C++ (M3 step 2): templates read and kept, none made yet. A class, function, variable or alias template (a
+   specialization's too), an explicit instantiation and a deduction guide are left out of the tree: step 3 makes their
+   instances. What else cparse reads that csema does not make yet stops csema at its place, outside templates */
+static int cs_tmpl_node (struct node *n)
+{
+  return cs_is (n, "template") || cs_is (n, "template instance") || cs_is (n, "extern") || cs_is (n, "deduction guide");
+}
+/* (a template's names, kept: a use of one outside templates stops csema, not yet, as cs_unknown says) */
+static struct node *cs_dname (struct node *d)
+{
+  while (d && d->count) d = cs_is (d, "::") ? d->kids[d->count - 1] : d->kids[0];
+  return d;
+}
+static void cs_tmpl_names (struct node *n)
+{
+  long i;
+  if (cs_tmpl_node (n)) { if (n->count && !cs_is (n, "deduction guide")) cs_tmpl_names (n->kids[n->count - 1]); return; }
+  if (cs_is (n, "fun def") && n->count > 1) { cs_tname_add (cs_dname (n->kids[1])); return; }
+  if (cs_is (n, "using =") && n->count) { cs_tname_add (n->kids[0]); return; }
+  if (!cs_is (n, "decl") || !n->count) return;
+  for (i = 0; i < n->kids[0]->count; i++) {
+    struct node *t = n->kids[0]->kids[i];
+    if ((cs_is (t, "struct") || cs_is (t, "class") || cs_is (t, "union")) && t->count && !t->kids[0]->count) cs_tname_add (t->kids[0]);
+  }
+  for (i = 1; i < n->count; i++) cs_tname_add (cs_dname (n->kids[i]));
+}
+static void cs_m3_check (struct node *n, int inblock)
+{
+  long i = 0;
+  if (cs_tmpl_node (n)) return;
+  if (cs_is (n, "lambda")) cs_notyet ("a lambda", n);
+  if (cs_is (n, "try")) cs_notyet ("try and catch", n);
+  if (cs_is (n, "throw")) cs_notyet ("a throw expression", n);
+  if (cs_is (n, "for range")) cs_notyet ("a range-based for (M3's question 7)", n);
+  if (cs_is (n, "[] bind")) cs_notyet ("a structured binding", n);
+  if (cs_is (n, "attributed")) cs_notyet ("attributes before a statement", n);
+  if (cs_is (n, "using typename")) cs_notyet ("using typename", n);
+  if (cs_is (n, "member *")) cs_notyet ("a pointer to member", n);
+  if (cs_pre (n, "() ") && (n->text[n->len - 1] == '&' || cs_pre (n, "() volatile") || cs_pre (n, "() const volatile"))) cs_notyet ("a volatile or ref-qualified method", n);
+  if (cs_is (n, "param") && n->count && cs_is (n->kids[0], "this")) cs_notyet ("an explicit object parameter (this)", n);
+  if (!n->count && cs_pre (n, "operator\"\"")) cs_notyet ("a literal operator", n);
+  if ((cs_is (n, "struct") || cs_is (n, "union") || cs_is (n, "class") || cs_is (n, "enum")) && n->count && cs_is (n->kids[0], "::") && n->kids[0]->count == 1) cs_notyet ("a tag of the global namespace by its :: (struct ::tm)", n);
+  if (cs_is (n, "using") && n->count && cs_is (n->kids[0], "::") && n->kids[0]->count && n->kids[0]->kids[n->kids[0]->count - 1]->count && cs_is (n->kids[0]->kids[n->kids[0]->count - 1], "operator")) cs_notyet ("using a conversion operator", n);
+  if (cs_is (n, "namespace =") && inblock) cs_notyet ("a namespace's alias in a block", n);
+  if (n->count && (cs_pre (n, "__is_") || cs_pre (n, "__has_") || cs_pre (n, "__reference_") || cs_pre (n, "__remove_") || cs_pre (n, "__add_") || cs_pre (n, "__decay")
+      || cs_pre (n, "__underlying_type") || cs_pre (n, "__make_") || cs_pre (n, "__type_pack_element") || cs_pre (n, "__builtin_is_virtual_base_of"))) cs_notyet ("g++'s builtin trait", n);
+  if (cs_is (n, "noexcept") && n->count) cs_notyet ("noexcept (e)", n);
+  if (cs_is (n, "typename") && n->count) cs_notyet ("typename outside a template", n);
+  if (cs_is (n, "<>")) cs_notyet ("a template's instance (M3's step 3)", n);
+  if ((cs_is (n, "new") || cs_pre (n, "delete")) && n->count && !n->kids[0]->count && cs_is (n->kids[0], "::")) cs_notyet ("::new and ::delete", n);
+  if (cs_is (n, "fold") || cs_is (n, "sizeof...") || (cs_is (n, "...") && n->count)) cs_notyet ("a pack", n);
+  while (i < n->count) { cs_m3_check (n->kids[i], inblock || cs_is (n, "block")); i++; }
+}
 static void cs_external (struct node *n)
 {
+  if (T->cxx && cs_tmpl_node (n)) { cs_tmpl_names (n); return; }
   if (cs_is (n, "decl")) {
     cs_decl_item (n, 0);
     if (!T->dump && !T->nodump && n->count > 1 && n->kids[1]->count && n->kids[1]->kids[0]->count == 0 && same (n->kids[1]->kids[0]->text, n->kids[1]->kids[0]->len, "__csema_end")) T->dump = 1;
@@ -2282,6 +2339,8 @@ void cs_run (struct node *root, unsigned char *src, long n, long skip, int targe
   d->k = DK_TYPEDEF; d->name = (unsigned char *) "__uint128_t"; d->nlen = 11; d->t = cs_basic (TY_UINT128);
   cs_bind (d->name, d->nlen, 0, d);
   (void) mode;
+  /* (M3 step 2: what csema does not make yet, outside templates, stops it before anything) */
+  if (T->cxx) cs_m3_check (root, 0);
   while (i < root->count) { cs_external (root->kids[i]); i++; }
   i = 0;
   while (i < T->nrecs) { cs_lay_dump (T->recs[i]); i++; }

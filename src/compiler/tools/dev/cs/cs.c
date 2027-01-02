@@ -867,6 +867,53 @@ static void cs_place (struct cs_buf *b, unsigned char *p)
 }
 
 /* ---- printing types: canonical as clang spells them (sugar 1: typedef names kept) ---- */
+/* C++ (M3 step 2): a clean stop at n's place, for what cparse reads and csema does not make yet */
+/* (where n begins in the unit: its mark, or its first token's) */
+static unsigned char *cs_src_of (struct node *n)
+{
+  long o = c_off_of (n), i = 0;
+  if (o) return T->src + o - 1;
+  if (!n->count && n->text >= T->src && n->text < T->src + T->srcn) return n->text;
+  while (i < n->count) { unsigned char *p = cs_src_of (n->kids[i]); if (p) return p; i++; }
+  return 0;
+}
+static void cs_notyet (char *what, struct node *n)
+{
+  struct cs_buf b;
+  unsigned char *p = cs_src_of (n);
+  cs_b_init (&b);
+  if (p) { cs_place (&b, p); cs_b_str (&b, ": "); }
+  err_str ("csema: ");
+  err_bytes (b.p, b.n);
+  err_str ("not yet: ");
+  err_str (what);
+  err_str ("\n");
+  cp_exit (1);
+}
+static int cs_pre (struct node *n, char *w) { long k = cstrlen (w); return n->len >= k && same (n->text, k, w); }
+/* (the names of the templates read so far, any namespace's or class's: a use of one is an instance, not yet) */
+static struct node **cs_tnames;
+static long cs_ntn, cs_roomtn;
+static void cs_tname_add (struct node *n)
+{
+  if (!n || n->count) return;
+  if (cs_ntn == cs_roomtn) {
+    long m = cs_roomtn * 2 + 64, i = 0;
+    struct node **u = alloc (m * sizeof (struct node *));
+    while (i < cs_ntn) { u[i] = cs_tnames[i]; i++; }
+    cs_tnames = u;
+    cs_roomtn = m;
+  }
+  cs_tnames[cs_ntn++] = n;
+}
+/* (a name csema does not find: a template's, not yet) */
+static void cs_tname_stop (struct node *n)
+{
+  long i = 0;
+  if (T->cxx && n && !n->count) while (i < cs_ntn) { if (cs_eqb (cs_tnames[i]->text, cs_tnames[i]->len, n->text, n->len)) cs_notyet ("a template's instance (M3's step 3)", n); i++; }
+}
+static void cs_unknown (char *what, struct node *n) { cs_tname_stop (n); cs_fail (what, n); }
+
 static void cs_p_quals (struct cs_buf *b, int q)
 {
   int any = 0;

@@ -15,6 +15,7 @@ long cp_readlink (char *path, unsigned char *buf, long room);
 void cp_exit (int status);
 void cp_heap_file (char *path, long size);
 extern long cp_jump[2];
+void c_tcount_on (void);
 void cp_write_ff (struct node *root);
 struct node *cp_read_ff (unsigned char *p, long n);
 /* c.ff: nodes, output, the parser */

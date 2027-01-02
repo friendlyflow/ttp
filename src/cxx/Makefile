@@ -37,6 +37,10 @@
 #   make parse-check   cparse -x c++ -p on tests/parse/*.ii (M0's C-like C++:
 #                      extern "C", a tag as a type, a condition's declaration,
 #                      f (), noexcept): the C it prints is tests/parse/NAME.expect
+#   make hdr-check     M3's count: each of the std headers gdb includes
+#                      (tests/hdr/NAME.cc, the header alone) through csema -T,
+#                      each declaration at a namespace's scope ok or stop by its
+#                      place; as tests/hdr/count.expect (make hdr-expect writes it)
 #   make predef        predef-GTARGET.txt again: g++'s predefined macros of
 #                      the set -x c++ CXXFLAGS, its include directories and
 #                      its answers to what cpp --collect of those units asks
@@ -85,9 +89,9 @@ CPRUN := $(if $(filter x86_64,$(shell uname -m)),,qemu-riscv64)
 FFCPP ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/cpp
 CPARSE ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/cparse
 PREDEF := predef-$(GTARGET).txt
-PPUNITS = $(TESTS) $(patsubst tests/%.cc,%,$(sort $(wildcard tests/pp/*.cc)))
+PPUNITS = $(TESTS) $(patsubst tests/%.cc,%,$(sort $(wildcard tests/pp/*.cc) $(wildcard tests/hdr/*.cc)))
 
-TESTS := $(filter-out pp/% stop/% abi/% known/%,$(patsubst tests/%.cc,%,$(sort $(wildcard tests/*/*.cc))))
+TESTS := $(filter-out pp/% stop/% abi/% known/% hdr/%,$(patsubst tests/%.cc,%,$(sort $(wildcard tests/*/*.cc))))
 expect = $(firstword $(wildcard tests/$(1).$(GTARGET).expect) tests/$(1).expect)
 
 CSEMA ?= $(TOP)/build/compiler/tools/$(if $(CPRUN),riscv64,x86_64)/csema
@@ -108,6 +112,7 @@ glibc-ff-snapshot:
 	    test ! -e $(GLIBC_FF)/$$t || { echo "glibc-ff-snapshot: $(GLIBC_FF)/$$t is there: move it away to refresh it"; exit 1; }; \
 	    test -f $$f/glibc/index.ff -a -f $$f/glibc.statics || { echo "glibc-ff-snapshot: no pages in $$f"; exit 1; }; \
 	    mkdir -p $(GLIBC_FF)/$$t && cp -a $$f/glibc $$f/glibc.statics $(GLIBC_FF)/$$t/ && echo "glibc-ff-snapshot: $$t from $$f"; done
+.PHONY: hdr-check hdr-expect
 .PHONY: all ref-check all-ref-check expect cpp-check predef lex-check parse-check ff-check all-ff-check tree-check
 
 # the route: cpp's .ii, csema -l (a .ii is C++) with glibc in ff (GLIBC_FROM's, only read: its
@@ -230,6 +235,24 @@ predef:
 	test ! -s $$d/new || { echo "predef: still questions after 5 passes"; exit 1; }; \
 	cp $$d/predef.txt $(PREDEF); echo "predef: $(PREDEF)"
 
+
+# M3 step 2's count: tests/hdr/NAME.cc, one of the std headers gdb includes alone in a unit, as cpp leaves it; csema -C
+# reads each declaration at a namespace's scope alone (a stop skips it, the parser's state as before it) and writes its
+# place (file and line), ok or stop. The places of all the units, each once (stop if it stops in any), are
+# tests/hdr/count.expect: a template that parses today and stops fails it, and so does one that parses now and did not
+# (then make hdr-expect writes it again). hdr-check on x86_64's headers
+HDRS := $(patsubst tests/hdr/%.cc,%,$(sort $(wildcard tests/hdr/*.cc)))
+hdr-check hdr-expect: $(PREDEF)
+	@mkdir -p $(B)/hdr; bad=0; for h in $(HDRS); do \
+	    $(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E tests/hdr/$$h.cc -o $(B)/hdr/$$h.ii || { echo "hdr-check: $$h: cpp stops"; bad=1; continue; }; \
+	    $(RUN) -t 300 $(CPRUN) $(CSEMA) -C $(B)/hdr/$$h.ii > $(B)/hdr/$$h.t || { echo "hdr-check: $$h: csema -C stops"; bad=1; }; \
+	done; \
+	cat $(HDRS:%=$(B)/hdr/%.t) | sed -E 's#^([TD]) [^ ]*/include(-fixed)?/(c\+\+/[0-9.]+/)?#\1 #' \
+	    | awk '{ k = $$1 " " $$2; if (!(k in s) || $$3 == "stop") s[k] = $$3 } END { for (k in s) print k, s[k] }' | LC_ALL=C sort > $(B)/hdr/count.txt; \
+	awk '$$1 == "T" { t++; if ($$3 == "ok") o++ } $$1 == "D" { d++; if ($$3 == "ok") p++ } END { print "hdr-check: " o " of " t " templates parse, " p " of " d " other declarations" }' $(B)/hdr/count.txt; \
+	if test $@ = hdr-expect; then cp $(B)/hdr/count.txt tests/hdr/count.expect; echo "hdr-check: tests/hdr/count.expect"; exit $$bad; fi; \
+	if ! cmp -s $(B)/hdr/count.txt tests/hdr/count.expect; then echo "hdr-check: not as tests/hdr/count.expect (< it, > now):"; diff tests/hdr/count.expect $(B)/hdr/count.txt | grep '^[<>]' | head -20; bad=1; fi; \
+	exit $$bad
 
 # tests/stop/NAME.cc: C++ that g++ rejects (a call of a function = delete, a copy C++ deletes): csema must stop on it
 # too, with the message its first line names (// stops: TEXT); g++ -fsyntax-only must refuse it. With other units,

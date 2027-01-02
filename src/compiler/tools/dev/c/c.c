@@ -91,7 +91,9 @@ static int kclass[] = {
   K_IF, K_ELSE, K_WHILE, K_DO, K_FOR, K_SWITCH, K_CASE, K_DEFAULT, K_GOTO, K_CONTINUE, K_BREAK, K_RETURN
 };
 
-struct sym { unsigned char *p; long len; int kw; int istype; int level; int decl; struct tok *tag; struct cns *ns; int qty; struct tok *qtag; };
+struct sym { unsigned char *p; long len; int kw; int istype; int level; int decl; struct tok *tag; struct cns *ns; int qty; struct tok *qtag; int tmpl, qtm; };
+/* (C++, M3: tmpl, the name a template's: 1 a class template's, 2 an alias template's, 3 a function template's, 4 a variable
+   template's, its <...> its template arguments; qtm the same of a full name) */
 /* (istype 2: in C++, a struct's, union's or enum's tag, a type by its name alone (tag: its struct, union
    or enum token); decl: the name has a binding now, an ordinary one if istype is 0) */
 /* (C++, Q9: a name as a namespace's full name (io::fmt; a global one's is the name itself): ns the namespace it
@@ -99,10 +101,12 @@ struct sym { unsigned char *p; long len; int kw; int istype; int level; int decl
    0 none of them) and qtag a tag's struct, union or enum token) */
 /* C++'s namespaces (Q9): one by its full name, the one around it, inline; what its openings declared at its scope (the
    names cparse tells types by), and its using-directives' namespaces, bound again where it is opened again */
-struct cent { struct sym *s; int ty; struct tok *tag; };
-struct cns { struct sym *full; struct cns *up; int inl; struct cent *ents; long nents, rooments; struct cns **dirs; long ndirs, roomdirs; };
-struct tok { int kind; int id; long len; unsigned char *p; long ln; struct sym *sym; };
-struct binding { struct sym *s; int istype; int level; int decl; };
+struct cent { struct sym *s; int ty; struct tok *tag; int tm; };
+struct cns { struct sym *full; struct cns *up; int inl; struct cent *ents; long nents, rooments; struct cns **dirs; long ndirs, roomdirs; struct cns *bases[8]; int nbases; };
+/* (C++, M3: a class's bases' scopes, their names seen in it) */
+struct tok { int kind; int id; long len; unsigned char *p; long ln; struct sym *sym; int join; };
+/* (C++, M3: >> and >>= lexed as > and > or >=, the first join: the end of two template argument lists, or a shift) */
+struct binding { struct sym *s; int istype; int level; int decl; int tmpl; };
 
 /* what the tree does not show, by node: where a statement or a name begins, a parenthesized expression's parentheses */
 struct cmark { struct node *n; long off; long parens; };
@@ -118,6 +122,8 @@ struct cstate {
   /* C++ (Q9): the global namespace, the namespace whose scope is open now and its level; nsquiet: names bound again,
      not declared */
   struct cns *nsroot, *nsc; int nslevel, nsquiet; long qmark; int newtype;
+  /* C++ (M3): nogt, a template argument list's > ends it (not an operator) */
+  int nogt;
 };
 static struct cstate *S;
 
@@ -221,8 +227,14 @@ void out_num (long v) { unsigned char b[24]; out_bytes (b, numtext (v, b)); }
 void err_bytes (unsigned char *p, long n) { cp_write (2, p, n); }
 void err_str (char *s) { err_bytes ((unsigned char *) s, cstrlen (s)); }
 void err_num (long v) { unsigned char b[24]; err_bytes (b, numtext (v, b)); }
+/* setjmp and longjmp, each target's (tools/csema-T.ff's _start sets them): what csema -k cannot translate goes back to
+   the reach, a declaration csema -C stops on to the next one; cparse's stay 0 */
+long cp_jump[2];
+static long *c_tjb;
+static void t_stop (char *what, struct tok *t);
 void c_fail (char *s)
 {
+  if (c_tjb) t_stop (s, 0);
   err_str ("cparse: ");
   if (S && S->name) { err_str (S->name); err_str (": "); }
   err_str (s);
@@ -367,7 +379,10 @@ static void bind_sym (struct sym *s, int ty)
   S->undo[S->nundo].istype = s->istype;
   S->undo[S->nundo].level = s->level;
   S->undo[S->nundo].decl = s->decl;
+  S->undo[S->nundo].tmpl = s->tmpl;
   S->nundo++;
+  /* (a template's name stays one where a function of its name is declared in its scope too, M3) */
+  if (!(s->decl && s->level == S->level && ty == 0 && s->tmpl == 3)) s->tmpl = 0;
   s->istype = ty;
   s->level = S->level;
   s->decl = 1;
@@ -394,6 +409,7 @@ static void ns_note (struct cns *c, struct sym *s, int ty)
   struct sym *q = ns_qsym (c, s);
   q->qty = ty;
   q->qtag = s->tag;
+  q->qtm = s->tmpl;
   if (!c->full) return;
   if (c->nents == c->rooments) {
     long m = c->rooments * 2 + 16, i = 0;
@@ -405,6 +421,7 @@ static void ns_note (struct cns *c, struct sym *s, int ty)
   c->ents[c->nents].s = s;
   c->ents[c->nents].ty = ty;
   c->ents[c->nents].tag = s->tag;
+  c->ents[c->nents].tm = s->tmpl;
   c->nents++;
 }
 /* a name declared at the scope of the namespace open now: its, and its outer ones' while it is inline */
@@ -419,7 +436,7 @@ static void ns_bind_all (struct cns *c, long from)
 {
   long i = from;
   S->nsquiet++;
-  while (i < c->nents) { struct cent *e = &c->ents[i]; e->s->tag = e->tag; bind_sym (e->s, e->ty); i++; }
+  while (i < c->nents) { struct cent *e = &c->ents[i]; e->s->tag = e->tag; bind_sym (e->s, e->ty); e->s->tmpl = e->tm; i++; }
   S->nsquiet--;
 }
 /* the namespace named s in c (an alias's: the one it stands for), 0 if none */
@@ -439,8 +456,23 @@ static void scope_out (long mark)
     b->s->istype = b->istype;
     b->s->decl = b->decl;
     b->s->level = b->level;
+    b->s->tmpl = b->tmpl;
   }
   S->level--;
+}
+/* C++ (M3): s, bound now, a template's name of kind k (its namespace's or class's too) */
+static void tmpl_mark (struct sym *s, int k)
+{
+  struct cns *c = S->nsc;
+  s->tmpl = k;
+  if (!c_cxx || S->nsquiet || !c || S->level != S->nslevel) return;
+  for (;;) {
+    long i = c->nents;
+    while (i > 0) { i--; if (c->ents[i].s == s) { c->ents[i].tm = k; break; } }
+    ns_qsym (c, s)->qtm = k;
+    if (!c->inl || !c->up) break;
+    c = c->up;
+  }
 }
 
 /* ---- the lexer ---- */
@@ -455,7 +487,7 @@ static void push_tok (int kind, int id, unsigned char *p, long n, long ln)
     S->room = m;
   }
   t = &S->toks[S->ntok++];
-  t->kind = kind; t->id = id; t->p = p; t->len = n; t->ln = ln; t->sym = 0;
+  t->kind = kind; t->id = id; t->p = p; t->len = n; t->ln = ln; t->sym = 0; t->join = 0;
   if (kind == T_ID) t->sym = intern (p, n);
 }
 static int idch (unsigned char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$' || (c >= '0' && c <= '9') || c >= 128; }
@@ -558,6 +590,8 @@ static void lex (unsigned char *s, long n)
         k++;
       }
       if (found < 0) { err_str ("cparse: ln "); err_num (ln); err_str (": "); c_fail ("a byte that starts no token"); }
+      /* (C++, M3: >> and >>= as > and what follows it, the first > joined to it) */
+      if (c_cxx && (found == P_SHR || found == P_SHREQ)) { push_tok (T_P, P_GT, s + i, 1, ln); S->toks[S->ntok - 1].join = 1; i++; continue; }
       push_tok (T_P, found, s + i, cstrlen (ptext[found]), ln);
       i += cstrlen (ptext[found]);
     }
@@ -570,9 +604,30 @@ static struct tok *tk (long k) { long i = S->at + k; return i < S->ntok ? &S->to
 static int isp (long k, int id) { struct tok *t = tk (k); return t->kind == T_P && t->id == id; }
 static int kw (long k) { struct tok *t = tk (k); return t->kind == T_ID ? t->sym->kw : K_NONE; }
 static int iskw (long k, char *w) { struct tok *t = tk (k); return t->kind == T_ID && same (t->p, t->len, w); }
+/* M3 step 2's count (csema -C, tests/hdr): each declaration at a namespace's scope tried alone, a stop there recovered (c_tjb, the
+   jump back to it; c_terr its message, c_terrln its line) */
+static int c_tcount;
+static unsigned char *c_terr;
+static long c_terrln;
+void c_tcount_on (void) { c_tcount = 1; }
+static void t_stop (char *what, struct tok *t)
+{
+  long n = cstrlen (what), m = t ? (t->len > 40 ? 40 : t->len) : 0, i = 0;
+  c_terr = alloc (n + m + 8);
+  while (i < n) { c_terr[i] = what[i]; i++; }
+  if (t) {
+    long j = 0;
+    c_terr[i++] = ' '; c_terr[i++] = '\'';
+    while (j < m) { c_terr[i++] = t->p[j] == '\n' ? ' ' : t->p[j]; j++; }
+    c_terr[i++] = '\'';
+  }
+  c_terrln = t ? t->ln : 0;
+  ((void (*)(long *)) cp_jump[1]) (c_tjb);
+}
 static void perr (char *what)
 {
   struct tok *t = tk (0);
+  if (c_tjb) t_stop (what, t);
   err_str ("cparse: ");
   if (S->name) { err_str (S->name); err_str (":"); }
   err_num (t->ln);
@@ -599,40 +654,108 @@ static void expect (int id)
   next ();
 }
 static int is_typename (long k) { struct tok *t = tk (k); return t->kind == T_ID && t->sym->kw == K_NONE && t->sym->istype; }
-/* C++ (Q9): a qualified name at token k, [::] a :: b :: x, each part a name: its tokens (0 if none: no :: in it) */
-static long qual_len (long k)
+/* C++ (M3): g++'s builtins of a type at k, __remove_cv (T) (is_ttrait), and of a value, __is_same (T, U) (is_vtrait): a name no
+   declaration has, and its ( */
+static int pre_at (long k, char *w) { struct tok *t = tk (k); long n = cstrlen (w); return t->len >= n && same (t->p, n, w); }
+static int is_ttrait (long k)
 {
-  long i = k;
-  int glob = 0;
+  struct tok *t = tk (k);
+  if (!c_cxx || t->kind != T_ID || t->sym->kw != K_NONE || t->sym->decl || !isp (k + 1, P_LPAR)) return 0;
+  return pre_at (k, "__remove_") || pre_at (k, "__add_") || pre_at (k, "__decay") || pre_at (k, "__underlying_type") || pre_at (k, "__make_signed") || pre_at (k, "__make_unsigned");
+}
+static int is_vtrait (long k)
+{
+  struct tok *t = tk (k);
+  if (!c_cxx || t->kind != T_ID || t->sym->kw != K_NONE || t->sym->decl || !isp (k + 1, P_LPAR)) return 0;
+  return pre_at (k, "__is_") || pre_at (k, "__has_") || pre_at (k, "__reference_") || pre_at (k, "__builtin_is_virtual_base_of");
+}
+/* C++ (M3): the < at k of a template's name: the token after its >, 0 if none (a < inside it opens only after a template's
+   name, a qualified name's too (qtmpl_at), or after template) */
+/* (a :: b :: name at its last part k: a known template's full name, std::is_same; T::value < U::value is a comparison) */
+static int qtmpl_at (long k)
+{
+  long j = k;
+  struct cns *c;
+  while (isp (j - 1, P_SCOPE) && tk (j - 2)->kind == T_ID && kw (j - 2) == K_NONE) j -= 2;
+  if (isp (j - 1, P_SCOPE)) c = S->nsroot; else { c = ns_find (tk (j)->sym); j += 2; }
+  while (c && j < k) { c = ns_qsym (c, tk (j)->sym)->ns; j += 2; }
+  return c && ns_qsym (c, tk (k)->sym)->qtm;
+}
+static long tskip (long k)
+{
+  long d = 0, a = 0;
+  for (;;) {
+    struct tok *t = tk (k);
+    if (t->kind == T_EOF) return 0;
+    if (isp (k, P_LPAR) || isp (k, P_LBRACK) || isp (k, P_LBRACE)) d++;
+    else if (isp (k, P_RPAR) || isp (k, P_RBRACK) || isp (k, P_RBRACE)) { if (d == 0) return 0; d--; }
+    else if (d == 0 && isp (k, P_SEMI)) return 0;
+    else if (d == 0 && isp (k, P_LT) && (a == 0 || (tk (k - 1)->kind == T_ID && (tk (k - 1)->sym->tmpl || iskw (k - 2, "template") || (isp (k - 2, P_SCOPE) && qtmpl_at (k - 1)))))) a++;
+    else if (d == 0 && isp (k, P_GT)) { a--; if (a == 0) return k + 1; }
+    k++;
+  }
+}
+/* the qualified name at k, [::] a :: b<...> :: template c<...> :: x: its tokens (0 if none: no :: in it), in *qs the full
+   name of its last part (0 where a part before it names no namespace or class known), *la 1 if its last part has template
+   arguments; each part's that has, its index after k in qw_at (qw_n of them) */
+static long qw_at[64], qw_n, qw_last;
+static struct cns *qw_c;
+static long qwalk (long k, struct sym **qs, int *la)
+{
+  long i = k, parts = 0;
+  struct cns *c = 0;
+  struct sym *q = 0;
+  int glob = 0, last = 0;
+  qw_n = 0;
+  qw_c = 0;
+  if (qs) *qs = 0;
+  if (la) *la = 0;
   if (!c_cxx) return 0;
-  if (isp (i, P_SCOPE)) { glob = 1; i++; }
-  if (!(tk (i)->kind == T_ID && kw (i) == K_NONE)) return 0;
-  i++;
-  while (isp (i, P_SCOPE) && tk (i + 1)->kind == T_ID && kw (i + 1) == K_NONE) i += 2;
-  if (!glob && i == k + 1) return 0;
+  if (isp (i, P_SCOPE)) { glob = 1; i++; c = S->nsroot; }
+  for (;;) {
+    int tw = 0, tm;
+    struct sym *s;
+    long e;
+    if (parts && kw (i) == K_CXX && iskw (i, "template")) { tw = 1; i++; }
+    if (!(tk (i)->kind == T_ID && kw (i) == K_NONE)) return 0;
+    s = tk (i)->sym;
+    if (parts || glob) { q = c ? ns_qsym (c, s) : 0; tm = tw || (q && q->qtm); }
+    else { q = 0; tm = s->tmpl; }
+    qw_c = c;
+    qw_last = i - k;
+    e = i + 1;
+    last = 0;
+    if (tm && isp (e, P_LT) && tskip (e)) { if (qw_n < 64) qw_at[qw_n++] = i - k; e = tskip (e); last = 1; }
+    if (!(isp (e, P_SCOPE) && ((tk (e + 1)->kind == T_ID && kw (e + 1) == K_NONE) || (kw (e + 1) == K_CXX && iskw (e + 1, "template"))))) { i = e; break; }
+    if (parts || glob) c = q ? q->ns : 0; else c = ns_find (s);
+    parts++;
+    i = e + 1;
+  }
+  if (!glob && !parts) return 0;
+  if (qs) *qs = c || glob ? q : 0;
+  if (la) *la = last;
   return i - k;
 }
-/* the full name of the qualified name at k of n tokens, its namespaces found (an alias's, the one it stands for);
-   0 where a part before the last is no namespace (a class's name: S::x) */
+static long qual_len (long k) { return qwalk (k, 0, 0); }
+/* the full name of the qualified name at k, its namespaces found (an alias's, the one it stands for); 0 where a part before
+   the last is no namespace (a class's name: S::x) */
 static struct sym *qual_sym (long k, long n)
 {
-  long i = k, e = k + n - 1;
-  struct cns *c;
-  if (isp (i, P_SCOPE)) { c = S->nsroot; i++; }
-  else { c = ns_find (tk (i)->sym); i += 2; }
-  while (c && i < e) { c = ns_child (c, tk (i)->sym); i += 2; }
-  if (!c) return 0;
-  return ns_qsym (c, tk (e)->sym);
+  struct sym *q;
+  (void) n;
+  qwalk (k, &q, 0);
+  return q;
 }
-/* the tokens of a qualified name at k that is a type (a typedef's, a tag's), 0 if none */
+/* the tokens of a qualified name at k that is a type (a typedef's, a tag's; a class or alias template's with its
+   arguments), 0 if none */
 static long is_qtype (long k)
 {
-  long n = qual_len (k);
   struct sym *q;
-  if (!n) return 0;
-  q = qual_sym (k, n);
-  if (!q || !q->qty) return 0;
-  return n;
+  int la;
+  long n = qwalk (k, &q, &la);
+  if (!n || !q) return 0;
+  if (la) return q->qtm == 1 || q->qtm == 2 ? n : 0;
+  return q->qty ? n : 0;
 }
 
 /* UTF-8, strictly: no overlong form, no surrogate, at most 0x10ffff; the
@@ -696,14 +819,22 @@ static struct node *nd1 (char *k, struct node *a) { struct node *n = nd (k); nd_
 static struct node *nd2 (char *k, struct node *a, struct node *b) { struct node *n = nd1 (k, a); nd_add (n, b); return n; }
 /* C++ (Q9): the qualified name of n tokens as the node :: holding its parts, the leaf :: first for the global
    namespace's (::put, ::io::put); csema finds what it names */
+static struct node *targs (struct node *name);
 static struct node *qual_node (long n)
 {
   struct node *q = nd ("::");
-  long e = S->at + n;
+  long e = S->at + n, b = S->at, ta[64], nt, i = 0;
   unsigned char *at = tk (0)->p;
+  /* (M3: a part with template arguments, the node <> holding its name and them) */
+  qwalk (0, 0, 0);
+  nt = qw_n;
+  while (i < nt) { ta[i] = qw_at[i]; i++; }
   if (isp (0, P_SCOPE)) { nd_add (q, nd ("::")); next (); }
   for (;;) {
-    nd_add (q, take ());
+    long j = 0;
+    if (kw (0) == K_CXX && iskw (0, "template")) next ();
+    while (j < nt && ta[j] != S->at - b) j++;
+    if (j < nt) nd_add (q, targs (take ())); else nd_add (q, take ());
     if (S->at >= e) break;
     next ();
   }
@@ -765,10 +896,17 @@ static void attributes (struct node *to) { while (at_attr (0)) nd_add (to, any_a
 static struct node *expr (void);
 static struct node *assign (void);
 static struct node *cast_expr (void);
+static int paren_value (long k);
 static struct node *type_name (void);
 static struct node *initializer (void);
 static struct node *block (void);
 static int starts_type (long k);
+static int binprec (long k);
+static struct node *binary (int min);
+static int shr_at (long k);
+static int shreq_at (long k);
+static struct node *pack_of (struct node *e);
+static long askip (long k);
 
 /* C++: an operator function's name (Q6, the user's 2a of 2026-12-12): the keyword operator and the operator's sign,
    one name as C++ writes it (operator+, operator[], operator(), operator++); is_opname: tk (k) is that keyword */
@@ -852,6 +990,8 @@ static struct node *op_name (struct sym **sy)
   t = tk (0);
   if (isp (0, P_LPAR) && isp (1, P_RPAR)) { sign = "()"; next (); }
   else if (isp (0, P_LBRACK) && isp (1, P_RBRACK)) { sign = "[]"; next (); }
+  else if (shr_at (0)) { sign = ">>"; next (); }
+  else if (shreq_at (0)) { sign = ">>="; next (); }
   else if (t->kind == T_P && (t->id == P_ARROWSTAR || (t->id < P_N && t->id != P_ELL && t->id != P_HASHHASH && t->id != P_LBRACK && t->id != P_RBRACK
            && t->id != P_LPAR && t->id != P_RPAR && t->id != P_LBRACE && t->id != P_RBRACE && t->id != P_DOT && t->id != P_QUEST
            && t->id != P_COLON && t->id != P_SEMI && t->id != P_HASH && t->id != P_AT))) sign = ptext[t->id];
@@ -860,6 +1000,19 @@ static struct node *op_name (struct sym **sy)
     int arr = isp (1, P_LBRACK) && isp (2, P_RBRACK);
     sign = iskw (0, "new") ? (arr ? " new[]" : " new") : (arr ? " delete[]" : " delete");
     if (arr) { next (); next (); }
+  }
+  /* (M3: operator "" _x, a literal operator: its name operator"" _x) */
+  else if (t->kind == T_STR && t->len == 2) {
+    struct tok *x = tk (1);
+    char *w;
+    long m = 0;
+    if (x->kind != T_ID) perr ("expected a literal operator's suffix");
+    w = alloc (x->len + 5);
+    w[m++] = '"'; w[m++] = '"'; w[m++] = ' ';
+    while (m - 3 < x->len) { w[m] = x->p[m - 3]; m++; }
+    w[m] = 0;
+    sign = w;
+    next ();
   }
   else if (t->kind == T_STR) perr ("not yet: a literal operator (operator \"\")");
   else perr ("not yet: a conversion operator named in an expression (a.operator T ())");
@@ -877,11 +1030,14 @@ static struct node *op_name (struct sym **sy)
 static struct node *postfix (struct node *e)
 {
   for (;;) {
-    if (isp (0, P_LBRACK)) { next (); e = nd2 ("[]", e, expr ()); expect (P_RBRACK); }
+    if (isp (0, P_LBRACK)) { int og = S->nogt; next (); S->nogt = 0; e = nd2 ("[]", e, expr ()); S->nogt = og; expect (P_RBRACK); }
     else if (isp (0, P_LPAR)) {
       struct node *c = nd1 ("()", e);
+      int og = S->nogt;
       next ();
-      if (!isp (0, P_RPAR)) { nd_add (c, assign ()); while (isp (0, P_COMMA)) { next (); nd_add (c, assign ()); } }
+      S->nogt = 0;
+      if (!isp (0, P_RPAR)) { nd_add (c, pack_of (c_cxx ? initializer () : assign ())); while (isp (0, P_COMMA)) { next (); nd_add (c, pack_of (c_cxx ? initializer () : assign ())); } }
+      S->nogt = og;
       expect (P_RPAR);
       e = c;
     }
@@ -899,7 +1055,11 @@ static struct node *postfix (struct node *e)
         e = nd2 (k, e, nd_text (b, i + 1));
         continue;
       }
+      /* (C++, M3: x.template f<T> (), a member template named on a dependent object: the member the node <>) */
+      if (c_cxx && kw (0) == K_CXX && iskw (0, "template") && tk (1)->kind == T_ID && isp (2, P_LT)) { next (); e = nd2 (k, e, targs (take ())); continue; }
       if (tk (0)->kind != T_ID) perr ("expected a field name");
+      /* (M3: a.f<T> (), a member template of a known object's class without template: its arguments types, then ( ) */
+      if (c_cxx && kw (0) == K_NONE && isp (1, P_LT) && askip (1) && isp (askip (1), P_LPAR) && (starts_type (2) || askip (1) == 4)) { e = nd2 (k, e, targs (take ())); continue; }
       /* (C++, M2 Q18: q.Shape::area (), a base class's member named by its class: the member a :: node) */
       if (c_cxx && isp (1, P_SCOPE) && tk (2)->kind == T_ID && kw (2) == K_NONE) { e = nd2 (k, e, qual_node (3)); continue; }
       /* (C++: a.operator+ (b), an operator function named on its object) */
@@ -911,17 +1071,31 @@ static struct node *postfix (struct node *e)
   }
 }
 static struct node *call_args (char *kind);
+static struct node *lambda (void);
 static struct node *primary (void)
 {
   struct tok *t = tk (0);
   int k = kw (0);
+  if (c_cxx && isp (0, P_LBRACK) && !isp (1, P_LBRACK)) return lambda ();
   if (t->kind == T_NUM || t->kind == T_CHR) return take ();
   if (t->kind == T_STR) return string_lit ();
   if (isp (0, P_LPAR)) {
     struct node *e;
+    int og = S->nogt;
     next ();
     if (isp (0, P_LBRACE)) { e = nd1 ("stmt expr", block ()); expect (P_RPAR); return e; }
-    e = expr ();
+    S->nogt = 0;
+    /* (C++17, M3: ( ... op e ), a fold of a pack from the left: the node fold holding ... and op's node holding e) */
+    if (c_cxx && isp (0, P_ELL) && tk (1)->kind == T_P && binprec (1)) {
+      struct node *o;
+      int pr = binprec (1);
+      next ();
+      if (shr_at (0)) { o = nd (">>"); next (); } else o = nd (ptext[tk (0)->id]);
+      next ();
+      nd_add (o, binary (pr + 1));
+      e = nd2 ("fold", nd ("..."), o);
+    } else e = expr ();
+    S->nogt = og;
     expect (P_RPAR);
     mark_paren (e);
     return e;
@@ -978,18 +1152,32 @@ static struct node *primary (void)
     expect (P_RPAR);
     return v;
   }
+  /* (C++, M3: ::operator new, the global operator's name: the node :: holding the leaf :: and it) */
+  if (c_cxx && isp (0, P_SCOPE) && is_opname (1)) { struct node *q = nd1 ("::", nd ("::")); next (); nd_add (q, op_name (0)); return q; }
+  /* (M3: B::operator= (x), B<T>::operator= (x), a class's operator named by its class: the node :: holding B and its name) */
+  if (c_cxx && t->kind == T_ID && k == K_NONE) {
+    long e = 1;
+    if (t->sym->tmpl && isp (1, P_LT) && tskip (1)) e = tskip (1);
+    if (isp (e, P_SCOPE) && is_opname (e + 1) && !is_convname (e + 1)) {
+      struct node *q = nd ("::");
+      nd_add (q, e > 1 ? targs (take ()) : take ());
+      next ();
+      nd_add (q, op_name (0));
+      return q;
+    }
+  }
   /* C++ (Q9): a qualified name, io::put, ::put (the node ::); a qualified type's T (args) the node construct */
   if (c_cxx && qual_len (0)) {
     long qn = qual_len (0);
-    struct sym *q = qual_sym (0, qn);
-    if (q && q->qty && isp (qn, P_LBRACE)) {
+    int qt = is_qtype (0) != 0;
+    if (qt && isp (qn, P_LBRACE)) {
       /* (C++, Q16: T { items }, a qualified type's value of its items: C's compound literal) */
       struct node *ty = nd ("type"), *sp = nd ("specs");
       nd_add (sp, qual_node (qn));
       nd_add (ty, sp);
       return nd2 ("compound literal", ty, initializer ());
     }
-    if (q && q->qty && isp (qn, P_LPAR)) {
+    if (qt && isp (qn, P_LPAR)) {
       struct node *c = nd ("construct"), *ty = nd ("type"), *sp = nd ("specs");
       nd_add (sp, qual_node (qn));
       nd_add (ty, sp);
@@ -997,7 +1185,64 @@ static struct node *primary (void)
       nd_add (c, call_args ("args"));
       return c;
     }
-    return qual_node (qn);
+    { struct node *q = qual_node (qn); if (isp (0, P_SCOPE) && is_opname (1)) { next (); nd_add (q, op_name (0)); } return q; }
+  }
+  /* C++ (M3): a template's name and its arguments, f<T>, is_same_v<T, U>; a class or alias template's with (args) or { items }
+     a value of that type, as T (args) and T { items } below */
+  /* (a name no declaration has, a member template of a dependent base's: f<T> (...)) */
+  if (c_cxx && t->kind == T_ID && k == K_NONE && !t->sym->decl && !t->sym->tmpl && isp (1, P_LT) && tskip (1)
+      && (isp (tskip (1), P_LPAR) || isp (tskip (1), P_RPAR) || isp (tskip (1), P_SEMI))) {
+    t->sym->tmpl = 3;
+    { struct node *id = targs (take ()); t->sym->tmpl = 0; return id; }
+  }
+  if (c_cxx && t->kind == T_ID && k == K_NONE && t->sym->tmpl && isp (1, P_LT) && tskip (1)) {
+    int tm = t->sym->tmpl;
+    struct node *id = targs (take ());
+    if ((tm == 1 || tm == 2) && (isp (0, P_LPAR) || isp (0, P_LBRACE))) {
+      struct node *ty = nd ("type"), *sp = nd ("specs"), *c;
+      nd_add (sp, id);
+      nd_add (ty, sp);
+      if (isp (0, P_LBRACE)) return nd2 ("compound literal", ty, initializer ());
+      c = nd ("construct");
+      nd_add (c, ty);
+      nd_add (c, call_args ("args"));
+      return c;
+    }
+    return id;
+  }
+  /* (C++, M3: typename T::type (args) and { items }: a value of that type) */
+  if (c_cxx && k == K_CXX && iskw (0, "typename")) {
+    int f = 0;
+    struct node *ty = nd ("type"), *c;
+    nd_add (ty, decl_specs (&f));
+    if (isp (0, P_LBRACE)) return nd2 ("compound literal", ty, initializer ());
+    c = nd ("construct");
+    nd_add (c, ty);
+    nd_add (c, call_args ("args"));
+    return c;
+  }
+  /* (C++, M3: noexcept (e), the node noexcept holding e) */
+  if (c_cxx && k == K_CXX && iskw (0, "noexcept") && isp (1, P_LPAR)) {
+    struct node *c = nd ("noexcept");
+    int og = S->nogt;
+    next ();
+    next ();
+    S->nogt = 0;
+    nd_add (c, expr ());
+    S->nogt = og;
+    expect (P_RPAR);
+    return c;
+  }
+  /* (C++, M3: g++'s builtin of a value, __is_same (T, U): the node of its name holding its types or values) */
+  if (is_vtrait (0)) {
+    struct node *c = take ();
+    int og = S->nogt;
+    next ();
+    S->nogt = 0;
+    while (!isp (0, P_RPAR)) { nd_add (c, pack_of (starts_type (0) ? type_name () : assign ())); if (!isp (0, P_RPAR)) expect (P_COMMA); }
+    S->nogt = og;
+    next ();
+    return c;
   }
   /* C++: T (args), a value of type T built from its arguments (a functional cast, a temporary of a
      class): the node construct holding the type and the args (before a name's own case, which took it) */
@@ -1081,6 +1326,14 @@ static struct node *unary (void)
   if (k == K_SIZEOF) {
     struct node *s = nd_text (t->p, t->len);
     next ();
+    /* (C++, M3: sizeof... (P), a pack's length: the node sizeof... holding its name) */
+    if (c_cxx && isp (0, P_ELL)) {
+      next ();
+      expect (P_LPAR);
+      s = nd1 ("sizeof...", take ());
+      expect (P_RPAR);
+      return s;
+    }
     if (isp (0, P_LPAR) && starts_type (1)) {
       struct node *ty;
       next ();
@@ -1099,9 +1352,25 @@ static struct node *unary (void)
   if (k == K_REAL) { struct node *s = nd_text (t->p, t->len); next (); nd_add (s, cast_expr ()); return s; }
   return postfix (primary ());
 }
+/* C++ (M3): ( at k holds a type and ( or { after it, (T (x) + 1), (typename T::type (0) + ...): a value, not a cast */
+static int paren_value (long k)
+{
+  long e = k + 1;
+  if (!c_cxx) return 0;
+  if (kw (e) == K_CXX && iskw (e, "typename")) { long q = qual_len (e + 1); if (!q) return 0; e += 1 + q; }
+  else if (kw (e) == K_TYPE || (kw (e) == K_CXX && (iskw (e, "wchar_t") || iskw (e, "char16_t") || iskw (e, "char32_t")))) { while (kw (e) == K_TYPE || (kw (e) == K_CXX && (iskw (e, "wchar_t") || iskw (e, "char16_t") || iskw (e, "char32_t")))) e++; }
+  else if (tk (e)->kind == T_ID && kw (e) == K_NONE) {
+    long q = qual_len (e);
+    if (q) e += q;
+    else if (tk (e)->sym->tmpl && isp (e + 1, P_LT) && tskip (e + 1)) e = tskip (e + 1);
+    else e++;
+  } else return 0;
+  if (isp (e, P_LBRACE)) return 1;
+  return isp (e, P_LPAR) && !(isp (e + 1, P_STAR) || isp (e + 1, P_AMP) || isp (e + 1, P_ANDAND) || isp (e + 1, P_ELL) || starts_type (e + 1) || isp (e + 1, P_SCOPE));
+}
 static struct node *cast_expr (void)
 {
-  if (isp (0, P_LPAR) && starts_type (1)) {
+  if (isp (0, P_LPAR) && starts_type (1) && !paren_value (0)) {
     struct node *ty;
     next ();
     ty = type_name ();
@@ -1111,10 +1380,15 @@ static struct node *cast_expr (void)
   }
   return unary ();
 }
+/* (C++, M3: a > joined to a > is >>, to a >= >>=) */
+static int shr_at (long k) { return isp (k, P_GT) && tk (k)->join && isp (k + 1, P_GT); }
+static int shreq_at (long k) { return isp (k, P_GT) && tk (k)->join && isp (k + 1, P_GE); }
 static int binprec (long k)
 {
   struct tok *t = tk (k);
   if (t->kind != T_P) return 0;
+  if (t->id == P_GT && (S->nogt || shreq_at (k))) return 0;
+  if (shr_at (k)) return 8;
   switch (t->id) {
   case P_OROR: return 1;
   case P_ANDAND: return 2;
@@ -1126,6 +1400,8 @@ static int binprec (long k)
   case P_SHL: case P_SHR: return 8;
   case P_PLUS: case P_MINUS: return 9;
   case P_STAR: case P_DIV: case P_MOD: return 10;
+  /* (C++, M3: .* and ->*, a member's pointer's object) */
+  case P_DOTSTAR: case P_ARROWSTAR: return 11;
   }
   return 0;
 }
@@ -1136,9 +1412,16 @@ static struct node *binary (int min)
     int p = binprec (0);
     struct node *n;
     if (p == 0 || p < min) return l;
-    n = nd (ptext[tk (0)->id]);
+    if (shr_at (0)) { n = nd (">>"); next (); } else n = nd (ptext[tk (0)->id]);
     next ();
     nd_add (n, l);
+    /* (C++17, M3: e op ..., e op ... op i, a fold of a pack: the node fold holding op's node, then what is folded) */
+    if (c_cxx && isp (0, P_ELL)) {
+      struct node *f = nd1 ("fold", n);
+      next ();
+      if (binprec (0) == p) { next (); nd_add (f, nd ("...")); nd_add (f, binary (p + 1)); }
+      return f;
+    }
     nd_add (n, binary (p + 1));
     l = n;
   }
@@ -1161,6 +1444,7 @@ static int assignop (long k)
 {
   struct tok *t = tk (k);
   if (t->kind != T_P) return 0;
+  if (shreq_at (k)) return 1;
   switch (t->id) {
   case P_ASSIGN: case P_MULEQ: case P_DIVEQ: case P_MODEQ: case P_ADDEQ: case P_SUBEQ:
   case P_SHLEQ: case P_SHREQ: case P_ANDEQ: case P_XOREQ: case P_OREQ: return 1;
@@ -1169,9 +1453,18 @@ static int assignop (long k)
 }
 static struct node *assign (void)
 {
-  struct node *l = cond ();
+  struct node *l;
+  /* (C++, M3: throw e, throw: the node throw holding e if any) */
+  if (c_cxx && kw (0) == K_CXX && iskw (0, "throw")) {
+    struct node *n = nd ("throw");
+    next ();
+    if (!isp (0, P_SEMI) && !isp (0, P_RPAR) && !isp (0, P_COMMA) && !isp (0, P_COLON) && !isp (0, P_RBRACE)) nd_add (n, assign ());
+    return n;
+  }
+  l = cond ();
   if (assignop (0)) {
-    struct node *n = nd (ptext[tk (0)->id]);
+    struct node *n = nd (shreq_at (0) ? ">>=" : ptext[tk (0)->id]);
+    if (shreq_at (0)) next ();
     next ();
     nd_add (n, l);
     nd_add (n, assign ());
@@ -1182,7 +1475,12 @@ static struct node *assign (void)
 static struct node *expr (void)
 {
   struct node *e = assign ();
-  while (isp (0, P_COMMA)) { next (); e = nd2 (",", e, assign ()); }
+  while (isp (0, P_COMMA)) {
+    /* (C++17, M3: (e , ...), a fold over the comma: the node fold holding , 's node holding e, and ...) */
+    if (c_cxx && isp (1, P_ELL) && isp (2, P_RPAR)) { struct node *f = nd ("fold"); next (); nd_add (f, nd1 (",", e)); nd_add (f, take ()); return f; }
+    next ();
+    e = nd2 (",", e, assign ());
+  }
   return e;
 }
 
@@ -1200,6 +1498,12 @@ static int starts_type (long k)
       || c == K_ALIGNAS || c == K_ATTR) return 1;
   if (c == K_EXT) return starts_type (k + 1);
   if (c == K_CXX && (iskw (k, "decltype") || iskw (k, "__decltype") || iskw (k, "wchar_t") || iskw (k, "char16_t") || iskw (k, "char32_t") || iskw (k, "class"))) return 1;
+  /* (C++, M3: typename T::x; a qualified name a type only if its last part is one; a class or alias template's name and
+     its <...>; a builtin of a type, __remove_cv (T)) */
+  if (c == K_CXX && iskw (k, "typename")) return 1;
+  if (c_cxx && qual_len (k)) return is_qtype (k) != 0;
+  if (c_cxx && c == K_NONE && tk (k)->kind == T_ID && (tk (k)->sym->tmpl == 1 || tk (k)->sym->tmpl == 2) && isp (k + 1, P_LT)) return 1;
+  if (is_ttrait (k)) return 1;
   return is_typename (k) || is_qtype (k);
 }
 /* C++ (Q13): a class's name and :: and a name at k, S::x: a static member's, an expression (no class has types yet, Q16) */
@@ -1217,6 +1521,8 @@ static int starts_decl (long k)
 #define F_TYPE 2
 static void cxx_tag (struct tok *kwt, struct tok *name);
 static struct tok *cxx_class;   /* C++: the class whose body is being parsed (its tag's token) */
+static int tmpl_want;           /* C++ (M3): the declaration read now is a template's: its name a template's */
+static struct node *template_decl (int where);
 static int cxx_expl;            /* C++: the constructor being read is explicit */
 static int cxx_vspec;           /* C++ (M2 Q19): override (1) and final (2) after the method's parameters read now */
 static int cxx_cexp;            /* C++ (Q17's follow-ups): the constructor being read is constexpr */
@@ -1273,6 +1579,13 @@ static void cxx_tag (struct tok *kwt, struct tok *name)
   y->tag = kwt;
   bind_sym (y, 2);
 }
+/* C++ (M3): the names of c's bases bound again (their bases' first) */
+static void cls_bases (struct cns *c, int depth)
+{
+  int i = 0;
+  if (depth > 8) return;
+  while (i < c->nbases) { cls_bases (c->bases[i], depth + 1); ns_bind_all (c->bases[i], 0); i++; }
+}
 /* C++ (Q16): the names of the classes and namespaces c is in, and its own, bound again in a scope of their own (the
    outermost first), as after a qualified declarator's name; the undo mark of that scope */
 static long cls_reopen (struct cns *c)
@@ -1283,33 +1596,122 @@ static long cls_reopen (struct cns *c)
   while (nc > 0) {
     struct cns *x = chain[--nc];
     long j = 0;
+    cls_bases (x, 0);
     ns_bind_all (x, 0);
     while (j < x->ndirs) { ns_bind_all (x->dirs[j], 0); j++; }
   }
   return mark;
 }
 static int cxx_friend;          /* C++ (Q16): a friend declaration is read: its class's name is not the class's own */
+/* (C++, M3: the member types of the class body whose { is at tk (0), bound before it is read: using X = T, typedef ... X,
+   struct X, class X, union X, enum X (not a friend's), an alias or class template's marked one; the body's members read
+   later bind them again) */
+static void cls_prescan (void)
+{
+  long k = 1, d = 0;
+  int start = 1;
+  while (tk (k)->kind != T_EOF) {
+    if (d == 0 && isp (k, P_RBRACE)) return;
+    if (tk (k)->kind == T_DIR) { k++; continue; }
+    if (isp (k, P_LPAR) || isp (k, P_LBRACK) || isp (k, P_LBRACE)) { d++; k++; start = 0; continue; }
+    if (isp (k, P_RPAR) || isp (k, P_RBRACK) || isp (k, P_RBRACE)) { d--; k++; if (d == 0 && isp (k - 1, P_RBRACE)) start = 1; continue; }
+    if (d) { k++; continue; }
+    if (isp (k, P_SEMI)) { k++; start = 1; continue; }
+    if (kw (k) == K_CXX && (iskw (k, "public") || iskw (k, "private") || iskw (k, "protected")) && isp (k + 1, P_COLON)) { k += 2; start = 1; continue; }
+    if (start) {
+      int tm = 0;
+      start = 0;
+      while (kw (k) == K_CXX && iskw (k, "template") && askip (k + 1)) { tm = 1; k = askip (k + 1); }
+      if (kw (k) == K_CXX && iskw (k, "using") && tk (k + 1)->kind == T_ID && kw (k + 1) == K_NONE && isp (k + 2, P_ASSIGN)) {
+        struct sym *y = tk (k + 1)->sym;
+        bind_sym (y, 1);
+        if (tm) tmpl_mark (y, 2);
+        k += 2;
+        continue;
+      }
+      if (kw (k) == K_TYPEDEF && !tm) {
+        long j = k + 1, e = 0, fpn = 0, dd = 0;
+        while (tk (j)->kind != T_EOF) {
+          if (isp (j, P_LPAR) || isp (j, P_LBRACK) || isp (j, P_LBRACE)) { if (dd == 0 && isp (j, P_LPAR) && (isp (j + 1, P_STAR) || isp (j + 1, P_AMP)) && tk (j + 2)->kind == T_ID && isp (j + 3, P_RPAR) && !fpn) fpn = j + 2; dd++; }
+          else if (isp (j, P_RPAR) || isp (j, P_RBRACK) || isp (j, P_RBRACE)) dd--;
+          else if (dd == 0 && isp (j, P_SEMI)) break;
+          else if (dd == 0 && tk (j)->kind == T_ID && kw (j) == K_NONE) e = j;
+          j++;
+        }
+        if (fpn) e = fpn;
+        if (e && isp (j, P_SEMI)) bind_sym (tk (e)->sym, 1);
+        k++;
+        continue;
+      }
+      if ((kw (k) == K_STRUCT || kw (k) == K_ENUM || (kw (k) == K_CXX && iskw (k, "class")))) {
+        long j = k + 1;
+        if (kw (k) == K_ENUM && kw (j) == K_CXX && iskw (j, "class")) j++;
+        if (kw (k) == K_ENUM && kw (j) == K_STRUCT) j++;
+        while (at_attr (j)) { if (kw (j) == K_ATTR) { long dd = 0; j++; do { if (isp (j, P_LPAR)) dd++; if (isp (j, P_RPAR)) dd--; j++; } while (dd > 0 && tk (j)->kind != T_EOF); } else { long dd = 0; do { if (isp (j, P_LBRACK)) dd++; if (isp (j, P_RBRACK)) dd--; j++; } while (dd > 0 && tk (j)->kind != T_EOF); } }
+        if (tk (j)->kind == T_ID && kw (j) == K_NONE && (isp (j + 1, P_LBRACE) || isp (j + 1, P_COLON) || isp (j + 1, P_SEMI) || iskw (j + 1, "final"))) {
+          struct sym *y = tk (j)->sym;
+          if (!(y->decl && y->level == S->level)) { bind_sym (y, 1); if (tm && kw (k) != K_ENUM) tmpl_mark (y, 1); }
+        }
+        k = j;
+        continue;
+      }
+    }
+    k++;
+  }
+}
 static struct node *struct_spec (void)
 {
   struct node *n = nd_text (tk (0)->p, tk (0)->len);
   struct tok *kwt = tk (0);
   struct cns *qc = 0;
+  int tw = tmpl_want;
+  tmpl_want = 0;
   next ();
   attributes (n);
   struct tok *nm = 0;
-  if (c_cxx && tk (0)->kind == T_ID && kw (0) == K_NONE && isp (1, P_SCOPE) && qual_len (0)) {
+  /* (M3: class C<T>::sentry { ... }, a class template's nested class defined outside it: the node :: of its parts, the
+     node <> of a part's arguments; its body read in C's scope) */
+  if (c_cxx && tk (0)->kind == T_ID && kw (0) == K_NONE && askip (1) && isp (askip (1), P_SCOPE)) {
+    struct node *q = nd ("::");
+    struct cns *c = ns_find (tk (0)->sym);
+    for (;;) {
+      if (askip (1)) nd_add (q, targs (take ())); else nd_add (q, take ());
+      expect (P_SCOPE);
+      if (!(tk (0)->kind == T_ID && (isp (1, P_SCOPE) || (askip (1) && isp (askip (1), P_SCOPE))))) break;
+      if (c) c = ns_child (c, tk (0)->sym);
+    }
+    if (tk (0)->kind != T_ID || !c) perr ("not yet: a qualified class name whose class or namespace is not known");
+    nm = tk (0);
+    nd_add (q, take ());
+    nd_add (n, q);
+    qc = c;
+  } else
+  /* (M3: struct ::timespec, the global one: the node :: holding its name) */
+  if (c_cxx && isp (0, P_SCOPE) && tk (1)->kind == T_ID && !isp (2, P_SCOPE) && !isp (2, P_LBRACE)) { next (); nm = tk (0); nd_add (n, nd1 ("::", take ())); }
+  else if (c_cxx && tk (0)->kind == T_ID && kw (0) == K_NONE && isp (1, P_SCOPE) && qual_len (0)) {
     /* (C++, Q16: struct List::Iter { ... }, a nested class defined outside its class (or named by its full name): the
        node :: of its parts as its tag; its body read in its class's scope) */
-    long qn = qual_len (0), i = 0;
-    struct cns *c;
-    c = ns_find (tk (0)->sym);
-    i = 2;
-    while (c && i < qn - 1) { c = ns_child (c, tk (i)->sym); i += 2; }
+    long qn = qual_len (0);
+    struct cns *c = qw_c;
+    /* (M3: its last part with template arguments, std::hash<X>: a specialization's) */
+    /* (M3: friend struct S::X, S a typedef's class: the node :: of its parts, nothing bound) */
+    if (!c && cxx_friend) {
+      struct node *q = nd ("::");
+      while (tk (0)->kind == T_ID && isp (1, P_SCOPE)) { nd_add (q, take ()); next (); }
+      nm = tk (0);
+      nd_add (q, take ());
+      nd_add (n, q);
+      return n;
+    }
     if (!c) perr ("not yet: a qualified class name whose class or namespace is not known");
-    nm = tk (qn - 1);
+    nm = tk (qw_last);
     nd_add (n, qual_node (qn));
     qc = c;
   } else if (tk (0)->kind == T_ID && kw (0) == K_NONE) { nm = tk (0); nd_add (n, take ()); if (!cxx_friend) cxx_tag (kwt, nm); }
+  /* (C++, M3: struct X<T *>, a class template's specialization: its arguments, the node <> after its name; a class template's
+     own name a template's) */
+  if (c_cxx && nm && isp (0, P_LT) && tskip (0)) nd_add (n, targs (0));
+  else if (c_cxx && nm && tw && !cxx_friend && !qc) tmpl_mark (nm->sym, 1);
   attributes (n);
   /* (C++, M2 Q20: struct Leaf final : Mid, a class no class may derive from: the node final class, csema's check only) */
   if (c_cxx && nm && tk (0)->kind == T_ID && kw (0) == K_NONE && same (tk (0)->p, tk (0)->len, "final") && (isp (1, P_COLON) || isp (1, P_LBRACE))) {
@@ -1320,6 +1722,8 @@ static struct node *struct_spec (void)
      Q24 (a): a private or protected base, the leaf private or protected first (a class's base is private by default);
      Q21 (a): several bases, struct Square : Shape, Named, a node base for each, in their order;
      Q22 (batch 3, 12-29's Q1): a virtual base, the leaf virtual first, before private or protected: base / virtual / B) */
+  struct cns *bcs[8];
+  int nb = 0;
   if (c_cxx && nm && isp (0, P_COLON)) {
     int isclass = kwt->len == 5;
     next ();
@@ -1333,10 +1737,19 @@ static struct node *struct_spec (void)
       if (iskw (0, "virtual")) { if (virt) perr ("virtual named twice for a base class"); virt = 1; next (); }
       if (virt) nd_add (b, nd ("virtual"));
       if (acc) nd_add (b, nd (acc));
-      if (tk (0)->kind != T_ID || kw (0) != K_NONE) perr ("expected a base class's name");
-      if (isp (1, P_SCOPE) && qual_len (0)) nd_add (b, qual_node (qual_len (0)));
+      if (kw (0) == K_CXX && (iskw (0, "decltype") || iskw (0, "__decltype"))) { int f = 0; nd_add (b, decl_specs (&f)); nd_add (n, b); if (!isp (0, P_COMMA)) break; next (); continue; }
+      if ((tk (0)->kind != T_ID || kw (0) != K_NONE) && !isp (0, P_SCOPE)) perr ("expected a base class's name");
+      /* (M3: a template's, its <...>; a pack's, B...; the base's scope, its names seen in the class) */
+      if (nb < 8) {
+        struct sym *q = 0;
+        struct cns *bc;
+        if (qual_len (0)) { qwalk (0, &q, 0); bc = q ? q->ns : 0; } else bc = ns_find (tk (0)->sym);
+        if (bc) bcs[nb++] = bc;
+      }
+      if (qual_len (0)) nd_add (b, qual_node (qual_len (0)));
+      else if (tk (0)->sym->tmpl && isp (1, P_LT) && tskip (1)) nd_add (b, targs (take ()));
       else nd_add (b, take ());
-      if (isp (0, P_LT)) perr ("not yet: a template as a base class");
+      if (isp (0, P_ELL)) { next (); nd_add (b, nd ("...")); }
       nd_add (n, b);
       if (!isp (0, P_COMMA)) break;
       next ();
@@ -1358,15 +1771,27 @@ static struct node *struct_spec (void)
         c->full = q;
         c->up = qc ? qc : S->nsc;
         q->ns = c;
+        /* (M3: a class of an inline namespace a class of the ones around it too, std::__cxx11::basic_string's
+           std::basic_string<...>::f) */
+        { struct cns *u = c->up; while (u && u->inl && u->up) { struct sym *qin = ns_qsym (u->up, nm->sym); if (!qin->ns) qin->ns = c; u = u->up; } }
       }
       own = q->ns;
+      { int i = 0; while (i < nb) { int j = 0; while (j < own->nbases && own->bases[j] != bcs[i]) j++; if (j == own->nbases && j < 8 && bcs[i] != own) own->bases[own->nbases++] = bcs[i]; i++; } }
       if (qc) mark = cls_reopen (qc);
       if (mark < 0) mark = scope_in (); else scope_in ();
       S->nsc = own;
       S->nslevel = S->level;
-      ns_bind_all (own, 0);
+      {
+        int ist0 = nm->sym->istype;
+        struct tok *tag0 = nm->sym->tag;
+        cls_bases (own, 0);
+        ns_bind_all (own, 0);
+        /* (M3: its own name a type in it as it was, whatever its template's members bound: C (const C &)) */
+        if (c_cxx && ist0 && nm->sym->istype != ist0) { int tm = nm->sym->tmpl; S->nsquiet++; bind_sym (nm->sym, ist0); S->nsquiet--; nm->sym->tmpl = tm; nm->sym->tag = tag0; }
+      }
     }
     cxx_class = nm;
+    if (c_cxx && own && isp (0, P_LBRACE)) cls_prescan ();
     nd_add (n, struct_body ());
     cxx_class = outer;
     if (own) {
@@ -1387,7 +1812,7 @@ static struct node *decl_specs (int *flags)
     int c = kw (0);
     struct tok *t = tk (0);
     if (c == K_TYPEDEF) { *flags |= F_TYPEDEF; nd_add (s, take ()); }
-    else if (c == K_STORAGE || c == K_QUAL || c == K_FUNC) nd_add (s, take ());
+    else if (c == K_STORAGE || c == K_QUAL || c == K_FUNC) { if (c_cxx && c == K_STORAGE && iskw (0, "auto")) *flags |= F_TYPE; nd_add (s, take ()); }
     else if (c == K_TYPE) { *flags |= F_TYPE; nd_add (s, take ()); }
     else if (c == K_ATOMIC) {
       if (isp (1, P_LPAR)) {
@@ -1408,9 +1833,12 @@ static struct node *decl_specs (int *flags)
     else if (c == K_CXX && (iskw (0, "decltype") || iskw (0, "__decltype"))) {
       /* (C++: decltype (e), the node decltype holding e) */
       struct node *a = nd ("decltype");
+      int og = S->nogt;
       next ();
       expect (P_LPAR);
-      nd_add (a, expr ());
+      S->nogt = 0;
+      if (kw (0) == K_STORAGE && iskw (0, "auto") && isp (1, P_RPAR)) nd_add (a, take ()); else nd_add (a, expr ());
+      S->nogt = og;
       expect (P_RPAR);
       nd_add (s, a);
       *flags |= F_TYPE;
@@ -1427,6 +1855,32 @@ static struct node *decl_specs (int *flags)
     else if (c == K_CXX && (iskw (0, "wchar_t") || iskw (0, "char16_t") || iskw (0, "char32_t"))) { *flags |= F_TYPE; nd_add (s, take ()); }
     /* (C++, M2 Q19: virtual before a method in its class, the specifier virtual) */
     else if (c == K_CXX && c_cxx && cxx_class && iskw (0, "virtual")) nd_add (s, take ());
+    /* (C++, M3: typename T::type, a dependent name's type: the node typename holding the name) */
+    else if (c == K_CXX && iskw (0, "typename") && !(*flags & F_TYPE)) {
+      struct node *a = nd ("typename");
+      long q;
+      next ();
+      q = qual_len (0);
+      if (!q) perr ("expected a qualified name after typename");
+      nd_add (a, qual_node (q));
+      nd_add (s, a);
+      *flags |= F_TYPE;
+    }
+    /* (C++, M3: a class or alias template's name and its arguments, vector<int>: the node <>) */
+    else if (c == K_NONE && t->kind == T_ID && (t->sym->tmpl == 1 || t->sym->tmpl == 2) && isp (1, P_LT) && tskip (1) && !qual_len (0) && !(*flags & F_TYPE)) {
+      *flags |= F_TYPE;
+      nd_add (s, targs (take ()));
+    }
+    /* (C++, M3: g++'s builtin of a type, __remove_cv (T): the node of its name holding its types) */
+    else if (is_ttrait (0) && !(*flags & F_TYPE)) {
+      struct node *a = take ();
+      next ();
+      while (!isp (0, P_RPAR)) { nd_add (a, pack_of (type_name ())); if (!isp (0, P_RPAR)) expect (P_COMMA); }
+      next ();
+      nd_add (s, a);
+      *flags |= F_TYPE;
+    }
+    else if (c == K_CXX && iskw (0, "mutable")) nd_add (s, take ());
     else if (c_cxx && !(*flags & F_TYPE) && is_qtype (0)) {
       /* (C++, Q9: a type by its qualified name, io::Buf, std::size_t: the node ::) */
       *flags |= F_TYPE;
@@ -1469,6 +1923,8 @@ static void params (struct node *f, struct dinfo *dinf)
         struct dinfo d;
         struct node *p = nd ("param");
         d.name = 0; d.params = 0; d.nparams = 0; d.func = 0;
+        /* (C++23, M3: this Self&& self, an explicit object parameter: the leaf this first) */
+        if (c_cxx && kw (0) == K_CXX && iskw (0, "this")) nd_add (p, take ());
         nd_add (p, decl_specs (&fl));
         if (!isp (0, P_COMMA) && !isp (0, P_RPAR)) nd_add (p, declarator (&d, 2));
         attributes (p);
@@ -1477,6 +1933,8 @@ static void params (struct node *f, struct dinfo *dinf)
         if (d.name) { bind_sym (d.name, 0); if (nn < 256) names[nn++] = d.name; }
         nd_add (f, p);
       }
+      /* (C++: T... ..., a pack's parameters and C's ... after them) */
+      if (c_cxx && isp (0, P_ELL)) { nd_add (f, take ()); break; }
       if (!isp (0, P_COMMA)) break;
       next ();
     }
@@ -1508,11 +1966,45 @@ static void exception_spec (void)
     }
   }
 }
+/* C++ (M3): a qualified declarator's part at k, C :: or C<...> :: before a name, an operator's or a destructor's */
+static int qdecl_at (long k)
+{
+  long e = k + 1;
+  if (!(tk (k)->kind == T_ID && kw (k) == K_NONE)) return 0;
+  if (tk (k)->sym->tmpl && isp (e, P_LT) && tskip (e)) e = tskip (e);
+  if (!isp (e, P_SCOPE)) return 0;
+  return (tk (e + 1)->kind == T_ID && kw (e + 1) == K_NONE) || is_opname (e + 1) || (isp (e + 1, P_TILDE) && tk (e + 2)->kind == T_ID);
+}
+/* C++ (M3): a member's pointer's C::* at k (C a name, a template's with its <...>, or a qualified name) */
+static int mptr_at (long k)
+{
+  long e = k + 1;
+  if (!c_cxx || tk (k)->kind != T_ID || kw (k) != K_NONE) return 0;
+  if (tk (k)->sym->tmpl && isp (k + 1, P_LT) && tskip (k + 1)) e = tskip (k + 1);
+  else if (qual_len (k)) e = k + qual_len (k);
+  return isp (e, P_SCOPE) && isp (e + 1, P_STAR);
+}
 static struct node *direct (struct dinfo *dinf, int abstract)
 {
   struct node *d = 0;
   int named = 0, isop = 0, isconv = 0;
-  if (c_cxx && tk (0)->kind == T_ID && isp (1, P_SCOPE) && tk (2)->kind == T_ID && abstract != 1) {
+  /* (C++17, M3: auto [a, b] = e, a structured binding: the node [] bind holding the names; the first one the declarator's
+     name) */
+  if (c_cxx && abstract == 0 && isp (0, P_LBRACK) && tk (1)->kind == T_ID && (isp (2, P_COMMA) || isp (2, P_RBRACK))) {
+    d = nd ("[] bind");
+    next ();
+    dinf->name = tk (0)->sym;
+    for (;;) {
+      if (tk (0)->kind != T_ID) perr ("expected a name in a structured binding");
+      if (tk (0)->sym != dinf->name) bind_sym (tk (0)->sym, 0);
+      nd_add (d, take ());
+      if (!isp (0, P_COMMA)) break;
+      next ();
+    }
+    expect (P_RBRACK);
+    return d;
+  }
+  if (c_cxx && abstract != 1 && qdecl_at (0)) {
     /* C++: S::name, a member defined outside its class (the node :: holding S and name; S::operator+ too); io::put,
        io::Buf::size, a namespace's (Q9): the node :: holding each part */
     unsigned char *at = tk (0)->p;
@@ -1521,12 +2013,26 @@ static struct node *direct (struct dinfo *dinf, int abstract)
     d = nd ("::");
     for (;;) {
       if (nq < 64) qs[nq++] = tk (0)->sym;
-      nd_add (d, take ());
+      /* (M3: a class template's part with its arguments, vector<_Tp, _Alloc>::size: the node <>) */
+      if (tk (0)->sym->tmpl && isp (1, P_LT) && tskip (1)) nd_add (d, targs (take ())); else nd_add (d, take ());
       next ();
-      if (!(tk (0)->kind == T_ID && kw (0) == K_NONE && isp (1, P_SCOPE) && tk (2)->kind == T_ID)) break;
+      if (!qdecl_at (0)) break;
     }
     if (is_opname (0)) { isconv = S->at == conv_at; nd_add (d, op_name (&dinf->name)); isop = 1; }
-    else { dinf->name = tk (0)->sym; nd_add (d, take ()); }
+    else if (isp (0, P_TILDE) && tk (1)->kind == T_ID) {
+      unsigned char *b = alloc (tk (1)->len + 1);
+      long i = 0;
+      b[0] = '~';
+      while (i < tk (1)->len) { b[i + 1] = tk (1)->p[i]; i++; }
+      next ();
+      dinf->name = intern (b, i + 1);
+      next ();
+      nd_add (d, nd_text (b, i + 1));
+    }
+    else {
+      dinf->name = tk (0)->sym;
+      if (tk (0)->sym->tmpl && isp (1, P_LT) && tskip (1)) nd_add (d, targs (take ())); else nd_add (d, take ());
+    }
     mark_off (d, at);
     named = 1;
     /* (Q9: after a name of a namespace's, io::put, its namespace's names seen, and those of the ones around it: the
@@ -1541,6 +2047,8 @@ static struct node *direct (struct dinfo *dinf, int abstract)
         while (nc > 0) {
           struct cns *x = chain[--nc];
           long j = 0;
+          /* (M3: a class's bases' names too, as in its body) */
+          cls_bases (x, 0);
           ns_bind_all (x, 0);
           while (j < x->ndirs) { ns_bind_all (x->dirs[j], 0); j++; }
         }
@@ -1552,12 +2060,16 @@ static struct node *direct (struct dinfo *dinf, int abstract)
     d = op_name (&dinf->name);
     named = 1;
     isop = 1;
+    /* (M3: operator== [[nodiscard]] (...): the attributes after an operator's name, read and left out) */
+    if (at_attr (0)) { struct node *a = nd ("q"); attributes (a); }
   } else if (tk (0)->kind == T_ID && kw (0) == K_NONE && abstract != 1) {
     unsigned char *at = tk (0)->p;
     dinf->name = tk (0)->sym;
     d = take ();
     mark_off (d, at);
     named = 1;
+    /* (C++, M3: a template's specialization, f<int> (...), v<T *> = ...: the node <> holding the name and its arguments) */
+    if (c_cxx && dinf->name->tmpl && isp (0, P_LT) && tskip (0)) d = targs (d);
     /* (C23's attributes of the name, before its [] or (): x [[...]]: the name, then them; GnuTLS's crau.h,
        struct crau_context_stack_st *stack [[__maybe_unused__]]) */
     if (isp (0, P_LBRACK) && isp (1, P_LBRACK)) {
@@ -1565,7 +2077,7 @@ static struct node *direct (struct dinfo *dinf, int abstract)
       while (isp (0, P_LBRACK) && isp (1, P_LBRACK)) nd_add (a, std_attribute ());
       d = a;
     }
-  } else if (isp (0, P_LPAR) && !S->newtype && (abstract == 0 || isp (1, P_STAR) || isp (1, P_LPAR) || isp (1, P_LBRACK) || kw (1) == K_ATTR
+  } else if (isp (0, P_LPAR) && !S->newtype && (abstract == 0 || isp (1, P_STAR) || isp (1, P_LPAR) || isp (1, P_LBRACK) || kw (1) == K_ATTR || mptr_at (1)
                                  || (abstract == 2 && tk (1)->kind == T_ID && kw (1) == K_NONE && !tk (1)->sym->istype))) {
     struct node *p = 0;
     next ();
@@ -1595,12 +2107,20 @@ static struct node *direct (struct dinfo *dinf, int abstract)
       params (f, named ? dinf : 0);
       expect (P_RPAR);
       /* C++: a method's const after its parameters: the node () const */
-      while (c_cxx && kw (0) == K_QUAL) {
-        if (same (tk (0)->p, tk (0)->len, "const")) { f->text = (unsigned char *) "() const"; f->len = 8; }
-        else perr ("not yet: a volatile method");
-        next ();
+      /* (M3: volatile too, () volatile, () const volatile; and a method's & or && after them, () &, () const && ...) */
+      {
+        static char *mq[12] = { "()", "() const", "() volatile", "() const volatile", "() &", "() const &", "() volatile &", "() const volatile &",
+                                "() &&", "() const &&", "() volatile &&", "() const volatile &&" };
+        int cv = 0, rr = 0;
+        while (c_cxx && kw (0) == K_QUAL) {
+          if (same (tk (0)->p, tk (0)->len, "const")) cv |= 1;
+          else if (same (tk (0)->p, tk (0)->len, "volatile")) cv |= 2;
+          else perr ("not yet: a method's qualifier other than const and volatile");
+          next ();
+        }
+        if (c_cxx && (isp (0, P_AMP) || isp (0, P_ANDAND))) { rr = isp (0, P_ANDAND) ? 2 : 1; next (); }
+        if (cv || rr) { f->text = (unsigned char *) mq[rr * 4 + cv]; f->len = cstrlen (mq[rr * 4 + cv]); }
       }
-      if (c_cxx && (isp (0, P_AMP) || isp (0, P_ANDAND))) perr ("not yet: a method's & or && (question 4)");
       if (c_cxx) exception_spec ();
       /* (C++, M2 Q19: override and final after a method's parameters: marks in its specifiers, decl_rest's) */
       while (c_cxx && cxx_class && tk (0)->kind == T_ID && kw (0) == K_NONE
@@ -1636,6 +2156,25 @@ static struct node *declarator (struct dinfo *dinf, int abstract)
     while (i < q->count) { nd_add (p, q->kids[i]); i++; }
     return p;
   }
+  /* (C++, M3: a member's pointer, C::*p: the node member * holding the class, its declarator and its qualifiers) */
+  if (c_cxx && tk (0)->kind == T_ID && kw (0) == K_NONE) {
+    long e = 1;
+    if (tk (0)->sym->tmpl && isp (1, P_LT) && tskip (1)) e = tskip (1);
+    else if (qual_len (0)) e = qual_len (0);
+    if (isp (e, P_SCOPE) && isp (e + 1, P_STAR)) {
+      struct node *p = nd ("member *"), *q = nd ("q");
+      long i = 0;
+      if (qual_len (0) == e) nd_add (p, qual_node (e)); else if (e > 1) nd_add (p, targs (take ())); else nd_add (p, take ());
+      next ();
+      next ();
+      while (kw (0) == K_QUAL || kw (0) == K_ATTR) { if (kw (0) == K_ATTR) nd_add (q, attribute ()); else nd_add (q, take ()); }
+      nd_add (p, declarator (dinf, abstract));
+      while (i < q->count) { nd_add (p, q->kids[i]); i++; }
+      return p;
+    }
+  }
+  /* (C++, M3: a pack, T... x: the node ... holding its declarator) */
+  if (c_cxx && isp (0, P_ELL)) { next (); return nd1 ("...", declarator (dinf, abstract)); }
   /* C++: a reference, T & (the node &) or T && (&&), its declarator under it (question 4) */
   if (c_cxx && (isp (0, P_AMP) || isp (0, P_ANDAND))) {
     struct node *p = nd (isp (0, P_AMP) ? "&" : "&&");
@@ -1653,8 +2192,213 @@ static struct node *type_name (void)
   struct node *t = nd ("type");
   d.name = 0; d.params = 0; d.nparams = 0; d.func = 0;
   nd_add (t, decl_specs (&f));
-  if (!isp (0, P_RPAR) && !isp (0, P_COMMA) && !isp (0, P_COLON)) nd_add (t, declarator (&d, 1));
+  if (c_cxx && (isp (0, P_GT) || isp (0, P_ELL))) nd_add (t, nd ("?"));
+  else if (!isp (0, P_RPAR) && !isp (0, P_COMMA) && !isp (0, P_COLON)) nd_add (t, declarator (&d, 1));
   return t;
+}
+/* C++ (M3): a template's name and its arguments, name <a, b>: the node <> holding the name (none: a class's specialization's,
+   struct X<T *>) and each argument, a type's node type or a value (a pack's expansion, a..., the node ... holding it) */
+static int targ_value (void)
+{
+  /* (M3: X<...>{} and X<...>(), a class template's temporary: a value) */
+  if (tk (0)->kind == T_ID && kw (0) == K_NONE && tk (0)->sym->tmpl && askip (1) && (isp (askip (1), P_LBRACE) || (isp (askip (1), P_LPAR) && isp (askip (1) + 1, P_RPAR)))) return 1;
+  /* (a type's name and ( or { of a value, T (0), T {}: a value) */
+  if (!starts_type (0)) return 1;
+  if (kw (0) == K_TYPE && !starts_type (1) && isp (1, P_LPAR) && !(isp (2, P_STAR) || isp (2, P_AMP) || isp (2, P_ANDAND) || isp (2, P_RPAR) || isp (2, P_ELL) || starts_type (2))) return 1;
+  if (tk (0)->kind == T_ID && kw (0) == K_NONE && (isp (1, P_LBRACE) || (isp (1, P_LPAR) && !(isp (2, P_STAR) || isp (2, P_AMP) || isp (2, P_ANDAND) || isp (2, P_RPAR) || isp (2, P_ELL) || starts_type (2))))) return 1;
+  return 0;
+}
+static struct node *targs (struct node *name)
+{
+  struct node *n = nd ("<>");
+  if (name) nd_add (n, name);
+  expect (P_LT);
+  S->nogt++;
+  while (!isp (0, P_GT)) {
+    struct node *a = targ_value () ? assign () : type_name ();
+    if (isp (0, P_ELL)) { next (); a = nd1 ("...", a); }
+    nd_add (n, a);
+    if (!isp (0, P_COMMA)) break;
+    next ();
+  }
+  S->nogt--;
+  expect (P_GT);
+  return n;
+}
+/* C++ (M3): a pack's expansion after a value, e...: the node ... holding it */
+static struct node *pack_of (struct node *e)
+{
+  if (c_cxx && isp (0, P_ELL)) { next (); return nd1 ("...", e); }
+  return e;
+}
+/* C++ (M3): template <params> declaration (the node template: the node params, each parameter's node, then the
+   declaration; a template parameter's name a type in it, a template template parameter's a class template's), and template
+   declaration, an explicit instantiation (the node template instance) */
+static struct node *tmpl_param (void)
+{
+  struct node *p;
+  if (kw (0) == K_CXX && iskw (0, "template")) {
+    struct node *in = nd ("params");
+    next ();
+    expect (P_LT);
+    S->nogt++;
+    while (!isp (0, P_GT)) { nd_add (in, tmpl_param ()); if (!isp (0, P_COMMA)) break; next (); }
+    S->nogt--;
+    expect (P_GT);
+    p = nd1 ("template param", in);
+    if (!(iskw (0, "class") || iskw (0, "typename"))) perr ("expected class after a template template parameter's <...>");
+    next ();
+    if (isp (0, P_ELL)) { next (); nd_add (p, nd ("...")); }
+    if (tk (0)->kind == T_ID && kw (0) == K_NONE) { struct sym *y = tk (0)->sym; nd_add (p, take ()); bind_sym (y, 1); y->tmpl = 1; }
+    if (isp (0, P_ASSIGN)) { next (); nd_add (p, nd1 ("default", qual_len (0) ? qual_node (qual_len (0)) : take ())); }
+    return p;
+  }
+  if (kw (0) == K_CXX && (iskw (0, "typename") || iskw (0, "class"))
+      && (isp (1, P_ELL) || isp (1, P_COMMA) || isp (1, P_GT) || isp (1, P_ASSIGN)
+          || (tk (1)->kind == T_ID && kw (1) == K_NONE && (isp (2, P_COMMA) || isp (2, P_GT) || isp (2, P_ASSIGN))))) {
+    p = nd ("typename");
+    next ();
+    if (isp (0, P_ELL)) { next (); nd_add (p, nd ("...")); }
+    if (tk (0)->kind == T_ID && kw (0) == K_NONE) { struct sym *y = tk (0)->sym; nd_add (p, take ()); bind_sym (y, 1); }
+    if (isp (0, P_ASSIGN)) { next (); nd_add (p, nd1 ("default", type_name ())); }
+    return p;
+  }
+  {
+    int f = 0;
+    struct dinfo d;
+    d.name = 0; d.params = 0; d.nparams = 0; d.func = 0;
+    p = nd ("param");
+    nd_add (p, decl_specs (&f));
+    if (!isp (0, P_COMMA) && !isp (0, P_GT) && !isp (0, P_ASSIGN)) nd_add (p, declarator (&d, 2));
+    if (isp (0, P_ASSIGN)) { next (); nd_add (p, nd1 ("default", cond ())); }
+    if (d.name) bind_sym (d.name, 0);
+    return p;
+  }
+}
+static struct node *member (void);
+/* C++11 (M3): [captures] <params> (params) mutable -> T { body }, a lambda: the node lambda holding the node [] of its
+   captures (=, &, a node capture each: &, ..., its name or this, the node = of its value), the node template params if
+   any, the node () of its parameters if any, its specifiers, the node -> of its type if any and its block */
+static struct node *lambda (void)
+{
+  struct node *n = nd ("lambda"), *c = nd ("[]");
+  struct dinfo d;
+  long mark, i;
+  int og = S->nogt, tw = tmpl_want;
+  d.name = 0; d.params = 0; d.nparams = 0; d.func = 0;
+  S->nogt = 0;
+  tmpl_want = 0;
+  next ();
+  mark = scope_in ();
+  while (!isp (0, P_RBRACK)) {
+    struct node *x;
+    if ((isp (0, P_ASSIGN) || isp (0, P_AMP)) && (isp (1, P_COMMA) || isp (1, P_RBRACK))) x = take ();
+    else {
+      struct sym *y = 0;
+      x = nd ("capture");
+      if (isp (0, P_STAR)) nd_add (x, take ());
+      if (isp (0, P_AMP)) nd_add (x, take ());
+      if (isp (0, P_ELL)) nd_add (x, take ());
+      if (tk (0)->kind == T_ID && kw (0) == K_NONE) y = tk (0)->sym;
+      else if (!(kw (0) == K_CXX && iskw (0, "this"))) perr ("expected a lambda's capture");
+      nd_add (x, take ());
+      if (isp (0, P_ELL)) nd_add (x, take ());
+      if (isp (0, P_ASSIGN)) { next (); nd_add (x, nd1 ("=", initializer ())); }
+      if (y) bind_sym (y, 0);
+    }
+    nd_add (c, x);
+    if (!isp (0, P_COMMA)) break;
+    next ();
+  }
+  expect (P_RBRACK);
+  nd_add (n, c);
+  if (isp (0, P_LT)) {
+    struct node *ps = nd ("template params");
+    next ();
+    S->nogt++;
+    S->nsquiet++;
+    while (!isp (0, P_GT)) { nd_add (ps, tmpl_param ()); if (!isp (0, P_COMMA)) break; next (); }
+    S->nsquiet--;
+    S->nogt--;
+    expect (P_GT);
+    nd_add (n, ps);
+  }
+  if (isp (0, P_LPAR)) {
+    struct node *f = nd ("()");
+    next ();
+    params (f, &d);
+    expect (P_RPAR);
+    nd_add (n, f);
+    i = 0;
+    while (i < d.nparams) { bind_sym (d.params[i], 0); i++; }
+  }
+  for (;;) {
+    if (kw (0) == K_CXX && iskw (0, "mutable")) nd_add (n, take ());
+    else if (iskw (0, "constexpr") || iskw (0, "consteval") || iskw (0, "static")) nd_add (n, take ());
+    else if (at_attr (0)) attributes (n);
+    else if (kw (0) == K_CXX && (iskw (0, "noexcept") || iskw (0, "throw"))) exception_spec ();
+    else break;
+  }
+  if (isp (0, P_ARROW)) { next (); nd_add (n, nd1 ("->", type_name ())); }
+  nd_add (n, block ());
+  scope_out (mark);
+  S->nogt = og;
+  tmpl_want = tw;
+  return n;
+}
+static struct node *external (void);
+static struct node *template_decl (int where)
+{
+  struct node *n, *ps;
+  long pmark, pend, i;
+  next ();
+  if (!isp (0, P_LT)) {
+    n = nd ("template instance");
+    tmpl_want = 0;
+    nd_add (n, where == 2 ? member () : external ());
+    return n;
+  }
+  n = nd ("template");
+  ps = nd ("params");
+  next ();
+  pmark = S->nundo;
+  S->nogt++;
+  S->nsquiet++;
+  while (!isp (0, P_GT)) {
+    nd_add (ps, tmpl_param ());
+    if (!isp (0, P_COMMA)) break;
+    next ();
+  }
+  S->nsquiet--;
+  S->nogt--;
+  expect (P_GT);
+  pend = S->nundo;
+  nd_add (n, ps);
+  if (kw (0) == K_CXX && iskw (0, "template")) nd_add (n, template_decl (where));
+  /* (C++17: C (params) -> C<args>;, a class template's deduction guide: the node deduction guide holding the name, the
+     node () of the parameters and the node -> of the type) */
+  else if (where != 2 && tk (kw (0) == K_CXX && iskw (0, "explicit"))->kind == T_ID && tk (kw (0) == K_CXX && iskw (0, "explicit"))->sym->tmpl == 1 && isp (1 + (kw (0) == K_CXX && iskw (0, "explicit")), P_LPAR)) {
+    struct node *g = nd ("deduction guide"), *f = nd ("()");
+    if (kw (0) == K_CXX && iskw (0, "explicit")) { nd_add (g, nd ("explicit")); next (); }
+    nd_add (g, take ());
+    next ();
+    params (f, 0);
+    expect (P_RPAR);
+    nd_add (g, f);
+    expect (P_ARROW);
+    nd_add (g, nd1 ("->", type_name ()));
+    expect (P_SEMI);
+    nd_add (n, g);
+  }
+  else {
+    tmpl_want = 1;
+    nd_add (n, where == 2 ? member () : external ());
+    tmpl_want = 0;
+  }
+  /* (its parameters' names what they were before it) */
+  i = pend;
+  while (i > pmark) { struct binding *b = &S->undo[--i]; b->s->istype = b->istype; b->s->decl = b->decl; b->s->level = b->level; b->s->tmpl = b->tmpl; }
+  return n;
 }
 /* C++ (Q10): new T, new T (args), new T { items }, new T[n] ..., new (args) T ... (the node new: the node placement
    holding args first if any, then the node type, then the node () holding the arguments or the node {}), and
@@ -1663,17 +2407,21 @@ static struct node *new_delete (void)
 {
   unsigned char *at = tk (0)->p;
   struct node *n;
-  if (isp (0, P_SCOPE)) perr ("not yet: ::new and ::delete (the global operator new or delete named)");
+  /* (M3: ::new and ::delete, the global operator's: the leaf :: first) */
+  int glob = isp (0, P_SCOPE);
+  if (glob) next ();
   if (iskw (0, "delete")) {
     next ();
     if (isp (0, P_LBRACK) && isp (1, P_RBRACK)) { next (); next (); n = nd ("delete []"); }
     else n = nd ("delete");
+    if (glob) nd_add (n, nd ("::"));
     nd_add (n, cast_expr ());
     mark_off (n, at);
     return n;
   }
   next ();
   n = nd ("new");
+  if (glob) nd_add (n, nd ("::"));
   if (isp (0, P_LPAR) && !starts_type (1)) {
     struct node *p = nd ("placement");
     next ();
@@ -1702,7 +2450,7 @@ static struct node *new_delete (void)
   if (isp (0, P_LPAR)) {
     struct node *a = nd ("()");
     next ();
-    while (!isp (0, P_RPAR)) { nd_add (a, assign ()); if (!isp (0, P_RPAR)) expect (P_COMMA); }
+    while (!isp (0, P_RPAR)) { nd_add (a, pack_of (c_cxx ? initializer () : assign ())); if (!isp (0, P_RPAR)) expect (P_COMMA); }
     next ();
     nd_add (n, a);
   } else if (isp (0, P_LBRACE)) nd_add (n, initializer ());
@@ -1712,9 +2460,12 @@ static struct node *new_delete (void)
 static struct node *initializer (void)
 {
   struct node *l;
+  int og;
   if (!isp (0, P_LBRACE)) return assign ();
   l = nd ("{}");
   next ();
+  og = S->nogt;
+  S->nogt = 0;
   while (!isp (0, P_RBRACE)) {
     if (isp (0, P_DOT) || isp (0, P_LBRACK) || (tk (0)->kind == T_ID && isp (1, P_COLON))) {
       struct node *d = nd ("designated");
@@ -1734,10 +2485,11 @@ static struct node *initializer (void)
       }
       nd_add (d, initializer ());
       nd_add (l, d);
-    } else nd_add (l, initializer ());
+    } else nd_add (l, pack_of (initializer ()));
     if (!isp (0, P_COMMA)) break;
     next ();
   }
+  S->nogt = og;
   expect (P_RBRACE);
   return l;
 }
@@ -1785,7 +2537,8 @@ static struct node *auto_brace (void)
 static struct node *decl_rest (struct node *specs, int flags, int where)
 {
   struct node *d = nd1 ("decl", specs);
-  int first = 1;
+  int first = 1, tw = tmpl_want;
+  tmpl_want = 0;
   if (isp (0, P_SEMI)) { next (); return d; }
   for (;;) {
     struct dinfo dinf;
@@ -1801,7 +2554,9 @@ static struct node *decl_rest (struct node *specs, int flags, int where)
     if (where == 2 && isp (0, P_COLON)) { next (); nd_add (id, nd1 (":", cond ())); }
     if (kw (0) == K_ASM) nd_add (id, asm_label ());
     attributes (id);
-    if (dinf.name && where != 2) bind_sym (dinf.name, (flags & F_TYPEDEF) ? 1 : 0);
+    if (dinf.name && where != 2) { bind_sym (dinf.name, (flags & F_TYPEDEF) ? 1 : 0); if (tw && first) tmpl_mark (dinf.name, dinf.func ? 3 : 4); }
+    /* (C++, M3: a member function template's name, a template's in its class) */
+    else if (dinf.name && tw && first && !(flags & F_TYPEDEF) && !cxx_friend) { bind_sym (dinf.name, 0); tmpl_mark (dinf.name, dinf.func ? 3 : 4); }
     /* (C++, Q16: a typedef in a class, a member type: a type's name in the class's scope) */
     else if (dinf.name && c_cxx && (flags & F_TYPEDEF)) bind_sym (dinf.name, 1);
     if (first && (where != 2 || c_cxx) && dinf.func && (isp (0, P_LBRACE) || (where != 2 && starts_decl (0) && !(flags & F_TYPEDEF)))) {
@@ -1848,8 +2603,11 @@ static struct node *decl_rest (struct node *specs, int flags, int where)
 static struct node *call_args (char *kind)
 {
   struct node *c = nd (kind);
+  int og = S->nogt;
   expect (P_LPAR);
-  if (!isp (0, P_RPAR)) { nd_add (c, assign ()); while (isp (0, P_COMMA)) { next (); nd_add (c, assign ()); } }
+  S->nogt = 0;
+  if (!isp (0, P_RPAR)) { nd_add (c, pack_of (c_cxx ? initializer () : assign ())); while (isp (0, P_COMMA)) { next (); nd_add (c, pack_of (c_cxx ? initializer () : assign ())); } }
+  S->nogt = og;
   expect (P_RPAR);
   return c;
 }
@@ -1869,11 +2627,13 @@ static struct node *cxx_structor (struct node *name, int dtor)
 {
   struct node *n = nd (dtor ? "dtor" : cxx_expl && cxx_cexp ? "ctor explicit constexpr" : cxx_expl ? "ctor explicit" : cxx_cexp ? "ctor constexpr" : "ctor"), *f = nd ("()"), *in = nd ("inits");
   long mark = scope_in ();
+  tmpl_want = 0;
   nd_add (n, name);
   expect (P_LPAR);
   params (f, 0);
   expect (P_RPAR);
   exception_spec ();
+  { struct node *a = nd ("q"); attributes (a); }
   nd_add (n, f);
   /* (C++, M2 Q20 (a): a destructor's marks after its (): virtual (virtual ~F ()), override, final, = 0 (a pure one)) */
   if (dtor) {
@@ -1894,10 +2654,13 @@ static struct node *cxx_structor (struct node *name, int dtor)
     next ();
     for (;;) {
       struct node *i = nd ("init");
-      if (tk (0)->kind != T_ID) perr ("expected a field's name in a constructor's list");
-      nd_add (i, take ());
+      /* (M3: a base's by its template's name and arguments, or its qualified name; a pack's bases, B (a)...) */
+      if (qual_len (0)) nd_add (i, qual_node (qual_len (0)));
+      else if (tk (0)->kind == T_ID && tk (0)->sym->tmpl && isp (1, P_LT) && tskip (1)) nd_add (i, targs (take ()));
+      else { if (tk (0)->kind != T_ID) perr ("expected a field's name in a constructor's list"); nd_add (i, take ()); }
       if (isp (0, P_LBRACE)) { nd_add (i, nd1 ("=", initializer ())); }
       else nd_add (i, call_args ("args"));
+      if (isp (0, P_ELL)) { next (); nd_add (i, nd ("...")); }
       nd_add (in, i);
       if (!isp (0, P_COMMA)) break;
       next ();
@@ -1918,6 +2681,11 @@ static struct node *conv_decl (int expl, int where)
   int f = 0;
   mark_off (s, tk (0)->p);
   if (expl) nd_add (s, nd ("explicit"));
+  /* (M3: the specifiers before it, constexpr operator T ()) */
+  while (kw (0) == K_STORAGE || kw (0) == K_FUNC || (kw (0) == K_CXX && iskw (0, "explicit")) || at_attr (0)) {
+    if (at_attr (0)) nd_add (s, any_attribute ()); else if (iskw (0, "explicit")) { nd_add (s, nd ("explicit")); next (); } else nd_add (s, take ());
+  }
+  back = S->at;
   while (!is_opname (0)) next ();
   conv_type (s, &f);
   S->at = back;
@@ -1928,6 +2696,17 @@ static struct node *using_decl (void);
 static struct node *member (void)
 {
   int expl = 0, cexp = 0;
+  if (c_cxx && kw (0) == K_CXX && iskw (0, "template")) return template_decl (2);
+  /* (C++, M3: attributes before friend, a constructor, a destructor, explicit, virtual: left out) */
+  if (c_cxx && cxx_class && at_attr (0)) {
+    long back = S->at;
+    struct node *a = nd ("q");
+    attributes (a);
+    if ((kw (0) == K_CXX && (iskw (0, "friend") || iskw (0, "explicit") || iskw (0, "virtual") || iskw (0, "template")))
+        || (tk (0)->kind == T_ID && tk (0)->sym == cxx_class->sym && isp (1, P_LPAR)) || isp (0, P_TILDE)
+        || (iskw (0, "constexpr") && tk (1)->kind == T_ID && tk (1)->sym == cxx_class->sym && isp (2, P_LPAR))) return member ();
+    S->at = back;
+  }
   /* (C++, Q17's follow-ups: constexpr before a constructor, with explicit or not: the node ctor constexpr, ctor explicit
      constexpr) */
   if (c_cxx && cxx_class) {
@@ -1956,6 +2735,17 @@ static struct node *member (void)
     return member_c ();
   }
   if (c_cxx && cxx_class && is_convname (0)) return conv_decl (expl, 2);
+  /* (M3: constexpr, inline, explicit before a conversion operator) */
+  if (c_cxx && cxx_class) {
+    long j = 0;
+    for (;;) {
+      if (kw (j) == K_STORAGE || kw (j) == K_FUNC || (kw (j) == K_CXX && iskw (j, "explicit"))) j++;
+      else if (isp (j, P_LBRACK) && isp (j + 1, P_LBRACK)) { long d = 0; do { if (isp (j, P_LBRACK)) d++; if (isp (j, P_RBRACK)) d--; j++; } while (d > 0 && tk (j)->kind != T_EOF); }
+      else if (kw (j) == K_ATTR && isp (j + 1, P_LPAR)) { long d = 0; j++; do { if (isp (j, P_LPAR)) d++; if (isp (j, P_RPAR)) d--; j++; } while (d > 0 && tk (j)->kind != T_EOF); }
+      else break;
+    }
+    if (j && is_convname (j)) return conv_decl (expl, 2);
+  }
   if (c_cxx && cxx_class && tk (0)->kind == T_ID && isp (1, P_LPAR) && tk (0)->sym == cxx_class->sym) {
     struct node *nm = take (), *r;
     cxx_expl = expl;
@@ -1984,7 +2774,7 @@ static struct node *member (void)
     struct node *f = nd ("friend");
     mark_off (f, tk (0)->p);
     next ();
-    if (kw (0) == K_CXX && !iskw (0, "class") && !iskw (0, "operator")) perr ("not yet: this C++ after friend");
+    if (kw (0) == K_CXX && !iskw (0, "class") && !iskw (0, "operator") && !iskw (0, "typename") && !iskw (0, "decltype")) perr ("not yet: this C++ after friend");
     cxx_friend = 1;
     nd_add (f, member_c ());
     cxx_friend = 0;
@@ -1999,14 +2789,12 @@ static struct node *member (void)
     y = tk (0)->sym;
     nd_add (u, take ());
     next ();
-    nd_add (u, type_name ());
-    expect (P_SEMI);
-    bind_sym (y, 1);
+    { int tw = tmpl_want; tmpl_want = 0; nd_add (u, type_name ()); expect (P_SEMI); bind_sym (y, 1); if (tw) tmpl_mark (y, 2); }
     return u;
   }
   /* (C++, M2 Q24 (a): using Counter::add; in a class, the node using holding its qualified name, as Q9's) */
   if (c_cxx && kw (0) == K_CXX && iskw (0, "using") && !(kw (1) == K_CXX && iskw (1, "namespace"))) return using_decl ();
-  if (c_cxx && kw (0) == K_CXX && !iskw (0, "class")) perr ("not yet in a class: this C++ (using namespace, a nested template)");
+  if (c_cxx && kw (0) == K_CXX && iskw (0, "namespace")) perr ("not yet in a class: this C++ (using namespace)");
   return member_c ();
 }
 static struct node *member_c (void)
@@ -2036,6 +2824,7 @@ static struct node *struct_body (void)
 static struct node *statement (void);
 static struct node *block_item (void);
 static struct node *using_decl (void);
+static struct node *ns_def (void);
 static struct node *asm_operands (void)
 {
   struct node *c = nd (":");
@@ -2083,6 +2872,19 @@ static struct node *paren_expr (void) { struct node *e; expect (P_LPAR); e = exp
    value is x's. In C's tree: { T x = e; if (x) ... else ... } and the switch's so; a
    while's for (;;) { T x = e; if (!x) break; body }, x made again each round (a
    continue goes there too) */
+static int cond_open;
+/* C++17 (M3): a ; before the ) of the ( at k, if (init; c) */
+static int init_at (long k)
+{
+  long d = 0;
+  while (tk (k)->kind != T_EOF) {
+    if (isp (k, P_LPAR) || isp (k, P_LBRACK) || isp (k, P_LBRACE)) d++;
+    else if (isp (k, P_RPAR) || isp (k, P_RBRACK) || isp (k, P_RBRACE)) { if (d == 0) return 0; d--; }
+    else if (d == 0 && isp (k, P_SEMI)) return 1;
+    k++;
+  }
+  return 0;
+}
 static struct node *cxx_cond_stmt (int k)
 {
   int f = 0;
@@ -2090,8 +2892,8 @@ static struct node *cxx_cond_stmt (int k)
   struct node *s, *dcl, *id, *nm, *b, *n;
   unsigned char *at;
   long mark = scope_in ();
-  next ();
-  expect (P_LPAR);
+  if (cond_open) cond_open = 0;
+  else { next (); expect (P_LPAR); }
   at = tk (0)->p;
   s = decl_specs (&f);
   mark_off (s, at);
@@ -2136,6 +2938,16 @@ static struct node *statement1 (void)
   struct tok *t = tk (0);
   int k = kw (0);
   struct node *n;
+  /* (C++, M3: [[likely]] statement, attributes before a statement: the node attributed holding the node q of them and the
+     statement) */
+  if (c_cxx && isp (0, P_LBRACK) && isp (1, P_LBRACK)) {
+    struct node *a = nd ("q");
+    n = nd ("attributed");
+    attributes (a);
+    nd_add (n, a);
+    nd_add (n, statement ());
+    return n;
+  }
   if (isp (0, P_LBRACE)) return block ();
   if (isp (0, P_SEMI)) return take ();
   if (t->kind == T_ID && k == K_NONE && isp (1, P_COLON)) {
@@ -2145,6 +2957,37 @@ static struct node *statement1 (void)
     if (isp (0, P_RBRACE)) nd_add (n, nd (";")); else nd_add (n, block_item ());
     return n;
   }
+  /* (C++, M3: try { ... } catch (T x) { ... } catch (...) { ... }: the node try holding its block and a node catch for each
+     handler, its parameter (or ...) and its block) */
+  if (c_cxx && k == K_CXX && iskw (0, "try")) {
+    n = nd ("try");
+    next ();
+    nd_add (n, block ());
+    while (kw (0) == K_CXX && iskw (0, "catch")) {
+      struct node *c = nd ("catch");
+      long mark = scope_in ();
+      next ();
+      expect (P_LPAR);
+      if (isp (0, P_ELL)) nd_add (c, take ());
+      else {
+        int f = 0;
+        struct dinfo d;
+        struct node *pr = nd ("param");
+        d.name = 0; d.params = 0; d.nparams = 0; d.func = 0;
+        nd_add (pr, decl_specs (&f));
+        if (!isp (0, P_RPAR)) nd_add (pr, declarator (&d, 2));
+        if (d.name) bind_sym (d.name, 0);
+        nd_add (c, pr);
+      }
+      expect (P_RPAR);
+      nd_add (c, block ());
+      scope_out (mark);
+      nd_add (n, c);
+    }
+    return n;
+  }
+  /* (C++, M3: static_assert as an if's body, if constexpr (c) static_assert (...);) */
+  if (k == K_STATICASSERT) return static_assert_decl ();
   switch (k) {
   case K_CASE: {
     n = nd ("case");
@@ -2161,29 +3004,50 @@ static struct node *statement1 (void)
     if (isp (0, P_RBRACE)) return nd1 ("default", nd (";"));
     return nd1 ("default", block_item ());
   case K_IF:
+  case K_SWITCH:
+    /* (C++17, M3: if (init; c) s, switch (init; c) s: the node block holding init and the if or the switch, as if (T x = v)) */
+    if (c_cxx && isp (1, P_LPAR) && init_at (2)) {
+      long mark = scope_in ();
+      struct node *b = nd ("block");
+      next ();
+      expect (P_LPAR);
+      nd_add (b, block_item ());
+      if (starts_decl (0) && !paren_value (-1)) { cond_open = 1; n = cxx_cond_stmt (k); }
+      else {
+        n = nd (k == K_IF ? "if" : "switch");
+        nd_add (n, expr ());
+        expect (P_RPAR);
+        nd_add (n, statement ());
+        if (k == K_IF && kw (0) == K_ELSE) { next (); nd_add (n, statement ()); }
+      }
+      nd_add (b, n);
+      scope_out (mark);
+      return b;
+    }
+    if (k == K_SWITCH) goto sw;
     /* C++17's if constexpr (c): the node if constexpr (Q17: csema keeps only the branch c takes) */
     if (c_cxx && iskw (1, "constexpr")) {
       n = nd ("if constexpr");
       next ();
       next ();
-      if (isp (0, P_LPAR) && starts_decl (1)) perr ("not yet: a declaration in an if constexpr's condition");
+      if (isp (0, P_LPAR) && starts_decl (1) && !paren_value (0)) perr ("not yet: a declaration in an if constexpr's condition");
       nd_add (n, paren_expr ());
       nd_add (n, statement ());
       if (kw (0) == K_ELSE) { next (); nd_add (n, statement ()); }
       return n;
     }
-    if (c_cxx && isp (1, P_LPAR) && starts_decl (2)) return cxx_cond_stmt (K_IF);
+    if (c_cxx && isp (1, P_LPAR) && starts_decl (2) && !paren_value (1)) return cxx_cond_stmt (K_IF);
     n = nd ("if");
     next ();
     nd_add (n, paren_expr ());
     nd_add (n, statement ());
     if (kw (0) == K_ELSE) { next (); nd_add (n, statement ()); }
     return n;
-  case K_SWITCH:
-    if (c_cxx && isp (1, P_LPAR) && starts_decl (2)) return cxx_cond_stmt (K_SWITCH);
+  sw:
+    if (c_cxx && isp (1, P_LPAR) && starts_decl (2) && !paren_value (1)) return cxx_cond_stmt (K_SWITCH);
     n = nd ("switch"); next (); nd_add (n, paren_expr ()); nd_add (n, statement ()); return n;
   case K_WHILE:
-    if (c_cxx && isp (1, P_LPAR) && starts_decl (2)) return cxx_cond_stmt (K_WHILE);
+    if (c_cxx && isp (1, P_LPAR) && starts_decl (2) && !paren_value (1)) return cxx_cond_stmt (K_WHILE);
     n = nd ("while"); next (); nd_add (n, paren_expr ()); nd_add (n, statement ()); return n;
   case K_DO:
     n = nd ("do");
@@ -2199,6 +3063,34 @@ static struct node *statement1 (void)
     n = nd ("for");
     next ();
     expect (P_LPAR);
+    /* (C++11, M3: for (T x : range) body, a range-based for: the node for range holding the declaration (decl: its
+       specifiers, its declarator), the range and the body; parsed only so far, M3's question 7) */
+    if (c_cxx && starts_decl (0) && !cls_member_at (0)) {
+      long i = 0, d = 0;
+      while (tk (i)->kind != T_EOF) {
+        if (isp (i, P_LPAR) || isp (i, P_LBRACK) || isp (i, P_LBRACE)) d++;
+        else if (isp (i, P_RPAR) || isp (i, P_RBRACK) || isp (i, P_RBRACE)) { if (d == 0) break; d--; }
+        else if (d == 0 && (isp (i, P_SEMI) || (isp (i, P_COLON) && !isp (i - 1, P_COLON)))) break;
+        i++;
+      }
+      if (isp (i, P_COLON)) {
+        int f = 0;
+        struct dinfo dinf;
+        struct node *dcl = nd ("decl");
+        dinf.name = 0; dinf.params = 0; dinf.nparams = 0; dinf.func = 0;
+        n = nd ("for range");
+        nd_add (dcl, decl_specs (&f));
+        nd_add (dcl, declarator (&dinf, 0));
+        nd_add (n, dcl);
+        expect (P_COLON);
+        nd_add (n, initializer ());
+        expect (P_RPAR);
+        if (dinf.name) bind_sym (dinf.name, 0);
+        nd_add (n, statement ());
+        scope_out (mark);
+        return n;
+      }
+    }
     if (isp (0, P_SEMI)) nd_add (n, take ());
     else if ((starts_decl (0) && !cls_member_at (0)) || kw (0) == K_EXT) nd_add (n, block_item ());
     else { nd_add (n, nd1 ("expr", expr ())); expect (P_SEMI); }
@@ -2219,7 +3111,8 @@ static struct node *statement1 (void)
   case K_RETURN:
     next ();
     if (isp (0, P_SEMI)) { next (); return nd ("return"); }
-    n = nd1 ("return", expr ());
+    /* (C++, M3: return { items }) */
+    n = nd1 ("return", c_cxx && isp (0, P_LBRACE) ? initializer () : expr ());
     expect (P_SEMI);
     return n;
   case K_ASM: n = asm_stmt (); expect (P_SEMI); return n;
@@ -2235,6 +3128,34 @@ static struct node *statement1 (void)
   return n;
 }
 static struct node *statement (void) { unsigned char *at = tk (0)->p; struct node *n = statement1 (); mark_off (n, at); return n; }
+/* C++ (M3): T (f (x) ...), T (1), T (this ...) at k, a type's name and ( that holds a value (not a declarator): a temporary, an
+   expression statement */
+static int stmt_value (long k)
+{
+  long e = k + 1, j, d = 0;
+  struct tok *t = tk (k);
+  if (!c_cxx || t->kind != T_ID || t->sym->kw != K_NONE) return 0;
+  if (t->sym->tmpl && isp (e, P_LT) && tskip (e)) e = tskip (e);
+  else if (!t->sym->istype) return 0;
+  if (!isp (e, P_LPAR)) return 0;
+  /* (M3: T (...).f (...), T (...)->x: a declarator is never followed by . or ->) */
+  j = e;
+  while (tk (j)->kind != T_EOF) { if (isp (j, P_LPAR)) d++; else if (isp (j, P_RPAR) && --d == 0) break; j++; }
+  if (isp (j + 1, P_DOT) || isp (j + 1, P_ARROW)) return 1;
+  j = e + 1;
+  if (tk (j)->kind == T_NUM || tk (j)->kind == T_CHR || tk (j)->kind == T_STR) return 1;
+  if (kw (j) == K_CXX && (iskw (j, "this") || iskw (j, "static_cast") || iskw (j, "const_cast") || iskw (j, "reinterpret_cast") || iskw (j, "dynamic_cast"))) return 1;
+  if (tk (j)->kind != T_ID || kw (j) != K_NONE || starts_type (j)) return 0;
+  if (isp (j + 1, P_DOT) || isp (j + 1, P_ARROW)) return 1;
+  /* (T (x).swap (*this): a name, then ) and . or ->; T (std::move (x)): a qualified name that is not a type's, then ( ) */
+  if (isp (j + 1, P_RPAR) && (isp (j + 2, P_DOT) || isp (j + 2, P_ARROW))) return 1;
+  if (isp (j + 1, P_SCOPE)) {
+    long i = j;
+    while (tk (i)->kind == T_ID && kw (i) == K_NONE && isp (i + 1, P_SCOPE)) i += 2;
+    return tk (i)->kind == T_ID && kw (i) == K_NONE && !is_qtype (j) && isp (i + 1, P_LPAR);
+  }
+  return isp (j + 1, P_LPAR) && !isp (j + 2, P_RPAR) && !starts_type (j + 2) && !isp (j + 2, P_STAR) && !isp (j + 2, P_AMP);
+}
 static struct node *block_item1 (void)
 {
   int k = kw (0);
@@ -2249,7 +3170,8 @@ static struct node *block_item1 (void)
   }
   /* (C++, Q9: a using-declaration or -directive in a block) */
   if (c_cxx && k == K_CXX && iskw (0, "using")) return using_decl ();
-  if (c_cxx && k == K_CXX && iskw (0, "namespace")) perr ("not yet: a namespace's alias in a block");
+  /* (M3: namespace v = std::__detail::__variant; in a block, a namespace's alias, as at a namespace's scope) */
+  if (c_cxx && k == K_CXX && iskw (0, "namespace")) return ns_def ();
   if (k == K_EXT && starts_decl (1)) { next (); return nd1 ("__extension__", block_item ()); }
   if (k == K_EXT && kw (1) == K_EXT) { next (); return nd1 ("__extension__", block_item ()); }
   if (tk (0)->kind == T_ID && k == K_NONE && isp (1, P_COLON)) return statement ();
@@ -2263,7 +3185,8 @@ static struct node *block_item1 (void)
   }
   /* (C++: a type's name and () is a temporary, no declarator, an expression statement: del () (p), a call of a class's
      temporary, gdb's tui) */
-  if (starts_decl (0) && !(is_typename (0) && isp (1, P_COLON)) && !cls_member_at (0) && !(c_cxx && is_typename (0) && isp (1, P_LPAR) && isp (2, P_RPAR))) {
+  if (starts_decl (0) && !(is_typename (0) && isp (1, P_COLON)) && !cls_member_at (0) && !(c_cxx && is_typename (0) && isp (1, P_LPAR) && isp (2, P_RPAR)) && !stmt_value (0)
+      && !(c_cxx && is_typename (0) && isp (1, P_SCOPE) && is_opname (2))) {
     int f = 0;
     struct node *s = decl_specs (&f);
     return decl_rest (s, f, 1);
@@ -2275,12 +3198,16 @@ static struct node *block (void)
 {
   struct node *b = nd ("block");
   long mark = scope_in ();
+  int og = S->nogt;
+  S->nogt = 0;
+  tmpl_want = 0;
   expect (P_LBRACE);
   while (!isp (0, P_RBRACE)) {
     if (tk (0)->kind == T_EOF) perr ("a block without its end");
     nd_add (b, block_item ());
   }
   next ();
+  S->nogt = og;
   scope_out (mark);
   return b;
 }
@@ -2313,39 +3240,63 @@ static int linkage_spec (void)
 }
 static struct node *cxx_structor (struct node *name, int dtor);
 static struct node *conv_decl (int expl, int where);
-static struct node *ns_def (void);
 static struct node *using_decl (void);
 static struct node *external (void)
 {
   int k = kw (0);
-  if (c_cxx && tk (0)->kind == T_ID && isp (1, P_SCOPE)) {
-    /* C++: F::F (...) and F::~F () outside the class (io::F::F, a class of a namespace, Q9: the node :: of each part) */
-    long i = 0;
-    while (tk (i)->kind == T_ID && kw (i) == K_NONE && isp (i + 1, P_SCOPE)) i += 2;
-    /* (Q16: a constructor's or destructor's parameters and inits in its class's scope: its member types) */
-    if (i >= 2 && S->nsc && S->level == S->nslevel && S->qmark < 0
-        && ((tk (i)->kind == T_ID && tk (i)->sym == tk (i - 2)->sym && isp (i + 1, P_LPAR))
-            || (isp (i, P_TILDE) && tk (i + 1)->kind == T_ID && tk (i + 1)->sym == tk (i - 2)->sym))) {
-      struct cns *c = ns_find (tk (0)->sym);
-      long j = 2;
-      while (c && j < i) { c = ns_child (c, tk (j)->sym); j += 2; }
-      if (c) S->qmark = cls_reopen (c);
+  /* (C++, M3: a template's declaration; extern template, an explicit instantiation's declaration: the node extern holding it) */
+  if (c_cxx && k == K_CXX && iskw (0, "template")) return template_decl (0);
+  if (c_cxx && iskw (0, "extern") && kw (1) == K_CXX && iskw (1, "template")) { next (); return nd1 ("extern", template_decl (0)); }
+  if (c_cxx) {
+    /* C++: F::F (...) and F::~F () outside the class (io::F::F, a class of a namespace, Q9: the node :: of each part; M3:
+       C<T>::C, a class template's, its part the node <>; inline, constexpr and attributes before it: constexpr its
+       ctor constexpr, the others left out) */
+    long sk = 0, pos[64], np = 0, i;
+    int cexp = 0;
+    for (;;) {
+      if (iskw (sk, "inline") || iskw (sk, "constexpr") || iskw (sk, "__inline") || iskw (sk, "__inline__")) { if (iskw (sk, "constexpr")) cexp = 1; sk++; }
+      else if (isp (sk, P_LBRACK) && isp (sk + 1, P_LBRACK)) { long d = 0; do { if (isp (sk, P_LBRACK)) d++; if (isp (sk, P_RBRACK)) d--; sk++; } while (d > 0 && tk (sk)->kind != T_EOF); }
+      else if (kw (sk) == K_ATTR && isp (sk + 1, P_LPAR)) { long d = 0; sk++; do { if (isp (sk, P_LPAR)) d++; if (isp (sk, P_RPAR)) d--; sk++; } while (d > 0 && tk (sk)->kind != T_EOF); }
+      else break;
     }
-    if (i >= 2 && tk (i)->kind == T_ID && tk (i)->sym == tk (i - 2)->sym && isp (i + 1, P_LPAR)) {
-      struct node *q = nd ("::");
-      while (i > 0) { nd_add (q, take ()); next (); i -= 2; }
-      nd_add (q, take ());
-      return cxx_structor (q, 0);
+    i = sk;
+    for (;;) {
+      long e = i + 1;
+      if (!(tk (i)->kind == T_ID && kw (i) == K_NONE) || np == 64) break;
+      if (tk (i)->sym->tmpl && isp (e, P_LT) && tskip (e)) e = tskip (e);
+      if (!isp (e, P_SCOPE)) break;
+      pos[np++] = i;
+      i = e + 1;
     }
-    if (i >= 2 && isp (i, P_TILDE) && tk (i + 1)->kind == T_ID && tk (i + 1)->sym == tk (i - 2)->sym) {
-      struct node *q = nd ("::");
-      while (i > 0) { nd_add (q, take ()); next (); i -= 2; }
-      next ();
-      nd_add (q, nd1 ("~", take ()));
-      return cxx_structor (q, 1);
+    if (np) {
+      int ctor = tk (i)->kind == T_ID && tk (i)->sym == tk (pos[np - 1])->sym && isp (i + 1, P_LPAR);
+      int dtor = isp (i, P_TILDE) && tk (i + 1)->kind == T_ID && tk (i + 1)->sym == tk (pos[np - 1])->sym;
+      if (ctor || dtor) {
+        struct node *q = nd ("::"), *r;
+        long j = 0;
+        /* (Q16: a constructor's or destructor's parameters and inits in its class's scope: its member types) */
+        if (S->nsc && S->level == S->nslevel && S->qmark < 0) {
+          struct cns *c = ns_find (tk (pos[0])->sym);
+          long m = 1;
+          while (c && m < np) { c = ns_child (c, tk (pos[m])->sym); m++; }
+          if (c) S->qmark = cls_reopen (c);
+        }
+        S->at += sk;
+        while (j < np) {
+          if (tk (0)->sym->tmpl && isp (1, P_LT) && tskip (1)) nd_add (q, targs (take ())); else nd_add (q, take ());
+          expect (P_SCOPE);
+          j++;
+        }
+        if (dtor) { next (); nd_add (q, nd1 ("~", take ())); }
+        else nd_add (q, take ());
+        cxx_cexp = cexp && !dtor;
+        r = cxx_structor (q, dtor);
+        cxx_cexp = 0;
+        return r;
+      }
+      /* (S::operator bool () const { ... }: a conversion operator outside its class) */
+      if (is_convname (i)) return conv_decl (0, 0);
     }
-    /* (S::operator bool () const { ... }: a conversion operator outside its class) */
-    if (i >= 2 && is_convname (i)) return conv_decl (0, 0);
   }
   /* C++ (Q9): a namespace's definition or alias, a using-declaration or -directive */
   if (c_cxx && kw (0) == K_CXX && iskw (0, "namespace")) return ns_def ();
@@ -2367,6 +3318,123 @@ static struct node *external (void)
     return decl_rest (s, f, 0);
   }
 }
+/* (M3 step 2's count: from the declaration at from, the tokens up to its end skipped: its ; at the top, or the } that ends
+   its body (a class's, an initializer's: up to the ; after it)) */
+static void t_skip (long from)
+{
+  long d = 0;
+  int cls = 0, eq = 0, par = 0;
+  S->at = from;
+  while (iskw (0, "template") && isp (1, P_LT)) {
+    long a = 0;
+    next ();
+    for (;;) {
+      if (tk (0)->kind == T_EOF) return;
+      if (isp (0, P_LPAR) || isp (0, P_LBRACK) || isp (0, P_LBRACE)) d++;
+      if (isp (0, P_RPAR) || isp (0, P_RBRACK) || isp (0, P_RBRACE)) d--;
+      if (d == 0 && isp (0, P_LT)) a++;
+      if (d == 0 && isp (0, P_GT)) a--;
+      next ();
+      if (a == 0) break;
+    }
+  }
+  for (;;) {
+    if (tk (0)->kind == T_EOF) return;
+    if (d == 0) {
+      if (isp (0, P_SEMI)) { next (); return; }
+      if (kw (0) == K_STRUCT || kw (0) == K_ENUM || (kw (0) == K_CXX && iskw (0, "class"))) cls = 1;
+      if (isp (0, P_ASSIGN) && !iskw (-1, "operator")) eq = 1;
+      if (isp (0, P_LPAR)) par = 1;
+    }
+    if (isp (0, P_LPAR) || isp (0, P_LBRACK) || isp (0, P_LBRACE)) d++;
+    if (isp (0, P_RPAR) || isp (0, P_RBRACK) || isp (0, P_RBRACE)) d--;
+    if (d == 0 && isp (0, P_RBRACE)) {
+      next ();
+      if (isp (0, P_SEMI)) { next (); return; }
+      if (isp (0, P_COMMA) || isp (0, P_LBRACE) || (cls && !par) || eq) continue;
+      return;
+    }
+    next ();
+  }
+}
+/* (the count's place of the .ii's line ln: its file and line by the line marker before it, # 12 "file" (the lexer skips
+   them): the source read forward from the last place, t_p at the start of its line t_ln; the last marker's line number,
+   file and line in t_mn, t_mf, t_ml) */
+static unsigned char *t_p, *t_mf;
+static long t_ln, t_mn, t_mfl, t_ml;
+static void t_place (long ln)
+{
+  unsigned char *end = S->toks[S->ntok - 1].p;
+  if (!t_p || ln < t_ln) { t_p = S->src; t_ln = 1; t_mf = 0; }
+  while (t_ln < ln && t_p < end) {
+    unsigned char *q = t_p + 1;
+    if (t_p[0] == '#') {
+      long v = 0;
+      while (q < end && *q == ' ') q++;
+      if (q < end && *q >= '0' && *q <= '9') {
+        while (q < end && *q >= '0' && *q <= '9') { v = v * 10 + *q - '0'; q++; }
+        while (q < end && *q == ' ') q++;
+        if (q < end && *q == '"') { t_mf = q + 1; t_mfl = 0; while (t_mf + t_mfl < end && t_mf[t_mfl] != '"') t_mfl++; t_mn = v; t_ml = t_ln; }
+      }
+    }
+    while (t_p < end && *t_p != '\n') t_p++;
+    if (t_p < end) t_p++;
+    t_ln++;
+  }
+  if (!t_mf) { out_str ("?:"); out_num (ln); return; }
+  out_bytes (t_mf, t_mfl); out_str (":"); out_num (t_mn + ln - t_ml - 1);
+}
+/* (M3 step 2's count: one declaration of a namespace's scope, into to; at a stop its tokens skipped, the parser's state
+   as before it; a line for each: T (a template's) or D, its place (file:line), ok, or stop, the stop's place and its
+   message) */
+static void t_try (struct node *to)
+{
+  long jb[8], *ojb = c_tjb, from = S->at, mark = S->nundo, ln = tk (0)->ln;
+  struct tok *ocls = cxx_class;
+  struct cns *onsc = S->nsc;
+  int lvl = S->level, nsl = S->nslevel, nsq = S->nsquiet, nt = S->newtype, ofr = cxx_friend;
+  int istm = iskw (0, "template") || (iskw (0, "extern") && iskw (1, "template"));
+  int quiet = (kw (0) == K_CXX && iskw (0, "namespace")) || (kw (0) == K_FUNC && iskw (0, "inline") && iskw (1, "namespace"));
+  struct node *d;
+  S->qmark = -1;
+  if (((long (*)(long *)) cp_jump[0]) (jb)) {
+    c_tjb = ojb;
+    while (S->nundo > mark) {
+      struct binding *b = &S->undo[--S->nundo];
+      b->s->istype = b->istype;
+      b->s->decl = b->decl;
+      b->s->level = b->level;
+      b->s->tmpl = b->tmpl;
+    }
+    S->nogt = 0; tmpl_want = 0;
+    S->level = lvl; S->nsc = onsc; S->nslevel = nsl; S->nsquiet = nsq; S->newtype = nt; S->qmark = -1;
+    cxx_class = ocls; cxx_friend = ofr; cxx_expl = 0; cxx_cexp = 0; cxx_vdtor = 0; cxx_vspec = 0; conv_at = -1; c_link1 = 0;
+    out_str (istm ? "T " : "D "); t_place (ln); out_str (" stop "); t_place (c_terrln); out_str (" ");
+    out_bytes (c_terr, cstrlen ((char *) c_terr)); out_str ("\n");
+    t_skip (from);
+    /* (its name a class or alias template's still, so that what uses it is counted by what it has) */
+    if (istm) {
+      long e = S->at;
+      S->at = from;
+      if (iskw (0, "extern")) next ();
+      while (iskw (0, "template") && isp (1, P_LT)) { long a = tskip (1); if (!a) break; S->at += a; }
+      if ((kw (0) == K_STRUCT || iskw (0, "class")) && tk (1)->kind == T_ID && kw (1) == K_NONE && !isp (2, P_LT) && !isp (2, P_SCOPE)) {
+        struct sym *y = tk (1)->sym;
+        y->tag = tk (0);
+        bind_sym (y, 2);
+        tmpl_mark (y, 1);
+      } else if (iskw (0, "using") && tk (1)->kind == T_ID && isp (2, P_ASSIGN)) { bind_sym (tk (1)->sym, 1); tmpl_mark (tk (1)->sym, 2); }
+      S->at = e;
+    }
+    return;
+  }
+  c_tjb = jb;
+  d = external ();
+  c_tjb = ojb;
+  nd_add (to, d);
+  if (S->qmark >= 0) { scope_out (S->qmark); S->qmark = -1; }
+  if (!quiet) { out_str (istm ? "T " : "D "); t_place (ln); out_str (" ok\n"); }
+}
 /* the declarations up to the end of the unit, or (inns) to the } of a namespace: into to; extern "C" { } and
    extern "C++" { } skipped (their declarations to's) */
 static void externals (struct node *to, int inns)
@@ -2377,6 +3445,7 @@ static void externals (struct node *to, int inns)
     if (linkage_spec ()) { open++; continue; }
     if (open && isp (0, P_RBRACE)) { next (); open--; c_linkc = c_links[--c_nlinks]; continue; }
     if (inns && isp (0, P_RBRACE)) { next (); return; }
+    if (c_tcount) { t_try (to); continue; }
     S->qmark = -1;
     nd_add (to, external ());
     if (S->qmark >= 0) { scope_out (S->qmark); S->qmark = -1; }
@@ -2433,7 +3502,7 @@ static struct node *ns_def (void)
   struct cns *outer = S->nsc, *opened[64];
   long marks[64], n0[64], np = 0, i;
   int inl = 0, lvl = S->nslevel;
-  if (S->level != S->nslevel) perr ("a namespace's definition in a block");
+  if (S->level != S->nslevel && !(tk (1)->kind == T_ID && isp (2, P_ASSIGN))) perr ("a namespace's definition in a block");
   if (kw (0) == K_FUNC) { inl = 1; next (); }
   next ();
   if (!inl && tk (0)->kind == T_ID && kw (0) == K_NONE && isp (1, P_ASSIGN)) {
@@ -2491,6 +3560,21 @@ static struct node *ns_def (void)
 }
 /* C++ (Q9): using a::x; (the node using holding the name: x bound here as what a::x is, a type or not) and using
    namespace a::b; (the node using namespace: its names bound here, and again where this namespace is opened again) */
+/* (M3: the end of the template arguments whose < is at k, nested <>, () and [] counted; 0 at a ;, { or the end) */
+static long askip (long k)
+{
+  long a = 0, d = 0;
+  if (!isp (k, P_LT)) return 0;
+  while (tk (k)->kind != T_EOF) {
+    if (isp (k, P_LPAR) || isp (k, P_LBRACK)) d++;
+    else if (isp (k, P_RPAR) || isp (k, P_RBRACK)) d--;
+    else if (d == 0 && isp (k, P_LT)) a++;
+    else if (d == 0 && isp (k, P_GT) && --a == 0) return k + 1;
+    else if (isp (k, P_SEMI) || isp (k, P_LBRACE)) return 0;
+    k++;
+  }
+  return 0;
+}
 static struct node *using_decl (void)
 {
   struct node *n;
@@ -2516,16 +3600,81 @@ static struct node *using_decl (void)
   {
     long qn = qual_len (0);
     struct sym *q, *last;
-    if (!qn) {
-      if (tk (0)->kind == T_ID && isp (1, P_ASSIGN)) perr ("not yet: an alias declaration (using X = T)");
-      perr ("expected a qualified name after using");
+    if (!qn && tk (0)->kind == T_ID && kw (0) == K_NONE && (isp (1, P_ASSIGN) || at_attr (1))) {
+      /* (C++, M3: using X = T; at a namespace's scope or in a block, as in a class: the node using =; an alias template's
+         name a template's) */
+      struct node *u = nd ("using =");
+      struct sym *y = tk (0)->sym;
+      int tw = tmpl_want;
+      tmpl_want = 0;
+      nd_add (u, take ());
+      attributes (u);
+      expect (P_ASSIGN);
+      nd_add (u, type_name ());
+      expect (P_SEMI);
+      bind_sym (y, 1);
+      if (tw) tmpl_mark (y, 2);
+      return u;
     }
+    /* (M3: using typename B<T>::x;, a dependent base's type: the node using typename holding the node :: of its parts; x a
+       type) */
+    if (kw (0) == K_CXX && iskw (0, "typename")) {
+      struct node *q = nd ("::");
+      struct sym *y;
+      next ();
+      while (tk (0)->kind == T_ID && (isp (1, P_SCOPE) || (askip (1) && isp (askip (1), P_SCOPE)))) { if (askip (1)) nd_add (q, targs (take ())); else nd_add (q, take ()); expect (P_SCOPE); }
+      if (tk (0)->kind != T_ID) perr ("expected a name after using typename");
+      y = tk (0)->sym;
+      nd_add (q, take ());
+      expect (P_SEMI);
+      bind_sym (y, 1);
+      return nd1 ("using typename", q);
+    }
+    /* (M3: using B::operator=;, using B<T>::operator(): the node using holding the node :: of B and the operator's name) */
+    if (!qn && tk (0)->kind == T_ID) {
+      long i = 0, e, lp = -1;
+      for (;;) {
+        e = i + 1;
+        if (tk (i)->kind != T_ID || kw (i) != K_NONE) break;
+        lp = i;
+        if (askip (e)) e = askip (e);
+        if (!isp (e, P_SCOPE)) break;
+        i = e + 1;
+      }
+      /* (using B<T>::B;, a base's constructors inherited: the node using holding the node :: of B and B) */
+      if (i >= 2 && lp >= 0 && tk (i)->kind == T_ID && tk (i)->sym == tk (lp)->sym && (isp (i + 1, P_SEMI) || (isp (i + 1, P_ELL) && isp (i + 2, P_SEMI)))) {
+        struct node *q = nd ("::");
+        while (!isp (1, P_SEMI) && !isp (1, P_ELL)) { if (askip (1)) nd_add (q, targs (take ())); else nd_add (q, take ()); expect (P_SCOPE); }
+        nd_add (q, take ());
+        /* (using B<T>::f...;, each base's of a pack: the node ... holding it) */
+        if (isp (0, P_ELL)) { next (); q = nd1 ("...", q); }
+        expect (P_SEMI);
+        return nd1 ("using", q);
+      }
+      if (i && is_opname (i)) {
+        struct node *q = nd ("::");
+        while (!is_opname (0)) { if (askip (1)) nd_add (q, targs (take ())); else nd_add (q, take ()); expect (P_SCOPE); }
+        /* (using B::operator T;, a conversion operator: the node operator holding T) */
+        if (is_convname (0)) { next (); nd_add (q, nd1 ("operator", type_name ())); }
+        else nd_add (q, op_name (0));
+        expect (P_SEMI);
+        return nd1 ("using", q);
+      }
+    }
+    if (!qn) perr ("expected a qualified name after using");
     q = qual_sym (0, qn);
     last = tk (qn - 1)->sym;
-    n = nd1 ("using", qual_node (qn));
+    {
+      struct node *qq = qual_node (qn);
+      /* (M3: using B<T>::f...;, each base's of a pack: the node ... holding it) */
+      if (c_cxx && isp (0, P_ELL)) { next (); qq = nd1 ("...", qq); }
+      n = nd1 ("using", qq);
+    }
     expect (P_SEMI);
     if (q && q->qty) { last->tag = q->qtag; bind_sym (last, q->qty); }
+    else if (c_cxx && last->istype) { int tm = last->tmpl; bind_sym (last, last->istype); last->tmpl = tm; }
     else bind_sym (last, 0);
+    if (q && q->qtm) tmpl_mark (last, q->qtm);
     return n;
   }
 }
@@ -2576,6 +3725,8 @@ struct node *c_parse (unsigned char *src, long n, char *name)
   S->at = 0;
   c_linkc = 0; c_link1 = 0; c_nlinks = 0;
   if (c_cxx) { S->nsroot = alloc (sizeof (struct cns)); S->nsc = S->nsroot; S->nslevel = S->level; }
+  /* (C++, M3: g++'s builtin alias templates, __type_pack_element<I, T...>) */
+  if (c_cxx) { intern ((unsigned char *) "__type_pack_element", 19)->tmpl = 2; intern ((unsigned char *) "__make_integer_seq", 18)->tmpl = 2; }
   externals (root, 0);
   return root;
 }

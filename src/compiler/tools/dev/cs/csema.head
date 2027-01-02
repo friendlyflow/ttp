@@ -6,3 +6,5 @@ record's layout (offsets, size, align); -d writes the same as lines, as gen/clan
 x86_64, aarch64, arm.
 csema -l [-t target] [-p page] [-n name.i] -s glibc-src [-g libgcc-src] -S shared.ff [-P program [-I index.ff] [-T]] [-Z name] [-W name] file.i root ...: the C layer of what the roots reach in the unit,
 as text, as gen/c2ff.pl writes it (--page, --program, --index, --start, --zero, --weak).
+csema -C file.ii: M3's count of a C++ unit's templates: each declaration at a namespace's scope read alone (one that stops skipped), a line each: T (a template) or D,
+its place (file:line), ok or stop and the message.

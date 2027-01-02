@@ -383,7 +383,7 @@ static struct cs_ex *cs_ident (struct node *n)
       x->isval = 1;
       return x;
     }
-    cs_fail ("an unknown name", n);
+    cs_unknown ("an unknown name", n);
   }
   return cs_ref (d);
 }
@@ -556,6 +556,8 @@ static struct cs_ex *cs_call (struct node *n)
       /* C89's implicit declaration, int f (), which clang makes too (a builtin of gcc's it has not) */
       struct cs_decl *idecl = alloc (sizeof (struct cs_decl));
       struct cs_ty *ityp = cs_ty_new (TY_FUNC);
+      /* (M3 step 2: a function template's call, not yet) */
+      if (T->cxx) cs_tname_stop (c);
       ityp->to = T->intt;
       idecl->k = DK_FUNC; idecl->name = c->text; idecl->nlen = c->len; idecl->t = ityp;
       cs_bind (idecl->name, idecl->nlen, 0, idecl);
@@ -783,7 +785,7 @@ static struct cs_ex *cs_member_of (struct cs_ex *b, int arrow, struct node *nm)
     cx_mdepth--;
     return be;
   }
-  if (!f) cs_fail ("no such member", nm);
+  if (!f) cs_unknown ("no such member", nm);
   /* (C++, Q15: a field that is not public, of an anonymous member's the member's) */
   if (T->cxx) cx_acc_field (rty->rec, np ? path[0] : f, nm);
   path[np] = f;
@@ -1167,7 +1169,7 @@ static struct cs_ex *cs_ex_of1 (struct node *n)
       }
     }
     b = cs_qlook_b (n, 0);
-    if (!b || ((struct cs_decl *) b->v)->k == DK_TYPEDEF) cs_fail ("an unknown name", n);
+    if (!b || ((struct cs_decl *) b->v)->k == DK_TYPEDEF) cs_unknown ("an unknown name", n);
     return cs_ref (b->v);
   }
   if (c == 0 || cs_is (n, "token") || cs_is (n, "str")) return cs_leaf (n);
