@@ -169,6 +169,8 @@ static struct pbody *params_body (struct str *name, struct nd *d)
   p->params = v_new (); p->body = v_new ();
   while (n < ndn (d) && !ndn (ndk (d, n))) n++;
   for (i = 0; i < n; i++) v_push (p->params, ndk (d, i)->c);
+  /* (a slice's range: after its parameter, encode's range check, is data: no op of the body) */
+  if (n < ndn (d) && m (ndk (d, n)->c, "^range:$")) n++;
   for (i = n; i < ndn (d); i++) v_push (p->body, ndk (d, i));
   h_setp (pbs, name, p);
   return p;

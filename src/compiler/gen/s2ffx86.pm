@@ -149,7 +149,9 @@ sub params_body {
     my @c = @{ $d->{children} };
     my $n = 0;
     $n++ while $n < @c && !@{ $c[$n]{children} };
-    @{ $PB{$d} = [[map { $_->{content} } @c[0 .. $n - 1]], [@c[$n .. $#c]]] };
+    # (a slice's range: after its parameter, encode's range check, is data: no op of the body)
+    my $b = $n < @c && $c[$n]{content} eq 'range:' ? $n + 1 : $n;
+    @{ $PB{$d} = [[map { $_->{content} } @c[0 .. $n - 1]], [@c[$b .. $#c]]] };
 }
 my %KIND;    # a definition: bits (fields), ops (a value, a0) or emit (calls)
 my %OPS = map { $_ => 1 } qw(sub add addi slli srli srai andi ori xori or and xor bits srl sra sll);

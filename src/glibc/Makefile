@@ -983,7 +983,11 @@ asm-check:
 	@for a in $(ASMCHECK); do cat $(I)/$$a.asmok; done
 
 # one asm part's check: $(I)/x.asmok holds what it found, made only where
-# ttpc and glibc's compiler agree. Per target: the instruction of a
+# ttpc and glibc's compiler agree. Each name the part uses but does not
+# define is a stand-in label, placed at a multiple of 16 as a linked
+# object would be (aarch64's ldr x of :lo12:_dl_hwcap2 in
+# __arm_za_disable: at 4 mod 8 its field cannot hold it, F-39's range
+# check stops). Per target: the instruction of a
 # stand-in label (ASMTRAP) and where ttpc's code starts in its output
 # (ASMHDR, after the ELF and program headers). relmask.pl knows riscv64's,
 # aarch64's and arm's relocations; s2ff.pl reads riscv64's GNU as,
@@ -1010,8 +1014,8 @@ ASMHDR = $(or $(ASMHDR_$(GTARGET)),$(error asm-check: no ASMHDR_$(GTARGET) yet))
 # (x86_64's s2ff also reads isa/x86_64.dec.ff, both x86_64gnu.ff)
 $(I)/%.asmok: $(I)/%.dump $(I)/%.bin $(S2FFDEPS) $(SHARED) $(TTPC) | $(FFTEXTT)
 	@rm -f $@; a=$(I)/$*; \
-	{ $(S2FF) $(if $(filter riscv64,$(GTARGET)),--near) --facts $$a.facts $$a$(SSRC) $$a.dump && printf '_start:\n  $(ASMTRAP)\n' && \
-	  $(XPRE)objdump -t $$a.ref.o | awk '/\*UND\*/ { printf "%s:\n  $(ASMTRAP)\n", $$NF }'; } > $$a.asm.ff.txt || exit 1; \
+	{ $(S2FF) $(if $(filter riscv64,$(GTARGET)),--near) --facts $$a.facts $$a$(SSRC) $$a.dump && printf '_start:\n  $(ASMTRAP)\n  align\n    16\n' && \
+	  $(XPRE)objdump -t $$a.ref.o | awk '/\*UND\*/ { printf "%s:\n  $(ASMTRAP)\n  align\n    16\n", $$NF }'; } > $$a.asm.ff.txt || exit 1; \
 	$(FFTEXT) ff $$a.asm.ff.txt > $$a.asm.ff; \
 	$(RUN) -n -t 60 $(TTPC_RUN) $(SHARED) $$a.asm.ff $$a.asm > $$a.asm.lst || exit 1; \
 	size=$$(sed -n 's/^size //p' $$a.facts); test -n "$$size" || exit 1; \

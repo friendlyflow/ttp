@@ -1,0 +1,25 @@
+
+/home/nico/.cache/ttp/build/ttpcbugs2/glibc/x86_64/i/setjmp/__longjmp.ref.o:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000000000000 <__longjmp>:
+   0:	4c 8b 47 30          	mov    0x30(%rdi),%r8
+   4:	4c 8b 4f 08          	mov    0x8(%rdi),%r9
+   8:	48 8b 57 38          	mov    0x38(%rdi),%rdx
+   c:	49 c1 c8 11          	ror    $0x11,%r8
+  10:	4c 33 05 00 00 00 00 	xor    0x0(%rip),%r8        # 17 <__longjmp+0x17>
+  17:	49 c1 c9 11          	ror    $0x11,%r9
+  1b:	4c 33 0d 00 00 00 00 	xor    0x0(%rip),%r9        # 22 <__longjmp+0x22>
+  22:	48 c1 ca 11          	ror    $0x11,%rdx
+  26:	48 33 15 00 00 00 00 	xor    0x0(%rip),%rdx        # 2d <__longjmp+0x2d>
+  2d:	48 8b 1f             	mov    (%rdi),%rbx
+  30:	4c 8b 67 10          	mov    0x10(%rdi),%r12
+  34:	4c 8b 6f 18          	mov    0x18(%rdi),%r13
+  38:	4c 8b 77 20          	mov    0x20(%rdi),%r14
+  3c:	4c 8b 7f 28          	mov    0x28(%rdi),%r15
+  40:	89 f0                	mov    %esi,%eax
+  42:	4c 89 c4             	mov    %r8,%rsp
+  45:	4c 89 cd             	mov    %r9,%rbp
+  48:	ff e2                	jmp    *%rdx
