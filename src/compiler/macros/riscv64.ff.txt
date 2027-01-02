@@ -46,11 +46,21 @@ macros:
       52
       a0
       a0
+  comment
+    hi value: its %hi for lui and auipc, value + 2048 sign-extended from bit 31 (li32 0xffffffff: lui 0, addiw -1)
   hi:
     value
     addi
       2048
       value
+      a0
+    slli
+      32
+      a0
+      a0
+    srai
+      32
+      a0
       a0
   nop:
     addi

@@ -96,6 +96,10 @@ ff, the language ttpc compiles
     contexts: code (encode and emit, or expand), field (the fields of an encoding, MSB first), exec (at assemble time, on virtual registers, riscv64's ALU ops)
     an argument is, in this order, a nested call (run in exec, its value a0), a number (decimal or 0x), a parameter, a register, pc, a label, a constant (a function without parameters, run in exec)
     range checks: every operand must fit its slices
+      in the pass that writes the bytes (pass 2; in pass 1 a label not placed yet is 0): an operand named imm is signed, any other unsigned, both from its highest bracket number down to its lowest, the bits below the lowest 0 (F-39)
+      a slice may say otherwise in its function, as data after its parameter: range: and its marks
+        signed, magnitude (|v| fits: arm's U bit gives the sign), either sign (data: byte half word dword), low bits cut (lui's hi20), computed (checked where its value is worked out)
+      else ttpc stops: "ttpc: an operand out of its field's range: imm 5000, of addi, in f", or "with bits set below its field's lowest bit" (progs/<target>/rangefailN.ff)
     builtins: comment, ascii, align, reserve, origin, bss, size, include
       comment text: anywhere, never evaluated; after a function's parameters
       ascii bytes: emits its argument's content as it is
@@ -109,6 +113,7 @@ ff, the language ttpc compiles
   C
     a function on the program page whose first child is a type is C; C lowers to the primitives of the target (cc_push, cc_jz, ...)
     a node holds one thing: one name, number, operator, type word; no text to parse, no quotes, no brackets
+    a stop of the C layer names the function being compiled (ttpc: MESSAGE: NODE, in F (PATH line N)), also with no node to name: 1 / + is "ttpc: an operand is missing, in f"
     items
       siblings without an operator between them are separate items: statements, arguments, elements
       an operator node joins its neighbours into one expression, with C precedence

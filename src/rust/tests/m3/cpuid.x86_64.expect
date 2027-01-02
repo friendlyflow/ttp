@@ -1,0 +1,7 @@
+exit 0
+vendor AuthenticAMD
+leaf 1: sse3 1 ssse3 1 sse4.1 1 sse4.2 1 osxsave 1 avx 1
+leaf 1: sse 1 sse2 1
+leaf 7.0: bmi1 1 avx2 1 bmi2 1
+xcr0: sse 1 avx 1
+detected: ssse3 true sse4.2 true avx true avx2 true

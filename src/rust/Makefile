@@ -124,7 +124,7 @@ all: ref-check
 .PHONY: all ffrx ref-check all-ref-check expect ff-check all-ff-check tree-check
 
 ffrx: $(FFRX)
-$(FFRX): ffrx/main.rs ffrx/lower.rs ffrx/consts.rs ffrx/types.rs ffrx/tree.rs ffrx/store.rs ffrx/pair.rs ffrx/build.sh
+$(FFRX): ffrx/main.rs ffrx/lower.rs ffrx/check.rs ffrx/consts.rs ffrx/types.rs ffrx/tree.rs ffrx/store.rs ffrx/pair.rs ffrx/build.sh
 	@test -n "$(RUST_FFRX)" || { echo "ffrx: RUST_FFRX is not set: run it in nix develop"; exit 1; }
 	@mkdir -p $(dir $@)
 	$(SLOT) -v 6000000 -t 900 sh ffrx/build.sh $@
@@ -239,18 +239,28 @@ all-ref-check:
 # the tests ran 0 s after a merge of ports' ttpc.ff and shared.ff: nothing
 # was remade)
 FFTEXT := $(TOP)/src/compiler/gen/fftext.pl
-$(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX) $(RLIBS) $(SHARED) $(wildcard $(GFF)/glibc/index.ff) $(FFTEXT)
+# the shared page's text and glibc's index, which ffrx reads: each made
+# once, whole (a .tmp, then mv), before the trees (make -j3: each tree's
+# rule wrote them, and another tree's ffrx read them half written)
+$(B)/shared.ff.txt: $(SHARED) $(FFTEXT)
+	@mkdir -p $(dir $@)
+	for f in $(SHARED); do perl $(FFTEXT) txt $$f || exit 1; done > $@.tmp && mv $@.tmp $@
+$(B)/glibc-index.ff.txt: $(wildcard $(GFF)/glibc/index.ff) $(FFTEXT)
+	@mkdir -p $(dir $@)
+	@test -e $(GFF)/glibc/index.ff || { echo "ff-check: no glibc in ff in $(GFF)"; exit 1; }
+	perl $(FFTEXT) txt $(GFF)/glibc/index.ff > $@.tmp && mv $@.tmp $@
+$(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX) $(RLIBS) $(B)/shared.ff.txt $(B)/glibc-index.ff.txt $(FFTEXT)
 	@test -n "$(RUST_FFRX)" || { echo "ff-check: RUST_FFRX is not set: run it in nix develop"; exit 1; }
 	@test -z "$(FFRX_STUBS)" || { echo "ff-check: FFRX_STUBS is set: stubs are a development tool, never a check's"; exit 1; }
 	@test -z "$(FFRX_BREAK)" || { echo "ff-check: FFRX_BREAK is set: it breaks the tree on purpose, for break-check only"; exit 1; }
 	@mkdir -p $(dir $@) $(NOSYSROOT)
 	@test -e $(GFF)/glibc/index.ff || { echo "ff-check: no glibc in ff in $(GFF)"; exit 1; }
-	ln -sfn $(GFF)/glibc $(dir $@)glibc
+	@# (the folder's link, made again only when it is not that one: ln -sfn
+	@# removes it first, and make -j3's ttpc of another tree reads it)
+	test "$$(readlink $(dir $@)glibc)" = "$(GFF)/glibc" || ln -sfn $(GFF)/glibc $(dir $@)glibc
 	RUSTC_BOOTSTRAP=1 FFRX_OUT=$@.txt FFRX_SHARED=$(B)/shared.ff.txt FFRX_INCLUDE=glibc FFRX_STORES=$(LIBDIR) \
 	    FFRX_INDEX=$(B)/glibc-index.ff.txt \
-	    $(RUN) -t 300 sh -c 'for f in $(SHARED); do perl $(FFTEXT) txt $$f || exit 1; done > $(B)/shared.ff.txt && \
-	    perl $(FFTEXT) txt $(GFF)/glibc/index.ff > $(B)/glibc-index.ff.txt && \
-	    exec $(FFRX) --target $(RTRIPLE) $(RFLAGS) $(SYSFLAGS) -Copt-level=0 -L $(LIBDIR) $< -o /dev/null' 2> $@.err || { tail -5 $@.err; exit 1; }
+	    $(RUN) -t 300 $(FFRX) --target $(RTRIPLE) $(RFLAGS) $(SYSFLAGS) -Copt-level=0 -L $(LIBDIR) $< -o /dev/null 2> $@.err || { tail -5 $@.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $@.txt > $@
 $(B)/%.prog: $(B)/%.ff $(SHARED) $(wildcard $(TTPC)) $(wildcard $(GFF)/glibc/index.ff)
 	@test -x $(TTPC) || { echo "ff-check: no ttpc $(TTPC)"; exit 1; }
@@ -271,7 +281,7 @@ all-ff-check:
 # ffrx's check of its own tree (ffrx/check.rs) against one wrong node of each
 # kind, which FFRX_BREAK writes into m0/hello's main: ffrx must stop with
 # the function's name ("main: ffrx's tree check: ...") and write no tree
-BREAKS := op call array
+BREAKS := op call array asm
 break-check:
 	@$(MAKE) --no-print-directory GTARGET=riscv64 M=m0 break-run
 break-run: $(B)/m0/hello.ff

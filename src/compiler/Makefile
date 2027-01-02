@@ -57,7 +57,7 @@ X86GNU := x86_64gnu.ff
 WHOLE := $(TTPC1_FF) $(PROGS:%=progs/riscv64/%.ff)
 TREES := $(WHOLE) $(SHARED) ttpc.defs.ff $(TTPC_FF) $(TTPC2_SRC) $(TTPC3_SRC) $(filter-out $(WHOLE) progs/clazylib/never.ff progs/clazyrtlib/never.ff,$(wildcard progs/*/*.ff)) $(wildcard tools/*.ff) $(wildcard isa/*.ff) $(CPROGS:%=progs/%.ff) progs/cnowfail.ff progs/creserved.ff progs/cmisplaced.ff progs/cgfoldfail.ff \
 	progs/cws.ff progs/cinclude.ff progs/cwsnofile.ff progs/cwsplace.ff progs/cincludelate.ff \
-	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/cinitarraydefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff progs/caliasoffdefs.ff progs/caliasofffail1.ff progs/caliasofffail2.ff progs/casmsavedefs.ff progs/callocaaddr.ff progs/cptrdecldefs.ff progs/cleafdot.ff progs/cleafpc.ff progs/cstructargdefs.ff progs/cjcfadefs.ff progs/cselfretdefs.ff progs/cselffail1.ff progs/cselffail2.ff progs/csecjvarsdefs.ff progs/cowndefs.ff progs/cownchaindefs.ff progs/cownleak.ff progs/cavxfail.ff progs/cwidelibdefs.ff progs/cfnlayersdefs.ff progs/cenumambfail1.ff progs/cenumambfail2.ff progs/cenumambfail3.ff progs/cnestfail1.ff progs/cnestfail2.ff progs/cautofail1.ff progs/cautofail2.ff progs/cautofail3.ff progs/cautofail4.ff progs/cconstfail1.ff progs/cconstfail2.ff progs/cweakbodyfail1.ff progs/cweakbodyfail2.ff progs/cweakbodyfail3.ff progs/cweakbodyfail4.ff progs/cweakbodyfail5.ff progs/clit128fail1.ff progs/clit128fail2.ff progs/clit128fail3.ff progs/clibword.ff progs/clibwordwords.ff progs/cstructptrfail.ff progs/ctwofoldfail.ff progs/cjstatedefs.ff progs/cvecitemfail1.ff progs/cvecitemfail2.ff progs/cvecitemfail3.ff progs/cvecitemfail4.ff progs/cldctfail.ff
+	progs/clibdefs.ff progs/cpathdefs.ff progs/cifuncdefs.ff progs/casmfndefs.ff progs/casmaligndefs.ff progs/casmentrydefs.ff progs/cweakdefs.ff progs/clayerslibdefs.ff progs/cuntyped.ff progs/citems.ff progs/cchartext.ff progs/ctypeout.ff progs/cbelow.ff progs/cargfew.ff progs/cargmany.ff progs/cctemitdefs.ff progs/creachdefs.ff progs/ctextitemdefs.ff progs/cctordefs.ff progs/cinitarraydefs.ff progs/clocaltypedefs.ff progs/cnoitems.ff progs/clibscopea.ff progs/clibscopeb.ff progs/cprogroupsdefs.ff progs/cenumdefs.ff progs/cenumtextdefs.ff progs/cselfclfail.ff progs/clitplacefail.ff progs/csfnamefail.ff language.ff progs/casmaddrdefs.ff progs/ctlslatedefs.ff progs/casmlayersdefs.ff progs/clocalpathdefs.ff progs/ctextdefdefs.ff progs/cfltincdefs.ff progs/cweakrefdefs.ff progs/clocalpathlibdefs.ff progs/casmdatadefs.ff progs/caddrnamefail1.ff progs/caddrnamefail2.ff progs/caddrnamefail3.ff progs/caddrnamefail4.ff progs/ccxopfail.ff progs/cfcmpsigdefs.ff progs/cgitemcall1.ff progs/cgitemcall2.ff progs/casmlibdefs.ff progs/csetjmpdefs.ff progs/cpwlocaldefs.ff progs/cenumlitdefs.ff progs/cvapackfixfail.ff progs/cvapackfixfail2.ff progs/cweakobjdefs.ff progs/caggcopyfail1.ff progs/caggcopyfail2.ff progs/caggcopyfail3.ff progs/clocalabeldefs.ff progs/caliasoffdefs.ff progs/caliasofffail1.ff progs/caliasofffail2.ff progs/casmsavedefs.ff progs/callocaaddr.ff progs/cptrdecldefs.ff progs/cleafdot.ff progs/cleafpc.ff progs/cstructargdefs.ff progs/cjcfadefs.ff progs/cselfretdefs.ff progs/cselffail1.ff progs/cselffail2.ff progs/csecjvarsdefs.ff progs/cowndefs.ff progs/cownchaindefs.ff progs/cownleak.ff progs/cavxfail.ff progs/cwidelibdefs.ff progs/cfnlayersdefs.ff progs/cenumambfail1.ff progs/cenumambfail2.ff progs/cenumambfail3.ff progs/cnestfail1.ff progs/cnestfail2.ff progs/cautofail1.ff progs/cautofail2.ff progs/cautofail3.ff progs/cautofail4.ff progs/cconstfail1.ff progs/cconstfail2.ff progs/cweakbodyfail1.ff progs/cweakbodyfail2.ff progs/cweakbodyfail3.ff progs/cweakbodyfail4.ff progs/cweakbodyfail5.ff progs/clit128fail1.ff progs/clit128fail2.ff progs/clit128fail3.ff progs/clibword.ff progs/clibwordwords.ff progs/cstructptrfail.ff progs/ctwofoldfail.ff progs/cjstatedefs.ff progs/cvecitemfail1.ff progs/cvecitemfail2.ff progs/cvecitemfail3.ff progs/cvecitemfail4.ff progs/cldctfail.ff progs/cfwalk.ff progs/cfwalkdefs.ff
 P := $(BUILD)/progs
 
 # The trees as the frozen ttpcs read them (stage0 and the seeds of the
@@ -154,6 +154,14 @@ langcheck:
 	@perl gen/fftext.pl txt language.ff | cmp -s - language.ff.txt || { echo "langcheck: language.ff as text is not language.ff.txt"; exit 1; }
 	@echo "langcheck: language.ff.txt and language.ff the same, no line over 255 bytes"
 .PHONY: langcheck
+# gen/slot.sh hands its slots out first come, first served
+# (gen/slottest.sh, each case in a folder of its own): six waiters in order
+# (one killed while it waits) get one slot in their order; a waiter of 2
+# slots passes an older one of 1 for slot 2, never for slot 1; ticket
+# numbers go on past an empty slotq/next; no ticket is left.
+slot-check:
+	@sh gen/slottest.sh
+.PHONY: slot-check
 # Only ccg compiles a definition (calls cc), with lib_grp its own group: one compiled by
 # cc from anywhere else looks its names up as the program's, not its folder's, and so
 # misses its folder's statics (F-34: ctplace's .preinit_array globals did, 2026-12-30).
@@ -399,6 +407,9 @@ ctest: $(CPROGS:%=$(P)/%.celf)
 # progs/clibwordlib's definition of its name (libword.pl): it compiles and exits 81 on every target.
 # cstructptrfail, a struct given where its parameter is a * pointer (tagof / (p / * pointer)): stops, naming the
 # function and the struct (on every target, structptr.pl).
+# copmissfail, an operator with nothing after it (1 / +), and carritemfail, a local array of structs declared from a
+# struct's array field (t 17 / _0): stop, naming the function, and the item and its line (on every target; before,
+# "ttpc: cannot compile: " and no more).
 # ctwofoldfail, a name that is only a static of a folder the program includes (ctwofoldgeo's pick): stops,
 # unknown name: pick (static in progs/ctwofoldgeo), the folder as the include names it, on every target (libfold.pl).
 # cmanyargs3 and cmanyargs4, calls of 600 and 10000 arguments in layers (manyargs3.pl): their stack arguments past what a load off sp holds go through a base of their own (rvfar2.pl, a64far.pl, armfar.pl).
@@ -514,6 +525,11 @@ ctime: $(P)/cnow.celf $(P)/cct.celf $(P)/ctasm.celf $(P)/ctmix.celf $(P)/cmanyty
 	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/cstructptrfail.ff $(P)/cstructptrfail.$$t.celf 2> $(P)/cstructptrfail.$$t.err || exit 1; \
 	    grep -q "a struct as the argument of a \* pointer parameter: tagof: big$$" $(P)/cstructptrfail.$$t.err || exit 1; done
 	for t in riscv64 $(TARGETS); do \
+	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/copmissfail.ff $(P)/copmissfail.$$t.celf 2> $(P)/copmissfail.$$t.err || exit 1; \
+	    grep -q "^ttpc: an operand is missing, in f$$" $(P)/copmissfail.$$t.err || exit 1; \
+	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/carritemfail.ff $(P)/carritemfail.$$t.celf 2> $(P)/carritemfail.$$t.err || exit 1; \
+	    grep -q "^ttpc: a struct or an array given a value of another type (an array: copy its bytes): t 17, in f (progs/carritemfail.ff line 43)$$" $(P)/carritemfail.$$t.err || exit 1; done
+	for t in riscv64 $(TARGETS); do \
 	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) progs/ctwofoldfail.ff $(P)/ctwofoldfail.$$t.celf 2> $(P)/ctwofoldfail.$$t.err || exit 1; \
 	    grep -q "unknown name: pick (static in progs/ctwofoldgeo)$$" $(P)/ctwofoldfail.$$t.err || exit 1; done
 	for t in riscv64 $(TARGETS); do for i in 1:twice 2:three 3:five 4:twice 5:seven; do \
@@ -549,6 +565,24 @@ $(P)/cmanytypes.ff: gen/mkmanytypes.pl | $(P)
 $(P)/clookups.ff: gen/mklookups.pl | $(P)
 	perl gen/mklookups.pl 20000 1000 20 > $(P)/clookups.ff.txt
 	perl gen/fftext.pl ff $(P)/clookups.ff.txt > $@
+
+# fault 48: find_label's walk of the program page's groups, where the index
+# can't answer, is pgroups (gen/patches/clfwalk.pl). A ttpc whose index takes
+# nothing (IDX_PROBES 0 in ttpc.defs.ff: every owner is walked) makes
+# progs/cfwalk.ff, whose code calls a function of a group of the program page
+# and whose library asm loads a global of it, into the bytes stage2 makes;
+# before the fix it stopped (unknown function: add2)
+$(P)/cfwalk.defs.ff: ttpc.defs.ff | $(P)
+	perl gen/fftext.pl txt ttpc.defs.ff | awk '{ if (n == 2 && /^      256$$/) $$0 = "      0"; print; n = n ? n + 1 : 0 } /^  IDX_PROBES:$$/ { n = 1 }' > $(P)/cfwalk.defs.ff.txt
+	grep -A2 "^  IDX_PROBES:$$" $(P)/cfwalk.defs.ff.txt | tail -1 | grep -qx "      0"
+	perl gen/fftext.pl ff $(P)/cfwalk.defs.ff.txt > $@
+$(P)/cfwalk.ttpc: $(P)/cfwalk.defs.ff $(SHARED) $(TTPC_FF) $(BOOT)/stage2 | $(P)
+	$(QEMU) $(BOOT)/stage2 $(J) --target riscv64 $(SHARED) $(P)/cfwalk.defs.ff $(TTPC_FF) $@ > $@.lst
+cfwalk: $(P)/cfwalk.celf $(P)/cfwalk.ttpc
+	$(QEMU) $(P)/cfwalk.ttpc $(J) $(SHARED) progs/cfwalk.ff $(P)/cfwalk.i0.celf > $(P)/cfwalk.i0.lst
+	cmp $(P)/cfwalk.celf $(P)/cfwalk.i0.celf
+	$(QEMU) $(P)/cfwalk.celf; test $$? -eq 42
+	@echo "cfwalk: without its index ttpc finds the names of the program page's groups"
 
 # Build files. progs/cws.ff is one, run as ttpc progs/cws.ff with nothing
 # else on the command line, here from the build folder (its paths are from
@@ -730,6 +764,8 @@ own-glibc: | $(BUILD)
 .PHONY: own-glibc
 # cwidelib includes progs/cwidelibdefs.ff, its library
 $(P)/cwidelib.celf $(TARGETS:%=$(P)/%/cwidelib.celf): progs/cwidelibdefs.ff
+# cfwalk includes progs/cfwalkdefs.ff, its library
+$(P)/cfwalk.celf: progs/cfwalkdefs.ff
 # cjstate includes progs/cjstatedefs.ff, its page
 $(P)/cjstate.celf $(TARGETS:%=$(P)/%/cjstate.celf): progs/cjstatedefs.ff
 # cfnlayers includes progs/cfnlayersdefs.ff, its library
@@ -886,7 +922,7 @@ check-Ol: $(LCK)/ttpc
 .PHONY: check-Ol
 #pccache> checkol
 
-targets: $(TARGETS:%=check-%) $(TARGETS:%=ctest-%) x86gnu
+targets: $(TARGETS:%=check-%) $(TARGETS:%=ctest-%) x86gnu li32 range
 	! $(QEMU) $(BOOT)/stage2 $(J) --target mips $(SHARED) progs/cexit.ff $(P)/mips.celf 2> $(P)/mips.err
 	grep -q "compile time: mips is not a target" $(P)/mips.err
 	@echo "targets: $(TARGETS) and riscv64"
@@ -998,8 +1034,14 @@ $(BUILD)/$(1)/mkhost: $(OLDMK) tools/old/mkhost.ff boot/$(1)/shared1.ff $(BUILD)
 	$(RUN_$(1)) $(BUILD)/$(1)/ttpc3 --target $(1) boot/$(1)/shared1.ff $(OLDMK) tools/old/mkhost.ff $$@ > $$@.lst
 	chmod +x $$@
 
+# -k: the immediate forms of the host's rv.fits: (gen/patches/s5ia.pl), for stage1's ttpc only; nk/ is the same without -k,
+# what gen/mkhost.pl makes (copies-check), and where no form takes an immediate (x86_64: rv.hot) the same tree.
 $(BUILD)/$(1)/ttpc.ff: $(BUILD)/$(1)/nl/$(TTPC_FF) $(BUILD)/$(1)/nl/ttpc.defs.ff $(SHARED) $(BUILD)/$(1)/mkhost | $(BUILD)/$(1)
-	$(RUN_$(1)) $(BUILD)/$(1)/mkhost -s $(SHARED) $(1) $(BUILD)/$(1) $(BUILD)/$(1)/nl/ttpc.defs.ff $(BUILD)/$(1)/nl/$(TTPC_FF)
+	$(RUN_$(1)) $(BUILD)/$(1)/mkhost -s $(SHARED) -k $(1) $(BUILD)/$(1) $(BUILD)/$(1)/nl/ttpc.defs.ff $(BUILD)/$(1)/nl/$(TTPC_FF)
+
+$(BUILD)/$(1)/nk/ttpc.ff: $(BUILD)/$(1)/nl/$(TTPC_FF) $(BUILD)/$(1)/nl/ttpc.defs.ff $(SHARED) $(BUILD)/$(1)/mkhost | $(BUILD)/$(1)
+	@mkdir -p $(BUILD)/$(1)/nk
+	$(RUN_$(1)) $(BUILD)/$(1)/mkhost -s $(SHARED) $(1) $(BUILD)/$(1)/nk $(BUILD)/$(1)/nl/ttpc.defs.ff $(BUILD)/$(1)/nl/$(TTPC_FF)
 
 $(BUILD)/$(1)/ttpc.defs.ff: $(BUILD)/$(1)/ttpc.ff
 
@@ -1422,7 +1464,7 @@ $(TL)/$(1)/csema: tools/csema-$(1).ff tools/csema.ff $(TOOLLIB) $(CLIB) $(CSLIB)
 # (the units themselves too: each is a secondary file (.SECONDARY), so one
 # that is missing did not make the refs' result older than its .c, and
 # cparsecheck then could not open it: a progs/*.c that came after a result)
-tools-check-$(1): $(TOOLS:%=$(TL)/$(1)/%) $(SHAV)/want $(CPREF)/result $(CSREF)/result $(CPUNITS)
+tools-check-$(1): $(TOOLS:%=$(TL)/$(1)/%) $(SHAV)/want tools-refs $(CPUNITS)
 	cd $(SHAV) && $(RUN_$(1)) $(abspath $(TL))/$(1)/sha256sum $(SHAVFILES) > ../$(1).sha
 	cmp $(TL)/$(1).sha $(SHAV)/want
 	@echo "tools-check-$(1): sha256 agrees with NIST's vectors and Digest::SHA"
@@ -1670,6 +1712,15 @@ check-O2: $(BOOT)/stage2 $(TL)/$(TOOLT)/ffopt $(SHARED)
 .PHONY: check-O2
 
 tools: $(TOOLS:%=$(TL)/$(TOOLT)/%)
+# what every tools-check-<t> reads besides its tools (ports-check's step
+# tools-host makes it, with tools, before the steps tools-check-<t>)
+tools-inputs: $(SHAV)/want $(CPUNITS) $(CPLIST)
+# the refs of the C parser and csema (CPREF, CSREF) under a lock: the
+# tools-check-<t> of ports-check run side by side, each in a make of its
+# own; the first makes them, the others then find them made
+tools-refs:
+	@mkdir -p $(TL) && flock $(TL)/refs.lock $(MAKE) --no-print-directory $(CPREF)/result $(CSREF)/result
+.PHONY: tools-inputs tools-refs
 # (where ports-check's cache is, TTP_PCCACHE, each through it: pccache.mk)
 tools-check: $(TOOLTARGETS:%=$(if $(TTP_PCCACHE),pc-)tools-check-%) tools-dev-check tools-dev-valgrind
 # tools/c.ff, cparse.ff, cprint.ff, csem.ff, csema*.ff against their dev C
@@ -1689,8 +1740,9 @@ tools-dev-check: | $(BUILD)
 # 2026-11-22 cs_spec's used was never set: gcc's csema read it from the stack
 # and wrote other with lists than the ttpc-built one, which zeroes a local
 # (src/glibc's csema-crosscheck holds the two against each other on all of
-# glibc). Some seconds.
-CSVG := $(BUILD)/../dev/cs
+# glibc). Some seconds. CSVG: where mk.sh writes it, the worktree's build/dev
+# (not beside BUILD: a BUILD elsewhere has no dev/ of its own)
+CSVG := $(abspath ../../build/dev/cs)
 CSVG_UNITS := $(addprefix $(TL)/cparse/in/,weakref.i statics-a.i statics-b.i units-a.i units-b.i units-c.i stdio.i)
 tools-dev-valgrind: tools-dev-check $(CSVG_UNITS)
 	@test -n "$(GLIBC_SRC)" || { echo "tools-dev-valgrind needs nix develop (GLIBC_SRC, valgrind)"; exit 1; }
@@ -1730,6 +1782,43 @@ cpp-test-ref:
 CT := $(TL)/$(TOOLT)
 RUNT := $(RUN_$(TOOLT))
 
+# The range check (F-39): in the pass that writes the bytes every operand must be what its field holds. Per target
+# progs/<target>/range.ff, operands at the edges of each kind of field (signed, unsigned, either sign for data,
+# magnitude, scaled), is its GNU twin range.s byte for byte after the ELF header; riscv64's begins with a forward branch
+# out of range only in pass 1, where its label is not placed yet. Each progs/<target>/rangefailN.ff, one operand past
+# its field or with bits below a scaled field's lowest, stops naming the operand, its value, the instruction and the
+# function.
+
+range: $(P)/range.relf $(P)/range.twin.bin $(TARGETS:%=$(P)/%/range.elf) $(TARGETS:%=$(P)/%/range.twin.bin)
+	tail -c +121 $(P)/range.relf | head -c $$(wc -c < $(P)/range.twin.bin) | cmp - $(P)/range.twin.bin
+	$(foreach t,$(TARGETS),tail -c +$$(($(THDR_$(t)) + 1)) $(P)/$(t)/range.elf | head -c $$(wc -c < $(P)/$(t)/range.twin.bin) | cmp - $(P)/$(t)/range.twin.bin;)
+	@set -e; for t in riscv64 $(TARGETS); do for i in 1 2; do f=progs/$$t/rangefail$$i.ff; test -f $$f || continue; \
+	    ! $(QEMU) $(BOOT)/stage2 $(J) --target $$t $(SHARED) $$f $(P)/rangefail$$i.$$t.elf 2> $(P)/rangefail$$i.$$t.err || exit 1; done; done
+	grep -qx "ttpc: an operand out of its field's range: imm 2048, of addi, in _start" $(P)/rangefail1.riscv64.err
+	grep -qx "ttpc: an operand out of its field's range: imm 5004, of beq, in _start" $(P)/rangefail2.riscv64.err
+	grep -qx "ttpc: an operand out of its field's range: imm 2147483648, of simm32, in _start" $(P)/rangefail1.x86_64.err
+	grep -qx "ttpc: an operand out of its field's range: uimm -1, of addi, in _start" $(P)/rangefail1.aarch64.err
+	grep -qx "ttpc: an operand with bits set below its field's lowest bit: uimm 1, of ldr, in _start" $(P)/rangefail2.aarch64.err
+	grep -qx "ttpc: an operand out of its field's range: imm 4096, of ldr, in _start" $(P)/rangefail1.arm.err
+	grep -qx "ttpc: an operand with bits set below its field's lowest bit: imm 1021, of vldr.64, in _start" $(P)/rangefail2.arm.err
+	@echo "range: ttpc and GNU as agree at the edges of the fields, and one past them stops"
+
+# li32 (F-47): li32 imm rd loads imm's low 32 bits sign-extended, on every target and host. progs/riscv64/li32.ff
+# writes its registers for riscv64 and, made by mkhost, for the x86_64, aarch64 and arm hosts (their rv.li32);
+# progs/x86_64/li32.ff with x86_64's own li32. Each run writes the same bytes (LI32, in hex).
+LI32 := ffffff7f0000000000000080ffffffffc59d1c81ffffffffffffffffffffffff
+$(P)/%.relf: progs/riscv64/%.ff $(SHARED) $(BOOT)/stage2 | $(P)
+	$(QEMU) $(BOOT)/stage2 $(J) $(SHARED) $< $@ > $(P)/$*.lst
+
+li32: $(P)/li32.relf $(P)/x86_64/li32.elf $(CT)/mkhost
+	test "$$(qemu-riscv64 $(P)/li32.relf | od -An -tx1 -v | tr -d ' \n')" = $(LI32)
+	test "$$(qemu-x86_64 $(P)/x86_64/li32.elf | od -An -tx1 -v | tr -d ' \n')" = $(LI32)
+	@set -e; for h in $(TARGETS); do mkdir -p $(P)/li32-$$h; \
+	    $(RUNT) $(CT)/mkhost -s $(SHARED) $$h $(P)/li32-$$h progs/riscv64/li32.ff; \
+	    $(QEMU) $(BOOT)/stage2 $(J) --target $$h $(SHARED) $(P)/li32-$$h/li32.ff $(P)/li32-$$h/li32.elf > $(P)/li32-$$h/li32.lst; \
+	    test "$$(qemu-$$h $(P)/li32-$$h/li32.elf | od -An -tx1 -v | tr -d ' \n')" = $(LI32) || { echo "li32: the $$h host differs"; exit 1; }; done
+	@echo "li32: the same registers on riscv64, x86_64 and the x86_64, aarch64 and arm hosts"
+
 # Every name ttpc takes itself (its words, operators and types) is declared
 # on the shared page, with its parameters, even one that does nothing
 # (comment:), so that an editor can offer a call of it. decls is
@@ -1764,7 +1853,7 @@ copies: $(CT)/unlicense $(CT)/trim $(CT)/frozen $(CT)/mkhost $(CT)/mkwhole
 # the chain is what unlicense.pl makes, so is what a host's ttpc3's mkhost
 # makes for its stage1 what mkhost.pl makes; the links before ttpc3 get at
 # most 3.5 MiB (insize, as insize.pl in tools-check).
-copies-check: $(CT)/unlicense $(CT)/trim $(CT)/frozen $(CT)/mkhost $(CT)/mkwhole $(CT)/insize $(BOOT)/unlicense $(TTPC_SRC:%=$(NL)/%) $(PROGS:%=$(NL)/progs/riscv64/%.ff) $(RUNNABLE:%=$(BUILD)/%/ttpc.ff)
+copies-check: $(CT)/unlicense $(CT)/trim $(CT)/frozen $(CT)/mkhost $(CT)/mkwhole $(CT)/insize $(BOOT)/unlicense $(TTPC_SRC:%=$(NL)/%) $(PROGS:%=$(NL)/progs/riscv64/%.ff) $(RUNNABLE:%=$(BUILD)/%/ttpc.ff) $(RUNNABLE:%=$(BUILD)/%/nk/ttpc.ff)
 	@set -e; d=$(TL)/copies; mkdir -p $$d; \
 	perl gen/unlicense.pl $(SHARED) > $$d/nl.pl; $(RUNT) $(CT)/unlicense $(SHARED) | cmp - $$d/nl.pl; \
 	$(QEMU) $(BOOT)/unlicense $(SHARED) | cmp - $$d/nl.pl; \
@@ -1788,9 +1877,10 @@ copies-check: $(CT)/unlicense $(CT)/trim $(CT)/frozen $(CT)/mkhost $(CT)/mkwhole
 	echo "copies-check: boot/<host>/: the hosts' ttpc2, ttpc3 and whole tree, as the ff tools and the Perl make them"; \
 	for h in $(RUNNABLE); do \
 	    mkdir -p $$d/$$h/st; perl gen/mkhost.pl $$h $$d/$$h/st $(BUILD)/$$h/nl/ttpc.defs.ff $(BUILD)/$$h/nl/$(TTPC_FF); \
-	    cmp $$d/$$h/st/ttpc.defs.ff $(BUILD)/$$h/ttpc.defs.ff; cmp $$d/$$h/st/$(TTPC_FF) $(BUILD)/$$h/$(TTPC_FF); \
+	    cmp $$d/$$h/st/ttpc.defs.ff $(BUILD)/$$h/nk/ttpc.defs.ff; cmp $$d/$$h/st/$(TTPC_FF) $(BUILD)/$$h/nk/$(TTPC_FF); \
+	    if test $$h = x86_64; then cmp $(BUILD)/$$h/ttpc.defs.ff $(BUILD)/$$h/nk/ttpc.defs.ff; cmp $(BUILD)/$$h/$(TTPC_FF) $(BUILD)/$$h/nk/$(TTPC_FF); fi; \
 	done; \
-	echo "copies-check: the mkhost of each host's ttpc3 ($(RUNNABLE)) makes its stage1's ttpc as mkhost.pl"; \
+	echo "copies-check: the mkhost of each host's ttpc3 ($(RUNNABLE)) makes its stage1's ttpc as mkhost.pl (without -k; with -k the same on x86_64)"; \
 	for t in $(OLDTOOLS); do \
 	    perl gen/unlicense.pl $(OLDTYPES) tools/$$t.ff | cmp - tools/old/$$t.ff; \
 	    $(RUNT) $(CT)/unlicense $(OLDTYPES) tools/$$t.ff | cmp - tools/old/$$t.ff; \
@@ -1860,7 +1950,7 @@ endif
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test roundtrip decls check check-Ol check-O2 rvv simd run bootstrap ctest ctime cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
+.PHONY: all test roundtrip decls check check-Ol check-O2 rvv simd li32 range run bootstrap ctest ctime cfwalk cws targets seeds hex bootstraps refresh refresh-check patch clean licenses abi debug tools tools-check copies copies-check $(foreach t,riscv64 $(HOSTS),tools-check-$(t))
 
 # compiler-check's tools-check-<t> through ports-check's cache of results
 include pccache.mk

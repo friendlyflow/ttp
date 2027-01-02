@@ -50,10 +50,13 @@ my $isa = $X86_ISA;
 
 # A form of this file: in the current group, and its twin's line. One of
 # %X86_OWN (isa/x86_64.pl's short memory forms) goes in its group of the
-# section instead: ttpc's -O emits it.
+# section instead: ttpc's -O emits it. There a q form's imm32, sign-extended,
+# is simm32's, as in the section's other q forms (-2^31..2^31-1).
 sub gform {
     my ($name, $params, $gnu, @body) = @_;
     return if $X86_HAVE{$name}++;
+    @body = map { $_->{content} eq "word" && $_->{children}[0]{content} eq "imm" ? C("simm32", "imm") : $_ } @body
+        if $X86_OWN{$name} && $name =~ /^\w+q\./;
     my @names = map { (split /:/)[0] } @$params;
     push @{ ($X86_OWN{$name} ? $X86_OWN_GROUP : $isa->{current})->{children} }, node("$name:", (map { node($_) } @names), @body);
     push @X86_GNU, [$name, [@$params], $gnu];

@@ -1069,6 +1069,8 @@ dword:
     value
 value[7:0]:
   value
+  range:
+    either sign
   bits
     value
     56
@@ -1076,6 +1078,8 @@ value[7:0]:
     0
 value[15:0]:
   value
+  range:
+    either sign
   bits
     value
     48
@@ -1083,6 +1087,8 @@ value[15:0]:
     0
 value[31:0]:
   value
+  range:
+    either sign
   bits
     value
     32
