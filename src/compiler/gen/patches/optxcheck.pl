@@ -94,8 +94,9 @@ for my $k (sort keys %tg) {
 }
 my $tab = sub { my @n = @_; my @l; my $s = ''; for (@n) { $s .= "$_\\x00"; if (length $s > 180) { push @l, $s; $s = '' } } push @l, $s . '\x00'; join '', map { "    ascii\n      $_\n" } @l };
 
-# ---- the variable and the names
-once(\$t, "  optc_s:\n    reserve\n      8\n", "  optc_s:\n    reserve\n      8\n  xck_p:\n    reserve\n      8\n  xck_s:\n    reserve\n      40\n", 'optc_s');
+# ---- the variable and the names (at the start of the top's layer 4, the variables' last one, which has room:
+# layer 3, optc_s's, is full with them)
+once(\$t, "\n4:\n", "\n4:\n  xck_p:\n    reserve\n      8\n  xck_s:\n    reserve\n      40\n", 'layer 4');
 my $msg = 'ttpc: -O check: X read where an element\'s lea or load (optidx.pl) left it other than it was, in: ';
 (my $msgt = $msg) =~ s/ $/\\x20\\x00/;
 # (in optidx.pl's optx_tab, its lists at offsets: layers 1 and 2 are full)

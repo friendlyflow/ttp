@@ -79,9 +79,10 @@ die "optlcheck: cc_pop is not a setter\n" unless grep { $_ eq 'cc_pop' } @setter
 print STDERR "optlcheck: readers @readers\noptlcheck: setters @setters\n" if $ENV{OPTLCHECK_LIST};
 my $tab = sub { my @n = @_; my @l; my $s = ''; for (@n) { $s .= "$_\\x00"; if (length $s > 180) { push @l, $s; $s = '' } } push @l, $s . '\x00'; join '', map { "    ascii\n      $_\n" } @l };
 
-# ---- the variables and the names
-once(\$t, "  optc_s:\n    reserve\n      8\n", "  optc_s:\n    reserve\n      8\n" . join('', map { "  $_->[0]:\n    reserve\n      $_->[1]\n" }
-    [lck_p => 8], [lck_pend => 8], [lck_fn => 8], [lck_tn => 8], [lck_t => 8 * 2000]), 'optc_s');
+# ---- the variables and the names (at the start of the top's layer 4, the variables' last one, which has room:
+# layer 3, optc_s's, is full with them)
+once(\$t, "\n4:\n", "\n4:\n" . join('', map { "  $_->[0]:\n    reserve\n      $_->[1]\n" }
+    [lck_p => 8], [lck_pend => 8], [lck_fn => 8], [lck_tn => 8], [lck_t => 8 * 2000]), 'layer 4');
 # (its lists in optx_tab, at offsets: layer 2 is full)
 my @lt = ([lck_msg => "ttpc: -O check: L read where a constant fused into its operator left it other than it was, in:\\x20\\x00"],
     [lck_pw => $tab->(qw(cc_setreg cc_li_pos cc_li_neg cc_li_big cc_li_pos32 cc_li_neg32))],
