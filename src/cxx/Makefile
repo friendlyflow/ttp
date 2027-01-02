@@ -96,6 +96,12 @@ TTPC ?= $(TOP)/build/compiler/boot/stage2
 TTPCJ ?= 4
 TTPC_RUN = $(if $(filter riscv64,$(shell uname -m)),,qemu-riscv64) $(TTPC) -j$(TTPCJ) --target $(GTARGET)
 SHARED := $(TOP)/src/compiler/shared.ff $(if $(filter x86_64,$(GTARGET)),$(TOP)/src/compiler/x86_64gnu.ff)
+# what each output is made with, so that a new tool makes it again (a check is never green on old outputs): cpp for
+# the .ii, csema and the pages it reads for the .ff, ttpc (the first file TTPC_RUN names, as given) and its pages for
+# the programs
+CPP_DEP = $(wildcard $(FFCPP))
+CSEMA_DEP = $(wildcard $(CSEMA) $(TOP)/src/compiler/shared.ff $(GFF)/glibc/index.ff $(GFF)/glibc.statics)
+TTPC_DEP = $(firstword $(wildcard $(TTPC_RUN))) $(SHARED)
 
 all: ref-check
 .NOTINTERMEDIATE: $(B)/%.ref $(B)/%.ref.out $(B)/%.ii $(B)/%.ff $(B)/%.prog $(B)/%.prog.out $(B)/%.oprog $(B)/%.oprog.out
@@ -112,7 +118,7 @@ glibc-ff-snapshot:
 
 # the route: cpp's .ii, csema -l (a .ii is C++) with glibc in ff (GLIBC_FROM's, only read: its
 # folder linked as glibc beside the tree), ttpc, qemu: as its expect, as g++'s program is
-$(B)/%.ii: tests/%.cc $(PREDEF)
+$(B)/%.ii: tests/%.cc $(PREDEF) $(CPP_DEP)
 	@mkdir -p $(dir $@)
 	$(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E $< -o $@
 # csema's roots: main, and for abi/main.ff the callees g++'s side calls (its asm names them, csema does not see it)
@@ -126,19 +132,19 @@ XUNITS = $(sort $(wildcard tests/$(1)/*.cc))
 XUNITII = $(patsubst tests/%.cc,$(B)/%.ii,$(call XUNITS,$(1)))
 # the C++ runtime's RTTI (Q23c, rt/rtti-rt.cc, M4 reads libsupc++'s in its place): a unit of its own, which csema -R reads
 # after the program's only where the program has a dynamic_cast or a typeid
-$(B)/rtti-rt.ii: rt/rtti-rt.cc rt/dyncast.inc $(PREDEF)
+$(B)/rtti-rt.ii: rt/rtti-rt.cc rt/dyncast.inc $(PREDEF) $(CPP_DEP)
 	@mkdir -p $(dir $@)
 	$(RUN) -t 300 $(CPRUN) $(FFCPP) --predef=$(PREDEF) $(CXXFLAGS) $(CXXINC) -E $< -o $@
-$(B)/%.ff: $(B)/%.ii $$(call XUNITII,$$*) $(B)/rtti-rt.ii
+$(B)/%.ff: $(B)/%.ii $$(call XUNITII,$$*) $(B)/rtti-rt.ii $(CSEMA_DEP)
 	@test -n "$(GLIBC_SRC)" || { echo "ff-check: GLIBC_SRC is not set: run it in nix develop"; exit 1; }
 	ln -sfn $(GFF)/glibc $(dir $@)glibc
 	$(RUN) -v 9000000 -t 600 $(CPRUN) $(CSEMA) -l -t $(GTARGET) -s "$(GLIBC_SRC)" -S $(TOP)/src/compiler/shared.ff -P glibc \
 	    -I $(GFF)/glibc/index.ff -J $(GFF)/glibc.statics -R $(B)/rtti-rt.ii $<=$(notdir $<) \
 	    $(foreach u,$(call XUNITS,$*),$(patsubst tests/%.cc,$(B)/%.ii,$(u))=$(notdir $*).$(notdir $(u:.cc=.ii))) -- $(CSROOTS) > $@.txt 2> $@.err || { tail -5 $@.err; exit 1; }
 	perl $(TOP)/src/compiler/gen/fftext.pl ff $@.txt > $@
-$(B)/%.prog: $(B)/%.ff
+$(B)/%.prog: $(B)/%.ff $(TTPC_DEP)
 	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) $(SHARED) $< $@ > $@.lst
-$(B)/%.oprog: $(B)/%.ff
+$(B)/%.oprog: $(B)/%.ff $(TTPC_DEP)
 	$(RUN) -v 8000000 -t 1800 $(TTPC_RUN) -O $(SHARED) $< $@ > $@.lst
 $(B)/%.prog.out: $(B)/%.prog
 	@s=0; $(RUN) -t 60 qemu-$(GTARGET) $< > $@.tmp || s=$$?; echo "exit $$s" >> $@.tmp; mv $@.tmp $@
