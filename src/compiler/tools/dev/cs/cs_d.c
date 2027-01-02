@@ -324,6 +324,9 @@ static void cs_using (struct node *q);
 static void cs_using_dir (struct node *nm);
 static void cs_declare1 (struct cs_spec *spc, struct node *id, int where, struct cs_dinfo *dp, struct cs_spec *dap, struct cs_ty *t, struct node *init, struct node *cargs, unsigned char *own, long on);
 static void cs_layout_and_dump (struct cs_rec *r);
+static struct cs_ty *cx_inst_of (struct node *w);
+static void cx_tmpl_note (struct node *n);
+static void cx_inst_finish (void);
 static struct cs_ty *cs_basic_of (int *cnt, int sg, int uns, int lng)
 {
   /* cnt: 1 char 2 short 3 int 4 float 5 double 6 void 7 bool 8 int128 9 complex 10 _Fract 11 _Accum 12 _Sat */
@@ -390,6 +393,8 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
   T->alone = 0;
   while (i < s->count) {
     struct node *w = s->kids[i];
+    /* (C++, M3 step 3: typename X<T>::y where an instance is read, the type its name names) */
+    if (T->cxx && cs_is (w, "typename") && w->count == 1 && cs_is (w->kids[0], "::")) w = w->kids[0];
     if (w->count == 0) {
       unsigned char *p = w->text;
       long n = w->len;
@@ -459,6 +464,8 @@ static struct cs_ty *cs_type_of_specs (struct node *s, struct cs_spec *spc)
         t = sugt;
       }
     } else if (cs_is (w, "struct") || cs_is (w, "union") || (T->cxx && cs_is (w, "class"))) { t = cs_rec_spec (w, spc, alone); }
+    /* (C++, M3 step 3: a class template's instance, Box<int>, ns::Box<int>) */
+    else if (T->cxx && (cs_is (w, "<>") || (cs_is (w, "::") && w->count && cs_is (w->kids[w->count - 1], "<>")))) t = cx_inst_of (w);
     else if (T->cxx && cs_is (w, "::")) {
       /* (C++, Q9: a type by its qualified name, a typedef's or a class's) */
       struct cs_bind *b = cs_qlook_b (w, 0);
@@ -601,6 +608,8 @@ static struct cs_rec *cx_names_rec (struct node *w)
   struct cs_bind *b;
   struct cs_decl *d;
   struct cs_rec *r = 0;
+  /* (M3 step 3: a class template's instance, struct D : Base<int, D>) */
+  if (T->cxx && (cs_is (w, "<>") || (cs_is (w, "::") && w->count && cs_is (w->kids[w->count - 1], "<>")))) return cx_inst_of (w)->rec;
   if (cs_is (w, "::") && w->count) {
     b = cs_qlook_b (w, 0); d = b ? b->v : 0;
     if (d && d->k == DK_TYPEDEF) { struct cs_ty *c = cs_canon (d->t); if (c->k == TY_STRUCT || c->k == TY_UNION) r = c->rec; }
@@ -714,6 +723,8 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
     else if (T->cxx && cs_is (w, "::") && w->count) tag = w;
     i++;
   }
+  /* (C++, M3 step 3: a class template's definition read as its instance, by the instance's name) */
+  if (T->cxx && T->inst_spec == n) { tag = T->inst_tag; T->inst_spec = 0; }
   if (tag && T->cxx && cs_is (tag, "::") && tag->count) {
     /* (C++, Q16: struct List::Iter { ... }, a nested class defined outside its class (or named by its full name): the
        class its class declares) */
@@ -759,7 +770,12 @@ static struct cs_ty *cs_rec_spec (struct node *n, struct cs_spec *spc, int alone
       if (nbasen) r->first = r->last = 0;
       while (bk < nbasen) {
         struct node *bn = basens[bk];
-        struct cs_rec *br = cx_base_rec (bn->kids[bn->count - 1]);
+        struct cs_rec *scb = T->cls, *br;
+        /* (M3 step 3: an instance's base named by its parameters, template <class T> struct Der : Box<T>: they are its
+           member types) */
+        if (r->isinst) T->cls = r;
+        br = cx_base_rec (bn->kids[bn->count - 1]);
+        T->cls = scb;
         struct cs_field *f = alloc (sizeof (struct cs_field));
         int j = 0;
         if (br == r) cs_fail ("a class as its own base (g++: invalid use of incomplete type)", bn);
@@ -860,7 +876,12 @@ static void cs_member_decl (struct node *m, struct cs_rec *r)
   long i = 1;
   if (cs_is (m, "__extension__")) { cs_member_decl (m->kids[0], r); return; }
   /* (M3 step 2: a member template, a specialization of one, left out: step 3 makes their instances) */
-  if (T->cxx && cs_is (m, "template")) { cs_tmpl_names (m); return; }
+  if (T->cxx && cs_is (m, "template")) {
+    /* (a constructor template, template <typename T> A (T x): not yet; it was left out, A a (3.5) C's items) */
+    if (m->count == 2 && (cs_is (m->kids[1], "ctor") || cs_is (m->kids[1], "dtor"))) cs_fail ("not yet: a constructor template (template <typename T> S (T))", m);
+    cs_tmpl_names (m);
+    return;
+  }
   if (T->cxx && (cx_acc_item (m, r) || cx_member_type (m, r) || cx_static_member (m, r) || cx_using_member (m, r) || cx_member (m, r))) return;
   if (cs_is (m, "_Static_assert") || cs_is (m, "directive") || cs_is (m, ";")) {
     if (cs_is (m, "_Static_assert")) { struct cs_ex *c = cs_rv (cs_ex_of (m->kids[0])); int k = cs_scalar_kind (&c, cs_basic (TY_BOOL)); c = cs_ice (c, cs_basic (TY_BOOL), k); if (T->dump && !(T->exdepth && T->fn && !T->inenum)) { cs_o_kind ("static_assert"); cs_o_str ("\n"); cs_dump_in (c); } { struct cs_ex *msg = 0; if (m->count > 1) msg = cs_ex_of (m->kids[1]); cx_static_assert (c, msg, m); } }
@@ -1261,6 +1282,8 @@ static struct cs_ty *cs_declarator0 (struct node *d, struct cs_ty *t, struct cs_
           T->incount = 1;
           T->cexok++;
           if (cs_eval (countx, &v)) n = v; else n = -2;
+          /* (a constant size below 0, int a[-3], Ring<short, -3>'s items[N]: an error, as gcc's) */
+          if (n == v && v < 0) cs_fail ("an array's size below 0", bytes);
           T->cexok--;
           T->incount = 0;
           T->exdepth--;
@@ -2255,14 +2278,24 @@ static void cs_m3_check (struct node *n, int inblock)
       || cs_pre (n, "__underlying_type") || cs_pre (n, "__make_") || cs_pre (n, "__type_pack_element") || cs_pre (n, "__builtin_is_virtual_base_of"))) cs_notyet ("g++'s builtin trait", n);
   if (cs_is (n, "noexcept") && n->count) cs_notyet ("noexcept (e)", n);
   if (cs_is (n, "typename") && n->count) cs_notyet ("typename outside a template", n);
-  if (cs_is (n, "<>")) cs_notyet ("a template's instance (M3's step 3)", n);
+  if (cs_is (n, "<>")) cs_notyet ("a function template's instance (M3's step 4)", n);
   if ((cs_is (n, "new") || cs_pre (n, "delete")) && n->count && !n->kids[0]->count && cs_is (n->kids[0], "::")) cs_notyet ("::new and ::delete", n);
   if (cs_is (n, "fold") || cs_is (n, "sizeof...") || (cs_is (n, "...") && n->count)) cs_notyet ("a pack", n);
-  while (i < n->count) { cs_m3_check (n->kids[i], inblock || cs_is (n, "block")); i++; }
+  while (i < n->count) {
+    struct node *w = n->kids[i++];
+    /* (M3 step 3: a class template's instance as a type, a base or a qualified name's part, Box<int>, ns::Box<int>,
+       Box<int>::count: its arguments looked at) */
+    if (cs_is (w, "<>") && (cs_is (n, "specs") || cs_is (n, "base") || cs_is (n, "::") || cs_is (n, "typename"))) {
+      long j = 1;
+      while (j < w->count) cs_m3_check (w->kids[j++], inblock);
+      continue;
+    }
+    cs_m3_check (w, inblock || cs_is (n, "block"));
+  }
 }
 static void cs_external (struct node *n)
 {
-  if (T->cxx && cs_tmpl_node (n)) { cs_tmpl_names (n); return; }
+  if (T->cxx && cs_tmpl_node (n)) { cs_tmpl_names (n); cx_tmpl_note (n); return; }
   if (cs_is (n, "decl")) {
     cs_decl_item (n, 0);
     if (!T->dump && !T->nodump && n->count > 1 && n->kids[1]->count && n->kids[1]->kids[0]->count == 0 && same (n->kids[1]->kids[0]->text, n->kids[1]->kids[0]->len, "__csema_end")) T->dump = 1;
@@ -2342,6 +2375,7 @@ void cs_run (struct node *root, unsigned char *src, long n, long skip, int targe
   /* (M3 step 2: what csema does not make yet, outside templates, stops it before anything) */
   if (T->cxx) cs_m3_check (root, 0);
   while (i < root->count) { cs_external (root->kids[i]); i++; }
+  if (T->cxx) cx_inst_finish ();
   i = 0;
   while (i < T->nrecs) { cs_lay_dump (T->recs[i]); i++; }
   if (mode == 2) { cl_run (); return; }

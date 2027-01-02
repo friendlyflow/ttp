@@ -478,19 +478,28 @@ static void cl_mg_check_rec (struct cs_rec *r)
 {
   long i = 0;
   if (!r->tag && !r->td) cl_fail ("the type_info name of a class without a name", 0);
-  while (r->tag && i < r->tlen) { if (r->tag[i] == '<') cl_fail ("the type_info name of a template's instance (M3)", 0); i++; }
+  /* (M3 step 3: a template's instance is named by its template and its arguments, cl_mg_inst) */
+  while (r->tag && !r->tmpl && i < r->tlen) { if (r->tag[i] == '<') cl_fail ("the type_info name of a template's instance (M3)", 0); i++; }
 }
 /* the parts of the class r's name (not of a function's: its infn stops) */
 static long cl_mg_rparts (struct cs_rec *r, unsigned char **v, long *vl)
 {
   long k = 0;
   cl_mg_check_rec (r);
-  if (r->outer) { if (r->outer->infn) cl_fail ("the type_info name of a class nested in a class of a function", 0); k = cl_mg_rparts (r->outer, v, vl); }
+  if (r->outer) {
+    if (r->outer->infn) cl_fail ("the type_info name of a class nested in a class of a function", 0);
+    if (r->outer->tmpl) cl_fail ("not yet: the type_info name of a class nested in a template's instance (Box<int>::Part)", 0);
+    k = cl_mg_rparts (r->outer, v, vl);
+  }
   else {
     if (r->nsp && r->nsp->flen) k = cl_mg_split (r->nsp->full, r->nsp->flen, v, vl, 0);
     if (r->unnamed) { if (k == 32) cl_fail ("the type_info name of a class: more than 32 names", 0); v[k] = (unsigned char *) "_GLOBAL__N_1"; vl[k] = 12; k++; }
   }
-  if (r->tag) {
+  if (r->tmpl) {
+    /* (M3 step 3: an instance's own name is its template's, Box, its arguments after it: cl_mg_inst) */
+    if (k == 32) cl_fail ("the type_info name of a class: more than 32 names", 0);
+    v[k] = r->tmpl->own; vl[k] = r->tmpl->olen; k++;
+  } else if (r->tag) {
     /* (a tag csema keeps qualified, ns::K: its last part) */
     unsigned char *w[32]; long wl[32], n = cl_mg_split (r->tag, r->tlen, w, wl, 0);
     if (k == 32) cl_fail ("the type_info name of a class: more than 32 names", 0);
@@ -499,12 +508,84 @@ static long cl_mg_rparts (struct cs_rec *r, unsigned char **v, long *vl)
   return k;
 }
 static char *cl_mg_type (struct cl_mg *m, struct cs_ty *t, struct cs_buf *o);
+static char *cl_mg_inst (struct cl_mg *m, struct cs_rec *r, unsigned char **v, long *vl, long k, struct cs_buf *o);
 static char *cl_mg_class (struct cl_mg *m, struct cs_rec *r, struct cs_buf *o)
 {
   unsigned char *v[32]; long vl[32], k;
   if (r->infn) cl_fail ("the type_info name of a parameter of a class of a function", 0);
   k = cl_mg_rparts (r, v, vl);
+  if (r->tmpl) return cl_mg_inst (m, r, v, vl, k, o);
   return cl_mg_nested (m, v, vl, k, 1, 0, o);
+}
+/* (M3 step 3) an instance's template arguments, I ... E: a type as a parameter's type is written, an integer as L, its
+   type, its value (n for a minus), E; each type a candidate as it is anywhere */
+static char *cl_mg_targs (struct cl_mg *m, struct cs_rec *r, struct cs_buf *o)
+{
+  struct cs_buf e;
+  long i = 0;
+  cs_b_init (&e);
+  cs_b_byte (o, 'I');
+  cs_b_byte (&e, 'I');
+  while (i < r->ntargs) {
+    struct cx_targ *a = &r->targs[i++];
+    if (!a->isval) { cs_b_str (&e, cl_mg_type (m, a->t, o)); continue; }
+    {
+      struct cs_buf w;
+      struct cl_mg scratch = *m;
+      cs_b_init (&w);
+      cs_b_byte (&w, 'L');
+      cl_mg_type (&scratch, a->t, &w);
+      if (a->v < 0 && cs_kind (a->t) != TY_BOOL) { cs_b_byte (&w, 'n'); cs_b_ull (&w, (unsigned long long) 0 - (unsigned long long) a->v); }
+      else cs_b_ll (&w, a->v);
+      cs_b_byte (&w, 'E');
+      cs_b_buf (o, &w);
+      cs_b_buf (&e, &w);
+    }
+  }
+  cs_b_byte (o, 'E');
+  cs_b_byte (&e, 'E');
+  return cl_mg_dup (&e);
+}
+/* (M3 step 3) the instance r of the parts v (k, the last its template's own name): as a nested name, the template's
+   name (a candidate) then its arguments, the whole a candidate too; the whole seen before its substitution */
+static char *cl_mg_inst (struct cl_mg *m, struct cs_rec *r, unsigned char **v, long *vl, long k, struct cs_buf *o)
+{
+  struct cs_buf e, w, args;
+  long i, best = -1, bi = 0, st = 0;
+  int isstd = k > 1 && vl[0] == 3 && same (v[0], 3, "std");
+  char **pre = alloc ((k + 1) * sizeof (char *)), *whole;
+  cs_b_init (&e);
+  if (isstd) { cs_b_str (&e, "St"); st = 1; }
+  i = st;
+  while (i < k) { cl_mg_src (&e, v[i], vl[i]); pre[i] = cl_mg_dup (&e); i++; }
+  /* (the whole, its arguments expanded without a substitution of their own: seen before?) */
+  {
+    struct cl_mg scratch = *m;
+    struct cs_buf u;
+    char *x;
+    cs_b_init (&u);
+    scratch.nsub = 0;
+    x = cl_mg_targs (&scratch, r, &u);
+    cs_b_init (&w);
+    cs_b_str (&w, pre[k - 1]);
+    cs_b_str (&w, x);
+    whole = cl_mg_dup (&w);
+    { long f = cl_mg_find (m, whole); if (f >= 0) { cl_mg_ref (o, f); return whole; } }
+  }
+  i = k - 1;
+  while (i >= st) { long f = cl_mg_find (m, pre[i]); if (f >= 0) { best = f; bi = i; break; } i--; }
+  cs_b_init (&w);
+  if (k - st > 1) cs_b_byte (&w, 'N');
+  if (best >= 0) { cl_mg_ref (&w, best); i = bi + 1; }
+  else { if (isstd) cs_b_str (&w, "St"); i = st; }
+  while (i < k) { cl_mg_src (&w, v[i], vl[i]); cl_mg_add (m, pre[i]); i++; }
+  cs_b_init (&args);
+  cl_mg_targs (m, r, &args);
+  cs_b_buf (&w, &args);
+  cl_mg_add (m, whole);
+  if (k - st > 1) cs_b_byte (&w, 'E');
+  cs_b_buf (o, &w);
+  return whole;
 }
 static char *cl_mg_type (struct cl_mg *m, struct cs_ty *t, struct cs_buf *o)
 {
@@ -713,6 +794,22 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
   }
   cl_nest_at (x, d, nf, 1);
   cl_statics_at (x, d, nf, 1);
+  /* (C++, M3 step 3, the user's 5 (a): an instance's full name where its name is cut, a comment of lines of at most 255
+     bytes, each cut after a ", " and ending at its comma; on the page right before the class (the master, 2027-01-02:
+     ttpc takes no comment among a struct's children)) */
+  struct node *fullc = 0;
+  if (d && d->lname) {
+    struct cl_list *y = cl_l ();
+    long at = 0;
+    while (at < d->lnlen) {
+      long e = d->lnlen, j = at;
+      if (e - at > 255) { e = at; while (j + 1 < d->lnlen && j + 2 - at <= 255) { if (d->lname[j] == ',' && d->lname[j + 1] == ' ') e = j + 2; j++; } if (e == at) e = at + 255; }
+      /* (a line cut after a ", " ends at its comma: the space is left out, and a reader puts it back between lines) */
+      cl_push (y, cl_n (cl_copy (d->lname + at, e < d->lnlen && d->lname[e - 1] == ' ' ? e - at - 1 : e - at)));
+      at = e;
+    }
+    fullc = cl_nl ("comment", y);
+  }
   /* (C++: its methods that something reached, after its fields, in their order) */
   i = 0;
   while (d && i < d->nmeth) {
@@ -750,6 +847,7 @@ static void cl_record_node (char *tag, struct cs_rec *d, char *kind)
       C->nfr = C->nfr + 1;
     }
     cl_unshift1 (&C->types, rn);
+    if (fullc) cl_unshift1 (&C->types, fullc);
   }
 }
 /* (C++, Q15 (b): a node friend last in each record with friends, its friends that the page has, by their names there: a

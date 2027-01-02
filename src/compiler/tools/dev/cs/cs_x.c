@@ -338,6 +338,8 @@ static struct cs_ex *cs_ref (struct cs_decl *d)
 {
   struct cs_ex *e;
   if (d->k == DK_FUNC) e = cs_mk (E_REF, d->builtin ? cs_basic (TY_BUILTINFN) : d->t, 0);
+  /* (C++, M3 step 3: an instance's value parameter is its argument, a literal) */
+  else if (d->k == DK_ENUMC && d->tparm) { e = cs_mk (E_INT, cs_unqual (d->t), 0); e->val = d->val; e->isval = 1; return e; }
   else if (d->k == DK_ENUMC) { e = cs_mk (E_REF, d->t, 0); e->val = d->val; e->isval = 1; }
   else e = cs_mk (E_REF, d->t, 1);
   e->name = d->name;

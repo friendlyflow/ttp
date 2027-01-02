@@ -1,0 +1,152 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:
+  struct
+  y:
+    long
+Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:
+  struct
+  x:
+    int
+comment
+  Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+  long long>
+Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, ...#f940eecaf7c84f82:
+  struct
+  a:
+    Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  b:
+    Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  c:
+    Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  d:
+    i64
+  tag:
+    const
+    int
+    comment
+      glibc-2.44 tmplcut.ii
+    line
+      tests/m3/tmplcut.h
+      1
+    return
+      sizeof
+        i64
+comment
+  Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+  char>
+Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, ...#f1833d352fa4f5d2:
+  struct
+  a:
+    Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  b:
+    Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  c:
+    Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  d:
+    char
+  tag:
+    const
+    int
+    comment
+      glibc-2.44 tmplcut.ii
+    line
+      tests/m3/tmplcut.h
+      1
+    return
+      sizeof
+        char
+main:
+  int
+  comment
+    glibc-2.44 tmplcut.ii
+  line
+    tests/m3/tmplcut.cc
+    5
+  line
+    7
+  c:
+    Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, ...#f1833d352fa4f5d2
+  line
+    8
+  l:
+    Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, ...#f940eecaf7c84f82
+  line
+    9
+  c
+    d
+  =
+  120
+  line
+    10
+  l
+    d
+  =
+  5
+  line
+    11
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d\n
+    c
+      tag
+      .
+    l
+      tag
+      .
+    cast
+      int
+    sizeof
+      Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, ...#f1833d352fa4f5d2
+    <
+    cast
+      int
+    sizeof
+      Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, ...#f940eecaf7c84f82
+    other
+      c
+      & address
+      l
+      & address
+  line
+    12
+  return
+    0
+other:
+  int
+  c:
+    Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, ...#f1833d352fa4f5d2
+    * pointer
+  l:
+    Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, ...#f940eecaf7c84f82
+    * pointer
+  comment
+    glibc-2.44 tmplcut.b.ii
+  line
+    tests/m3/tmplcut/b.cc
+    2
+  return
+    c
+      d
+    +
+    cast
+      int
+    l
+      d
+    +
+    c
+      tag
+      .
+    *
+    100
+    +
+    l
+      tag
+      .
+    *
+    1000

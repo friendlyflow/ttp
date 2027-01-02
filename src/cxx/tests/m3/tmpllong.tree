@@ -1,0 +1,67 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb:
+  struct
+  x:
+    int
+Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa:
+  struct
+  x:
+    int
+comment
+  Quad<Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb>,
+  Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb>, int, int>
+Quad<Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, ...#0962eb3c321e747e:
+  struct
+  a:
+    Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, ...#a15150b339e97d10
+  b:
+    Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, ...#a15150b339e97d10
+  c:
+    int
+  d:
+    int
+comment
+  Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb>
+Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, ...#a15150b339e97d10:
+  struct
+  a:
+    Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  b:
+    Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  c:
+    Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  d:
+    Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+main:
+  int
+  comment
+    glibc-2.44 tmpllong.ii
+  line
+    tests/m3/tmpllong.cc
+    7
+  q:
+    Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, ...#a15150b339e97d10
+  r:
+    Quad<Quad<Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Long_name_number_two_bbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Long_name_number_one_aaaaaaaaaaaaaaaaaaaaaaaaaaaaa, ...#0962eb3c321e747e
+  q
+    a
+    x
+  =
+  1
+  r
+    c
+  =
+  2
+  return
+    q
+      a
+      x
+    +
+    r
+      c
+    -
+    3

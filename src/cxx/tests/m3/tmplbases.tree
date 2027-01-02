@@ -1,0 +1,151 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Box<short>:
+  struct
+  v:
+    short
+Der<short>:
+  struct
+  base
+    whole
+    Box<short>
+  w:
+    short
+  sum:
+    short
+    comment
+      glibc-2.44 tmplbases.ii
+    line
+      tests/m3/tmplbases.cc
+      7
+    return
+      this
+        v
+      +
+      w
+D:
+  struct
+  base
+    whole
+    Base<int, D>
+  d:
+    int
+Box<int>:
+  struct
+  v:
+    int
+  make:
+    static
+    int
+    x:
+      int
+    comment
+      glibc-2.44 tmplbases.ii
+    line
+      tests/m3/tmplbases.cc
+      4
+    return
+      x
+      +
+      1
+Base<int, D>:
+  struct
+  b:
+    int
+  self:
+    D
+    * pointer
+    comment
+      glibc-2.44 tmplbases.ii
+    line
+      tests/m3/tmplbases.cc
+      5
+    return
+      static cast
+        D
+        * pointer
+      this
+main:
+  int
+  comment
+    glibc-2.44 tmplbases.ii
+  line
+    tests/m3/tmplbases.cc
+    9
+  line
+    11
+  a:
+    int
+    3
+  line
+    12
+  p:
+    long
+    * pointer
+    0
+  line
+    13
+  x:
+    D
+  line
+    14
+  x
+    b
+  =
+  4
+  x
+    d
+  =
+  5
+  line
+    15
+  y:
+    Der<short>
+  line
+    16
+  y
+    v
+  =
+  6
+  y
+    w
+  =
+  7
+  line
+    17
+  q:
+    Box<int>
+    * pointer
+    0
+  line
+    18
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %d %d\n
+    a
+    Box<int>::make
+      8
+    x
+      self
+      .
+      d
+    cast
+      int
+    y
+      sum
+      .
+    p
+    ==
+    0
+    q
+    ==
+    0
+  line
+    19
+  return
+    0

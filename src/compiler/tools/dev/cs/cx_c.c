@@ -372,9 +372,25 @@ static struct node *cx_impl_node (struct cs_rec *r, int kind, struct node *where
 static struct cs_decl *cx_impl_add (struct cs_rec *r, int kind, int mark, struct node *where);
 static int cx_member (struct node *m, struct cs_rec *r);
 static int cx_plain_assign (struct cs_rec *r);
+static struct cs_decl *cx_structor_of (struct cs_rec *r, int kind);
+/* the class of t's items where t is an array of a class with a constructor (kind 2) or destructor (3), else 0 */
+static struct cs_rec *cx_arr_class (struct cs_ty *t, int kind)
+{
+  struct cs_ty *c = cs_canon (t);
+  if (c->k != TY_ARRAY) return 0;
+  while (c->k == TY_ARRAY) c = cs_canon (c->to);
+  return cx_class_with (c, kind);
+}
+/* r's destructor, where an object of r is destroyed: one csema does not make yet stops */
+static void cx_usable_dtor (struct cs_rec *r, struct node *where)
+{
+  struct cs_decl *d = cx_structor_of (r, 3);
+  if (d && d->mnoty) cs_fail ("not yet: an array of a class with a constructor or destructor", where);
+}
 /* d, a function a call names (0 none): one = delete stops, as g++ does (Q8) */
 static struct cs_decl *cx_usable (struct cs_decl *d, struct node *where)
 {
+  if (d && d->mnoty) cs_fail ("not yet: an array of a class with a constructor or destructor", where);
   if (d && d->mdel) cs_fail ("a call of a deleted function (= delete)", where);
   /* (Q15: one that is not public, where its class's members and friends are not read; M2 Q24: one a using-declaration
      brought, the using's: cx_call_pick) */
@@ -642,6 +658,7 @@ static struct cs_decl *cx_method_of (struct cs_rec *r, struct cs_spec *spc, stru
   return d;
 }
 static void cx_method_body (struct cs_decl *d);
+static int cx_lazy (struct cs_decl *d);
 static long cx_off_in (struct node *n);
 /* the constructor (kind 2) or the destructor (kind 3) of r, or 0 */
 static struct cs_decl *cx_structor_of (struct cs_rec *r, int kind) { return r ? cx_find_meth (r, 0, 0, kind) : 0; }
@@ -1017,6 +1034,8 @@ static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
     struct node *in = 0, *nm, *v = 0, **a = 0;
     struct cs_rec *fr = cx_class_with (f->t, 2);
     long na = 0;
+    /* (an array field of a class with a constructor: its items are not built yet) */
+    if (cx_arr_class (f->t, 2)) cs_fail ("not yet: an array of a class with a constructor or destructor", d->mdef);
     i = 0;
     while (i < ins->count) { struct node *x = ins->kids[i]; if (f->name && cs_eqb (f->name, f->nlen, x->kids[0]->text, x->kids[0]->len)) in = x; i++; }
     if (!f->name || f->anon) {
@@ -1053,8 +1072,19 @@ static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
       continue;
     }
     if (fr) {
-      struct cs_ex **xs = cx_args_of (a, na);
-      struct cs_decl *c = cx_pick_ctor (fr, xs, na, v ? v : d->mdef, !in && f->dmi);
+      struct cs_ex **xs = cx_args_of (a, na), *y = na == 1 ? xs[0] : 0;
+      struct cs_decl *c;
+      while (y && y->k == E_PAREN && y->nk) y = y->kid[0];
+      /* (a field of a class with no copy members of its own initialized by an object of its class, f (a): C's copy of its
+         bytes, f / = / a, as a local's, Q8) */
+      if (y && cx_plain_copy (fr) && cs_is_rec (xs[0]->t) && cs_canon (xs[0]->t)->rec == fr && (y->lv || y->xv)) {
+        struct cs_ex *l = cx_this_field (nm);
+        cx_copy_check (f->t, xs[0], 1, v);
+        cs_st_add (b, cx_st_of (cs_bin ("=", cs_unqual (l->t), l, cs_assign_conv (l->t, xs[0])), v, in ? cx_off_in (in->kids[0]) : cx_off_in (v)));
+        f = f->nxt;
+        continue;
+      }
+      c = cx_pick_ctor (fr, xs, na, v ? v : d->mdef, !in && f->dmi);
       cs_st_add (b, cx_st_of (cx_call_on (cx_this_field (nm), c, xs, na, v ? v : d->mdef), v ? v : d->mdef, in ? cx_off_in (in->kids[0]) : v ? cx_off_in (v) : d->off));
     } else if (v) {
       struct cs_ex *l = cx_this_field (nm), *r;
@@ -1077,7 +1107,16 @@ static void cx_dtor_fields (struct cs_decl *d, struct cs_st *b)
 {
   struct cs_field *f = d->cls->first, *fs[256];
   long n = 0;
-  while (f) { if (!f->isbase && cx_class_with (f->t, 3)) { if (n == 256) cs_fail ("not yet: more than 256 fields with destructors", d->mdef); fs[n++] = f; } f = f->nxt; }
+  while (f) {
+    /* (an array field of a class with a destructor: its items are not destroyed yet) */
+    if (!f->isbase && cx_arr_class (f->t, 3)) cs_fail ("not yet: an array of a class with a constructor or destructor", d->mdef);
+    if (!f->isbase && cx_class_with (f->t, 3)) {
+      if (n == 256) cs_fail ("not yet: more than 256 fields with destructors", d->mdef);
+      cx_usable_dtor (cs_canon (f->t)->rec, d->mdef);
+      fs[n++] = f;
+    }
+    f = f->nxt;
+  }
   while (n > 0) {
     struct node *nm;
     n--;
@@ -1094,6 +1133,7 @@ static void cx_dtor_fields (struct cs_decl *d, struct cs_st *b)
       if (d->cls->bvirt[bk]) continue;
       if (cx_class_with (d->cls->bfld[bk]->t, 3)) {
         struct cs_ex *th = cs_rv (cs_ref (T->fn->thisd)), *bs = cx_base_subk (th, 1, d->cls, bk);
+        cx_usable_dtor (d->cls->bases[bk], d->mdef);
         bs->bare = 1;
         cs_st_add (b, cx_st_of (cx_call_on (bs, cx_structor_of (d->cls->bases[bk], 3), 0, 0, d->mdef), d->mdef, d->off));
       }
@@ -1861,6 +1901,18 @@ static struct node *cx_impl_node (struct cs_rec *r, int kind, struct node *where
   }
 }
 /* r's member of kind made (mark 1) or = default (mark 2): read as written, its body read now if r's others are */
+/* the member of kind C++ would make for r (0 its constructor without parameters, 5 its destructor), which csema does
+   not make yet: declared, not written, a call of it stops (cx_usable) */
+static void cx_impl_noty (struct cs_rec *r, int kind)
+{
+  struct node *m = cx_impl_node (r, kind, 0);
+  long n0 = r->nmeth;
+  m->kids[m->count - 1] = nd ("= delete");
+  cx_member (m, r);
+  if (r->nmeth != n0 + 1) cs_fail ("a member C++ makes that the class has already", 0);
+  r->meth[n0]->mimpl = 1;
+  r->meth[n0]->mnoty = 1;
+}
 static struct cs_decl *cx_impl_add (struct cs_rec *r, int kind, int mark, struct node *where)
 {
   struct node *m = cx_impl_node (r, kind, where);
@@ -2005,7 +2057,22 @@ static void cx_method_body (struct cs_decl *d)
 static int cx_noarg_ctor (struct cs_rec *c)
 {
   long i;
-  for (i = 0; i < c->nmeth; i++) if (c->meth[i]->mkind == 2 && !c->meth[i]->mdel && cx_nreq (c->meth[i]) == 0) return 1;
+  for (i = 0; i < c->nmeth; i++) if (c->meth[i]->mkind == 2 && (!c->meth[i]->mdel || c->meth[i]->mnoty) && cx_nreq (c->meth[i]) == 0) return 1;
+  return 0;
+}
+/* 1 if the constructor without parameters (kind 2) or the destructor (3) C++ would make for r is not made yet: a field
+   that is an array of a class with one, or a base or field whose own is not made yet */
+static int cx_noty_impl (struct cs_rec *r, int kind)
+{
+  struct cs_field *f;
+  for (f = r->first; f; f = f->nxt) {
+    struct cs_rec *c;
+    long i;
+    if (kind == 2 && f->dmi) continue;
+    if (cx_arr_class (f->t, kind)) return 1;
+    c = cx_class_with (f->t, kind);
+    if (c) for (i = 0; i < c->nmeth; i++) if (c->meth[i]->mnoty && c->meth[i]->mkind == kind) return 1;
+  }
   return 0;
 }
 /* 1 if the constructor without parameters C++ would make for r is deleted: a base, virtual base or field (without a
@@ -2018,6 +2085,7 @@ static int cx_dflt_blocked (struct cs_rec *r)
     struct cs_rec *c;
     if (f->dmi) continue;
     c = cx_class_with (f->t, 2);
+    if (!c) c = cx_arr_class (f->t, 2);
     if (c && !cx_noarg_ctor (c)) return 1;
   }
   for (k = 0; k < r->nvb; k++) if (cx_structor_of (r->vb[k], 2) && !cx_noarg_ctor (r->vb[k])) return 1;
@@ -2078,8 +2146,8 @@ static void cx_class_done (struct cs_rec *r)
     int need = 0;
     while (f) {
       if (!cx_structor_of (r, 2) && cx_is_ref (f->t)) cs_fail ("not yet: a reference field in a class without a constructor", 0);
-      if (f->dmi || cx_class_with (f->t, 2)) need |= 1;
-      if (cx_class_with (f->t, 3)) need |= 2;
+      if (f->dmi || cx_class_with (f->t, 2) || cx_arr_class (f->t, 2)) need |= 1;
+      if (cx_class_with (f->t, 3) || cx_arr_class (f->t, 3)) need |= 2;
       f = f->nxt;
     }
     /* (Q8's 2a: the constructor without parameters C++ makes where the class has no constructor and a field needs one
@@ -2097,13 +2165,14 @@ static void cx_class_done (struct cs_rec *r)
         cx_member (m, r);
         if (r->nmeth != n0 + 1) cs_fail ("a member C++ makes that the class has already", 0);
         r->meth[n0]->mimpl = 1;
-      } else cx_impl_add (r, 0, 1, 0);
+      } else if (cx_noty_impl (r, 2)) cx_impl_noty (r, 0);
+      else cx_impl_add (r, 0, 1, 0);
     }
-    if ((need & 2) && !cx_structor_of (r, 3)) cx_impl_add (r, 5, 1, 0);
+    if ((need & 2) && !cx_structor_of (r, 3)) { if (cx_noty_impl (r, 3)) cx_impl_noty (r, 5); else cx_impl_add (r, 5, 1, 0); }
   }
   while (i < r->nmeth) {
     struct cs_decl *d = r->meth[i];
-    if (d->mdef && !d->body) cx_method_body (d);
+    if (d->mdef && !d->body && !cx_lazy (d)) cx_method_body (d);
     i++;
   }
   r->mdone = 1;
@@ -2140,6 +2209,8 @@ static int cx_outside_def (struct node *n)
   cx_conv_canon (&dinf, t, q);
   if (!cx_find_sig (r, dinf.name, dinf.nlen, 1, t, T->dconst)) cs_fail ("a method its class does not declare", q->kids[q->count - 1]);
   d = cx_method_of (r, &spc, t, &dinf, n, q);
+  /* (M3 step 3: an instance's method, made where it is used, with the definition's parameters) */
+  if (T->inst_defr == r && cx_lazy (d)) { d->mtparams = T->inst_defp; return 1; }
   cx_method_body (d);
   return 1;
 }
@@ -3777,7 +3848,7 @@ static void cx_acc_dtor (struct cs_ty *t, struct node *where)
 {
   struct cs_ty *c = cs_canon (t);
   while (c->k == TY_ARRAY) c = cs_canon (c->to);
-  if ((c->k == TY_STRUCT || c->k == TY_UNION) && c->rec) cx_acc_fn (cx_structor_of (c->rec, 3), where);
+  if ((c->k == TY_STRUCT || c->k == TY_UNION) && c->rec) { cx_usable_dtor (c->rec, where); cx_acc_fn (cx_structor_of (c->rec, 3), where); }
 }
 /* a field f of r named here (c.n, p->n): its access (a member of an anonymous member: that member's) */
 static void cx_acc_field (struct cs_rec *r, struct cs_field *f, struct node *where)

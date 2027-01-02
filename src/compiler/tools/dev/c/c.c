@@ -1971,7 +1971,8 @@ static int qdecl_at (long k)
 {
   long e = k + 1;
   if (!(tk (k)->kind == T_ID && kw (k) == K_NONE)) return 0;
-  if (tk (k)->sym->tmpl && isp (e, P_LT) && tskip (e)) e = tskip (e);
+  /* (M3: a part after a namespace's name, ns::P<T>::first outside ns: its template's name is the namespace's) */
+  if ((tk (k)->sym->tmpl || (isp (k - 1, P_SCOPE) && qtmpl_at (k))) && isp (e, P_LT) && tskip (e)) e = tskip (e);
   if (!isp (e, P_SCOPE)) return 0;
   return (tk (e + 1)->kind == T_ID && kw (e + 1) == K_NONE) || is_opname (e + 1) || (isp (e + 1, P_TILDE) && tk (e + 2)->kind == T_ID);
 }
@@ -2014,7 +2015,7 @@ static struct node *direct (struct dinfo *dinf, int abstract)
     for (;;) {
       if (nq < 64) qs[nq++] = tk (0)->sym;
       /* (M3: a class template's part with its arguments, vector<_Tp, _Alloc>::size: the node <>) */
-      if (tk (0)->sym->tmpl && isp (1, P_LT) && tskip (1)) nd_add (d, targs (take ())); else nd_add (d, take ());
+      if ((tk (0)->sym->tmpl || (nq > 1 && qtmpl_at (0))) && isp (1, P_LT) && tskip (1)) nd_add (d, targs (take ())); else nd_add (d, take ());
       next ();
       if (!qdecl_at (0)) break;
     }
@@ -3263,7 +3264,8 @@ static struct node *external (void)
     for (;;) {
       long e = i + 1;
       if (!(tk (i)->kind == T_ID && kw (i) == K_NONE) || np == 64) break;
-      if (tk (i)->sym->tmpl && isp (e, P_LT) && tskip (e)) e = tskip (e);
+      /* (M3: ns::P<T>::~P outside ns, P the namespace's template) */
+      if ((tk (i)->sym->tmpl || (np && qtmpl_at (i))) && isp (e, P_LT) && tskip (e)) e = tskip (e);
       if (!isp (e, P_SCOPE)) break;
       pos[np++] = i;
       i = e + 1;
@@ -3283,7 +3285,7 @@ static struct node *external (void)
         }
         S->at += sk;
         while (j < np) {
-          if (tk (0)->sym->tmpl && isp (1, P_LT) && tskip (1)) nd_add (q, targs (take ())); else nd_add (q, take ());
+          if ((tk (0)->sym->tmpl || (j && qtmpl_at (0))) && isp (1, P_LT) && tskip (1)) nd_add (q, targs (take ())); else nd_add (q, take ());
           expect (P_SCOPE);
           j++;
         }

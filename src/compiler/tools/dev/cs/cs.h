@@ -115,6 +115,10 @@ struct cs_rec {
   /* C++ (Q23): ttpc makes its type_info where the program has dynamic cast or typeid: a dynamic class, a base of one, a class
      typeid (T) or dynamic_cast names (cx_ti_want); its node then has typeinfo name / its Itanium name (cl_ti_name) */
   int tiwant;
+  /* C++ (M3 step 3): a class template's instance (Box<int>): its template, its arguments (ntargs, the defaults too),
+     the template's instance before it (cx_t.c) */
+  struct cx_tmpl *tmpl; struct cx_targ *targs; int ntargs, isinst; struct cs_rec *instnext;
+  unsigned char *lname; long lnlen;   /* (the user's 5 (a)) an instance's full name, where its name is cut (over 200 bytes) */
 };
 struct cs_decl {
   int k;                /* DK_ */
@@ -153,6 +157,9 @@ struct cs_decl {
   int mexpl, conv;
   /* C++: = delete (Q8: a call of it stops csema, as g++) */
   int mdel;
+  /* C++: a constructor or destructor C++ makes that csema does not make yet (an array field of a class with one): a call
+     of it stops, not yet; mdel is set too, so that it is never written */
+  int mnoty;
   /* C++ (Q8's 2a, 3): a member C++ makes (1, the mark implicit) or one = default (2, the mark default), its body made */
   int mimpl;
   /* C++ (the user's answer of 2026-12-14 to 2(b)): a member = default, read when its class is complete: its kind as
@@ -185,6 +192,9 @@ struct cs_decl {
   /* C++ (M2 Q20 (a)): pure (= 0: the mark pure after virtual; its body kept where it has one) */
   int mpure;
   int hdrq;             /* a local header, its list's first child: header' (header: there is the log of auto free) */
+  int tparm;            /* C++ (M3 step 3): an instance's parameter, a member type or a constant (cx_bind_params) */
+  struct node *mtparams;   /* C++ (M3 step 3): a method of an instance defined outside its class template: that
+                              definition's own parameters, bound to the instance's arguments where its body is made */
 };
 struct cs_ex {
   int k;                /* E_ */

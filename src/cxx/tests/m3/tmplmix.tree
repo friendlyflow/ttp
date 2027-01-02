@@ -1,0 +1,204 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+lib::Opt<int>:
+  struct
+  has:
+    u8
+  v:
+    int
+  lib::Opt<int>:
+    comment
+      glibc-2.44 tmplmix.ii
+    line
+      tests/m3/tmplmix.cc
+      6
+    has
+    =
+    0
+    v
+    =
+    0
+  lib::Opt<int> int:
+    x:
+      int
+    comment
+      glibc-2.44 tmplmix.ii
+    line
+      tests/m3/tmplmix.cc
+      6
+    has
+    =
+    1
+    v
+    =
+    x
+  or_else:
+    const
+    int
+    d:
+      int
+    comment
+      glibc-2.44 tmplmix.ii
+    line
+      tests/m3/tmplmix.cc
+      6
+    return
+      has
+      ?
+      v
+      :
+      d
+Mix<Base1>:
+  struct
+  base
+    whole
+    Base1
+  m:
+    int
+  both:
+    const
+    int
+    comment
+      glibc-2.44 tmplmix.ii
+    line
+      tests/m3/tmplmix.cc
+      5
+    return
+      this
+        getb
+        .
+      +
+      m
+  Mix<Base1>:
+    implicit
+    comment
+      glibc-2.44 tmplmix.ii
+    Base1
+      .
+    line
+      tests/m3/tmplmix.cc
+      5
+    m
+    =
+    2
+Counter<char>:
+  struct
+  n:
+    static
+    int
+    0
+  next:
+    static
+    int
+    comment
+      glibc-2.44 tmplmix.ii
+    line
+      tests/m3/tmplmix.cc
+      9
+    return
+      :
+        ++
+        n
+Base1:
+  struct
+  b:
+    int
+  getb:
+    const
+    int
+    comment
+      glibc-2.44 tmplmix.ii
+    line
+      tests/m3/tmplmix.cc
+      4
+    return
+      b
+  Base1:
+    implicit
+    comment
+      glibc-2.44 tmplmix.ii
+    line
+      tests/m3/tmplmix.cc
+      4
+    b
+    =
+    5
+main:
+  int
+  comment
+    glibc-2.44 tmplmix.ii
+  line
+    tests/m3/tmplmix.cc
+    11
+  line
+    13
+  x:
+    Mix<Base1>
+  x
+    Mix<Base1>
+    .
+  line
+    14
+  a:
+    lib::Opt<int>
+    find
+      3
+  b:
+    lib::Opt<int>
+    find
+      :
+        -
+        1
+  line
+    15
+  Counter<char>::next
+  line
+    16
+  c:
+    char
+    65
+  line
+    17
+  printf
+    cast
+      char
+      * pointer
+    %d %d %d %d %c\n
+    x
+      both
+      .
+    a
+      or_else
+      1
+    b
+      or_else
+      1
+    Counter<char>::next
+    c
+  line
+    18
+  return
+    0
+find:
+  lib::Opt<int>
+  k:
+    int
+  comment
+    glibc-2.44 tmplmix.ii
+  line
+    tests/m3/tmplmix.cc
+    8
+  if
+    k
+    >
+    0
+    return
+      lib::Opt<int> int
+      k
+      *
+      10
+  return
+    lib::Opt<int>

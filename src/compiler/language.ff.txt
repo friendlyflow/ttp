@@ -771,6 +771,7 @@ ff, the language ttpc compiles
         its destructor is called at every exit of its block, newest first: f / ~F / . at the block's end, before a break or continue out of it, before a goto out of it, before a return
         a return's value is worked out first, into a local returned: of the function's result type (returned 2 ... for more), unless it is a constant: returned: / int / f / get / ., the destructors, return / returned
         not yet: unwinding (an exception, M4) does not call them; a local in a statement expression, a for's or a case's own declaration, an array of such a struct
+          (a variable's, or a field's where its class's constructor or destructor is made: a class never built, used only in memory it has, is fine)
       a struct name as a value, then as many items as its constructor's parameters, is a temporary its constructor builds (F / fd, return / F / fd): the compound literal's form, its items the arguments
       a temporary of a struct with a destructor (a struct value its constructor builds, a call's struct result) is destroyed at the end of its full expression, newest first:
         an expression statement's, a declaration's, a return's after its value is worked out; its destructor runs as an exit action of its block (ttpc's, as a cleanup's)
@@ -1850,7 +1851,7 @@ ff, the language ttpc compiles
           a class of the unit's own (an unnamed namespace's, a function's) has a * first, as g++'s: *N12_GLOBAL__N_11UE, *Z4mainE1L; a second local class of one name in a function _0 after it, the third _1
           csema writes it only where the runtime unit is read, in each class that gets a type_info: one with virtual functions, a base of one, one dynamic cast or typeid names
           ttpc has no mangler: it takes the text as it stands into the class's typeinfo name for S, and takes the child out; a class it needs a type_info of without one stops ttpc, naming the class
-          a class template's instance has none yet (M3)
+          a class template's instance's is g++'s too: 3BoxIiE, 4RingIsLi3EE, N2ns4PairIlLj2EEE, 3BoxIPKPK1SE (its arguments, values, substitutions)
         example
           S1 struct prog:
             struct
@@ -2465,7 +2466,7 @@ ff, the language ttpc compiles
         (P: int a, char b; Q: / struct / base / whole / P / d: / char: d at 8, Q 12), as a C field of the base's type would; an empty base takes no bytes
       by value the C ABI takes the base's fields as the class's, first (riscv64's floats in registers, aarch64's and arm's HFA, x86_64's eightbytes);
         a base that is not trivial for calls makes its class so: passed by the temporary's address (the Itanium C++ ABI)
-      not yet (csema stops): a virtual base beyond step (c) (Q22: below), a template's base,
+      not yet (csema stops): a virtual base beyond step (c) (Q22: below),
         virtual functions (Q19), braces for a class with a base (C++17's aggregate), a base without a constructor given values, a base's & reference bound to a temporary
       ttpc drops the mark whole after the layout (gen/patches/cxxbase.pl)
       example
@@ -2753,13 +2754,23 @@ ff, the language ttpc compiles
               .
             ~win_info
               .
-    names of template instances (C++ M3, draft: the user's choices of 2026-12-30, provisional; not built yet)
-      an instance is named as C++ spells it, with ff's type words: Box<int>, Box<const char * pointer>, Ring<short, 3> (Q1 (a))
+    names of template instances (C++ M3, the user's choices of 2026-12-30, provisional; class templates' instances built, function templates' not yet)
+      an instance is named as C++ spells it, with ff's type words: Box<int>, Box<const char * pointer>, Ring<short, 3> (Q1 (a));
+        a basic type by C++'s name for now: Box<unsigned long>, Box<bool> (question 9)
       trailing arguments equal to the template's default are left out, also inside other names: Holder<int>, std::vector<int> (Q2 (c))
       an overloaded function template's instance takes the variant name: biggest<int> int, int (Q3 (a)); an explicit specialisation has no mark (Q4 (a))
       a name over 200 bytes (so that S:: and a member's name still fit in 255) is cut after the last ", " that fits, then ...# and the 16 hex digits of
         the 64-bit FNV-1a hash of the full name; the definition has the full name in its comment; csema stops where two full names give one cut name;
-        a cut inside an inner argument (its brackets left open) is fine (Q5 (a))
+        a cut inside an inner argument (its brackets left open) is fine (Q5 (a)); the comment stands on the page right before its class, the full name in lines
+        of at most 255 bytes, each cut after a ", " and ending at its comma (a reader puts the space back)
+      a class template's instance is a class of that name, made where the program names it: the template's definition read with its arguments,
+        its members' definitions outside it too (template <typename U> U Box<U>::get); a method is made only where the program reaches it
+        (constructors, destructors and virtual methods always); each unit makes the instances it names, ttpc keeps one of each name
+      a class nested in a template is one for each instance: Box<int>::Part; an instance can be a base (struct D : Base<int, D>), an alias
+        template stands for its type (BoxPtr<int>: Box<int> * pointer), an explicit specialisation's (template <> struct Box<bool>) is its own class
+      not yet (csema stops): a function template's instance (M3 step 4); a partial specialisation's, a variadic template, a template's template
+        parameter (step 5); a class of a function or of an unnamed namespace, an array or a function type as an argument; the type_info name of a
+        class nested in an instance
     registers
       a register name in C is that register: reading t2 is its value now, t2 = expr writes it; values pass between C and asm this way
       C itself uses V, L, X (on riscv64 a0 t0 t1) and SP, FP; it does not write the fixed ones (on riscv64 zero ra sp s0)

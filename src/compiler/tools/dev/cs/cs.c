@@ -126,6 +126,11 @@ struct cs_cst {
      of a constexpr function is evaluated by csema then */
   int fnauto, fnded, cexok;
   int avx, avxsp, avxstk[64];   /* (F-21) #pragma GCC target's mark now, push_options' before */
+  /* C++ (M3 step 3): an instance is read (cx_ctx_in): the namespace's names it binds kept (perm), the undo's entries of
+     before it (ctxbase); the name and definition cs_rec_spec reads the instance's class by (inst_tag, inst_spec) */
+  int perm; long ctxbase; struct node *inst_tag, *inst_spec;
+  /* (cx_def_one: a class template's member defined outside it read for the instance inst_defr, its parameters) */
+  struct node *inst_defp; struct cs_rec *inst_defr;
 };
 static struct cs_cst *T;
 /* one of two texts (a conditional of texts is not one ttpc takes) */
@@ -217,6 +222,8 @@ static void cs_bind (unsigned char *p, long n, int ns, void *v)
   b->p = p; b->n = n; b->ns = ns; b->v = v; b->level = T->level;
   b->nxt = T->tab[h];
   T->tab[h] = b;
+  /* (C++, M3 step 3: an instance's names, read at a namespace's scope from inside a block, stay after the block) */
+  if (T->perm && T->level == 0) return;
   if (T->nundo == T->roomundo) {
     long m = T->roomundo * 2 + 256, i = 0;
     struct cs_bind **u = alloc (m * sizeof (struct cs_bind *));
@@ -399,6 +406,9 @@ static struct cs_nsp *cs_ns_find (struct node *nm)
 /* C++ (Q16): the parts i .. e - 1 of the qualified name q after the class *r: each a type nested in the one before
    (List::Node::Part), *r the last; a nested type that is not public named where its class's members are not: g++'s stop */
 static void cx_acc_type (struct cs_rec *r, struct node *where);
+struct cs_nsp;
+static struct cs_rec *cx_inst_rec (struct node *a, struct cs_nsp *x);
+static void cs_notyet (char *what, struct node *n);
 static void cs_qual_nested (struct node *q, long i, long e, struct cs_rec **r)
 {
   while (i < e) {
@@ -406,6 +416,7 @@ static void cs_qual_nested (struct node *q, long i, long e, struct cs_rec **r)
     unsigned char *f;
     struct cs_bind *b;
     if ((*r)->k == TY_ENUM) cs_fail ("a qualified name's part after an enum's name", q->kids[i]);
+    if (cs_is (q->kids[i], "<>")) cs_notyet ("a class template's member class (Box<int>::Part)", q->kids[i]);
     f = cs_clscat (*r, q->kids[i]->text, q->kids[i]->len, &l);
     b = cs_lookup_b (f, l, 1);
     if (!b) cs_fail ("a qualified name's part that is no type of its class", q->kids[i]);
@@ -422,6 +433,8 @@ static void cs_qual_split (struct node *q, struct cs_nsp **s, struct cs_rec **r)
   struct cs_nsp *x;
   *r = 0;
   if (q->kids[0]->count == 0 && cs_is (q->kids[0], "::")) x = T->nsglob;
+  /* (C++, M3 step 3: a template's instance, Box<int>::count) */
+  else if (T->cxx && cs_is (q->kids[0], "<>")) { *s = T->nsglob; *r = cx_inst_rec (q->kids[0], 0); cs_qual_nested (q, 1, e, r); return; }
   else {
     x = cs_ns_find (q->kids[0]);
     if (!x) {
@@ -434,7 +447,9 @@ static void cs_qual_split (struct node *q, struct cs_nsp **s, struct cs_rec **r)
     }
   }
   while (i < e) {
-    struct cs_bind *b = cs_lookup_in (x, q->kids[i]->text, q->kids[i]->len, 3);
+    struct cs_bind *b;
+    if (T->cxx && cs_is (q->kids[i], "<>")) { *r = cx_inst_rec (q->kids[i], x); cs_qual_nested (q, i + 1, e, r); break; }
+    b = cs_lookup_in (x, q->kids[i]->text, q->kids[i]->len, 3);
     if (!b) {
       struct cs_bind *c = cs_lookup_in (x, q->kids[i]->text, q->kids[i]->len, 1);
       if (!c) cs_fail ("a qualified name's part that is no namespace and no class", q->kids[i]);
@@ -910,7 +925,7 @@ static void cs_tname_add (struct node *n)
 static void cs_tname_stop (struct node *n)
 {
   long i = 0;
-  if (T->cxx && n && !n->count) while (i < cs_ntn) { if (cs_eqb (cs_tnames[i]->text, cs_tnames[i]->len, n->text, n->len)) cs_notyet ("a template's instance (M3's step 3)", n); i++; }
+  if (T->cxx && n && !n->count) while (i < cs_ntn) { if (cs_eqb (cs_tnames[i]->text, cs_tnames[i]->len, n->text, n->len)) cs_notyet ("a function template's instance (M3's step 4)", n); i++; }
 }
 static void cs_unknown (char *what, struct node *n) { cs_tname_stop (n); cs_fail (what, n); }
 
@@ -1122,6 +1137,7 @@ static struct cs_ex *cx_ce_lit (long long n, struct cs_ty *t);
 #include "cs_x.c"
 #include "cs_d.c"
 #include "cx_c.c"
+#include "cx_t.c"
 #include "cl_u.c"
 #include "cl_t.c"
 #include "cl_x.c"

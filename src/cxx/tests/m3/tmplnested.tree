@@ -1,0 +1,106 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+Box<long>:
+  struct
+  Part:
+    struct
+    v:
+      long
+    twice:
+      const
+      long
+      comment
+        glibc-2.44 tmplnested.ii
+      line
+        tests/m3/tmplnested.cc
+        4
+      return
+        v
+        +
+        v
+  p:
+    Box<long>::Part
+  get:
+    const
+    long
+    comment
+      glibc-2.44 tmplnested.ii
+    line
+      tests/m3/tmplnested.cc
+      4
+    return
+      p
+        twice
+        .
+Box<int>:
+  struct
+  Part:
+    struct
+    v:
+      int
+    twice:
+      const
+      int
+      comment
+        glibc-2.44 tmplnested.ii
+      line
+        tests/m3/tmplnested.cc
+        4
+      return
+        v
+        +
+        v
+  p:
+    Box<int>::Part
+main:
+  int
+  comment
+    glibc-2.44 tmplnested.ii
+  line
+    tests/m3/tmplnested.cc
+    5
+  line
+    7
+  q:
+    Box<int>::Part
+  line
+    8
+  b:
+    Box<long>
+  line
+    9
+  q
+    v
+  =
+  3
+  line
+    10
+  b
+    p
+    v
+  =
+  20
+  line
+    11
+  printf
+    cast
+      char
+      * pointer
+    %d %ld %d\n
+    q
+      twice
+      .
+    b
+      get
+      .
+    cast
+      int
+    sizeof
+      Box<long>::Part
+  line
+    12
+  return
+    0

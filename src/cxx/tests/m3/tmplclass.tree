@@ -1,0 +1,249 @@
+license
+  LGPL-2.1-or-later
+  no header of its own; glibc-2.44 COPYING.LIB
+include
+  glibc
+ns::Pair<long>:
+  struct
+  a:
+    array
+      long
+      2
+  first:
+    const
+    long
+    comment
+      glibc-2.44 tmplclass.ii
+    line
+      tests/m3/tmplclass.cc
+      15
+    return
+      a
+        0
+ns::Pair<char, 5>:
+  struct
+  a:
+    array
+      char
+      5
+Ring<short, 3>:
+  struct
+  items':
+    array
+      short
+      3
+  size:
+    const
+    int
+    comment
+      glibc-2.44 tmplclass.ii
+    line
+      tests/m3/tmplclass.cc
+      12
+    return
+      3
+Holder<int>:
+  struct
+  a:
+    Box<int>
+  Holder<int>:
+    x:
+      int
+    comment
+      glibc-2.44 tmplclass.ii
+    line
+      tests/m3/tmplclass.cc
+      13
+    a
+      Box<int>
+      x
+Box<int>:
+  struct
+  v:
+    int
+  Box<int>:
+    x:
+      int
+    comment
+      glibc-2.44 tmplclass.ii
+    line
+      tests/m3/tmplclass.cc
+      7
+    v
+    =
+    x
+  get:
+    const
+    int
+    comment
+      glibc-2.44 tmplclass.ii
+    line
+      tests/m3/tmplclass.cc
+      8
+    return
+      v
+  twice:
+    const
+    int
+    comment
+      glibc-2.44 tmplclass.ii
+    line
+      tests/m3/tmplclass.cc
+      9
+    return
+      v
+      +
+      v
+Box<const char * pointer>:
+  struct
+  v:
+    char
+    * pointer
+  Box<const char * pointer>:
+    x:
+      char
+      * pointer
+    comment
+      glibc-2.44 tmplclass.ii
+    line
+      tests/m3/tmplclass.cc
+      7
+    v
+    =
+    x
+  get:
+    const
+    char
+    * pointer
+    comment
+      glibc-2.44 tmplclass.ii
+    line
+      tests/m3/tmplclass.cc
+      8
+    return
+      v
+Box<bool>:
+  struct
+  v:
+    u8
+  Box<bool>:
+    x:
+      u8
+    comment
+      glibc-2.44 tmplclass.ii
+    line
+      tests/m3/tmplclass.cc
+      11
+    v
+    =
+    :
+      !
+      x
+      !=
+      0
+  get:
+    const
+    u8
+    comment
+      glibc-2.44 tmplclass.ii
+    line
+      tests/m3/tmplclass.cc
+      11
+    return
+      v
+main:
+  int
+  comment
+    glibc-2.44 tmplclass.ii
+  line
+    tests/m3/tmplclass.cc
+    17
+  line
+    19
+  b:
+    Box<int>
+  b
+    Box<int>
+    4
+  line
+    20
+  s:
+    Box<const char * pointer>
+  s
+    Box<const char * pointer>
+    cast
+      char
+      * pointer
+    hi
+  line
+    21
+  f:
+    Box<bool>
+  f
+    Box<bool>
+    1
+  line
+    22
+  r:
+    Ring<short, 3>
+  line
+    23
+  h:
+    Holder<int>
+  h
+    Holder<int>
+    7
+  line
+    24
+  p:
+    ns::Pair<long>
+  line
+    25
+  p
+    a
+    0
+  =
+  11
+  p
+    a
+    1
+  =
+  12
+  line
+    26
+  printf
+    cast
+      char
+      * pointer
+    %d %d %s %d %d %ld %d\n
+    b
+      get
+      .
+    b
+      twice
+      .
+    s
+      get
+      .
+    f
+      get
+      .
+    r
+      size
+      .
+    p
+      first
+      .
+    cast
+      int
+    sizeof
+      ns::Pair<char, 5>
+  line
+    27
+  return
+    h
+      a
+      get
+      .
+    -
+    7
