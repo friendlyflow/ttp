@@ -304,7 +304,7 @@ bootstrap: $(BOOT)/ttpc1.self $(BOOT)/ttpc2.self $(BOOT)/ttpc3.self $(BOOT)/stag
 # status on the first line of progs/<name>.expect ("exit N") and print the
 # rest of it. A C program is only its program: the shared pages come from
 # shared.ff.
-$(P)/%.celf: progs/%.ff $(SHARED) $(BOOT)/stage2 | $(P)
+$(P)/%.celf: progs/%.ff $(SHARED) $(BOOT)/stage2 $(OPTDEP) | $(P)
 	$(QEMU) $(BOOT)/stage2 $(J) $(TTPCFLAGS) $(SHARED) $< $@ > $(P)/$*.lst
 
 # The vector instructions (RVV 1.0), which ttpc.s predates: stage2
@@ -776,7 +776,7 @@ $(P)/$(1)/%.twin.bin: progs/$(1)/%.s $(TLDS_$(1)) | $(P)/$(1)
 	$(CROSS_$(1))ld --no-relax --no-warn-rwx-segments -T $(TLDS_$(1)) $(P)/$(1)/$$*.twin.o -o $(P)/$(1)/$$*.twin
 	$(CROSS_$(1))objcopy -O binary $(P)/$(1)/$$*.twin $$@
 
-$(P)/$(1)/%.celf: progs/%.ff $(SHARED) $(BOOT)/stage2 | $(P)/$(1)
+$(P)/$(1)/%.celf: progs/%.ff $(SHARED) $(BOOT)/stage2 $(OPTDEP) | $(P)/$(1)
 	$(QEMU) $(BOOT)/stage2 $(J) --target $(1) $(TTPCFLAGS) $(SHARED) $$< $$@ > $(P)/$(1)/$$*.lst
 
 check-$(1): $(PROGS:%=$(P)/$(1)/%.elf) $(PROGS:%=$(P)/$(1)/%.twin.bin)
@@ -855,8 +855,11 @@ debug: $(BOOT)/stage2 $(SHARED)
 
 # -O (gen/patches/opt.pl, the peephole): every C program of ctest and
 # ctest-<target>, built with -O into progs-O, against the same .expect
-# files; TTPCFLAGS are the flags of stage2 for the C programs.
+# files; TTPCFLAGS are the flags of stage2 for the C programs, OPTDEP
+# what else they are made of (check-O2's optimiser, which TTPCFLAGS names:
+# a program it made before is made again when it changes).
 TTPCFLAGS ?=
+OPTDEP ?=
 check-O:
 	$(MAKE) --no-print-directory P=$(BUILD)/progs-O TTPCFLAGS=-O ctest $(TARGETS:%=ctest-%)
 .PHONY: check-O
@@ -1664,7 +1667,7 @@ $(SHAV)/want:
 # prerequisite is read where it is.)
 O2D := $(BUILD)/o2check
 check-O2: $(BOOT)/stage2 $(TL)/$(TOOLT)/ffopt $(SHARED)
-	@set -e; d=$(abspath $(O2D)); mkdir -p $$d; cp $(TL)/$(TOOLT)/ffopt $$d/ffopt-id; cp $(TL)/$(TOOLT)/ffopt $$d/ffopt-check; \
+	@set -e; d=$(abspath $(O2D)); mkdir -p $$d; for o in ffopt-id ffopt-check; do cmp -s $(TL)/$(TOOLT)/ffopt $$d/$$o || cp $(TL)/$(TOOLT)/ffopt $$d/$$o; done; \
 	o=$$d/ffopt-id; n=0; \
 	one() { for f in -j4 -j0 "-j4 -g"; do \
 	    s1=0; $(QEMU) $(BOOT)/stage2 $$f --target $$1 $(SHARED) progs/$$2.ff $$d/a > $$d/a.lst 2> $$d/a.err || s1=$$?; \
@@ -1685,7 +1688,7 @@ check-O2: $(BOOT)/stage2 $(TL)/$(TOOLT)/ffopt $(SHARED)
 	grep -q "ttpc -O2: the optimiser failed: signal 9" $$d/b.err || { cat $$d/b.err; echo "check-O2: an optimiser killed by signal 9: not its message"; exit 1; }; \
 	echo "check-O2: every C program of check-O on riscv64 $(TARGETS), -j4 -j0 -g ($$n builds): with -O2 and ffopt-id the plain build's bytes and listing"; \
 	k=0; for f in -j4 -j0 "-j4 -g"; do k=$$((k + 1)); \
-	    $(MAKE) --no-print-directory P=$$d/p$$k J="$$f" TTPCFLAGS="-O2 --optimiser $$d/ffopt-check" ctest $(TARGETS:%=ctest-%) > $$d/p$$k.log 2>&1 || { tail -n 20 $$d/p$$k.log; echo "check-O2: -O2 ($$f): a C program failed"; exit 1; }; \
+	    $(MAKE) --no-print-directory P=$$d/p$$k J="$$f" TTPCFLAGS="-O2 --optimiser $$d/ffopt-check" OPTDEP=$$d/ffopt-check ctest $(TARGETS:%=ctest-%) > $$d/p$$k.log 2>&1 || { tail -n 20 $$d/p$$k.log; echo "check-O2: -O2 ($$f): a C program failed"; exit 1; }; \
 	    echo "check-O2: -O2 ($$f) with ffopt-check: every C program of ctest $(TARGETS:%=ctest-%) as its .expect ($$(grep -c '^ctest' $$d/p$$k.log) runs)"; done
 .PHONY: check-O2
 
