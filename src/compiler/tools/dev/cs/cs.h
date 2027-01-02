@@ -153,6 +153,9 @@ struct cs_decl {
   int mexpl, conv;
   /* C++: = delete (Q8: a call of it stops csema, as g++) */
   int mdel;
+  /* C++: a constructor or destructor C++ makes that csema does not make yet (an array field of a class with one): a call
+     of it stops, not yet; mdel is set too, so that it is never written */
+  int mnoty;
   /* C++ (Q8's 2a, 3): a member C++ makes (1, the mark implicit) or one = default (2, the mark default), its body made */
   int mimpl;
   /* C++ (the user's answer of 2026-12-14 to 2(b)): a member = default, read when its class is complete: its kind as

@@ -776,6 +776,7 @@ ff, the language ttpc compiles
         its destructor is called at every exit of its block, newest first: f / ~F / . at the block's end, before a break or continue out of it, before a goto out of it, before a return
         a return's value is worked out first, into a local returned: of the function's result type (returned 2 ... for more), unless it is a constant: returned: / int / f / get / ., the destructors, return / returned
         not yet: unwinding (an exception, M4) does not call them; a local in a statement expression, a for's or a case's own declaration, an array of such a struct
+          (a variable's, or a field's where its class's constructor or destructor is made: a class never built, used only in memory it has, is fine)
       a struct name as a value, then as many items as its constructor's parameters, is a temporary its constructor builds (F / fd, return / F / fd): the compound literal's form, its items the arguments
       a temporary of a struct with a destructor (a struct value its constructor builds, a call's struct result) is destroyed at the end of its full expression, newest first:
         an expression statement's, a declaration's, a return's after its value is worked out; its destructor runs as an exit action of its block (ttpc's, as a cleanup's)
