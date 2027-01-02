@@ -1053,8 +1053,19 @@ static void cx_ctor_inits (struct cs_decl *d, struct cs_st *b)
       continue;
     }
     if (fr) {
-      struct cs_ex **xs = cx_args_of (a, na);
-      struct cs_decl *c = cx_pick_ctor (fr, xs, na, v ? v : d->mdef, !in && f->dmi);
+      struct cs_ex **xs = cx_args_of (a, na), *y = na == 1 ? xs[0] : 0;
+      struct cs_decl *c;
+      while (y && y->k == E_PAREN && y->nk) y = y->kid[0];
+      /* (a field of a class with no copy members of its own initialized by an object of its class, f (a): C's copy of its
+         bytes, f / = / a, as a local's, Q8) */
+      if (y && cx_plain_copy (fr) && cs_is_rec (xs[0]->t) && cs_canon (xs[0]->t)->rec == fr && (y->lv || y->xv)) {
+        struct cs_ex *l = cx_this_field (nm);
+        cx_copy_check (f->t, xs[0], 1, v);
+        cs_st_add (b, cx_st_of (cs_bin ("=", cs_unqual (l->t), l, cs_assign_conv (l->t, xs[0])), v, in ? cx_off_in (in->kids[0]) : cx_off_in (v)));
+        f = f->nxt;
+        continue;
+      }
+      c = cx_pick_ctor (fr, xs, na, v ? v : d->mdef, !in && f->dmi);
       cs_st_add (b, cx_st_of (cx_call_on (cx_this_field (nm), c, xs, na, v ? v : d->mdef), v ? v : d->mdef, in ? cx_off_in (in->kids[0]) : v ? cx_off_in (v) : d->off));
     } else if (v) {
       struct cs_ex *l = cx_this_field (nm), *r;
