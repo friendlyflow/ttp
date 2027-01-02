@@ -178,7 +178,7 @@ fn text(n: &str) -> Option<String> {
 }
 
 // the text form (two spaces a level) as nodes: the helpers above
-fn parse(s: &str) -> Vec<Node> {
+pub fn parse(s: &str) -> Vec<Node> {
     let mut root: Vec<Node> = Vec::new();
     let mut stack: Vec<(usize, Node)> = Vec::new();
     fn close(stack: &mut Vec<(usize, Node)>, root: &mut Vec<Node>, d: usize) {

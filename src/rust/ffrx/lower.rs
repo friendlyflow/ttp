@@ -330,6 +330,9 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
     top.extend(std::mem::take(&mut p.ty.defs));
     top.extend(std::mem::take(&mut p.globals));
     top.extend(std::mem::take(&mut p.ty.fns));
+    for n in &p.asm_used {
+        top.extend(crate::pair::parse(x86_asm(n)?));
+    }
     top.extend(std::mem::take(&mut p.funcs));
     top.extend(crate::pair::helpers(&p.ty.pair_helpers.borrow())?);
     for n in top.iter_mut() {
@@ -476,6 +479,7 @@ pub struct Prog<'tcx> {
     foreign_used: Vec<DefId>,       // the foreign functions called (FFRX_STUBS)
     foreign_seen: HashSet<DefId>,
     weak_decl: HashSet<String>, // the weak declarations of names the library has not
+    asm_used: std::collections::BTreeSet<&'static str>, // x86_asm's functions called
 }
 
 impl<'tcx> Prog<'tcx> {
@@ -504,6 +508,7 @@ impl<'tcx> Prog<'tcx> {
             foreign_used: Vec::new(),
             foreign_seen: HashSet::new(),
             weak_decl: HashSet::new(),
+            asm_used: std::collections::BTreeSet::new(),
         }
     }
 
@@ -5453,13 +5458,32 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
             if matches!(i.def, InstanceKind::LlvmIntrinsic(_)) && tcx.opt_item_name(d).is_some_and(|s| s.as_str() == "prefetch") {
                 return Ok(None);
             }
-            // core_arch's x86 cpuid (inline asm): all zero, a CPU that
-            // reports no leaf, so std_detect (memchr's runtime choice)
-            // finds no feature beyond the target's own
+            // llvm's pshufb (core_arch's _mm_shuffle_epi8, _mm256_shuffle_epi8:
+            // aho-corasick's teddy on x86_64): a loop over the bytes (simd)
+            if matches!(i.def, InstanceKind::LlvmIntrinsic(_)) && tcx.opt_item_name(d).is_some_and(|s| matches!(s.as_str(), "pshufb128" | "pshufb")) {
+                return self.simd("pshufb", args, t);
+            }
+            // core_arch's x86 cpuid (inline asm there; x86_64 only): the
+            // asm function __ffrx_cpuid (x86_asm), the result by its address;
+            // __cpuid(leaf) is __cpuid_count(leaf, 0)
             if matches!(i.def, InstanceKind::Item(_)) && tcx.crate_name(d.krate).as_str() == "core" && matches!(tcx.opt_item_name(d).as_ref().map(|s| s.as_str()), Some("__cpuid" | "__cpuid_count")) && tcx.def_path_str(d).contains("cpuid") {
+                let mut v = self.arg_vals(args)?;
+                if v.len() == 1 {
+                    v.push(vec![leaf("0")]);
+                }
                 let r = self.decl_temp(t, None)?;
-                let size = self.p.ty.size_align(t)?.0;
-                self.emit(node("memset", vec![node(":", vec![leaf(r.clone()), leaf("& address")]), leaf("0"), leaf(size.to_string())]));
+                let mut k: Vec<Node> = v.into_iter().map(wrap).collect();
+                k.push(node(":", vec![leaf(r.clone()), leaf("& address")]));
+                self.emit(node("__ffrx_cpuid", k));
+                self.p.asm_used.insert("__ffrx_cpuid");
+                return Ok(Some(vec![leaf(r)]));
+            }
+            // llvm's xgetbv (core_arch's _xgetbv): the asm function __ffrx_xgetbv
+            if matches!(i.def, InstanceKind::LlvmIntrinsic(_)) && tcx.opt_item_name(d).is_some_and(|s| s.as_str() == "xgetbv") {
+                let v = self.arg_vals(args)?;
+                let k: Vec<Node> = v.into_iter().map(wrap).collect();
+                self.p.asm_used.insert("__ffrx_xgetbv");
+                let r = self.decl_temp(t, Some(vec![node("__ffrx_xgetbv", k)]))?;
                 return Ok(Some(vec![leaf(r)]));
             }
             if let InstanceKind::Intrinsic(d) = i.def {
@@ -6732,6 +6756,36 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                 lp(self, n, body);
                 Ok(Some(vec![leaf(o)]))
             }
+            "pshufb" => {
+                // out byte i: 0 where idx's byte i has its top bit, else the
+                // byte idx & 15 of a's 16 that i is in (256 bits: two lanes
+                // of 16, each shuffled in itself)
+                let (et, n, f) = self.simd_lanes(t)?;
+                let (_, _, fa) = self.simd_lanes(vs[0].1)?;
+                let (_, _, fb) = self.simd_lanes(vs[1].1)?;
+                let o = self.decl_temp(t, None)?;
+                let k = self.decl_temp(tcx.types.u64, Some(vec![leaf("0")]))?;
+                let bi = lane(&vs[1].0, &fb, &i);
+                let top = node(":", vec![node(":", vec![bi.clone(), leaf("&"), leaf("128")]), leaf("=="), leaf("0")]);
+                let mut zero = vec![node("cast", self.p.ty.run(et)?)];
+                zero.push(leaf("0"));
+                let body = vec![
+                    leaf(k.clone()),
+                    leaf("="),
+                    node(
+                        ":",
+                        vec![
+                            node(":", vec![node("cast", vec![leaf("u64")]), node(":", vec![bi, leaf("&"), leaf("15")])]),
+                            leaf("+"),
+                            node(":", vec![leaf(i.clone()), leaf("-"), node(":", vec![leaf(i.clone()), leaf("%"), leaf("16")])]),
+                        ],
+                    ),
+                    node("if", vec![top.clone(), lane(&o, &f, &i), leaf("="), lane(&vs[0].0, &fa, &k)]),
+                    node("if", vec![node(":", vec![leaf("!"), top]), lane(&o, &f, &i), leaf("="), node(":", zero)]),
+                ];
+                lp(self, n, body);
+                Ok(Some(vec![leaf(o)]))
+            }
             "simd_extract" | "simd_extract_dyn" => {
                 // lane idx of the vector (aarch64's vget_lane_*)
                 let (_, _, f) = self.simd_lanes(vs[0].1)?;
@@ -7165,3 +7219,75 @@ impl Node {
     }
 }
 
+// x86_64's asm functions that ffrx calls (those used, at the tree's top):
+// cpuid and xgetbv, for std_detect's is_x86_feature_detected (memchr's and
+// aho-corasick's choice of SSSE3 and AVX2 at run time)
+fn x86_asm(name: &str) -> Res<&'static str> {
+    Ok(match name {
+        "__ffrx_cpuid" => "\
+comment
+  __ffrx_cpuid leaf sub_leaf result: cpuid, its four results into result, the address of 16 bytes
+  (core_arch's CpuidResult: eax, ebx, ecx and edx, 4 bytes each). rdi is the leaf, rsi the sub-leaf,
+  rdx the result's address. rbx is saved and restored (the C layer keeps it); the result's address
+  goes into r8 first, since cpuid writes edx.
+__ffrx_cpuid:
+  asm
+  pushq
+    rbx
+  movq
+    rdx
+    r8
+  movl
+    edi
+    eax
+  movl
+    esi
+    ecx
+  cpuid
+  movl.mr
+    eax
+    0
+    r8
+  movl.mr
+    ebx
+    4
+    r8
+  movl.mr
+    ecx
+    8
+    r8
+  movl.mr
+    edx
+    12
+    r8
+  popq
+    rbx
+  ret
+",
+        "__ffrx_xgetbv" => "\
+comment
+  __ffrx_xgetbv xcr: xgetbv, the extended control register xcr (rdi) as one 64-bit value in rax, its
+  edx the high half and eax the low (writing eax clears rax's high half). xgetbv as its bytes
+  0f 01 d0: x86_64's page has no xgetbv yet.
+__ffrx_xgetbv:
+  asm
+  movl
+    edi
+    ecx
+  byte
+    0x0f
+  byte
+    0x01
+  byte
+    0xd0
+  shlq.i
+    32
+    rdx
+  orq
+    rdx
+    rax
+  ret
+",
+        _ => return Err(format!("no asm function {}", name)),
+    })
+}
