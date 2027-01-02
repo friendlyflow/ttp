@@ -48,14 +48,31 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
         // encodings' fields
         // a register's definition names it and its other names (x10 a0:)
         let mut regs: Option<usize> = None;
+        // the top groups the page has (shared:'s targets, x86_64 gnu:), and
+        // those with their registers: a page cut short (written while ffrx
+        // read it: make -j3's race) stops ffrx, not half its names
+        let mut groups: HashSet<String> = HashSet::new();
+        let mut group = String::new();
+        let mut with_regs: HashSet<String> = HashSet::new();
+        // a slice's definition (value[7:0]:, imm[31:12]:): its name is
+        // reserved, the data under it (range:, F-39) is not a definition
+        let mut slice: Option<usize> = None;
         for l in text.lines() {
             let t = l.trim_start();
             let depth = (l.len() - t.len()) / 2;
+            if depth <= 1 && let Some(n) = t.strip_suffix(':') {
+                group = n.to_string();
+                groups.insert(group.clone());
+            }
             if regs.is_some_and(|d| depth <= d) {
                 regs = None;
             }
+            if slice.is_some_and(|d| depth <= d) {
+                slice = None;
+            }
             if t == "registers:" {
                 regs = Some(depth);
+                with_regs.insert(group.clone());
             }
             if let Some(n) = t.strip_suffix(':') {
                 if regs.is_some_and(|d| depth == d + 1) {
@@ -63,9 +80,22 @@ pub fn program(tcx: TyCtxt<'_>, shared: Option<&str>, include: Option<&str>) -> 
                         reserved.insert(w.to_string());
                     }
                 }
-                if depth <= 3 {
+                if depth <= 3 && slice.is_none() {
                     reserved.insert(n.to_string());
                 }
+                if n.ends_with(']') && n.contains('[') {
+                    slice = Some(depth);
+                }
+            }
+        }
+        // (a page written in blocks, read half way, mostly ends inside a line)
+        if !text.ends_with('\n') {
+            return Err(format!("the shared page {} is cut short: its last line has no end (was it still being written?)", f));
+        }
+        let x86 = tcx.sess.target.llvm_target.starts_with("x86_64");
+        for g in ["shared", "riscv64", "x86_64", "aarch64", "arm"].into_iter().chain(x86.then_some("x86_64 gnu")) {
+            if !groups.contains(g) || (g != "shared" && g != "x86_64 gnu" && !with_regs.contains(g)) {
+                return Err(format!("the shared page {} is cut short: no {}{} (was it still being written?)", f, g, if groups.contains(g) { "'s registers" } else { "" }));
             }
         }
     }
@@ -4174,7 +4204,29 @@ impl<'a, 'p, 'tcx> FnCx<'a, 'p, 'tcx> {
                     && !uv.def.is_local()
                     && !tcx.is_mir_available(uv.def)
                 {
-                    return Err(format!("not yet: a promoted constant {} of {} that its store could not work out", show(t), show(self.inst)));
+                    // a generic function's promoted that its crate's store
+                    // could not work out (zmij::write::<f64>'s
+                    // &Float::FIXED_DEC_EXP), with no MIR to work it out by:
+                    // the borrow of a named const is its value in static
+                    // memory, the address of the allocation the const is
+                    let ExprKind::Borrow { arg, .. } = &self.thir[e].kind else { unreachable!() };
+                    let a = strip_scope(self.thir, *arg);
+                    let ExprKind::NamedConst { def_id, args, .. } = &self.thir[a].kind else {
+                        return Err(format!("not yet: a promoted constant {} of {} that its store could not work out, of a {}", show(t), show(self.inst), expr_kind_name(&self.thir[a].kind)));
+                    };
+                    let pointee = self.ety(a);
+                    let args = self.inst.instantiate_mir_and_normalize_erasing_regions(tcx, self.p.ty.env, EarlyBinder::bind(tcx, *args));
+                    let uv = rustc_middle::mir::UnevaluatedConst::new(*def_id, args);
+                    let v = rustc_middle::mir::Const::Unevaluated(uv, pointee).eval(tcx, self.p.ty.env, span).map_err(|_| format!("the const {} does not work out", show(pointee)))?;
+                    let rustc_middle::mir::ConstValue::Indirect { alloc_id, offset } = v else {
+                        return Err(format!("not yet: a promoted constant {} of {} that its store could not work out, a const held as no memory", show(t), show(self.inst)));
+                    };
+                    let owner = fit_name(&path_args_str(tcx, *def_id, args));
+                    let g = self.p.alloc_global(alloc_id, &owner, Some(pointee), offset.bytes())?;
+                    if g.ty == Some(pointee) && offset.bytes() == 0 && !matches!(pointee.kind(), ty::Array(..)) {
+                        return Ok(Some(vec![node(":", vec![leaf(g.name), leaf("& address")])]));
+                    }
+                    return Ok(Some(vec![self.mem_addr(&g.name, offset.bytes(), pointee)?]));
                 }
                 let c = self.inst.instantiate_mir_and_normalize_erasing_regions(tcx, self.p.ty.env, EarlyBinder::bind(tcx, c));
                 let v = c.eval(tcx, self.p.ty.env, span).map_err(|_| format!("the promoted constant {} does not work out", show(t)))?;

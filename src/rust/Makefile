@@ -99,7 +99,11 @@ ALLOCLIBS = $(LIBDIR)/liballoc.rlib $(CORELIBS)
 # order gcc links the rustc programs' archives in
 STDCRATES := std panic_abort unwind std_detect hashbrown rustc_demangle cfg_if libc rustc_std_workspace_alloc rustc_std_workspace_core
 STDLIBS = $(STDCRATES:%=$(LIBDIR)/lib%.rlib) $(ALLOCLIBS)
-RLIBS = $(if $(filter m1c,$(M)),$(CORELIBS),$(if $(filter m2,$(M)),$(ALLOCLIBS),$(if $(filter m3,$(M)),$(STDLIBS),$(LIBS:%=$(LIBDIR)/lib%.rlib))))
+# M3's own libraries (tests/lib3/NAME.rs, a test takes one as `extern
+# crate NAME;`), on std: stored as std's crates are, linked before them
+LIBS3 := $(patsubst tests/lib3/%.rs,%,$(sort $(wildcard tests/lib3/*.rs)))
+M3LIBS = $(LIBS3:%=$(LIBDIR)/lib%.rlib) $(STDLIBS)
+RLIBS = $(if $(filter m1c,$(M)),$(CORELIBS),$(if $(filter m2,$(M)),$(ALLOCLIBS),$(if $(filter m3,$(M)),$(M3LIBS),$(LIBS:%=$(LIBDIR)/lib%.rlib))))
 # and only those: the flake's rustc has x86_64's own core in its sysroot,
 # a second candidate beside LIBDIR's (E0464): an empty sysroot for them
 NOSYSROOT := $(BUILD)/nosysroot
@@ -109,7 +113,7 @@ SYSFLAGS = $(if $(filter m1c m2 m3,$(M)),--sysroot $(NOSYSROOT))
 SHIM = $(if $(filter m2,$(M)),$(B)/shim/allocshim.o,$(if $(filter m3,$(M)),$(B)/shim/stdshim.o))
 LIBFLAGS := --edition 2024 --crate-type rlib -Cpanic=abort -Coverflow-checks=off -Copt-level=2 -Crelocation-model=static
 
-TESTS := $(filter-out mini/% lib/%,$(patsubst tests/%.rs,%,$(sort $(wildcard tests/*/*.rs))))
+TESTS := $(filter-out mini/% lib/% lib3/%,$(patsubst tests/%.rs,%,$(sort $(wildcard tests/*/*.rs))))
 M := m0
 MTESTS = $(filter $(M)/%,$(TESTS))
 # tests that wait for a fix in ports, out of ff-check until then (their
@@ -172,6 +176,11 @@ $(LIBDIR)/lib%.rlib: tests/lib/%.rs tests/mini/core.rs $(FFRX)
 	@mkdir -p $(dir $@)
 	RUSTC_BOOTSTRAP=1 FFRX_STORE_DIR=$(LIBDIR) $(RUN) -t 900 $(FFRX) --target $(RTRIPLE) $(LIBFLAGS) \
 	    --crate-name $* -L $(LIBDIR) $< -o $@ 2> $@.err || { tail -5 $@.err; exit 1; }
+$(LIBDIR)/lib%.rlib: tests/lib3/%.rs $(STDLIBS) $(FFRX)
+	@test -n "$(RUST_FFRX)" || { echo "libs: RUST_FFRX is not set: run it in nix develop"; exit 1; }
+	@mkdir -p $(dir $@) $(NOSYSROOT)
+	RUSTC_BOOTSTRAP=1 FFRX_STORE_DIR=$(LIBDIR) $(RUN) -t 900 $(FFRX) --target $(RTRIPLE) $(LIBFLAGS) \
+	    --sysroot $(NOSYSROOT) --crate-name $* -L $(LIBDIR) $< -o $@ 2> $@.err || { tail -5 $@.err; exit 1; }
 
 # rustc's program: an object, linked as a C program is (glibc's start calls
 # main), with the libraries' rlibs
@@ -249,15 +258,20 @@ $(B)/glibc-index.ff.txt: $(wildcard $(GFF)/glibc/index.ff) $(FFTEXT)
 	@mkdir -p $(dir $@)
 	@test -e $(GFF)/glibc/index.ff || { echo "ff-check: no glibc in ff in $(GFF)"; exit 1; }
 	perl $(FFTEXT) txt $(GFF)/glibc/index.ff > $@.tmp && mv $@.tmp $@
-$(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX) $(RLIBS) $(B)/shared.ff.txt $(B)/glibc-index.ff.txt $(FFTEXT)
+# the glibc in ff beside each folder of trees (ttpc takes glibc/ from the
+# tree's folder): a link made once, before the trees, order-only (its time
+# is not the glibc's; ln -sfn again beside make -j3's ttpc of another tree
+# removed it first)
+GLINKS := $(addsuffix glibc,$(sort $(dir $(TESTS:%=$(B)/%))))
+$(GLINKS):
+	@mkdir -p $(dir $@)
+	ln -sfn $(GFF)/glibc $@
+$(B)/%.ff: tests/%.rs tests/mini/core.rs $(FFRX) $(RLIBS) $(B)/shared.ff.txt $(B)/glibc-index.ff.txt $(FFTEXT) | $(GLINKS)
 	@test -n "$(RUST_FFRX)" || { echo "ff-check: RUST_FFRX is not set: run it in nix develop"; exit 1; }
 	@test -z "$(FFRX_STUBS)" || { echo "ff-check: FFRX_STUBS is set: stubs are a development tool, never a check's"; exit 1; }
 	@test -z "$(FFRX_BREAK)" || { echo "ff-check: FFRX_BREAK is set: it breaks the tree on purpose, for break-check only"; exit 1; }
 	@mkdir -p $(dir $@) $(NOSYSROOT)
 	@test -e $(GFF)/glibc/index.ff || { echo "ff-check: no glibc in ff in $(GFF)"; exit 1; }
-	@# (the folder's link, made again only when it is not that one: ln -sfn
-	@# removes it first, and make -j3's ttpc of another tree reads it)
-	test "$$(readlink $(dir $@)glibc)" = "$(GFF)/glibc" || ln -sfn $(GFF)/glibc $(dir $@)glibc
 	RUSTC_BOOTSTRAP=1 FFRX_OUT=$@.txt FFRX_SHARED=$(B)/shared.ff.txt FFRX_INCLUDE=glibc FFRX_STORES=$(LIBDIR) \
 	    FFRX_INDEX=$(B)/glibc-index.ff.txt \
 	    $(RUN) -t 300 $(FFRX) --target $(RTRIPLE) $(RFLAGS) $(SYSFLAGS) -Copt-level=0 -L $(LIBDIR) $< -o /dev/null 2> $@.err || { tail -5 $@.err; exit 1; }

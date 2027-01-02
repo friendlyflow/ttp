@@ -1,0 +1,13 @@
+exit 0
+scribble 6148914691236517184
+small -6..=12 start -6 end 12 empty false count 19
+big -5..=15 start -5 end 15 empty false count 21
+exhausted 13..=12 true
+-7: small false big false
+-6: small true big false
+-5: small true big true
+12: small true big true
+13: small false big true
+15: small false big true
+16: small false big false
+again -6..=12 -5..=15
