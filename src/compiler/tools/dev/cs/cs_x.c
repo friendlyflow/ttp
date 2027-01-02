@@ -994,6 +994,22 @@ static struct cs_ex *cs_unary (struct node *n)
   cs_fail ("an operator csema does not know", n);
   return 0;
 }
+/* the alignment of a variable or member, as gcc's __alignof__ of it, where it is not its type's: with _Alignas or aligned (N),
+   the larger of that and its type's; a member of a packed struct (or packed itself), its aligned (N) or 1 (struct
+   __attribute__ ((packed)) p { char c; int m; }, __alignof__ of a p's m is 1); else 0, its type's. Parentheses and implicit
+   casts around it are looked through */
+static long long cs_al_own (struct cs_ex *a)
+{
+  while ((a->k == E_PAREN || a->k == E_ICE) && a->nk) a = a->kid[0];
+  if (a->k == E_REF && a->d && a->d->algn) return a->d->algn > cs_ty_align (a->t) ? a->d->algn : cs_ty_align (a->t);
+  if (a->k == E_MEM && a->fd && a->nk && a->fd->width < 0) {
+    struct cs_ty *bt = cs_canon (a->kid[0]->t);
+    struct cs_rec *r = a->arrow ? (bt->to ? cs_canon (bt->to)->rec : 0) : bt->rec;
+    if (a->fd->packed || (r && r->packed)) return a->fd->algn ? a->fd->algn : 1;
+    if (a->fd->algn) return a->fd->algn > cs_ty_align (a->t) ? a->fd->algn : cs_ty_align (a->t);
+  }
+  return 0;
+}
 static struct cs_ex *cs_size_of (struct node *n)
 {
   struct node *k = n->kids[0];
@@ -1009,8 +1025,7 @@ static struct cs_ex *cs_size_of (struct node *n)
     struct cs_ex *a = cs_ex_of (k);
     cs_add (e, a);
     t = a->t;
-    if (isal && a->k == E_REF && a->d && a->d->algn) { e->val = a->d->algn > cs_ty_align (t) ? a->d->algn : cs_ty_align (t); e->isval = 1; return e; }
-    if (isal && a->k == E_MEM && a->fd && a->fd->algn) { e->val = a->fd->algn > cs_ty_align (t) ? a->fd->algn : cs_ty_align (t); e->isval = 1; return e; }
+    if (isal && cs_al_own (a)) { e->val = cs_al_own (a); e->isval = 1; return e; }
   }
   e->val = isal ? cs_ty_align (t) : cs_ty_size (t);
   e->isval = !(cs_canon (t)->k == TY_ARRAY && cs_canon (t)->n == -2);

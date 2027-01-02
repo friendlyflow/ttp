@@ -3004,6 +3004,17 @@ static void cl_expr0 (struct cs_ex *n, struct cl_list *o)
           return;
         }
       }
+      /* (the alignment of a variable or member with _Alignas or aligned (N), or of a packed struct's member, which its
+         type in ff does not carry (cs_al_own): csema's value, as gcc has it; static _Alignas (16) char al16[3], whose
+         alignof char[3] was 1) */
+      if (cl_eq (w, "alignof") && !n->lhsty && n->isval) {
+        if (n->nk && cs_al_own (n->kid[0])) {
+          struct cl_list *v = cl_l ();
+          cl_push (v, cl_n (cl_num (n->val)));
+          cl_push (o, cl_cast_node (cl_ct (n->t), v));
+          return;
+        }
+      }
       if (!n->lhsty && cl_eq (w, "sizeof") && cs_kind (t) == TY_ARRAY && cs_canon (t)->n == -2) {
         struct cs_ex *v = cl_strip (cl_k (n, 0));
         while (v->k == E_PAREN) v = cl_strip (cl_k (v, 0));

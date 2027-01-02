@@ -1549,6 +1549,11 @@ tools-check-$(1): $(TOOLS:%=$(TL)/$(1)/%) $(SHAV)/want tools-refs $(CPUNITS)
 	grep -qx '      get progs/cstdshare2.i' $(TL)/$(1).cstdshare.txt
 	grep -qx '      impl progs/cstdshare2.i' $(TL)/$(1).cstdshare.txt
 	@echo "tools-check-$(1): csema -l shares a static function's text only where its typedefs name the same records (F-26)"
+	$(RUN_$(1)) $(TL)/$(1)/csema -l -t x86_64 -s ../glibc -S shared.ff progs/calignof.i -- get > $(TL)/$(1).calignof.txt
+	! grep -qx ' *alignof' $(TL)/$(1).calignof.txt
+	test "$$$$(awk '/^  pk:/ { f = 1; next } f && /^  [^ ]/ { exit } f' $(TL)/$(1).calignof.txt | tr -s ' \n' ' ')" = ' array u64 5 cast u64 1 cast u64 1 cast u64 1 cast u64 1 cast u64 8 '
+	@for v in '    16' '    32' '    8' '    64' '      16' '      32'; do grep -qx "$$$$v" $(TL)/$(1).calignof.txt || { echo "tools-check-$(1): csema's calignof has no item$$$$v"; exit 1; }; done
+	@echo "tools-check-$(1): csema writes the alignment of a variable or member with _Alignas or aligned (N), and of a packed struct's member, as gcc has it (F-43)"
 	@echo "tools-check-$(1): cpp writes what gcc -E writes of progs/pp"
 	@for m in --dry --show "--show --cpp CPP --predef PRE --out o"; do \
 	    perl ../glibc/mki.pl $$$$m progs/mki/obj progs/mki/src $$(MKITEST)> $(TL)/$(1).mki.p 2> $(TL)/$(1).mki.pe; echo "exit $$$$?" >> $(TL)/$(1).mki.pe; \
@@ -1737,6 +1742,10 @@ PPTF = --predef=../glibc/predef-riscv64.txt -nostdinc progs/pp/tf.c
 # (progs/cstdshare1.i and 2.i, F-26: one text of a static get over a typedef
 # list_t, struct impl *, each unit's struct impl of its own: the second
 # unit's get is its own, named with it, of its impl)
+# (progs/calignof.i, F-43: _Alignof and __alignof__ of a global with _Alignas or
+# aligned (N) and of a member with them, in a global's items and in a function,
+# and of a packed struct's member (1, or its aligned (N)): the number, which the
+# variable's type in ff does not carry; gcc's answers are the ones checked)
 PPISA = --predef=../glibc/predef-x86_64.txt $(shell sed -n 's/^predef \(.* -fno-math-errno -fPIC\) -mavx$$/\1/p' ../glibc/predef-x86_64.txt | head -1) -nostdinc
 cpp-test-ref:
 	@test -n "$(GLIBC_CC)" || { echo "cpp-test-ref needs nix develop's GLIBC_CC"; exit 1; }
